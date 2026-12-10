@@ -356,7 +356,11 @@ export function AddModal({
       }}
       contentProps={{
         animation: "adm-modal-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1)",
+        // dvh: iOS toolbars must not push the footer off screen on mobile either.
         css: {
+          "@supports (height: 100dvh)": {
+            maxHeight: "calc(100dvh - 2rem)",
+          },
           "@media (min-width: 48em)": {
             "@supports (height: 100dvh)": {
               height: "min(90vh, calc(100dvh - 2rem))",
