@@ -330,9 +330,112 @@ describe("AddModal", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("sends businessHours when set and omits them when unknown", async () => {
+    const bodies: AddShopRequest[] = [];
+    await renderAddModal(() => HttpResponse.json(makeShop()));
+    server.use(
+      http.post("/api/v1/auth/shops", async ({ request }) => {
+        bodies.push((await request.json()) as AddShopRequest);
+        return HttpResponse.json(makeShop());
+      }),
+    );
+
+    await fillNameAndSave();
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).not.toHaveProperty("businessHours");
+
+    const hours = screen.getByRole("radiogroup", { name: "営業時間の種類" });
+    await userEvent.click(within(hours).getByRole("radio", { name: "不定休" }));
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "営業時間の補足" }),
+      "SNSで告知",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "追加" }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1].businessHours).toMatchObject({
+      kind: "irregular",
+      days: [],
+      note: "SNSで告知",
+    });
+  });
+
+  it("sends entered links, skips blank rows, and blocks invalid URLs before saving", async () => {
+    const bodies: AddShopRequest[] = [];
+    await renderAddModal(() => HttpResponse.json(makeShop()));
+    server.use(
+      http.post("/api/v1/auth/shops", async ({ request }) => {
+        bodies.push((await request.json()) as AddShopRequest);
+        return HttpResponse.json(makeShop());
+      }),
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "＋ リンクを追加" }),
+    );
+    const row1 = screen.getByRole("group", { name: "リンク 1" });
+    await userEvent.click(within(row1).getByRole("textbox", { name: "URL" }));
+    await userEvent.paste("not-a-url");
+    await fillNameAndSave();
+
+    expect(
+      await screen.findByText("リンク 1 の URL が正しくありません"),
+    ).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+
+    const urlInput = within(row1).getByRole("textbox", { name: "URL" });
+    await userEvent.clear(urlInput);
+    await userEvent.click(urlInput);
+    await userEvent.paste("https://x.com/menya");
+    expect(within(row1).getByRole("combobox", { name: "種類" })).toHaveValue(
+      "twitter",
+    );
+    await userEvent.click(
+      within(row1).getByRole("textbox", { name: "表示名（任意）" }),
+    );
+    await userEvent.paste("公式X");
+    // Leave a second blank row: saving should drop it.
+    await userEvent.click(
+      screen.getByRole("button", { name: "＋ リンクを追加" }),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "追加" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].links).toEqual([
+      { type: "twitter", url: "https://x.com/menya", label: "公式X" },
+    ]);
+  });
+
+  it("shows server field errors for businessHours and links under their editors until edited", async () => {
+    await renderAddModal(
+      fieldErrorResponse([
+        { field: "businessHours", type: "invalid_format" },
+        { field: "links", type: "invalid_format" },
+      ]),
+    );
+
+    await fillNameAndSave();
+
+    expect(
+      await screen.findByText(/^営業時間を確認してください/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^リンクの内容を確認してください/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("店舗を追加できませんでした")).toBeNull();
+
+    const hours = screen.getByRole("radiogroup", { name: "営業時間の種類" });
+    await userEvent.click(within(hours).getByRole("radio", { name: "不定休" }));
+    expect(screen.queryByText(/^営業時間を確認してください/)).toBeNull();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "＋ リンクを追加" }),
+    );
+    expect(screen.queryByText(/^リンクの内容を確認してください/)).toBeNull();
+  });
+
   it("toasts a field error the form has no input for", async () => {
     await renderAddModal(
-      fieldErrorResponse([{ field: "links", type: "invalid_format" }]),
+      fieldErrorResponse([{ field: "publicNote", type: "too_long" }]),
     );
 
     await fillNameAndSave();
@@ -341,7 +444,7 @@ describe("AddModal", () => {
       await screen.findByText("店舗を追加できませんでした"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/^リンクの内容を確認してください/),
+      screen.getByText("2000文字以内で入力してください"),
     ).toBeInTheDocument();
   });
 

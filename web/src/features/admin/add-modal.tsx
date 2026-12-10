@@ -1,4 +1,4 @@
-import { FormField } from "@/components/form-field.tsx";
+import { FieldError, FormField } from "@/components/form-field.tsx";
 import { ModalDialog } from "@/components/modal-dialog.tsx";
 import { SegmentedPicker } from "@/components/segmented-picker.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -15,6 +15,8 @@ import {
   useShops,
   useTags,
 } from "@/features/shops/api/use-shops.ts";
+import { BusinessHoursEditor } from "@/features/shops/business-hours-editor.tsx";
+import type { BusinessHours } from "@/features/shops/business-hours.ts";
 import {
   AddShopField,
   clearShopFieldErrors,
@@ -22,19 +24,32 @@ import {
   ShopFieldErrors,
   toShopFieldErrors,
 } from "@/features/shops/shop-field-errors.ts";
+import {
+  ShopLinkRow,
+  ShopLinksEditor,
+} from "@/features/shops/shop-links-editor.tsx";
+import {
+  findShopLinkProblem,
+  savableShopLinks,
+} from "@/features/shops/shop-links.ts";
 import { TagSelector } from "@/features/shops/tag-chips.tsx";
 import { WishLevelSelect } from "@/features/shops/wish-level-select.tsx";
 import { invalidRequestFieldErrors } from "@/utils/request.ts";
 import {
   SHOP_ADD_FAILED_TITLE,
   shopFieldErrorMessage,
+  shopLinkProblemMessage,
   toastApiError,
+  toastError,
   toastShopFieldErrors,
 } from "@/utils/toast.ts";
 import { Box, Input } from "@chakra-ui/react";
 import { ComponentType, useCallback, useState } from "react";
 
-type AddDraft = AddShopCommand;
+type AddDraft = Omit<AddShopCommand, "businessHours" | "links"> & {
+  businessHours?: BusinessHours;
+  links: ShopLinkRow[];
+};
 
 // Fields this form has an input for; an error on any other field is toasted.
 const FIELDS_WITH_INPUT: readonly AddShopField[] = [
@@ -48,6 +63,8 @@ const FIELDS_WITH_INPUT: readonly AddShopField[] = [
   "lng",
   "openedAt",
   "closedAt",
+  "businessHours",
+  "links",
   "wishLevel",
 ];
 
@@ -141,8 +158,10 @@ export function AddModal({
     googlePlaceId: "",
     openedAt: undefined,
     closedAt: undefined,
+    businessHours: undefined,
     category: "ramen",
     tagIds: [],
+    links: [],
   }));
   const { tags } = useTags();
   const { addShop } = useShops();
@@ -214,6 +233,12 @@ export function AddModal({
     FIELDS_WITH_INPUT.includes(field) && (field !== "tagIds" || !!tags);
 
   const handleSave = async () => {
+    const problem = findShopLinkProblem(draft.links);
+    if (problem) {
+      toastError(shopLinkProblemMessage(problem));
+      return;
+    }
+    const links = savableShopLinks(draft.links);
     setFieldErrors({});
     setSaving(true);
     try {
@@ -227,6 +252,7 @@ export function AddModal({
           const tag = tags?.find((candidate) => candidate.id === tagId);
           return !tag?.category || tag.category === draft.category;
         }),
+        links: links.length > 0 ? links : undefined,
       });
       if (!result.ok) {
         const errors = invalidRequestFieldErrors(result.error.body);
@@ -264,6 +290,7 @@ export function AddModal({
       onOpenChange={(o) => !o && !saving && onClose()}
       width="100%"
       maxWidth="1040px"
+      height={{ md: "90vh" }}
       title="新しい店舗を追加"
       subtitle="ADD NEW SHOP"
       icon={
@@ -321,9 +348,21 @@ export function AddModal({
           </Button>
         </>
       }
-      bodyProps={{ p: 0 }}
+      bodyProps={{
+        p: 0,
+        overflow: { base: "auto", md: "hidden" },
+        display: "flex",
+        flexDirection: "column",
+      }}
       contentProps={{
         animation: "adm-modal-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1)",
+        css: {
+          "@media (min-width: 48em)": {
+            "@supports (height: 100dvh)": {
+              height: "min(90vh, calc(100dvh - 2rem))",
+            },
+          },
+        },
       }}
     >
       <>
@@ -332,6 +371,8 @@ export function AddModal({
           display={{ base: "flex", md: "grid" }}
           flexDirection="column"
           gridTemplateColumns={{ md: "1fr 1fr" }}
+          flex={{ md: "1" }}
+          minH={{ md: "0" }}
         >
           {/* Form pane */}
           <Box
@@ -340,6 +381,8 @@ export function AddModal({
             py="18px"
             borderRight={{ md: "1px solid" }}
             borderRightColor={{ md: "nm.lineFaint" }}
+            overflowY={{ md: "auto" }}
+            minH={{ md: "0" }}
           >
             {/* Place banner */}
             {placeResult ? (
@@ -583,6 +626,22 @@ export function AddModal({
                   type="date"
                 />
               </FormField>
+              <Box gridColumn="span 2">
+                <FieldLabel>営業時間</FieldLabel>
+                <BusinessHoursEditor
+                  value={draft.businessHours}
+                  onChange={(hours) => set("businessHours", hours)}
+                />
+                <FieldError error={errorOf("businessHours")} />
+              </Box>
+              <Box gridColumn="span 2">
+                <FieldLabel>リンク（公式サイト・SNS・予約）</FieldLabel>
+                <ShopLinksEditor
+                  links={draft.links}
+                  onChange={(links) => set("links", links)}
+                />
+                <FieldError error={errorOf("links")} />
+              </Box>
             </Box>
           </Box>
 
@@ -590,8 +649,8 @@ export function AddModal({
           <Box
             display="flex"
             flexDirection="column"
-            h={{ base: "300px", md: "auto" }}
-            minH="240px"
+            h={{ base: "300px", md: "100%" }}
+            minH={{ base: "240px", md: "0" }}
             flexShrink={0}
           >
             <Box
