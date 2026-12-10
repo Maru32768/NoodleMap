@@ -9,6 +9,7 @@ import {
 import { initializeMapLibreRuntime } from "@/features/map/pmtiles-protocol.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
+import { useUserGeolocation } from "@/utils/use-user-geolocation.ts";
 import maplibregl, { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import {
   Dispatch,
@@ -22,7 +23,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useGeolocated } from "react-geolocated";
 import "./map.css";
 
 export interface MapHandle {
@@ -767,10 +767,7 @@ export const Map = memo(
     const userLocationRef = useRef<UserLocation | null>(null);
     const [locationTrackingMode, setLocationTrackingMode] =
       useState<LocationTrackingMode>("off");
-    const { coords } = useGeolocated({
-      watchPosition: true,
-      watchLocationPermissionChange: true,
-    });
+    const { coords } = useUserGeolocation({ watchPosition: true });
 
     // Not useEffectEvent: react-dom 19.2 never refreshes its handler inside
     // memo/forwardRef components, which froze onMapClick at its first-render

@@ -473,6 +473,26 @@ describe("sortShopsByDistance", () => {
     ).toEqual(["近い店", "少し遠い店", "遠い店"]);
   });
 
+  it("accounts for latitude when comparing east-west and north-south distances", () => {
+    // Near Sapporo (43°N): 0.01° east is ~813 m, while 0.0077° north is ~856 m.
+    const sapporo = { lat: 43.0621, lng: 141.3544 };
+    const east = makeShop({
+      name: "東の店",
+      lat: sapporo.lat,
+      lng: sapporo.lng + 0.01,
+    });
+    const north = makeShop({
+      name: "北の店",
+      lat: sapporo.lat + 0.0077,
+      lng: sapporo.lng,
+    });
+
+    expect(names(sortShopsByDistance([north, east], sapporo))).toEqual([
+      "東の店",
+      "北の店",
+    ]);
+  });
+
   it("breaks equal-distance ties by shop name in Japanese locale order", () => {
     const b = makeShop({ name: "べー", lat: 35.68, lng: 139.76 });
     const a = makeShop({ name: "あー", lat: 35.68, lng: 139.76 });

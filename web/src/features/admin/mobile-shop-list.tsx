@@ -187,9 +187,14 @@ export function MobileShopList({
   onEdit,
 }: MobileShopListProps) {
   const listRef = useRef<VirtuosoHandle>(null);
+  const lastScrolledIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!selectedId) {
+      lastScrolledIdRef.current = null;
+      return;
+    }
+    if (lastScrolledIdRef.current === selectedId) {
       return;
     }
 
@@ -198,6 +203,7 @@ export function MobileShopList({
       return;
     }
 
+    lastScrolledIdRef.current = selectedId;
     listRef.current?.scrollToIndex({
       index: selectedIndex,
       align: "center",

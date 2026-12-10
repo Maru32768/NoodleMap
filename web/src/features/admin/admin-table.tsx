@@ -14,7 +14,7 @@ import {
 } from "@/features/shops/status.ts";
 import { SystemTagChips, TagChips } from "@/features/shops/tag-chips.tsx";
 import { Box, Link } from "@chakra-ui/react";
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { TableVirtuosoHandle } from "react-virtuoso";
 
 interface AdminTableProps {
@@ -177,8 +177,14 @@ export function AdminTable({
   const { sortedData, createSortableColumn } =
     useSortableListTableHeader<AdminTableRow>(rows);
 
+  const lastScrolledIdRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!selectedId) {
+      lastScrolledIdRef.current = null;
+      return;
+    }
+    if (lastScrolledIdRef.current === selectedId) {
       return;
     }
 
@@ -189,6 +195,7 @@ export function AdminTable({
       return;
     }
 
+    lastScrolledIdRef.current = selectedId;
     tableRef.current?.scrollToIndex({
       index: selectedIndex,
       align: "center",

@@ -24,9 +24,9 @@ import { ShopEditModal } from "@/features/shops/shop-edit-modal.tsx";
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
 import type { WishLevel } from "@/features/shops/status.ts";
 import { SITE_TITLE, useDocumentTitle } from "@/utils/document-title.ts";
+import { useUserGeolocation } from "@/utils/use-user-geolocation.ts";
 import { Box, Input, Span } from "@chakra-ui/react";
 import { useCallback, useDeferredValue, useMemo, useState } from "react";
-import { useGeolocated } from "react-geolocated";
 import { CiLocationOn, CiSearch } from "react-icons/ci";
 import { LuFileCheck, LuImagePlus, LuPlus, LuTags } from "react-icons/lu";
 
@@ -166,10 +166,8 @@ export default function AdminPage() {
     lng: number;
   } | null>(null);
 
-  const { coords } = useGeolocated({
-    watchPosition: true,
-    watchLocationPermissionChange: true,
-  });
+  // One-shot fix so GPS jitter does not shuffle rows under the admin's cursor.
+  const { coords } = useUserGeolocation({ watchPosition: false });
   const userLat = coords?.latitude;
   const userLng = coords?.longitude;
   const origin = useMemo(

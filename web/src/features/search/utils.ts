@@ -1,3 +1,4 @@
+import { distanceM } from "@/features/photo-import/matching.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { isOpenAt } from "@/features/shops/business-hours.ts";
 import {
@@ -220,7 +221,7 @@ export function sortShopsByDistance(
   origin: { lat: number; lng: number },
 ): Shop[] {
   return [...shops].sort((a, b) => {
-    const diff = distanceKm(a, origin) - distanceKm(b, origin);
+    const diff = distanceM(a, origin) - distanceM(b, origin);
     if (diff !== 0) {
       return diff;
     }
