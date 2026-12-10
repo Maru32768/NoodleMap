@@ -6,6 +6,15 @@
 #   git config core.hooksPath .githooks
 set -e
 
+if command -v jigu >/dev/null 2>&1; then
+  _jigu_rc=0
+  jigu guard pre-push --stdin --fail-open --remote "${1:-origin}" || _jigu_rc=$?
+  if [ "$_jigu_rc" -eq 1 ]; then
+    exit 1
+  fi
+  exit 0
+fi
+
 echo "pre-push: running web checks (mojibake + lint + tsc)..."
 cd web
 npm run check
