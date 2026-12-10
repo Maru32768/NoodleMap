@@ -273,3 +273,26 @@ test("a shop opened from a 食べた記録 album tile lifts the sheet to its pee
     .poll(async () => page.viewportSize()!.height - ((await sheet.boundingBox())?.y ?? page.viewportSize()!.height))
     .toBeGreaterThan(150);
 });
+
+test("guest long-presses a shop name in the mobile sheet to copy it", async ({ page, context, api }) => {
+  const shop = await api.createShop({ name: `${uid()} モバイルコピー店` });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  await page.goto(`/search?shop=${shop.id}`);
+  const heading = page.locator(".react-modal-sheet-container").getByRole("heading", { name: shop.name });
+  await expect(heading).toBeVisible();
+  const box = await heading.boundingBox();
+  expect(box).not.toBeNull();
+  const x = Math.round(box!.x + box!.width / 2);
+  const y = Math.round(box!.y + box!.height / 2);
+
+  // Real touch pointer events: copy defers until touchEnd (pointerup) for iOS Safari user activation.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await page.waitForTimeout(550);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+
+  await expect(page.getByText("店名をコピーしました")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shop.name);
+});

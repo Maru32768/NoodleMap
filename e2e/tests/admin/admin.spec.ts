@@ -226,17 +226,25 @@ test("admin adds a shop with business hours and links", async ({ page, api }) =>
   });
 });
 
-test("admin table sorts shops nearest to browser geolocation by default", async ({ page, context, api }) => {
+test("admin table falls back to default coordinates without geolocation and sorts nearest to geolocation when granted", async ({ page, context, api }) => {
   const id = uid();
-  // Osaka and Tokyo: grant Osaka geolocation so the Osaka shop sorts first despite its name.
-  const tokyo = await api.createShop({ name: `${id} あ-東京店`, lat: 35.6812, lng: 139.7671 });
-  const osaka = await api.createShop({ name: `${id} わ-大阪店`, lat: 34.7025, lng: 135.4959 });
-  await context.grantPermissions(["geolocation"]);
-  await context.setGeolocation({ latitude: 34.7025, longitude: 135.4959 });
+  // Shinjuku (near default origin) vs Osaka: without geolocation Shinjuku sorts first despite name order.
+  const tokyo = await api.createShop({ name: `${id} わ-東京店`, lat: 35.6895, lng: 139.7005 });
+  const osaka = await api.createShop({ name: `${id} あ-大阪店`, lat: 34.7025, lng: 135.4959 });
 
   await openAdmin(page);
-  await page.getByPlaceholder("店名・読み・住所・タグで絞り込み...").filter({ visible: true }).fill(id);
+  const search = page.getByPlaceholder("店名・読み・住所・タグで絞り込み...").filter({ visible: true });
+  await search.fill(id);
   const rows = page.getByRole("row").filter({ hasText: id });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText(tokyo.name);
+  await expect(rows.nth(1)).toContainText(osaka.name);
+
+  // With Osaka geolocation granted, the Osaka shop moves to the top.
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 34.7025, longitude: 135.4959 });
+  await openAdmin(page);
+  await search.fill(id);
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText(osaka.name);
   await expect(rows.nth(1)).toContainText(tokyo.name);
@@ -258,6 +266,8 @@ test("long-pressing shop name copies it in admin edit modal and public detail pa
   await page.mouse.up();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shop.name);
 
+  // Clear clipboard before verifying the second copy path independently.
+  await page.evaluate(() => navigator.clipboard.writeText(""));
   await page.goto(`/search?shop=${shop.id}`);
   const detailHeading = page.locator("#root").getByRole("heading", { name: shop.name }).filter({ visible: true });
   await expect(detailHeading).toBeVisible();
