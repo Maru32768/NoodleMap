@@ -193,6 +193,83 @@ test("admin adds a shop by typing its details into the add form", async ({ page,
   expect(added).toMatchObject({ category: "udon", lat: 35.6812, lng: 139.7671, eaten: false });
 });
 
+test("admin adds a shop with business hours and links", async ({ page, api }) => {
+  const id = uid();
+  const name = `${id} 営業時間とリンク付き`;
+  const url = `https://x.com/${id}`;
+  await openAdmin(page);
+
+  await page.getByRole("button", { name: "店舗追加" }).click();
+  await page.getByRole("button", { name: /Googleで検索して追加/ }).click();
+  const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
+  await dialog.locator('label:has-text("店名") + input').fill(name);
+  await dialog.locator('label:has-text("緯度") + input').fill("35.6812");
+  await dialog.locator('label:has-text("経度") + input').fill("139.7671");
+
+  const hours = dialog.getByRole("radiogroup", { name: "営業時間の種類" });
+  await hours.getByRole("radio", { name: "不定休" }).click();
+  await dialog.getByRole("textbox", { name: "営業時間の補足" }).fill("SNS参照");
+
+  await dialog.getByRole("button", { name: "＋ リンクを追加" }).click();
+  const linkRow = dialog.getByRole("group", { name: "リンク 1" });
+  await linkRow.getByRole("textbox", { name: "URL" }).fill(url);
+  await expect(linkRow.getByRole("combobox", { name: "種類" })).toHaveValue("twitter");
+
+  await dialog.getByRole("button", { name: "追加", exact: true }).click();
+  await expect(page.getByText("店舗を追加しました")).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  const added = (await api.listShops()).find((s) => s.name === name);
+  expect(added).toMatchObject({
+    businessHours: { kind: "irregular", days: [], note: "SNS参照" },
+    links: [{ type: "twitter", url }],
+  });
+});
+
+test("admin table sorts shops nearest to browser geolocation by default", async ({ page, context, api }) => {
+  const id = uid();
+  // Osaka and Tokyo: grant Osaka geolocation so the Osaka shop sorts first despite its name.
+  const tokyo = await api.createShop({ name: `${id} あ-東京店`, lat: 35.6812, lng: 139.7671 });
+  const osaka = await api.createShop({ name: `${id} わ-大阪店`, lat: 34.7025, lng: 135.4959 });
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 34.7025, longitude: 135.4959 });
+
+  await openAdmin(page);
+  await page.getByPlaceholder("店名・読み・住所・タグで絞り込み...").filter({ visible: true }).fill(id);
+  const rows = page.getByRole("row").filter({ hasText: id });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText(osaka.name);
+  await expect(rows.nth(1)).toContainText(tokyo.name);
+});
+
+test("long-pressing shop name copies it in admin edit modal and public detail panel", async ({ page, context, api }) => {
+  const id = uid();
+  const shop = await api.createShop({ name: `${id} コピー対象店` });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  await openAdmin(page);
+  const dialog = await openEditModal(page, shop.name, id);
+  const modalTitle = dialog.getByText(shop.name, { exact: true });
+  const titleBox = await modalTitle.boundingBox();
+  expect(titleBox).not.toBeNull();
+  await page.mouse.move(titleBox!.x + titleBox!.width / 2, titleBox!.y + titleBox!.height / 2);
+  await page.mouse.down();
+  await expect(page.getByText("店名をコピーしました")).toBeVisible();
+  await page.mouse.up();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shop.name);
+
+  await page.goto(`/search?shop=${shop.id}`);
+  const detailHeading = page.locator("#root").getByRole("heading", { name: shop.name }).filter({ visible: true });
+  await expect(detailHeading).toBeVisible();
+  const headingBox = await detailHeading.boundingBox();
+  expect(headingBox).not.toBeNull();
+  await page.mouse.move(headingBox!.x + headingBox!.width / 2, headingBox!.y + headingBox!.height / 2);
+  await page.mouse.down();
+  await expect(page.getByText("店名をコピーしました")).toBeVisible();
+  await page.mouse.up();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shop.name);
+});
+
 test("admin adds two shops in a row without a Google Place ID", async ({ page, api }) => {
   const id = uid();
   const names = [`${id} 手入力の店1`, `${id} 手入力の店2`];
