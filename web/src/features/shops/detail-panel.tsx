@@ -22,6 +22,7 @@ import {
   temporaryClosureLabel,
 } from "@/features/shops/status.ts";
 import { SystemTagChips, TagChips } from "@/features/shops/tag-chips.tsx";
+import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
 import { Box, Image } from "@chakra-ui/react";
 import { useEffect, useEffectEvent, useState } from "react";
 
@@ -82,6 +83,7 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
   const stationText = stationLabel(shop);
   const closedAtLabel = formatShopDate(shop.closedAt);
   const closureLabel = temporaryClosureLabel(shop);
+  const copyNameProps = useLongPressCopy(shop.name);
 
   return (
     <Box
@@ -213,6 +215,7 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
           lineHeight="1.25"
           letterSpacing="0.01em"
           mb="0.75rem"
+          {...copyNameProps}
         >
           {shop.name}
         </Box>

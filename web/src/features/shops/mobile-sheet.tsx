@@ -21,6 +21,7 @@ import {
   temporaryClosureLabel,
 } from "@/features/shops/status.ts";
 import { SystemTagChips, TagChips } from "@/features/shops/tag-chips.tsx";
+import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Box } from "@chakra-ui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -135,6 +136,7 @@ export function MobileSheet({
   const isPc = useIsPc();
   const sheetRef = useRef<SheetRef>(null);
   const mapsUrl = shop ? buildGoogleMapsUrl(shop) : "";
+  const copyNameProps = useLongPressCopy(shop?.name);
   const [viewportHeight, setViewportHeight] = useState(() =>
     typeof window === "undefined" ? 0 : window.innerHeight,
   );
@@ -303,6 +305,7 @@ export function MobileSheet({
                       fontWeight={700}
                       lineHeight="1.3"
                       color="nm.ink"
+                      {...copyNameProps}
                     >
                       {shop.name}
                     </Box>

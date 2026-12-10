@@ -970,3 +970,45 @@ describe("ShopEditModal shop with meal records", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("ShopEditModal long-press copy", () => {
+  it("copies the shop name when the modal title is long-pressed", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    await renderEditor(makeShop({ name: "麺屋 ロングプレス" }));
+
+    const title = screen.getByText("麺屋 ロングプレス");
+    fireEvent.pointerDown(title, {
+      pointerId: 1,
+      pointerType: "touch",
+      button: 0,
+    });
+
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("麺屋 ロングプレス"),
+    );
+    expect(await screen.findByText("店名をコピーしました")).toBeInTheDocument();
+  });
+
+  it("does not copy the fallback label when the shop has no name", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    await renderEditor(makeShop({ name: "" }));
+
+    const title = screen.getByText("(名称未設定)");
+    expect(title).not.toHaveAttribute("title");
+    fireEvent.pointerDown(title, {
+      pointerId: 1,
+      pointerType: "touch",
+      button: 0,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(writeText).not.toHaveBeenCalled();
+  });
+});

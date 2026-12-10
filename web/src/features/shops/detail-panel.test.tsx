@@ -1,3 +1,4 @@
+import { toaster } from "@/components/ui/toaster.tsx";
 import {
   CurrentUser,
   CurrentUserProvider,
@@ -13,7 +14,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type MealRecord = components["schemas"]["MealRecord"];
 
@@ -50,6 +51,10 @@ function renderPanel(shop: Shop, user: CurrentUser = GUEST_USER) {
 
 describe("DetailPanel", () => {
   beforeEach(() => serveMealRecords([]));
+  afterEach(() => {
+    toaster.remove();
+    vi.restoreAllMocks();
+  });
 
   const shop = makeShop({
     name: "中華そば 青葉",
@@ -175,6 +180,30 @@ describe("DetailPanel", () => {
   it("shows plain 気になる for a not-eaten shop without 気になる度", () => {
     renderPanel(makeShop({ eaten: false }));
     expect(screen.getByText("気になる")).toBeInTheDocument();
+  });
+
+  it("copies the shop name when its heading is long-pressed", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    renderPanel(shop);
+
+    const heading = screen.getByRole("heading", {
+      ...hidden,
+      name: "中華そば 青葉",
+    });
+    fireEvent.pointerDown(heading, {
+      pointerId: 1,
+      pointerType: "touch",
+      button: 0,
+    });
+
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("中華そば 青葉"),
+    );
+    expect(await screen.findByText("店名をコピーしました")).toBeInTheDocument();
   });
 });
 

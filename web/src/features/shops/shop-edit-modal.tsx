@@ -43,6 +43,7 @@ import {
 } from "@/features/shops/shop-links-editor.tsx";
 import type { WishLevel } from "@/features/shops/status.ts";
 import { TagSelector } from "@/features/shops/tag-chips.tsx";
+import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
 import { WishLevelSelect } from "@/features/shops/wish-level-select.tsx";
 import { invalidRequestFieldErrors } from "@/utils/request.ts";
 import {
@@ -534,6 +535,7 @@ export function ShopEditModal({
   const locked = saving || deleting || mealRecordBusy;
 
   const displayName = shop.name || "(名称未設定)";
+  const copyNameProps = useLongPressCopy(shop.name);
   const hasMealRecords = shop.mealRecordCount > 0;
 
   return (
@@ -545,7 +547,11 @@ export function ShopEditModal({
         width="100%"
         maxWidth="1040px"
         height="90vh"
-        title={displayName}
+        title={
+          <Box as="span" {...copyNameProps}>
+            {displayName}
+          </Box>
+        }
         subtitle={`EDIT · ${shop.id}`}
         icon={
           <CategoryIcon
