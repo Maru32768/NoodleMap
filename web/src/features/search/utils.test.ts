@@ -5,6 +5,7 @@ import {
   normalizeForSearch,
   SearchFilters,
   sortShops,
+  sortShopsByDistance,
   stationLabel,
   toggleWishLevel,
 } from "@/features/search/utils.ts";
@@ -437,6 +438,58 @@ describe("sortShops", () => {
     ];
 
     sortShops(shops, center);
+
+    expect(names(shops)).toEqual(["far", "near"]);
+  });
+});
+
+describe("sortShopsByDistance", () => {
+  const origin = { lat: 35.68, lng: 139.76 };
+
+  it("orders strictly by distance even within 1 km", () => {
+    const closerLowRate = makeShop({
+      name: "近い店",
+      lat: 35.681,
+      lng: 139.76,
+      rate: 10,
+    });
+    const fartherHighRate = makeShop({
+      name: "少し遠い店",
+      lat: 35.684,
+      lng: 139.76,
+      rate: 100,
+    });
+    const farthest = makeShop({
+      name: "遠い店",
+      lat: 35.75,
+      lng: 139.76,
+      rate: 95,
+    });
+
+    expect(
+      names(
+        sortShopsByDistance([farthest, fartherHighRate, closerLowRate], origin),
+      ),
+    ).toEqual(["近い店", "少し遠い店", "遠い店"]);
+  });
+
+  it("breaks equal-distance ties by shop name in Japanese locale order", () => {
+    const b = makeShop({ name: "べー", lat: 35.68, lng: 139.76 });
+    const a = makeShop({ name: "あー", lat: 35.68, lng: 139.76 });
+
+    expect(names(sortShopsByDistance([b, a], origin))).toEqual([
+      "あー",
+      "べー",
+    ]);
+  });
+
+  it("does not mutate the input array", () => {
+    const shops = [
+      makeShop({ name: "far", lat: 36, lng: 139 }),
+      makeShop({ name: "near", lat: 35.68, lng: 139.76 }),
+    ];
+
+    sortShopsByDistance(shops, origin);
 
     expect(names(shops)).toEqual(["far", "near"]);
   });

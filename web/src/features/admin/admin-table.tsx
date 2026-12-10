@@ -14,7 +14,7 @@ import {
 } from "@/features/shops/status.ts";
 import { SystemTagChips, TagChips } from "@/features/shops/tag-chips.tsx";
 import { Box, Link } from "@chakra-ui/react";
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo } from "react";
 import { TableVirtuosoHandle } from "react-virtuoso";
 
 interface AdminTableProps {
@@ -162,15 +162,20 @@ export function AdminTable({
   onEdit,
 }: AdminTableProps) {
   const tableRef = React.useRef<TableVirtuosoHandle>(null);
-  const rows = shops.map((shop) => ({
-    ...shop,
-    categorySort: shop.category,
-    favoriteSort: shop.rate ?? 0,
-    closedSort: shop.lifecycleStatus === "closed",
-  }));
+  const rows = useMemo(
+    () =>
+      shops.map((shop) => ({
+        ...shop,
+        categorySort: shop.category,
+        favoriteSort: shop.rate ?? 0,
+        closedSort: shop.lifecycleStatus === "closed",
+      })),
+    [shops],
+  );
 
+  // Leave the default order to the caller (nearest to the user's location).
   const { sortedData, createSortableColumn } =
-    useSortableListTableHeader<AdminTableRow>(rows, "name", "ASC");
+    useSortableListTableHeader<AdminTableRow>(rows);
 
   useEffect(() => {
     if (!selectedId) {

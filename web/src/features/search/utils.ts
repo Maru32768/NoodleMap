@@ -214,3 +214,16 @@ export function sortShops(
     return (b.rate ?? 0) - (a.rate ?? 0);
   });
 }
+
+export function sortShopsByDistance(
+  shops: readonly Shop[],
+  origin: { lat: number; lng: number },
+): Shop[] {
+  return [...shops].sort((a, b) => {
+    const diff = distanceKm(a, origin) - distanceKm(b, origin);
+    if (diff !== 0) {
+      return diff;
+    }
+    return a.name.localeCompare(b.name, "ja");
+  });
+}

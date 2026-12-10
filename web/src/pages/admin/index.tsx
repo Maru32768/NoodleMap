@@ -11,10 +11,12 @@ import { MobileShopList } from "@/features/admin/mobile-shop-list.tsx";
 import { TagManagementModal } from "@/features/admin/tag-management-modal.tsx";
 import { AccountLink } from "@/features/auth/account-link.tsx";
 import { PhotoImportModal } from "@/features/photo-import/photo-import-modal.tsx";
+import { DEFAULT_MAP_VIEW } from "@/features/search/search-state-storage.ts";
 import {
   CategoryType,
   createQueryMatcher,
   matchesWishLevels,
+  sortShopsByDistance,
 } from "@/features/search/utils.ts";
 import { ShopEnrichmentModal } from "@/features/shop-enrichment/shop-enrichment-modal.tsx";
 import { useShops } from "@/features/shops/api/use-shops.ts";
@@ -23,11 +25,17 @@ import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
 import type { WishLevel } from "@/features/shops/status.ts";
 import { SITE_TITLE, useDocumentTitle } from "@/utils/document-title.ts";
 import { Box, Input, Span } from "@chakra-ui/react";
-import { useCallback, useDeferredValue, useState } from "react";
+import { useCallback, useDeferredValue, useMemo, useState } from "react";
+import { useGeolocated } from "react-geolocated";
 import { CiLocationOn, CiSearch } from "react-icons/ci";
 import { LuFileCheck, LuImagePlus, LuPlus, LuTags } from "react-icons/lu";
 
 type MobileAdminView = "list" | "map";
+
+const DEFAULT_ORIGIN = {
+  lat: DEFAULT_MAP_VIEW.center[0],
+  lng: DEFAULT_MAP_VIEW.center[1],
+} as const;
 
 function AdminStat({
   value,
@@ -158,22 +166,42 @@ export default function AdminPage() {
     lng: number;
   } | null>(null);
 
-  const matchesKeyword = createQueryMatcher(deferredKeyword);
-  const filtered =
-    shops?.filter((shop) => {
-      if (!matchesKeyword(shop)) {
-        return false;
-      }
-      if (categoryFilter !== "all") {
-        if (shop.category !== categoryFilter) {
+  const { coords } = useGeolocated({
+    watchPosition: true,
+    watchLocationPermissionChange: true,
+  });
+  const userLat = coords?.latitude;
+  const userLng = coords?.longitude;
+  const origin = useMemo(
+    () =>
+      userLat !== undefined && userLng !== undefined
+        ? { lat: userLat, lng: userLng }
+        : DEFAULT_ORIGIN,
+    [userLat, userLng],
+  );
+
+  const filtered = useMemo(() => {
+    const matchesKeyword = createQueryMatcher(deferredKeyword);
+    return (
+      shops?.filter((shop) => {
+        if (!matchesKeyword(shop)) {
           return false;
         }
-      }
-      return (
-        matchesMealRecordFilter(shop, mealRecordFilter) &&
-        matchesWishLevels(shop, wishLevels)
-      );
-    }) ?? [];
+        if (categoryFilter !== "all" && shop.category !== categoryFilter) {
+          return false;
+        }
+        return (
+          matchesMealRecordFilter(shop, mealRecordFilter) &&
+          matchesWishLevels(shop, wishLevels)
+        );
+      }) ?? []
+    );
+  }, [shops, deferredKeyword, categoryFilter, mealRecordFilter, wishLevels]);
+
+  const sorted = useMemo(
+    () => sortShopsByDistance(filtered, origin),
+    [filtered, origin],
+  );
 
   // Counts stay undefined until the shops load so the UI shows a placeholder, not 0.
   const total = shops?.length;
@@ -591,7 +619,7 @@ export default function AdminPage() {
                 overflow="hidden"
               >
                 <AdminTable
-                  shops={filtered}
+                  shops={sorted}
                   selectedId={selectedId}
                   onSelect={setSelectedId}
                   onEdit={handleEdit}
@@ -603,7 +631,7 @@ export default function AdminPage() {
                 overflow="hidden"
               >
                 <MobileShopList
-                  shops={filtered}
+                  shops={sorted}
                   selectedId={selectedId}
                   onEdit={handleEdit}
                 />
