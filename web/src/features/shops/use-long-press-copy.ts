@@ -7,16 +7,21 @@ import { useCallback, useEffect, useRef } from "react";
 export const LONG_PRESS_MS = 500;
 const MOVE_TOLERANCE_PX = 10;
 
-// Fallback for browsers (e.g. Safari) where async clipboard.writeText inside a
-// setTimeout loses transient user activation.
-function copyWithExecCommand(text: string): boolean {
+// Fallback for browsers where navigator.clipboard.writeText is unavailable or rejected.
+// Mounts inside the active dialog container (when any) so FocusTrap does not steal focus.
+function copyWithExecCommand(text: string, container: Element): boolean {
+  const previousActive =
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
   const textarea = document.createElement("textarea");
   textarea.value = text;
   textarea.setAttribute("readonly", "");
   textarea.style.position = "fixed";
   textarea.style.opacity = "0";
   textarea.style.pointerEvents = "none";
-  document.body.appendChild(textarea);
+  container.appendChild(textarea);
+  textarea.focus({ preventScroll: true });
   textarea.select();
   try {
     return typeof document.execCommand === "function"
@@ -25,11 +30,15 @@ function copyWithExecCommand(text: string): boolean {
   } catch {
     return false;
   } finally {
-    document.body.removeChild(textarea);
+    textarea.remove();
+    previousActive?.focus({ preventScroll: true });
   }
 }
 
-async function writeToClipboard(text: string): Promise<boolean> {
+async function writeToClipboard(
+  text: string,
+  container: Element,
+): Promise<boolean> {
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
@@ -38,12 +47,16 @@ async function writeToClipboard(text: string): Promise<boolean> {
       // Fall through to execCommand fallback.
     }
   }
-  return copyWithExecCommand(text);
+  return copyWithExecCommand(text, container);
 }
 
 /**
  * Returns Chakra Box props that copy `text` to the clipboard when the element
  * is long-pressed (500 ms without moving more than 10 px).
+ *
+ * Touch browsers (notably iOS Safari) grant transient user activation on
+ * `pointerup`, not `pointerdown`, so touch presses mark the long press ready at
+ * 500 ms and execute the clipboard write inside `pointerup`.
  */
 export function useLongPressCopy(
   text: string | undefined,
@@ -61,7 +74,6 @@ export function useLongPressCopy(
   | "onPointerLeave"
   | "onContextMenu"
   | "title"
-  | "userSelect"
   | "css"
 > {
   const value = text?.trim() || "";
@@ -76,9 +88,24 @@ export function useLongPressCopy(
     x: number;
     y: number;
     pointerType: string;
+    container: Element;
+    readyToCopy: boolean;
   } | null>(null);
-  // Suppresses the browser contextmenu that mobile browsers fire on long press.
+  // Suppresses the browser contextmenu that touch browsers fire on long press.
   const suppressContextMenuRef = useRef(false);
+
+  const performCopy = useCallback(
+    (copyText: string, container: Element) => {
+      void writeToClipboard(copyText, container).then((copied) => {
+        if (copied) {
+          toaster.success({ description: successMessage });
+        } else {
+          toastError({ title: errorMessage });
+        }
+      });
+    },
+    [errorMessage, successMessage],
+  );
 
   const cancel = useCallback(() => {
     if (timerRef.current !== null) {
@@ -107,33 +134,40 @@ export function useLongPressCopy(
         return;
       }
       suppressContextMenuRef.current = false;
+      const container =
+        e.currentTarget.closest('[role="dialog"]') ?? document.body;
       activePointerRef.current = {
         id: e.pointerId,
         x: e.clientX,
         y: e.clientY,
         pointerType: e.pointerType,
+        container,
+        readyToCopy: false,
       };
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
-        activePointerRef.current = null;
+        const active = activePointerRef.current;
+        if (!active) {
+          return;
+        }
+        if (active.pointerType === "mouse") {
+          activePointerRef.current = null;
+          performCopy(value, active.container);
+          return;
+        }
+        // Touch/pen: defer clipboard write to pointerup so Safari grants user activation.
+        active.readyToCopy = true;
         suppressContextMenuRef.current = true;
-        void writeToClipboard(value).then((copied) => {
-          if (copied) {
-            navigator.vibrate?.(10);
-            toaster.success({ description: successMessage });
-          } else {
-            toastError({ title: errorMessage });
-          }
-        });
+        navigator.vibrate?.(10);
       }, delayMs);
     },
-    [cancel, copyable, delayMs, errorMessage, successMessage, value],
+    [cancel, copyable, delayMs, performCopy, value],
   );
 
   const onPointerMove = useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
       const active = activePointerRef.current;
-      if (!active || active.id !== e.pointerId) {
+      if (!active || active.id !== e.pointerId || active.readyToCopy) {
         return;
       }
       if (
@@ -148,11 +182,17 @@ export function useLongPressCopy(
 
   const onPointerUp = useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
-      if (activePointerRef.current?.id === e.pointerId) {
-        cancel();
+      const active = activePointerRef.current;
+      if (!active || active.id !== e.pointerId) {
+        return;
+      }
+      const { readyToCopy, container } = active;
+      cancel();
+      if (readyToCopy) {
+        performCopy(value, container);
       }
     },
-    [cancel],
+    [cancel, performCopy, value],
   );
 
   const onPointerCancel = useCallback(
@@ -178,7 +218,7 @@ export function useLongPressCopy(
 
   const onContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
     // Block the native touch long-press menu while a touch press is in flight
-    // or right after the long-press copy succeeded; keep desktop right-click intact.
+    // or right after the long-press copy triggered; keep desktop right-click intact.
     if (
       suppressContextMenuRef.current ||
       activePointerRef.current?.pointerType === "touch"
@@ -200,7 +240,13 @@ export function useLongPressCopy(
     onPointerLeave,
     onContextMenu,
     title: "長押しで店名をコピー",
-    userSelect: "none",
-    css: { WebkitTouchCallout: "none" },
+    // Disable text selection only on coarse-pointer (touch) devices so desktop users can still select text.
+    css: {
+      "@media (pointer: coarse)": {
+        userSelect: "none",
+        WebkitUserSelect: "none",
+        WebkitTouchCallout: "none",
+      },
+    },
   };
 }

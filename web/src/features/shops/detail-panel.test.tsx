@@ -53,6 +53,7 @@ describe("DetailPanel", () => {
   beforeEach(() => serveMealRecords([]));
   afterEach(() => {
     toaster.remove();
+    Reflect.deleteProperty(navigator, "clipboard");
     vi.restoreAllMocks();
   });
 
@@ -196,7 +197,7 @@ describe("DetailPanel", () => {
     });
     fireEvent.pointerDown(heading, {
       pointerId: 1,
-      pointerType: "touch",
+      pointerType: "mouse",
       button: 0,
     });
 

@@ -1,3 +1,4 @@
+import { ModalDialog } from "@/components/modal-dialog.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
 import {
   LONG_PRESS_MS,
@@ -17,6 +18,28 @@ function Target({ name }: { name?: string }) {
   );
 }
 
+const originalClipboard = Object.getOwnPropertyDescriptor(
+  navigator,
+  "clipboard",
+);
+const originalExecCommand = Object.getOwnPropertyDescriptor(
+  document,
+  "execCommand",
+);
+
+function restoreGlobals() {
+  if (originalClipboard) {
+    Object.defineProperty(navigator, "clipboard", originalClipboard);
+  } else {
+    Reflect.deleteProperty(navigator, "clipboard");
+  }
+  if (originalExecCommand) {
+    Object.defineProperty(document, "execCommand", originalExecCommand);
+  } else {
+    Reflect.deleteProperty(document, "execCommand");
+  }
+}
+
 describe("useLongPressCopy", () => {
   let writeText: ReturnType<typeof vi.fn>;
 
@@ -32,10 +55,11 @@ describe("useLongPressCopy", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    restoreGlobals();
     toaster.remove();
   });
 
-  it("copies the shop name and shows a toast after a 500ms press", async () => {
+  it("defers touch copy until pointerup (for iOS Safari user activation) and suppresses touch contextmenu", async () => {
     renderWithProviders(<Target name="中華そば 青葉" />);
     const heading = screen.getByRole("heading", { name: "中華そば 青葉" });
 
@@ -50,15 +74,20 @@ describe("useLongPressCopy", () => {
       await vi.advanceTimersByTimeAsync(LONG_PRESS_MS);
     });
 
+    // Not written yet while finger is still down; native contextmenu is blocked.
+    expect(writeText).not.toHaveBeenCalled();
+    expect(fireEvent.contextMenu(heading)).toBe(false);
+
+    fireEvent.pointerUp(heading, { pointerId: 1, pointerType: "touch" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
     expect(writeText).toHaveBeenCalledWith("中華そば 青葉");
     expect(screen.getByText("店名をコピーしました")).toBeInTheDocument();
-
-    // The native context menu fired right after a long press is suppressed.
-    const suppressed = !fireEvent.contextMenu(heading);
-    expect(suppressed).toBe(true);
   });
 
-  it("does not copy on a short press", async () => {
+  it("copies immediately on mouse long-press without blocking a subsequent right-click", async () => {
     renderWithProviders(<Target name="中華そば 青葉" />);
     const heading = screen.getByRole("heading", { name: "中華そば 青葉" });
 
@@ -70,9 +99,39 @@ describe("useLongPressCopy", () => {
       clientY: 10,
     });
     await act(async () => {
+      await vi.advanceTimersByTimeAsync(LONG_PRESS_MS);
+    });
+    fireEvent.pointerUp(heading, { pointerId: 1, pointerType: "mouse" });
+
+    expect(writeText).toHaveBeenCalledWith("中華そば 青葉");
+    expect(screen.getByText("店名をコピーしました")).toBeInTheDocument();
+
+    // A later right-click on desktop must still open the native menu.
+    fireEvent.pointerDown(heading, {
+      pointerId: 2,
+      pointerType: "mouse",
+      button: 2,
+      clientX: 10,
+      clientY: 10,
+    });
+    expect(fireEvent.contextMenu(heading)).toBe(true);
+  });
+
+  it("does not copy on a short press", async () => {
+    renderWithProviders(<Target name="中華そば 青葉" />);
+    const heading = screen.getByRole("heading", { name: "中華そば 青葉" });
+
+    fireEvent.pointerDown(heading, {
+      pointerId: 1,
+      pointerType: "touch",
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+    });
+    await act(async () => {
       await vi.advanceTimersByTimeAsync(LONG_PRESS_MS - 50);
     });
-    fireEvent.pointerUp(heading, { pointerId: 1 });
+    fireEvent.pointerUp(heading, { pointerId: 1, pointerType: "touch" });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
@@ -99,6 +158,7 @@ describe("useLongPressCopy", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LONG_PRESS_MS);
     });
+    fireEvent.pointerUp(heading, { pointerId: 1, pointerType: "touch" });
 
     expect(writeText).not.toHaveBeenCalled();
   });
@@ -124,39 +184,51 @@ describe("useLongPressCopy", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LONG_PRESS_MS);
     });
+    fireEvent.pointerUp(heading, { pointerId: 1, pointerType: "touch" });
 
     expect(writeText).not.toHaveBeenCalled();
   });
 
-  it("ignores secondary mouse buttons and leaves normal right-click menu intact", async () => {
-    renderWithProviders(<Target name="中華そば 青葉" />);
-    const heading = screen.getByRole("heading", { name: "中華そば 青葉" });
-
-    fireEvent.pointerDown(heading, {
-      pointerId: 1,
-      pointerType: "mouse",
-      button: 2,
-      clientX: 10,
-      clientY: 10,
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(LONG_PRESS_MS);
-    });
-
-    expect(writeText).not.toHaveBeenCalled();
-    const prevented = !fireEvent.contextMenu(heading);
-    expect(prevented).toBe(false);
-  });
-
-  it("falls back to execCommand when clipboard.writeText fails and toasts error if both fail", async () => {
+  it("falls back to execCommand inside ModalDialog without FocusTrap stealing focus, and toasts on total failure", async () => {
     writeText.mockRejectedValue(new Error("denied"));
-    const execCommand = vi.fn().mockReturnValue(true);
+    let focusedDuringCopy: Element | null = null;
+    let selectedTextareaValue: string | null = null;
+    const execCommand = vi.fn(() => {
+      focusedDuringCopy = document.activeElement;
+      if (document.activeElement instanceof HTMLTextAreaElement) {
+        selectedTextareaValue = document.activeElement.value;
+      }
+      return true;
+    });
     document.execCommand = execCommand;
 
-    renderWithProviders(<Target name="中華そば 青葉" />);
-    const heading = screen.getByRole("heading", { name: "中華そば 青葉" });
+    function DialogTarget() {
+      const props = useLongPressCopy("麺屋 フォーカス");
+      return (
+        <ModalDialog
+          open
+          onOpenChange={vi.fn()}
+          title={
+            <Box as="span" {...props}>
+              麺屋 フォーカス
+            </Box>
+          }
+        >
+          <input aria-label="入力欄" defaultValue="別の文字" />
+        </ModalDialog>
+      );
+    }
 
-    fireEvent.pointerDown(heading, {
+    renderWithProviders(<DialogTarget />);
+    // Ark/Zag dialog opens on the frame after mount.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    const input = screen.getByLabelText("入力欄");
+    input.focus();
+    const title = screen.getByText("麺屋 フォーカス");
+
+    fireEvent.pointerDown(title, {
       pointerId: 1,
       pointerType: "touch",
       button: 0,
@@ -164,18 +236,30 @@ describe("useLongPressCopy", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LONG_PRESS_MS);
     });
+    fireEvent.pointerUp(title, { pointerId: 1, pointerType: "touch" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
     expect(execCommand).toHaveBeenCalledWith("copy");
+    expect(focusedDuringCopy).toBeInstanceOf(HTMLTextAreaElement);
+    expect(selectedTextareaValue).toBe("麺屋 フォーカス");
+    expect(document.activeElement).toBe(input);
     expect(screen.getByText("店名をコピーしました")).toBeInTheDocument();
 
     toaster.remove();
     execCommand.mockReturnValue(false);
-    fireEvent.pointerDown(heading, {
+    fireEvent.pointerDown(title, {
       pointerId: 2,
       pointerType: "touch",
       button: 0,
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LONG_PRESS_MS);
+    });
+    fireEvent.pointerUp(title, { pointerId: 2, pointerType: "touch" });
+    await act(async () => {
+      await Promise.resolve();
     });
     expect(screen.getByText("店名をコピーできませんでした")).toBeInTheDocument();
   });
@@ -192,6 +276,7 @@ describe("useLongPressCopy", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LONG_PRESS_MS);
     });
+    fireEvent.pointerUp(heading, { pointerId: 1, pointerType: "touch" });
 
     expect(writeText).not.toHaveBeenCalled();
   });

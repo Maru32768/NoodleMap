@@ -972,6 +972,11 @@ describe("ShopEditModal shop with meal records", () => {
 });
 
 describe("ShopEditModal long-press copy", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, "clipboard");
+    vi.restoreAllMocks();
+  });
+
   it("copies the shop name when the modal title is long-pressed", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
@@ -983,7 +988,7 @@ describe("ShopEditModal long-press copy", () => {
     const title = screen.getByText("麺屋 ロングプレス");
     fireEvent.pointerDown(title, {
       pointerId: 1,
-      pointerType: "touch",
+      pointerType: "mouse",
       button: 0,
     });
 
@@ -1005,7 +1010,7 @@ describe("ShopEditModal long-press copy", () => {
     expect(title).not.toHaveAttribute("title");
     fireEvent.pointerDown(title, {
       pointerId: 1,
-      pointerType: "touch",
+      pointerType: "mouse",
       button: 0,
     });
     await new Promise((resolve) => setTimeout(resolve, 600));
