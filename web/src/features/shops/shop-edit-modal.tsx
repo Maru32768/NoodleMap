@@ -64,7 +64,6 @@ interface ShopEditDraft {
   name: string;
   nameKana?: string;
   address: string;
-  postalCode: string;
   lat: number;
   lng: number;
   googlePlaceId: string;
@@ -337,7 +336,6 @@ const FIELDS_WITH_INPUT: readonly UpdateShopField[] = [
   "nameKana",
   "lat",
   "lng",
-  "postalCode",
   "address",
   "openedAt",
   "closedAt",
@@ -393,7 +391,6 @@ function toUpdateCommand(
     nameKana: draft.nameKana ?? "",
     lat: draft.lat,
     lng: draft.lng,
-    postalCode: draft.postalCode,
     address: draft.address,
     openedAt: draft.openedAt,
     closedAt: draft.closedAt,
@@ -441,7 +438,6 @@ export function ShopEditModal({
     name: shop.name,
     nameKana: shop.nameKana ?? "",
     address: shop.address,
-    postalCode: shop.postalCode,
     lat: shop.lat,
     lng: shop.lng,
     googlePlaceId: shop.googlePlaceId ?? "",
@@ -896,17 +892,7 @@ export function ShopEditModal({
                   />
                 </FormField>
                 <FormField
-                  label={<FieldLabel>郵便番号</FieldLabel>}
-                  error={errorOf("postalCode")}
-                >
-                  <FormInput
-                    value={draft.postalCode}
-                    onChange={(v) => set("postalCode", v)}
-                    mono
-                    placeholder="000-0000"
-                  />
-                </FormField>
-                <FormField
+                  gridColumn="span 2"
                   label={<FieldLabel>Google Place ID</FieldLabel>}
                   error={errorOf("googlePlaceId")}
                 >

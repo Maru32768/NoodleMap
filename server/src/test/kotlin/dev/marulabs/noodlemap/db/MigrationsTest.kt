@@ -399,6 +399,26 @@ class MigrationsTest {
     }
 
     @Test
+    fun `00023 drops postal_code while keeping shop data and triggers`() {
+        withPooledDb { conn ->
+            migrate(conn, loadMigrations().filter { it.version <= 22 })
+            conn.createStatement().use { st ->
+                st.executeUpdate(
+                    "INSERT INTO shops (id, name, lat, lng, postal_code, address, public_note) VALUES ('s1', '麺屋', 35.6, 139.7, '160-0022', '東京都新宿区', '醤油')",
+                )
+            }
+
+            migrate(conn, loadMigrations())
+
+            conn.strings("SELECT name FROM pragma_table_info('shops') WHERE name = 'postal_code'") shouldBe emptyList()
+            conn.strings("SELECT id || '|' || name || '|' || address || '|' || public_note FROM shops") shouldBe
+                listOf("s1|麺屋|東京都新宿区|醤油")
+            conn.strings("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'shops'") shouldBe
+                listOf("update_shops_modtime")
+        }
+    }
+
+    @Test
     fun `failed migration rolls back its statements and is not recorded`() {
         withDb { conn ->
             val broken = Migration(1, listOf("CREATE TABLE half_done (id TEXT)", "NOT VALID SQL"), useTransaction = true)

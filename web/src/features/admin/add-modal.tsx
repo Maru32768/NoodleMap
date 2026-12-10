@@ -43,7 +43,6 @@ const FIELDS_WITH_INPUT: readonly AddShopField[] = [
   "name",
   "nameKana",
   "address",
-  "postalCode",
   "googlePlaceId",
   "lat",
   "lng",
@@ -137,7 +136,6 @@ export function AddModal({
   const [draft, setDraft] = useState<AddDraft>(() => ({
     name: "",
     address: "",
-    postalCode: "",
     lat: initialLatLng?.lat ?? 0,
     lng: initialLatLng?.lng ?? 0,
     googlePlaceId: "",
@@ -194,7 +192,6 @@ export function AddModal({
     clearErrors([
       ...(res.name ? (["name", "nameKana"] as const) : []),
       "address",
-      "postalCode",
       "lat",
       "lng",
       "googlePlaceId",
@@ -206,7 +203,6 @@ export function AddModal({
       name: res.name || d.name,
       nameKana: res.name ? undefined : d.nameKana,
       address: res.address,
-      postalCode: res.postalCode,
       lat: res.lat,
       lng: res.lng,
       googlePlaceId: res.placeId,
@@ -516,17 +512,7 @@ export function AddModal({
                 />
               </FormField>
               <FormField
-                label={<FieldLabel>郵便番号</FieldLabel>}
-                error={errorOf("postalCode")}
-              >
-                <FormInput
-                  value={draft.postalCode}
-                  onChange={(v) => set("postalCode", v)}
-                  mono
-                  placeholder="000-0000"
-                />
-              </FormField>
-              <FormField
+                gridColumn="span 2"
                 label={<FieldLabel>Google Place ID</FieldLabel>}
                 error={errorOf("googlePlaceId")}
               >

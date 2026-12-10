@@ -82,7 +82,6 @@ function StubPlaceFinder({
           placeId: "new-place",
           name: "麺処 しんき",
           address: "東京都世田谷区",
-          postalCode: "",
           lat: near!.lat,
           lng: near!.lng,
           closed: false,

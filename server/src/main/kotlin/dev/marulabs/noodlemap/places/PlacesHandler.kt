@@ -106,7 +106,6 @@ class PlacesHandler(
             PlaceDetails(
                 placeId = place.id,
                 name = place.displayName?.text.orEmpty(),
-                postalCode = place.addressComponents.firstOrNull { "postal_code" in it.types }?.shortText.orEmpty(),
                 address = normalizeAddress(place.formattedAddress.orEmpty()),
                 lat = place.location.latitude,
                 lng = place.location.longitude,
@@ -162,7 +161,7 @@ class PlacesHandler(
         private const val LOCATION_BIAS_RADIUS_M = 300.0
         private const val AUTOCOMPLETE_FIELDS =
             "suggestions.placePrediction.placeId,suggestions.placePrediction.text,suggestions.placePrediction.structuredFormat"
-        private const val DETAILS_FIELDS = "id,displayName,formattedAddress,addressComponents,location,businessStatus"
+        private const val DETAILS_FIELDS = "id,displayName,formattedAddress,location,businessStatus"
         // Not \S: in Java that also matches the full-width space U+3000.
         private val LEADING_POSTAL_CODE = Regex("^〒[0-9０-９\\-－]+[\\s　]+")
 
@@ -204,13 +203,9 @@ private data class Place(
     val id: String,
     val displayName: LocalizedText? = null,
     val formattedAddress: String? = null,
-    val addressComponents: List<AddressComponent> = emptyList(),
     val location: LatLng,
     val businessStatus: String? = null,
 )
-
-@Serializable
-private data class AddressComponent(val shortText: String? = null, val types: List<String> = emptyList())
 
 @Serializable
 private data class LatLng(val latitude: Double, val longitude: Double)

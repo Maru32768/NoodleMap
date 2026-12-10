@@ -144,8 +144,6 @@ class PlacesApiTest {
         """
         {"id":"ChIJ_abc-1","displayName":{"text":"ラーメン太郎","languageCode":"ja"},
          "formattedAddress":"日本、〒160-0022 東京都新宿区新宿３丁目１−１",
-         "addressComponents":[{"longText":"東京都","shortText":"東京都","types":["administrative_area_level_1"]},
-                              {"longText":"160-0022","shortText":"160-0022","types":["postal_code"]}],
          "location":{"latitude":35.69,"longitude":139.70},"businessStatus":"CLOSED_PERMANENTLY"}
         """,
     ).use { google ->
@@ -154,13 +152,13 @@ class PlacesApiTest {
 
             res.status shouldBe HttpStatusCode.OK
             res.body<PlaceDetails>() shouldBe PlaceDetails(
-                placeId = "ChIJ_abc-1", name = "ラーメン太郎", postalCode = "160-0022",
+                placeId = "ChIJ_abc-1", name = "ラーメン太郎",
                 address = "東京都新宿区新宿３丁目１−１", lat = 35.69, lng = 139.70, closed = true,
             )
             val req = google.requests.single()
             req.method shouldBe "GET"
             req.uri shouldBe "/v1/places/ChIJ_abc-1?sessionToken=tok-1&languageCode=ja&regionCode=JP"
-            req.headers["x-goog-fieldmask"] shouldBe "id,displayName,formattedAddress,addressComponents,location,businessStatus"
+            req.headers["x-goog-fieldmask"] shouldBe "id,displayName,formattedAddress,location,businessStatus"
         }
     }
 

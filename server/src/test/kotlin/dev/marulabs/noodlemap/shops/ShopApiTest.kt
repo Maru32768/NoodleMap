@@ -721,4 +721,17 @@ class ShopApiTest {
             it.body<ErrorBody>().type shouldBe ErrorType.PERMISSION_DENIED
         }
     }
+
+    @Test
+    fun `legacy postalCode field in add and update payloads is ignored`() = testApp { t ->
+        val admin = t.adminToken()
+        val addJson = """{"name":"麺屋","lat":35.6,"lng":139.7,"postalCode":"160-0022","address":"東京都新宿区","category":"ramen","tagIds":[]}"""
+        val added = client.postJson("/api/v1/auth/shops", addJson, admin)
+        added.status shouldBe HttpStatusCode.OK
+        val shop = added.body<Shop>()
+
+        val updateJson = """{"name":"麺屋2","lat":35.6,"lng":139.7,"postalCode":"100-0001","address":"東京都千代田区","category":"ramen","tagIds":[]}"""
+        client.putJson("/api/v1/auth/shops/${shop.id}", updateJson, admin).status shouldBe HttpStatusCode.OK
+        client.shops().single().address shouldBe "東京都千代田区"
+    }
 }

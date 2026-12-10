@@ -12,8 +12,6 @@ public data class PlaceDetails(
   public val placeId: String,
   @SerialName("name")
   public val name: String,
-  @SerialName("postalCode")
-  public val postalCode: String,
   /**
    * Formatted address without the leading country name and postal code.
    */

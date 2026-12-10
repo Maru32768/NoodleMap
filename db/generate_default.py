@@ -27,12 +27,12 @@ def import_seed(connection):
                     raise ValueError(f"Invalid CLOSED value: {closed}")
                 connection.execute(
                     """INSERT INTO shops
-                       (id, name, lat, lng, postal_code, address, google_place_id,
+                       (id, name, lat, lng, address, google_place_id,
                         closed_at, category, created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         str(UUID(row["ID"])), row["NAME"], float(row["LAT"]),
-                        float(row["LNG"]), row["POSTAL_CODE"], row["ADDRESS"],
+                        float(row["LNG"]), row["ADDRESS"],
                         row["GOOGLE_PLACE_ID"].strip() or None,
                         SEED_TIMESTAMP if closed == "TRUE" else None, category,
                         SEED_TIMESTAMP, SEED_TIMESTAMP,

@@ -223,7 +223,6 @@ describe("shopUpdateOf", () => {
       name: "店",
       lat: shop.lat,
       lng: shop.lng,
-      postalCode: shop.postalCode,
       address: shop.address,
       // updateShop clears these two when they are missing.
       openedAt: "2020-01-01",

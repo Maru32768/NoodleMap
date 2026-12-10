@@ -20,7 +20,6 @@ const UNNAMED_FIELD_NAMES: Partial<Record<UpdateShopField, string>> = {
   temporaryClosure: "臨時休業",
   lat: "緯度",
   lng: "経度",
-  postalCode: "郵便番号",
   address: "住所",
   category: "カテゴリ",
 };

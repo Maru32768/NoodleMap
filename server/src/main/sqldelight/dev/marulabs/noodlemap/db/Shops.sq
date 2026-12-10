@@ -4,7 +4,6 @@ CREATE TABLE shops (
     name            TEXT NOT NULL,
     lat             REAL NOT NULL,
     lng             REAL NOT NULL,
-    postal_code     TEXT NOT NULL,
     address         TEXT NOT NULL,
     google_place_id TEXT UNIQUE,
     created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -30,7 +29,6 @@ SELECT r.id,
        r.name_kana,
        r.lat,
        r.lng,
-       r.postal_code,
        r.address,
        r.opened_at,
        r.closed_at,
@@ -45,8 +43,8 @@ SELECT r.id,
 FROM shops r;
 
 insertShop:
-INSERT INTO shops (id, name, name_kana, lat, lng, postal_code, address, opened_at, closed_at, google_place_id, category, wish_level, public_note)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO shops (id, name, name_kana, lat, lng, address, opened_at, closed_at, google_place_id, category, wish_level, public_note)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 updateShop:
 UPDATE shops
@@ -55,7 +53,6 @@ SET name            = :name,
     name_kana       = NULLIF(COALESCE(:nameKana, name_kana), ''),
     lat             = :lat,
     lng             = :lng,
-    postal_code     = :postalCode,
     address         = :address,
     opened_at       = :openedAt,
     closed_at       = :closedAt,

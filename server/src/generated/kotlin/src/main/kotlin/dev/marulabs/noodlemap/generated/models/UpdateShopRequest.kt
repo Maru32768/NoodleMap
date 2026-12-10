@@ -20,8 +20,6 @@ public data class UpdateShopRequest(
   public val lat: Double,
   @SerialName("lng")
   public val lng: Double,
-  @SerialName("postalCode")
-  public val postalCode: String,
   @SerialName("address")
   public val address: String,
   @SerialName("openedAt")

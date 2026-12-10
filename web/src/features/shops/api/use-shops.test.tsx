@@ -23,7 +23,6 @@ const addCommand = {
   name: "新しい店",
   lat: 35.7,
   lng: 139.7,
-  postalCode: "160-0022",
   address: "東京都新宿区",
   category: "udon" as const,
   tagIds: [],

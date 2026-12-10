@@ -47,8 +47,6 @@ public data class Shop(
    */
   @SerialName("businessHours")
   public val businessHours: BusinessHours? = null,
-  @SerialName("postalCode")
-  public val postalCode: String,
   @SerialName("address")
   public val address: String,
   /**

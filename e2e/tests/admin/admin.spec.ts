@@ -274,7 +274,6 @@ test("admin fills the add form from a Google Place search", async ({ page }) => 
       json: {
         placeId: "e2e-place",
         name: "麺屋テスト",
-        postalCode: "100-0005",
         address: "東京都千代田区丸の内１丁目",
         lat: 35.6812,
         lng: 139.7671,
@@ -292,7 +291,6 @@ test("admin fills the add form from a Google Place search", async ({ page }) => 
 
   await expect(dialog.locator('label:has-text("店名") + input')).toHaveValue("麺屋テスト");
   await expect(dialog.locator('label:has-text("住所") + input')).toHaveValue("東京都千代田区丸の内１丁目");
-  await expect(dialog.locator('label:has-text("郵便番号") + input')).toHaveValue("100-0005");
   await expect(dialog.locator('label:has-text("Google Place ID") + input')).toHaveValue("e2e-place");
   await expect(dialog.locator('label:has-text("緯度") + input')).toHaveValue("35.6812");
   // The details call closes the autocomplete billing session it belongs to.

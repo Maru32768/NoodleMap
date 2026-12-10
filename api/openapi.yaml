@@ -1300,7 +1300,6 @@ components:
         - nameKana
         - lat
         - lng
-        - postalCode
         - address
         - openedAt
         - closedAt
@@ -1330,7 +1329,6 @@ components:
         - name
         - lat
         - lng
-        - postalCode
         - address
         - category
         - tagIds
@@ -1345,8 +1343,6 @@ components:
         lng:
           type: number
           format: double
-        postalCode:
-          type: string
         address:
           type: string
         openedAt:
@@ -1955,7 +1951,6 @@ components:
       required:
         - placeId
         - name
-        - postalCode
         - address
         - lat
         - lng
@@ -1964,8 +1959,6 @@ components:
         placeId:
           type: string
         name:
-          type: string
-        postalCode:
           type: string
         address:
           type: string
@@ -2096,7 +2089,6 @@ components:
         - name
         - lat
         - lng
-        - postalCode
         - address
         - eaten
         - favorite
@@ -2132,8 +2124,6 @@ components:
           allOf:
             - $ref: '#/components/schemas/BusinessHours'
           description: 営業時間. Absent when unknown (営業時間不明).
-        postalCode:
-          type: string
         address:
           type: string
         googlePlaceId:
@@ -2376,7 +2366,6 @@ components:
         - nameKana
         - lat
         - lng
-        - postalCode
         - address
         - openedAt
         - closedAt
@@ -2408,7 +2397,6 @@ components:
         - name
         - lat
         - lng
-        - postalCode
         - address
         - category
         - tagIds
@@ -2424,8 +2412,6 @@ components:
         lng:
           type: number
           format: double
-        postalCode:
-          type: string
         address:
           type: string
         openedAt:

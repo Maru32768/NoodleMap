@@ -130,7 +130,6 @@ test("applies the chosen proposals from a validated file and leaves the rest of 
     rate: 72,
     lat: before.lat,
     lng: before.lng,
-    postalCode: before.postalCode,
     googlePlaceId: before.googlePlaceId,
     mealRecordCount: 1,
     links: [{ type: "tabelog", url: tabelog }],

@@ -48,7 +48,6 @@ union AddShopField {
   "nameKana",
   "lat",
   "lng",
-  "postalCode",
   "address",
   "openedAt",
   "closedAt",
@@ -82,7 +81,6 @@ union UpdateShopField {
   "nameKana",
   "lat",
   "lng",
-  "postalCode",
   "address",
   "openedAt",
   "closedAt",
@@ -413,7 +411,6 @@ model Shop {
   @doc("営業時間. Absent when unknown (営業時間不明).")
   businessHours?: BusinessHours;
 
-  postalCode: string;
   address: string;
 
   @doc("Google Places place id. Absent when the shop was entered by hand.")
@@ -742,7 +739,6 @@ model AddShopRequest {
   nameKana?: string;
   lat: float64;
   lng: float64;
-  postalCode: string;
   address: string;
   openedAt?: string;
   closedAt?: string;
@@ -779,7 +775,6 @@ model UpdateShopRequest {
 
   lat: float64;
   lng: float64;
-  postalCode: string;
   address: string;
   openedAt?: string;
   closedAt?: string;
@@ -828,7 +823,6 @@ model PlaceSuggestionsResponse {
 model PlaceDetails {
   placeId: string;
   name: string;
-  postalCode: string;
 
   @doc("Formatted address without the leading country name and postal code.")
   address: string;

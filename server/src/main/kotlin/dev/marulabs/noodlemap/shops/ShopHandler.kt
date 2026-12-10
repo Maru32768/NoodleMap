@@ -184,7 +184,7 @@ class ShopHandler(
         db.transaction {
             rejectingDuplicatePlaceId {
                 db.shopsQueries.insertShop(
-                    shopId, req.name, nameKana, req.lat, req.lng, req.postalCode, req.address,
+                    shopId, req.name, nameKana, req.lat, req.lng, req.address,
                     ShopDate.encode(req.openedAt), ShopDate.encode(req.closedAt), googlePlaceId, req.category.value,
                     wishLevel?.value, publicNote,
                 )
@@ -200,7 +200,7 @@ class ShopHandler(
                 id = shopId.toString(), name = req.name, nameKana = nameKana, lat = req.lat, lng = req.lng,
                 openedAt = ShopDate.encode(req.openedAt), closedAt = ShopDate.encode(req.closedAt),
                 temporaryClosure = temporaryClosure, businessHours = businessHours,
-                postalCode = req.postalCode, address = req.address, googlePlaceId = googlePlaceId,
+                address = req.address, googlePlaceId = googlePlaceId,
                 nearestStation = Stations.nearest(req.lat, req.lng),
                 eaten = false, favorite = false, mealRecordCount = 0, wishLevel = wishLevel?.value,
                 publicNote = publicNote, category = req.category,
@@ -241,7 +241,7 @@ class ShopHandler(
             // in a deferred WAL transaction can fail with SQLITE_BUSY_SNAPSHOT under contention.
             val updated = rejectingDuplicatePlaceId {
                 db.shopsQueries.updateShop(
-                    req.name, nameKana, req.lat, req.lng, req.postalCode, req.address,
+                    req.name, nameKana, req.lat, req.lng, req.address,
                     ShopDate.encode(req.openedAt), ShopDate.encode(req.closedAt), googlePlaceId, req.category.value,
                     wishLevel, publicNote, shopId,
                 ).value
@@ -313,7 +313,7 @@ class ShopHandler(
                     TemporaryClosure(startsOn = it, reopensOn = r.temporary_closure_reopens_on)
                 },
                 businessHours = BusinessHoursColumn.decode(r.business_hours),
-                postalCode = r.postal_code, address = r.address, googlePlaceId = r.google_place_id,
+                address = r.address, googlePlaceId = r.google_place_id,
                 nearestStation = Stations.nearest(r.lat, r.lng),
                 eaten = mealRecordCount > 0, rate = r.rate, favorite = isFavorite(r.rate),
                 mealRecordCount = mealRecordCount, wishLevel = r.wish_level, publicNote = r.public_note,

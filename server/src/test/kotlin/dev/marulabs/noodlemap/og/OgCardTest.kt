@@ -14,7 +14,7 @@ class OgCardTest {
     private val tag = Tag(id = "t1", label = "家系", slug = "iekei", color = "#8c2e21", sortOrder = 0)
     private val shop = Shop(
         id = "0f8e5d0c-1111-4222-8333-444455556666", name = "麺屋", lat = 35.0, lng = 139.0,
-        postalCode = "160-0023", address = "日本、〒160-0023 東京都新宿区西新宿1-1", googlePlaceId = "p",
+        address = "日本、〒160-0023 東京都新宿区西新宿1-1", googlePlaceId = "p",
         eaten = true, rate = 70.0, favorite = false, mealRecordCount = 3, category = CategorySlug.RAMEN, tags = listOf(tag), links = emptyList(),
     )
 
@@ -51,7 +51,7 @@ class OgCardTest {
         hash(shop) shouldBe hash(shop.copy())
         hash(shop).length shouldBe 16
         // Inputs the image does not show do not change it.
-        hash(shop) shouldBe hash(shop.copy(lat = 1.0, nameKana = "めんや", postalCode = "000-0000", address = "東京都新宿区歌舞伎町"))
+        hash(shop) shouldBe hash(shop.copy(lat = 1.0, nameKana = "めんや", address = "東京都新宿区歌舞伎町"))
         // Rates drawn with the same hearts (70 and 79 are both 3.5) keep the hash.
         hash(shop) shouldBe hash(shop.copy(rate = 79.0))
         // 気になる度 is not drawn for an eaten shop.

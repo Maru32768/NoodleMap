@@ -31,7 +31,6 @@ export function makeShop(overrides: Partial<ApiShop> = {}): Shop {
     name: "麺屋 まる",
     lat: 35.6895,
     lng: 139.7005,
-    postalCode: "160-0022",
     address: "東京都新宿区新宿3-1-1",
     eaten,
     rate,

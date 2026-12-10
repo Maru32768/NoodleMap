@@ -174,12 +174,12 @@ fun addShopRequest(
     openedAt: String? = null,
     closedAt: String? = null,
 ) = AddShopRequest(
-    name = "Ramen Taro", lat = 35.0, lng = 139.0, postalCode = "100-0001", address = "Tokyo",
+    name = "Ramen Taro", lat = 35.0, lng = 139.0, address = "Tokyo",
     openedAt = openedAt, closedAt = closedAt, googlePlaceId = placeId, category = CategorySlug.RAMEN, tagIds = tagIds,
 )
 
 fun AddShopRequest.toUpdate(tagIds: List<String> = this.tagIds) =
     UpdateShopRequest(
-        name = name, nameKana = nameKana, lat = lat, lng = lng, postalCode = postalCode, address = address, openedAt = openedAt, closedAt = closedAt,
+        name = name, nameKana = nameKana, lat = lat, lng = lng, address = address, openedAt = openedAt, closedAt = closedAt,
         googlePlaceId = googlePlaceId, category = category, tagIds = tagIds, links = links,
     )

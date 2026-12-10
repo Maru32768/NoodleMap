@@ -15,8 +15,6 @@ public enum class UpdateShopField(
   LAT("lat"),
   @SerialName("lng")
   LNG("lng"),
-  @SerialName("postalCode")
-  POSTAL_CODE("postalCode"),
   @SerialName("address")
   ADDRESS("address"),
   @SerialName("openedAt")

@@ -20,7 +20,6 @@ const place: FindResult = {
   placeId: "picked-place",
   name: "麺屋ピック",
   address: "東京都千代田区丸の内１丁目",
-  postalCode: "100-0005",
   lat: 35.6812,
   lng: 139.7671,
   closed: false,

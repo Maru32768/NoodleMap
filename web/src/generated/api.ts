@@ -433,7 +433,7 @@ export interface components {
             fieldErrors?: components["schemas"]["AddShopFieldError"][];
         };
         /** @enum {string} */
-        AddShopField: "name" | "nameKana" | "lat" | "lng" | "postalCode" | "address" | "openedAt" | "closedAt" | "temporaryClosure" | "businessHours" | "googlePlaceId" | "category" | "tagIds" | "links" | "wishLevel" | "publicNote";
+        AddShopField: "name" | "nameKana" | "lat" | "lng" | "address" | "openedAt" | "closedAt" | "temporaryClosure" | "businessHours" | "googlePlaceId" | "category" | "tagIds" | "links" | "wishLevel" | "publicNote";
         AddShopFieldError: {
             field: components["schemas"]["AddShopField"];
             type: components["schemas"]["FieldErrorType"];
@@ -446,7 +446,6 @@ export interface components {
             lat: number;
             /** Format: double */
             lng: number;
-            postalCode: string;
             address: string;
             openedAt?: string;
             closedAt?: string;
@@ -735,7 +734,6 @@ export interface components {
         PlaceDetails: {
             placeId: string;
             name: string;
-            postalCode: string;
             /** @description Formatted address without the leading country name and postal code. */
             address: string;
             /** Format: double */
@@ -811,7 +809,6 @@ export interface components {
             temporaryClosure?: components["schemas"]["TemporaryClosure"];
             /** @description 営業時間. Absent when unknown (営業時間不明). */
             businessHours?: components["schemas"]["BusinessHours"];
-            postalCode: string;
             address: string;
             /** @description Google Places place id. Absent when the shop was entered by hand. */
             googlePlaceId?: string;
@@ -923,7 +920,7 @@ export interface components {
             fieldErrors?: components["schemas"]["UpdateShopFieldError"][];
         };
         /** @enum {string} */
-        UpdateShopField: "name" | "nameKana" | "lat" | "lng" | "postalCode" | "address" | "openedAt" | "closedAt" | "temporaryClosure" | "businessHours" | "googlePlaceId" | "category" | "eaten" | "rate" | "tagIds" | "links" | "wishLevel" | "publicNote";
+        UpdateShopField: "name" | "nameKana" | "lat" | "lng" | "address" | "openedAt" | "closedAt" | "temporaryClosure" | "businessHours" | "googlePlaceId" | "category" | "eaten" | "rate" | "tagIds" | "links" | "wishLevel" | "publicNote";
         UpdateShopFieldError: {
             field: components["schemas"]["UpdateShopField"];
             type: components["schemas"]["FieldErrorType"];
@@ -937,7 +934,6 @@ export interface components {
             lat: number;
             /** Format: double */
             lng: number;
-            postalCode: string;
             address: string;
             openedAt?: string;
             closedAt?: string;

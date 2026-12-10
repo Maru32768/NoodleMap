@@ -209,7 +209,6 @@ export function shopUpdateOf(
     name: shop.name,
     lat: shop.lat,
     lng: shop.lng,
-    postalCode: shop.postalCode,
     address: shop.address,
     openedAt: shop.openedAt,
     closedAt: shop.closedAt,

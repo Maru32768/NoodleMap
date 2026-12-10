@@ -79,7 +79,7 @@ class DatabaseTest {
             buildDatabase(ds)
             ds.connection.use { c ->
                 c.createStatement().use {
-                    it.executeUpdate("INSERT INTO shops (id, name, lat, lng, postal_code, address) VALUES ('s1', 'a', 0, 0, '', '')")
+                    it.executeUpdate("INSERT INTO shops (id, name, lat, lng, address) VALUES ('s1', 'a', 0, 0, '')")
                     it.executeUpdate("INSERT INTO shop_images (id, shop_id, path) VALUES ('i1', 's1', 'a.jpg'), ('i2', 's1', 'b.jpg')")
                 }
             }
