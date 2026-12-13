@@ -160,9 +160,9 @@ APIキーは呼び出し元が環境変数`BRAVE_SEARCH_API_KEY`で渡す。隔�
 
 ### Xプロフィールの事前取得
 
-`fetch-x-profiles.mjs`は、`batch.json`の各店にある既存の`twitter`リンクと`candidates.twitter`からハンドルを集め、X API v2(`GET /2/users/by`、`expansions=pinned_tweet_id`)でプロフィールと固定ポストを最大100件ずつまとめて取得する。複数の店が同じハンドルを持つ場合は重複を除いて1回だけ問い合わせ、1チャンクごとに揃った店の分を`x-profiles/<店舗ID>.json`へ書き出すため、途中で止まっても同じ引数で再実行すれば未取得の店から再開できる。
+`fetch-x-profiles.mjs`は、`batch.json`の各店にある既存の`twitter`リンクと`candidates.twitter`からハンドルを集め、X API v2(`GET /2/users/by`、`expansions=pinned_post_id`)でプロフィールと固定ポストを最大100件ずつまとめて取得する。複数の店が同じハンドルを持つ場合は重複を除いて1回だけ問い合わせ、1チャンクごとに揃った店の分を一時ファイル経由で`x-profiles/<店舗ID>.json`へ原子的に書き出すため、途中で止まっても同じ引数で再実行すれば未取得の店から再開できる。HTTP 200に再試行可能な部分エラー(`internal-error`等)が含まれた店は書き出さずに終了するため、再実行でやり直せる。
 
-プロフィールや固定ポストの本文はWeb由来の自由文字列なので、`batch.json`には入れず`x-profiles/<店舗ID>.json`へ分ける。オーケストレーターはこのファイルを読まず、パスだけを`shop-researcher`へ渡し、`shop-researcher`だけがReadで読んで隔離データとして扱う。トークンは信頼する側で環境変数`BEARER_TOKEN`として渡し、隔離環境には持ち込まない(`check-isolation.mjs`も`BEARER_TOKEN`と`X_API_*`を拒否する)。初期投入には専用のトークンと利用上限を用意し、完了後にトークンを失効させ、手元の`x-profiles/`も検証後に削除する。
+プロフィールや固定ポストの本文はWeb由来の自由文字列なので、`batch.json`には入れず`x-profiles/<店舗ID>.json`へ分ける。オーケストレーターはこのファイルを読まず、パスだけを`shop-researcher`へ渡し、`shop-researcher`だけがReadで読んで隔離データとして扱う。トークンは信頼する側で環境変数`BEARER_TOKEN`として渡し、隔離環境には持ち込まない(`check-isolation.mjs`も`BEARER_TOKEN`･`X_BEARER_TOKEN`･`X_API_*`を大文字小文字を区別せず拒否する)。初期投入には専用のトークンと利用上限を用意し、完了後にトークンを失効させ、手元の`x-profiles/`も検証後に削除する。
 
 ### 隔離環境の条件
 
@@ -170,7 +170,7 @@ APIキーは呼び出し元が環境変数`BRAVE_SEARCH_API_KEY`で渡す。隔�
 |------|------|
 | Claude Code のプロセスごとコンテナか VM の中で動かす | [Claude Code の sandbox](https://code.claude.com/docs/en/sandboxing) は Bash などのコマンドだけが対象で、既定では `~/.ssh` なども読める。ネイティブの Windows では効かない |
 | 中に置くのは`.claude/skills/shop-research/`、`.claude/agents/shop-researcher.md`、`batch.json`、`x-profiles/`、結果の出力先だけ | 注入された指示で読めるものを、公開情報に限る |
-| 認証情報は Claude 自身のものだけにし、利用上限を設定する | 本番のセッション、GitHub、AWS、R2、Google の鍵を置かない。`check-isolation.mjs` が環境変数名と既知のファイルを確認する |
+| 認証情報は環境変数で渡すClaude自身のAPIキーだけにし、利用上限を設定する。`~/.claude/.credentials.json`などの資格情報ファイルは置かず、`/proc`への`Read`を拒否する | `shop-researcher`は`Read`を持つため、資格情報ファイルや`/proc/*/environ`から鍵を読んで外部URLへ載せる経路を塞ぐ。本番のセッション、GitHub、AWS、R2、Google、X APIの鍵を置かない。`check-isolation.mjs`が環境変数名と既知のファイルを確認する |
 | LAN とクラウドのメタデータ URL へ出られないようにする | 内部のサービスへの到達を防ぐ |
 | 1回の実行ごとに環境を破棄する | 途中で書き換えられたファイルを次回へ持ち越さない |
 | 持ち出すのは結果の出力先だけにする | 実行ファイルを信頼する側へ持ち込まない |
@@ -203,10 +203,10 @@ node scripts/enrichment/export-batch.mjs --out batch.json --batch 7
 node scripts/enrichment/search-candidates.mjs --batch batch.json --out batch.json
 ```
 
-Xの候補や既存リンクのプロフィールと固定ポストを事前取得する(｢Xプロフィールの事前取得｣)。`BEARER_TOKEN`を環境変数で渡す(1Passwordのvault`x-api`から渡す例)。
+Xの候補や既存リンクのプロフィールと固定ポストを事前取得する(｢Xプロフィールの事前取得｣)。`BEARER_TOKEN`を環境変数で渡す。
 
 ```bash
-op-run x-api -- node scripts/enrichment/fetch-x-profiles.mjs --batch batch.json --out x-profiles
+node scripts/enrichment/fetch-x-profiles.mjs --batch batch.json --out x-profiles
 ```
 
 隔離環境にSkill、サブエージェント、`batch.json`、`x-profiles/`を渡す。researchインスタンスのClaude Codeは`--setting-sources user`で起動し、作業ディレクトリの`.claude/skills`と`.claude/agents`を読まないので、Skillとサブエージェントは隔離環境のユーザーの`~/.claude`に置く。次のコマンドはWindowsのGit Bashで実行する(Windows PowerShell 5.1のパイプはバイナリを書き換えるので、tarのアーカイブが壊れる)。
@@ -266,8 +266,8 @@ node scripts/enrichment/export-batch.mjs --out batch.json --batch 7 --skip-resea
 |-------------|-------------|
 | ページの指示でコマンド実行やファイルの改ざんをさせる | `shop-researcher` には Write も Bash もない。[サブエージェントの `tools`](https://code.claude.com/docs/en/sub-agents) はツールを制限する。Skill の `allowed-tools` は事前承認だけで制限にならないので、使っていない |
 | 検索結果の文字列で、`batch.json`を読むオーケストレーターに指示する | 候補は信頼する側のスクリプトが選んだURLだけにする。SNSは正規形のアカウント、公式サイトは40文字以内のホスト名と、短いASCIIのパスかトップで、タイトルや説明文は入れない。X APIから取得したプロフィール本文や固定ポストは`batch.json`へ混ぜず`x-profiles/<店舗ID>.json`へ分け、オーケストレーターは読まない |
-| 調査した店の内容で別の店の結果を歪める | 店ごとに新しいサブエージェントを使い、文脈を共有しない |
-| 秘密情報を外部へ送らせる | 環境に秘密情報を置かない。`batch.json` は店名、住所、日付、タグ、リンクだけを `SELECT` する。評価、気になる度、座標、食事記録は含めない |
+| 調査した店の内容で別の店の結果を歪める | 店ごとに新しいサブエージェントを使い、文脈を共有しない。`shop-researcher`にはWriteもBashも無く、他店の結果ファイルを書き換えられない(`Read`の許可範囲を当該ファイルのみにする制約はプロンプト側だが、環境内にあるのは公開情報のみ) |
+| 秘密情報を外部へ送らせる | 環境に本番の秘密情報や資格情報ファイルを置かず、`/proc`への`Read`を拒否する。`batch.json`は店名、住所、日付、タグ、リンクだけを`SELECT`する。評価、気になる度、座標、食事記録は含めない |
 | フィッシングサイトをリンクとして提案させる | リンク種別ごとにドメインと形式を検証する。公式、予約、その他のリンクには `link_needs_review` を付ける。食べログのリンク以外の提案は、項目を問わず個別確認にする |
 | 証拠の出所を偽る | 項目ごとに認める `sourceKind` を決め、ドメインと照合する。`tabelog.com` の証拠は `tabelog` だけで、`link.tabelog` にしか使えない。グルメサイトと地図の証拠は種類を問わず拒否する。臨時休業は公式の証拠だけを、閉店日は公式の証拠と地域のニュースの記事だけを認める |
 | 文字列で確認者を欺く | 制御文字、双方向文字、ゼロ幅文字を拒否する。店名、ラベル、メモの URL を拒否する |

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
@@ -8,8 +8,15 @@ import { canonicalLinkUrl, parseBatch, todayInJapan } from '../../.claude/skills
 const ENDPOINT = 'https://api.x.com/2/users/by';
 // X API v2 /2/users/by accepts at most 100 usernames per request.
 const MAX_USERNAMES_PER_REQUEST = 100;
-const USER_FIELDS = 'description,entities,location,name,pinned_tweet_id,url,username,created_at';
-const TWEET_FIELDS = 'created_at,entities,text,note_tweet';
+const USER_FIELDS = 'description,entities,location,name,pinned_post_id,url,username,created_at';
+const POST_FIELDS = 'created_at,entities,text,note_post';
+// Permanent per-handle errors from X API v2 that mean the account cannot be fetched on retry.
+const PERMANENT_ERROR_TYPES = new Set([
+  'https://api.x.com/2/problems/resource-not-found',
+  'https://api.x.com/2/problems/not-authorized-for-resource',
+  'https://api.x.com/2/problems/resource-unauthorized',
+  'https://api.x.com/2/problems/disallowed-resource',
+]);
 
 /** Extracts the canonical handle (without @) from an X/Twitter account URL, or null. */
 export function handleFromXUrl(raw) {
@@ -57,8 +64,9 @@ function extractUrls(entities) {
 
 const datePrefix = (timestamp) => (typeof timestamp === 'string' && /^\d{4}-\d{2}-\d{2}/.test(timestamp) ? timestamp.slice(0, 10) : null);
 
-export function formatProfile(user, tweetsById = new Map()) {
-  const pinned = user.pinned_tweet_id ? tweetsById.get(user.pinned_tweet_id) ?? null : null;
+export function formatProfile(user, postsById = new Map()) {
+  const pinnedId = user.pinned_post_id ?? user.pinned_tweet_id ?? null;
+  const pinned = pinnedId ? postsById.get(pinnedId) ?? null : null;
   return {
     handle: user.username,
     url: `https://x.com/${user.username}`,
@@ -73,20 +81,34 @@ export function formatProfile(user, tweetsById = new Map()) {
           id: pinned.id,
           url: `https://x.com/${user.username}/status/${pinned.id}`,
           createdAt: datePrefix(pinned.created_at),
-          text: pinned.note_tweet?.text ?? pinned.text ?? '',
+          text: pinned.note_post?.text ?? pinned.note_tweet?.text ?? pinned.text ?? '',
           urls: extractUrls(pinned.entities),
         }
       : null,
   };
 }
 
+function retryableHandlesFromErrors(errors, requestedHandles) {
+  const failed = new Set();
+  for (const err of errors ?? []) {
+    if (PERMANENT_ERROR_TYPES.has(err?.type)) continue;
+    if (err?.parameter === 'usernames' && typeof err?.value === 'string') {
+      failed.add(err.value.toLowerCase());
+    } else {
+      for (const handle of requestedHandles) failed.add(handle.toLowerCase());
+    }
+  }
+  return failed;
+}
+
 /**
- * Looks up up to 100 X user profiles and their pinned tweets in one request.
- * Returns a Map keyed by lowercased handle; missing or suspended handles are omitted.
+ * Looks up up to 100 X user profiles and their pinned posts in one request.
+ * Returns { profiles, retryableFailed }: permanent misses (not found / suspended) are omitted from profiles,
+ * while transient per-item errors (e.g. internal-error) are listed in retryableFailed so those shops stay uncached.
  */
 export function xUsersLookup(token, fetchImpl = fetch) {
   return async (handles) => {
-    if (handles.length === 0) return new Map();
+    if (handles.length === 0) return { profiles: new Map(), retryableFailed: new Set() };
     if (handles.length > MAX_USERNAMES_PER_REQUEST) {
       throw new Error(`At most ${MAX_USERNAMES_PER_REQUEST} handles per X API request`);
     }
@@ -94,19 +116,22 @@ export function xUsersLookup(token, fetchImpl = fetch) {
     url.search = new URLSearchParams({
       usernames: handles.join(','),
       'user.fields': USER_FIELDS,
-      expansions: 'pinned_tweet_id',
-      'tweet.fields': TWEET_FIELDS,
+      expansions: 'pinned_post_id',
+      'post.fields': POST_FIELDS,
     });
     const response = await fetchImpl(url, { headers: { Authorization: `Bearer ${token}` } });
     if (!response.ok) throw new Error(`X API answered ${response.status} for ${handles.length} handles`);
     const body = await response.json();
-    const tweetsById = new Map((body.includes?.tweets ?? []).map((tweet) => [tweet.id, tweet]));
+    const posts = body.includes?.posts ?? body.includes?.tweets ?? [];
+    const postsById = new Map(posts.map((post) => [post.id, post]));
     const profiles = new Map();
     for (const user of body.data ?? []) {
       if (typeof user?.username !== 'string') continue;
-      profiles.set(user.username.toLowerCase(), formatProfile(user, tweetsById));
+      profiles.set(user.username.toLowerCase(), formatProfile(user, postsById));
     }
-    return profiles;
+    const retryableFailed = retryableHandlesFromErrors(body.errors, handles);
+    for (const key of profiles.keys()) retryableFailed.delete(key);
+    return { profiles, retryableFailed };
   };
 }
 
@@ -143,28 +168,39 @@ export async function fetchProfilesForBatch(
     }
   }
 
-  const queried = new Set();
+  const settled = new Set();
+  const retryableFailed = new Set();
   const profilesByKey = new Map();
   const written = new Set();
   let profilesFound = 0;
 
   for (let i = 0; i < uniqueHandles.length; i += MAX_USERNAMES_PER_REQUEST) {
     const chunk = uniqueHandles.slice(i, i + MAX_USERNAMES_PER_REQUEST);
-    const found = await lookup(chunk);
+    const result = await lookup(chunk);
+    const found = result instanceof Map ? result : result.profiles;
+    const chunkFailed = result instanceof Map ? new Set() : (result.retryableFailed ?? new Set());
     for (const handle of chunk) {
       const key = handle.toLowerCase();
-      queried.add(key);
+      if (chunkFailed.has(key)) {
+        retryableFailed.add(key);
+        continue;
+      }
+      settled.add(key);
       if (found.has(key)) profilesByKey.set(key, found.get(key));
     }
     for (const entry of pending) {
       if (written.has(entry.shopId)) continue;
-      if (!entry.keys.every((key) => queried.has(key))) continue;
+      if (!entry.keys.every((key) => settled.has(key))) continue;
       const profiles = entry.keys.map((key) => profilesByKey.get(key)).filter(Boolean);
       writeShopFile(entry.shopId, { shopId: entry.shopId, fetchedAt: today, profiles });
       written.add(entry.shopId);
       profilesFound += profiles.length;
     }
     if (i + MAX_USERNAMES_PER_REQUEST < uniqueHandles.length) await pause();
+  }
+
+  if (retryableFailed.size > 0) {
+    throw new Error(`X API returned retryable errors for ${retryableFailed.size} handles; rerun to retry unfinished shops`);
   }
 
   return {
@@ -174,6 +210,12 @@ export async function fetchProfilesForBatch(
     handlesQueried: uniqueHandles.length,
     profilesFound,
   };
+}
+
+function writeJsonAtomically(path, data) {
+  const tmp = `${path}.tmp-${process.pid}`;
+  writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`);
+  renameSync(tmp, path);
 }
 
 async function main() {
@@ -188,7 +230,7 @@ async function main() {
   const fileOf = (shopId) => join(values.out, `${shopId}.json`);
   const summary = await fetchProfilesForBatch(batch, xUsersLookup(token), {
     hasShopFile: (shopId) => existsSync(fileOf(shopId)),
-    writeShopFile: (shopId, data) => writeFileSync(fileOf(shopId), `${JSON.stringify(data, null, 2)}\n`),
+    writeShopFile: (shopId, data) => writeJsonAtomically(fileOf(shopId), data),
   });
   console.log(
     `shops=${summary.shopsTotal} written=${summary.shopsWritten} skipped=${summary.shopsSkipped} handles=${summary.handlesQueried} profiles=${summary.profilesFound}`,

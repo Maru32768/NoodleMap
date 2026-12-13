@@ -28,16 +28,16 @@ test('handlesForShop prefers existing twitter links, appends candidates, and ded
   assert.deepEqual(handles, ['PatapataRamen', 'other_shop']);
 });
 
-test('formatProfile expands website/bio URLs, skips media URLs, and prefers note_tweet text', () => {
+test('formatProfile expands website/bio URLs, skips media URLs, and prefers note_post text', () => {
   const pinned = {
     id: '999',
     created_at: '2026-12-01T01:02:03.000Z',
     text: 'truncated...',
-    note_tweet: { text: '営業時間11:00〜15:00、定休日火曜' },
+    note_post: { text: '営業時間11:00〜15:00、定休日火曜' },
     entities: {
       urls: [
         { url: 'https://t.co/img', expanded_url: 'https://x.com/a/status/999/photo/1', media_key: '3_1' },
-        { url: 'https://t.co/menu', expanded_url: 'https://shop.example/menu' },
+        { url: 'https://t.co/menu', expanded_url: 'https://shop.example/menu', unwound_url: 'https://shop.example/menu/' },
       ],
     },
   };
@@ -48,7 +48,7 @@ test('formatProfile expands website/bio URLs, skips media URLs, and prefers note
       location: '東京 杉並区和田3丁目60-10',
       description: '営業時間11:00〜15:00 https://t.co/ig',
       created_at: '2020-02-14T01:57:14.000Z',
-      pinned_tweet_id: '999',
+      pinned_post_id: '999',
       entities: {
         url: { urls: [{ url: 'https://t.co/site', expanded_url: 'https://shop.example/' }] },
         description: {
@@ -75,17 +75,33 @@ test('formatProfile expands website/bio URLs, skips media URLs, and prefers note
       url: 'https://x.com/patapataramen/status/999',
       createdAt: '2026-12-01',
       text: '営業時間11:00〜15:00、定休日火曜',
-      urls: ['https://shop.example/menu'],
+      urls: ['https://shop.example/menu/'],
     },
   });
 });
 
-test('xUsersLookup sends the bearer token only in headers, parses missing handles quietly, and hides token on errors', async () => {
+test('xUsersLookup sends the bearer token only in headers, parses pinned posts and partial errors, and hides token on errors', async () => {
   const calls = [];
   const responses = [
     Response.json({
-      data: [{ username: 'AlphaShop', name: 'Alpha', description: 'hi' }],
-      errors: [{ value: 'missing_shop', title: 'Not Found Error' }],
+      data: [{ username: 'AlphaShop', name: 'Alpha', description: 'hi', pinned_post_id: 'p1' }],
+      includes: {
+        posts: [{ id: 'p1', created_at: '2026-12-01T00:00:00.000Z', text: 'pinned', note_post: { text: 'full pinned' } }],
+      },
+      errors: [
+        {
+          type: 'https://api.x.com/2/problems/resource-not-found',
+          parameter: 'usernames',
+          value: 'missing_shop',
+          title: 'Not Found Error',
+        },
+        {
+          type: 'https://api.x.com/2/problems/internal-error',
+          parameter: 'usernames',
+          value: 'flaky_shop',
+          title: 'Internal Error',
+        },
+      ],
     }),
     new Response('', { status: 429 }),
   ];
@@ -94,12 +110,15 @@ test('xUsersLookup sends the bearer token only in headers, parses missing handle
     return responses.shift();
   });
 
-  const found = await lookup(['alphashop', 'missing_shop']);
-  assert.equal(found.size, 1);
-  assert.equal(found.get('alphashop').handle, 'AlphaShop');
+  const { profiles, retryableFailed } = await lookup(['alphashop', 'missing_shop', 'flaky_shop']);
+  assert.equal(profiles.size, 1);
+  assert.equal(profiles.get('alphashop').handle, 'AlphaShop');
+  assert.equal(profiles.get('alphashop').pinnedTweet.text, 'full pinned');
+  assert.deepEqual([...retryableFailed], ['flaky_shop']);
   assert.equal(calls[0].auth, 'Bearer secret-bearer-token');
-  assert.equal(calls[0].url.searchParams.get('usernames'), 'alphashop,missing_shop');
-  assert.equal(calls[0].url.searchParams.get('expansions'), 'pinned_tweet_id');
+  assert.equal(calls[0].url.searchParams.get('usernames'), 'alphashop,missing_shop,flaky_shop');
+  assert.equal(calls[0].url.searchParams.get('expansions'), 'pinned_post_id');
+  assert.equal(calls[0].url.searchParams.get('post.fields'), 'created_at,entities,text,note_post');
 
   await assert.rejects(
     lookup(['x']),
@@ -181,6 +200,34 @@ test('fetchProfilesForBatch deduplicates across shops, skips existing files, chu
   assert.equal(savedBeforeError.size, 100);
   assert.equal(savedBeforeError.has('shop-99'), true);
   assert.equal(savedBeforeError.has('shop-100'), false);
+});
+
+test('fetchProfilesForBatch leaves shops with retryable partial errors unwritten so a rerun retries them', async () => {
+  const batch = {
+    shops: [
+      { id: 's-ok', links: [], candidates: { twitter: ['https://x.com/ok_shop'] } },
+      { id: 's-retry', links: [], candidates: { twitter: ['https://x.com/flaky_shop'] } },
+    ],
+  };
+  const written = new Map();
+  await assert.rejects(
+    fetchProfilesForBatch(
+      batch,
+      async () => ({
+        profiles: new Map([['ok_shop', { handle: 'ok_shop' }]]),
+        retryableFailed: new Set(['flaky_shop']),
+      }),
+      {
+        hasShopFile: () => false,
+        writeShopFile: (id, data) => written.set(id, data),
+        today: '2026-12-14',
+        pause: async () => {},
+      },
+    ),
+    /retryable errors for 1 handles/,
+  );
+  assert.equal(written.has('s-ok'), true);
+  assert.equal(written.has('s-retry'), false);
 });
 
 test('the command fails without BEARER_TOKEN and writes nothing', () => {
