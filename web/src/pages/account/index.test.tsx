@@ -206,27 +206,33 @@ describe("AccountPage", () => {
       value: { writeText },
       configurable: true,
     });
+    const storedTokens: components["schemas"]["ApiToken"][] = [];
     server.use(
       http.get("/api/v1/auth/api-tokens", () =>
-        HttpResponse.json({ apiTokens: [] }),
+        HttpResponse.json({ apiTokens: [...storedTokens] }),
       ),
       http.post("/api/v1/auth/api-tokens", async ({ request }) => {
         const body = (await request.json()) as { name?: string };
+        const created: components["schemas"]["ApiToken"] = {
+          id: tokenId,
+          name: body.name ?? "MCPトークン",
+          tokenPrefix: "nm_secret_",
+          createdAt: "2026-12-14T00:00:00Z",
+          expiresAt: "2026-12-15T00:00:00Z",
+        };
+        storedTokens.unshift(created);
         return HttpResponse.json({
           token: "nm_secret_token_value",
-          apiToken: {
-            id: tokenId,
-            name: body.name ?? "MCPトークン",
-            tokenPrefix: "nm_secret_",
-            createdAt: "2026-12-14T00:00:00Z",
-            expiresAt: "2026-12-15T00:00:00Z",
-          },
+          apiToken: created,
         });
       }),
-      http.delete(
-        `/api/v1/auth/api-tokens/${tokenId}`,
-        () => new HttpResponse(null, { status: 200 }),
-      ),
+      http.delete(`/api/v1/auth/api-tokens/${tokenId}`, () => {
+        const idx = storedTokens.findIndex((t) => t.id === tokenId);
+        if (idx >= 0) {
+          storedTokens.splice(idx, 1);
+        }
+        return new HttpResponse(null, { status: 200 });
+      }),
     );
 
     renderWithProviders(
