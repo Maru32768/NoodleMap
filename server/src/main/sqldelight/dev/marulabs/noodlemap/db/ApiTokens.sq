@@ -1,0 +1,46 @@
+CREATE TABLE api_tokens (
+    id           TEXT AS java.util.UUID NOT NULL PRIMARY KEY,
+    user_id      TEXT AS java.util.UUID NOT NULL,
+    name         TEXT NOT NULL,
+    token_hash   TEXT NOT NULL UNIQUE,
+    token_prefix TEXT NOT NULL,
+    created_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_used_at TEXT,
+    expires_at   TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users (id)
+);
+
+CREATE INDEX api_tokens_user_id_index ON api_tokens (user_id);
+
+insertApiToken:
+INSERT INTO api_tokens(id, user_id, name, token_hash, token_prefix, created_at, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+findValidApiTokenByHash:
+SELECT t.id, u.id AS user_id, u.email, t.last_used_at, t.expires_at
+FROM api_tokens t
+INNER JOIN users u ON u.id = t.user_id
+WHERE t.token_hash = :tokenHash
+  AND t.expires_at > :now;
+
+touchApiTokenLastUsed:
+UPDATE api_tokens SET last_used_at = :lastUsedAt WHERE id = :id;
+
+findValidApiTokensByUserId:
+SELECT id, name, token_prefix, created_at, last_used_at, expires_at
+FROM api_tokens
+WHERE user_id = :userId
+  AND expires_at > :now
+ORDER BY created_at DESC, id DESC;
+
+countValidApiTokensByUserId:
+SELECT count(*)
+FROM api_tokens
+WHERE user_id = :userId
+  AND expires_at > :now;
+
+deleteApiTokenOfUser:
+DELETE FROM api_tokens WHERE id = :id AND user_id = :userId;
+
+deleteExpiredApiTokens:
+DELETE FROM api_tokens WHERE expires_at <= ?;

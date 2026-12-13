@@ -186,4 +186,85 @@ describe("AccountPage", () => {
       ),
     );
   });
+
+  it("hides temporary API token controls for non-admin users", async () => {
+    await renderAndFindLogoutButton(false);
+    expect(
+      screen.queryByRole("heading", { name: "一時APIトークン" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lets an admin issue, copy, and revoke a 24-hour temporary API token", async () => {
+    const adminUser: AuthenticatedUser = {
+      id: "00000000-0000-4000-8000-0000000000a1",
+      email: "admin@example.com",
+      type: "admin",
+    };
+    const tokenId = "00000000-0000-4000-8000-0000000000t1";
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    server.use(
+      http.get("/api/v1/auth/api-tokens", () =>
+        HttpResponse.json({ apiTokens: [] }),
+      ),
+      http.post("/api/v1/auth/api-tokens", async ({ request }) => {
+        const body = (await request.json()) as { name?: string };
+        return HttpResponse.json({
+          token: "nm_secret_token_value",
+          apiToken: {
+            id: tokenId,
+            name: body.name ?? "MCPトークン",
+            tokenPrefix: "nm_secret_",
+            createdAt: "2026-12-14T00:00:00Z",
+            expiresAt: "2026-12-15T00:00:00Z",
+          },
+        });
+      }),
+      http.delete(
+        `/api/v1/auth/api-tokens/${tokenId}`,
+        () => new HttpResponse(null, { status: 200 }),
+      ),
+    );
+
+    renderWithProviders(
+      <CurrentUserProvider value={adminUser}>
+        <MemoryRouter>
+          <AccountPage />
+        </MemoryRouter>
+      </CurrentUserProvider>,
+    );
+
+    expect(
+      await screen.findByText("有効な一時APIトークンはありません"),
+    ).toBeInTheDocument();
+
+    await userEvent.type(
+      screen.getByLabelText("トークン名"),
+      "claude-p用",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "発行(24時間有効)" }),
+    );
+
+    expect(await screen.findByTestId("issued-api-token")).toHaveTextContent(
+      "nm_secret_token_value",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "コピー" }));
+    expect(writeText).toHaveBeenCalledWith("nm_secret_token_value");
+
+    const tokenList = await screen.findByRole("list", {
+      name: "有効な一時APIトークン",
+    });
+    await userEvent.click(
+      within(tokenList).getByRole("button", { name: "失効" }),
+    );
+
+    expect(
+      await screen.findByText("有効な一時APIトークンはありません"),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("issued-api-token")).not.toBeInTheDocument();
+  });
 });

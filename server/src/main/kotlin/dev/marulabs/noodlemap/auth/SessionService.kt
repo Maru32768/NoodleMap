@@ -1,14 +1,18 @@
 package dev.marulabs.noodlemap.auth
 
 import io.ktor.http.Cookie
+import io.ktor.http.HttpHeaders
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.request.header
 import io.ktor.server.request.userAgent
 import dev.marulabs.noodlemap.Config
 import dev.marulabs.noodlemap.common.SessionTime
 import dev.marulabs.noodlemap.db.FindValidSessionByTokenHash
 import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.errors.DomainException
+import dev.marulabs.noodlemap.generated.models.ApiToken
 import dev.marulabs.noodlemap.generated.models.AuthSession
+import dev.marulabs.noodlemap.generated.models.CreateApiTokenResponse
 import dev.marulabs.noodlemap.generated.models.User
 import java.time.Duration
 import java.time.Instant
@@ -27,6 +31,7 @@ class SessionService(
     private val config: Config,
 ) {
     private val sessions = db.sessionsQueries
+    private val apiTokens = db.apiTokensQueries
     private val log = LoggerFactory.getLogger(SessionService::class.java)
 
     /** Resolves the current user from the session cookie, sliding the expiry. Null if unauthenticated. */
@@ -98,6 +103,114 @@ class SessionService(
     fun requireAdmin(call: ApplicationCall): User =
         requireUser(call).also { if (!it.isAdmin) throw DomainException.PermissionDenied() }
 
+    /**
+     * Authenticates a caller for shop-editor routes, accepting either a short-lived Bearer API token
+     * or a browser session cookie. A malformed or invalid Authorization header never falls back to a cookie.
+     */
+    fun requireShopEditorUser(call: ApplicationCall): User {
+        val authHeader = call.request.header(HttpHeaders.Authorization)
+        if (authHeader != null) {
+            return authenticateApiToken(authHeader) ?: throw DomainException.AuthenticationRequired()
+        }
+        return requireUser(call)
+    }
+
+    fun requireShopEditor(call: ApplicationCall): User =
+        requireShopEditorUser(call).also { if (!it.isAdmin) throw DomainException.PermissionDenied() }
+
+    fun listApiTokens(call: ApplicationCall): List<ApiToken> {
+        val admin = requireAdmin(call)
+        val userId = UUID.fromString(admin.id)
+        return apiTokens.findValidApiTokensByUserId(userId = userId, now = SessionTime.now()).executeAsList().mapNotNull {
+            val createdAt = SessionTime.parseOrNull(it.created_at)
+            val expiresAt = SessionTime.parseOrNull(it.expires_at)
+            if (createdAt == null || expiresAt == null) {
+                log.warn("skipping api token {} with unreadable timestamps", it.id)
+                return@mapNotNull null
+            }
+            ApiToken(
+                id = it.id.toString(),
+                name = it.name,
+                tokenPrefix = it.token_prefix,
+                createdAt = createdAt.toString(),
+                lastUsedAt = it.last_used_at?.let(SessionTime::parseOrNull)?.toString(),
+                expiresAt = expiresAt.toString(),
+            )
+        }
+    }
+
+    fun createApiToken(call: ApplicationCall, rawName: String?): CreateApiTokenResponse {
+        val admin = requireAdmin(call)
+        val userId = UUID.fromString(admin.id)
+        val name = (rawName?.trim().orEmpty()).ifEmpty { DEFAULT_API_TOKEN_NAME }
+        if (name.length > API_TOKEN_NAME_MAX || name.any { it.isISOControl() }) {
+            throw DomainException.InvalidRequest("invalid token name")
+        }
+
+        val now = Instant.now()
+        val nowText = SessionTime.format(now)
+        val expiresAt = now.plus(API_TOKEN_TTL)
+        val id = UUID.randomUUID()
+        val rawToken = "$API_TOKEN_PREFIX${SessionTokens.newToken()}"
+        val prefix = rawToken.take(API_TOKEN_PREFIX_LEN)
+
+        db.transaction {
+            apiTokens.deleteExpiredApiTokens(nowText)
+            val activeCount = apiTokens.countValidApiTokensByUserId(userId = userId, now = nowText).executeAsOne()
+            if (activeCount >= MAX_ACTIVE_API_TOKENS) {
+                throw DomainException.InvalidRequest("too many active api tokens")
+            }
+            apiTokens.insertApiToken(
+                id = id,
+                user_id = userId,
+                name = name,
+                token_hash = SessionTokens.hash(rawToken),
+                token_prefix = prefix,
+                created_at = nowText,
+                expires_at = SessionTime.format(expiresAt),
+            )
+        }
+
+        return CreateApiTokenResponse(
+            token = rawToken,
+            apiToken = ApiToken(
+                id = id.toString(),
+                name = name,
+                tokenPrefix = prefix,
+                createdAt = SessionTime.parseOrNull(nowText)!!.toString(),
+                lastUsedAt = null,
+                expiresAt = SessionTime.parseOrNull(SessionTime.format(expiresAt))!!.toString(),
+            ),
+        )
+    }
+
+    fun revokeApiToken(call: ApplicationCall, id: String) {
+        val admin = requireAdmin(call)
+        val userId = UUID.fromString(admin.id)
+        val tokenId = runCatching { UUID.fromString(id) }.getOrNull() ?: throw DomainException.NotFound()
+        if (apiTokens.deleteApiTokenOfUser(id = tokenId, userId = userId).value == 0L) {
+            throw DomainException.NotFound()
+        }
+    }
+
+    private fun authenticateApiToken(header: String): User? {
+        val match = BEARER_HEADER.matchEntire(header.trim()) ?: return null
+        val token = match.groupValues[1]
+        if (token.isEmpty()) return null
+        val now = Instant.now()
+        val nowText = SessionTime.format(now)
+        val row = apiTokens.findValidApiTokenByHash(
+            tokenHash = SessionTokens.hash(token),
+            now = nowText,
+        ).executeAsOneOrNull() ?: return null
+
+        val lastUsed = row.last_used_at?.let(SessionTime::parseOrNull)
+        if (lastUsed == null || lastUsed.isBefore(now.minus(API_TOKEN_TOUCH_INTERVAL))) {
+            apiTokens.touchApiTokenLastUsed(lastUsedAt = nowText, id = row.id)
+        }
+        return toUser(row.user_id, row.email)
+    }
+
     /** Creates a fresh session for [userId] and sets the cookie. */
     fun createSession(call: ApplicationCall, userId: UUID) {
         val token = SessionTokens.newToken()
@@ -116,7 +229,11 @@ class SessionService(
         clearCookie(call)
     }
 
-    fun deleteExpired() = sessions.deleteExpiredSessions(SessionTime.now())
+    fun deleteExpired() {
+        val now = SessionTime.now()
+        sessions.deleteExpiredSessions(now)
+        apiTokens.deleteExpiredApiTokens(now)
+    }
 
     fun toUser(id: UUID, email: String): User =
         User(id = id.toString(), email = email, isAdmin = isAdmin(email))
@@ -144,5 +261,13 @@ class SessionService(
         const val COOKIE = "noodle_map_session"
         val TTL: Duration = Duration.ofDays(30)
         val REFRESH: Duration = Duration.ofHours(12)
+        val API_TOKEN_TTL: Duration = Duration.ofHours(24)
+        private val API_TOKEN_TOUCH_INTERVAL: Duration = Duration.ofMinutes(5)
+        private const val API_TOKEN_PREFIX = "nm_"
+        private const val API_TOKEN_PREFIX_LEN = 10
+        private const val API_TOKEN_NAME_MAX = 60
+        private const val MAX_ACTIVE_API_TOKENS = 20L
+        private const val DEFAULT_API_TOKEN_NAME = "MCPトークン"
+        private val BEARER_HEADER = Regex("""^Bearer\s+(\S+)$""", RegexOption.IGNORE_CASE)
     }
 }

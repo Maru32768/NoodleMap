@@ -389,6 +389,40 @@ model SessionsResponse {
   sessions: AuthSession[];
 }
 
+@doc("A short-lived admin Bearer token scoped to shop registration and updates. `id` is not the raw token.")
+model ApiToken {
+  id: uuid;
+  name: string;
+
+  @doc("Leading characters of the raw token for identification, never the full secret.")
+  tokenPrefix: string;
+
+  @doc("Creation time, ISO 8601 UTC.")
+  createdAt: string;
+
+  @doc("Most recent use time, ISO 8601 UTC. Absent until used.")
+  lastUsedAt?: string;
+
+  @doc("Expiration time (24 hours after creation), ISO 8601 UTC.")
+  expiresAt: string;
+}
+
+model ApiTokensResponse {
+  apiTokens: ApiToken[];
+}
+
+model CreateApiTokenRequest {
+  @doc("Optional label for this token, trimmed. Defaults to MCPトークン when omitted or blank.")
+  @maxLength(60)
+  name?: string;
+}
+
+model CreateApiTokenResponse {
+  @doc("Raw Bearer token, returned once on creation and never stored in plaintext.")
+  token: string;
+  apiToken: ApiToken;
+}
+
 model Shop {
   id: uuid;
   name: string;
@@ -875,6 +909,25 @@ op revokeSession(
 @post
 @route("/auth/sessions/revoke-others")
 op revokeOtherSessions(): OkEmptyResponse | UnauthorizedResponse<AuthenticationRequiredErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Lists the admin's active short-lived API tokens. Cookie admin session only.")
+@get
+@route("/auth/api-tokens")
+op listApiTokens(): OkResponse<ApiTokensResponse> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Issues a 24-hour admin API token scoped to shop writes and Google Places lookup. Cookie admin session only.")
+@post
+@route("/auth/api-tokens")
+op createApiToken(
+  @body body: CreateApiTokenRequest,
+): RequestBodyErrorResponse | OkResponse<CreateApiTokenResponse> | BadRequestResponse<InvalidRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Revokes one of the admin's API tokens. Cookie admin session only.")
+@delete
+@route("/auth/api-tokens/{id}")
+op revokeApiToken(
+  @path id: uuid,
+): OkEmptyResponse | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
 @doc("Admin-only forced backup, even when the DB has not changed. Requires application/json Content-Type. Returns after snapshot and configured R2 upload complete.")
 @post

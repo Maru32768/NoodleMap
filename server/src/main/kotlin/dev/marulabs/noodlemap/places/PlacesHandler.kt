@@ -43,7 +43,7 @@ class PlacesHandler(
         lng: Double?,
         call: TypedApplicationCall<PlaceSuggestionsResponse>,
     ) {
-        sessions.requireAdmin(call)
+        sessions.requireShopEditor(call)
         requireKey()
         requireSessionToken(sessionToken)
         val near = if (lat != null && lng != null) lat to lng else null
@@ -93,7 +93,7 @@ class PlacesHandler(
     }
 
     override suspend fun googlePlacesDetails(placeId: String, sessionToken: String, call: TypedApplicationCall<PlaceDetails>) {
-        sessions.requireAdmin(call)
+        sessions.requireShopEditor(call)
         requireKey()
         requireSessionToken(sessionToken)
         // The id becomes a URL path segment; reject anything that is not a Place ID shape.

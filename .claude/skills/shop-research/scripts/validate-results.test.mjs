@@ -826,12 +826,26 @@ test('the isolation check names what it finds and no values', () => {
   );
 });
 
-test('the isolation check flags X API credentials', () => {
+test('the isolation check flags X API and NoodleMap MCP credentials', () => {
   const exposures = findExposures({
-    env: { BEARER_TOKEN: 'secret-1', bearer_token: 'secret-2', X_BEARER_TOKEN: 'secret-3', X_API_KEY: 'secret-4', ANTHROPIC_API_KEY: 'allowed' },
+    env: {
+      BEARER_TOKEN: 'secret-1',
+      bearer_token: 'secret-2',
+      X_BEARER_TOKEN: 'secret-3',
+      X_API_KEY: 'secret-4',
+      NOODLEMAP_API_TOKEN: 'secret-5',
+      ANTHROPIC_API_KEY: 'allowed',
+    },
     cwd: '/work',
     home: '/home/u',
     exists: (path) => path.replaceAll('\\', '/').endsWith('/home/u/.claude/.credentials.json'),
   });
-  assert.deepEqual(exposures, ['env:BEARER_TOKEN', 'env:bearer_token', 'env:X_BEARER_TOKEN', 'env:X_API_KEY', 'home:.claude/.credentials.json']);
+  assert.deepEqual(exposures, [
+    'env:BEARER_TOKEN',
+    'env:bearer_token',
+    'env:X_BEARER_TOKEN',
+    'env:X_API_KEY',
+    'env:NOODLEMAP_API_TOKEN',
+    'home:.claude/.credentials.json',
+  ]);
 });

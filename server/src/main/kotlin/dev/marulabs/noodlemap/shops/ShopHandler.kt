@@ -169,7 +169,7 @@ class ShopHandler(
     }
 
     override suspend fun addShop(addShopRequest: AddShopRequest, call: TypedApplicationCall<Shop>) {
-        sessions.requireAdmin(call)
+        sessions.requireShopEditor(call)
 
         val shopId = UUID.randomUUID()
         val req = addShopRequest
@@ -212,7 +212,7 @@ class ShopHandler(
 
     override suspend fun updateShop(id: String, updateShopRequest: UpdateShopRequest, call: ApplicationCall) {
         // Order mirrors Gin: auth (401) -> bad id (400) -> admin (403).
-        val user = sessions.requireUser(call)
+        val user = sessions.requireShopEditorUser(call)
         val shopId = try {
             UUID.fromString(id)
         } catch (_: IllegalArgumentException) {

@@ -66,6 +66,7 @@ fun buildDatabase(dataSource: DataSource): NoodleMapDb {
         // names to match Fabrikt/SQLDelight output if they differ at first build.
         usersAdapter = Users.Adapter(idAdapter = UuidAdapter),
         sessionsAdapter = Sessions.Adapter(idAdapter = UuidAdapter, user_idAdapter = UuidAdapter),
+        api_tokensAdapter = Api_tokens.Adapter(idAdapter = UuidAdapter, user_idAdapter = UuidAdapter),
         shopsAdapter = Shops.Adapter(idAdapter = UuidAdapter),
         tagsAdapter = Tags.Adapter(idAdapter = UuidAdapter),
         shops_tagsAdapter = Shops_tags.Adapter(

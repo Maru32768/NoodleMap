@@ -1,6 +1,7 @@
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { Loading } from "@/components/loading.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
+import { ApiTokensSection } from "@/features/auth/api-tokens-section.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { AuthSession, useSessions } from "@/features/auth/use-sessions.ts";
 import { describeUserAgent } from "@/features/auth/user-agent.ts";
@@ -190,6 +191,8 @@ export default function AccountPage() {
             <Loading size="lg" aria-label="読み込み中" />
           )}
         </Box>
+
+        {currentUser.type === "admin" && <ApiTokensSection />}
       </Box>
     </Box>
   );

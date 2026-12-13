@@ -5,13 +5,17 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
 import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.errors.DomainException
+import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthApiTokensController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthGoogleController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthLogoutController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMeController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthSessionsController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthSessionsRevokeOthersController
 import dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall
+import dev.marulabs.noodlemap.generated.models.ApiTokensResponse
 import dev.marulabs.noodlemap.generated.models.AuthResponse
+import dev.marulabs.noodlemap.generated.models.CreateApiTokenRequest
+import dev.marulabs.noodlemap.generated.models.CreateApiTokenResponse
 import dev.marulabs.noodlemap.generated.models.GoogleAuthRequest
 import dev.marulabs.noodlemap.generated.models.SessionsResponse
 import dev.marulabs.noodlemap.generated.models.User
@@ -23,7 +27,7 @@ class AuthHandler(
     private val google: GoogleVerifier,
     private val sessions: SessionService,
 ) : ApiV1AuthGoogleController, ApiV1AuthMeController, ApiV1AuthLogoutController,
-    ApiV1AuthSessionsController, ApiV1AuthSessionsRevokeOthersController {
+    ApiV1AuthSessionsController, ApiV1AuthSessionsRevokeOthersController, ApiV1AuthApiTokensController {
 
     override suspend fun googleAuth(googleAuthRequest: GoogleAuthRequest, call: TypedApplicationCall<AuthResponse>) {
         val googleUser = google.verify(googleAuthRequest.credential)
@@ -56,6 +60,22 @@ class AuthHandler(
 
     override suspend fun revokeOtherSessions(call: ApplicationCall) {
         sessions.revokeOtherSessions(call)
+        call.respond(HttpStatusCode.OK)
+    }
+
+    override suspend fun listApiTokens(call: TypedApplicationCall<ApiTokensResponse>) {
+        call.respondTyped(ApiTokensResponse(apiTokens = sessions.listApiTokens(call)))
+    }
+
+    override suspend fun createApiToken(
+        createApiTokenRequest: CreateApiTokenRequest,
+        call: TypedApplicationCall<CreateApiTokenResponse>,
+    ) {
+        call.respondTyped(sessions.createApiToken(call, createApiTokenRequest.name))
+    }
+
+    override suspend fun revokeApiToken(id: String, call: ApplicationCall) {
+        sessions.revokeApiToken(call, id)
         call.respond(HttpStatusCode.OK)
     }
 

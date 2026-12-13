@@ -19,6 +19,7 @@ import dev.marulabs.noodlemap.common.BitmapWorkGate
 import dev.marulabs.noodlemap.db.buildDataSource
 import dev.marulabs.noodlemap.db.buildDatabase
 import dev.marulabs.noodlemap.errors.installStatusPages
+import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthApiTokensController.Companion.apiV1AuthApiTokensRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthGoogleController.Companion.apiV1AuthGoogleRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthGooglePlacesAutocompleteController.Companion.apiV1AuthGooglePlacesAutocompleteRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthGooglePlacesDetailsController.Companion.apiV1AuthGooglePlacesDetailsRoutes
@@ -142,6 +143,7 @@ fun Application.installApp(
         apiV1AuthLogoutRoutes(authHandler)
         apiV1AuthSessionsRoutes(authHandler)
         apiV1AuthSessionsRevokeOthersRoutes(authHandler)
+        apiV1AuthApiTokensRoutes(authHandler)
 
         apiV1AuthGooglePlacesAutocompleteRoutes(placesHandler)
         apiV1AuthGooglePlacesDetailsRoutes(placesHandler)

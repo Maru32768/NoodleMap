@@ -42,6 +42,132 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BackupBusyErrorBody'
+  /api/v1/auth/api-tokens:
+    get:
+      operationId: listApiTokens
+      description: Lists the admin's active short-lived API tokens. Cookie admin session only.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiTokensResponse'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
+    post:
+      operationId: createApiToken
+      description: Issues a 24-hour admin API token scoped to shop writes and Google Places lookup. Cookie admin session only.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateApiTokenResponse'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvalidRequestErrorBody'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '408':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyTimeoutErrorBody'
+        '413':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyTooLargeErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
+        '503':
+          description: Service unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyBusyErrorBody'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApiTokenRequest'
+  /api/v1/auth/api-tokens/{id}:
+    delete:
+      operationId: revokeApiToken
+      description: Revokes one of the admin's API tokens. Cookie admin session only.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/uuid'
+      responses:
+        '200':
+          description: The request has succeeded.
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
   /api/v1/auth/google:
     post:
       operationId: googleAuth
@@ -1380,6 +1506,41 @@ components:
             $ref: '#/components/schemas/ShopLinkInput'
           maxItems: 10
           description: At most 10 links, stored in array order. Omit for none.
+    ApiToken:
+      type: object
+      required:
+        - id
+        - name
+        - tokenPrefix
+        - createdAt
+        - expiresAt
+      properties:
+        id:
+          $ref: '#/components/schemas/uuid'
+        name:
+          type: string
+        tokenPrefix:
+          type: string
+          description: Leading characters of the raw token for identification, never the full secret.
+        createdAt:
+          type: string
+          description: Creation time, ISO 8601 UTC.
+        lastUsedAt:
+          type: string
+          description: Most recent use time, ISO 8601 UTC. Absent until used.
+        expiresAt:
+          type: string
+          description: Expiration time (24 hours after creation), ISO 8601 UTC.
+      description: A short-lived admin Bearer token scoped to shop registration and updates. `id` is not the raw token.
+    ApiTokensResponse:
+      type: object
+      required:
+        - apiTokens
+      properties:
+        apiTokens:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiToken'
     AuthResponse:
       type: object
       required:
@@ -1519,6 +1680,24 @@ components:
       enum:
         - ramen
         - udon
+    CreateApiTokenRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 60
+          description: Optional label for this token, trimmed. Defaults to MCPトークン when omitted or blank.
+    CreateApiTokenResponse:
+      type: object
+      required:
+        - token
+        - apiToken
+      properties:
+        token:
+          type: string
+          description: Raw Bearer token, returned once on creation and never stored in plaintext.
+        apiToken:
+          $ref: '#/components/schemas/ApiToken'
     ErrorType:
       type: string
       enum:

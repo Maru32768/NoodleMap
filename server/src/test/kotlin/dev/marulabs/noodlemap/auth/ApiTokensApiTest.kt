@@ -1,0 +1,243 @@
+package dev.marulabs.noodlemap.auth
+
+import dev.marulabs.noodlemap.addShopRequest
+import dev.marulabs.noodlemap.body
+import dev.marulabs.noodlemap.common.SessionTime
+import dev.marulabs.noodlemap.encode
+import dev.marulabs.noodlemap.errors.ErrorBody
+import dev.marulabs.noodlemap.errors.ErrorType
+import dev.marulabs.noodlemap.generated.models.ApiTokensResponse
+import dev.marulabs.noodlemap.generated.models.CreateApiTokenRequest
+import dev.marulabs.noodlemap.generated.models.CreateApiTokenResponse
+import dev.marulabs.noodlemap.generated.models.SetShopRateRequest
+import dev.marulabs.noodlemap.generated.models.Shop
+import dev.marulabs.noodlemap.generated.models.ShopsResponse
+import dev.marulabs.noodlemap.json
+import dev.marulabs.noodlemap.session
+import dev.marulabs.noodlemap.testApp
+import dev.marulabs.noodlemap.toUpdate
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldStartWith
+import io.ktor.client.HttpClient
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+import org.junit.jupiter.api.Test
+
+class ApiTokensApiTest {
+
+    private suspend fun HttpClient.createToken(adminCookie: String, name: String? = null): CreateApiTokenResponse {
+        val res = post("/api/v1/auth/api-tokens") {
+            session(adminCookie)
+            json(encode(CreateApiTokenRequest(name = name)))
+        }
+        res.status shouldBe HttpStatusCode.OK
+        return res.body()
+    }
+
+    @Test
+    fun `issues a 24h admin token, stores only its hash, lists and revokes it`() = testApp { t ->
+        val adminCookie = t.adminToken()
+
+        val created = client.createToken(adminCookie, "claude-p用初期投入")
+        created.token shouldStartWith "nm_"
+        created.apiToken.name shouldBe "claude-p用初期投入"
+        created.apiToken.tokenPrefix shouldBe created.token.take(10)
+        created.apiToken.lastUsedAt.shouldBeNull()
+
+        val createdAt = Instant.parse(created.apiToken.createdAt)
+        val expiresAt = Instant.parse(created.apiToken.expiresAt)
+        Duration.between(createdAt, expiresAt) shouldBe Duration.ofHours(24)
+
+        // Plaintext token must never be stored in the DB.
+        t.dataSource.connection.use { c ->
+            c.prepareStatement("SELECT token_hash FROM api_tokens WHERE id = ?").use { ps ->
+                ps.setString(1, created.apiToken.id)
+                ps.executeQuery().use { rs ->
+                    rs.next() shouldBe true
+                    rs.getString(1) shouldBe SessionTokens.hash(created.token)
+                }
+            }
+        }
+
+        val listed = client.get("/api/v1/auth/api-tokens") { session(adminCookie) }.body<ApiTokensResponse>().apiTokens
+        listed.size shouldBe 1
+        listed[0].id shouldBe created.apiToken.id
+
+        // Blank name falls back to default label.
+        val defaulted = client.createToken(adminCookie, "   ")
+        defaulted.apiToken.name shouldBe "MCPトークン"
+
+        // Revoking removes it from the list and stops it from authenticating.
+        client.delete("/api/v1/auth/api-tokens/${created.apiToken.id}") { session(adminCookie) }.status shouldBe HttpStatusCode.OK
+        client.delete("/api/v1/auth/api-tokens/${created.apiToken.id}") { session(adminCookie) }.status shouldBe HttpStatusCode.NotFound
+        client.delete("/api/v1/auth/api-tokens/not-a-uuid") { session(adminCookie) }.status shouldBe HttpStatusCode.NotFound
+
+        val afterRevoke = client.post("/api/v1/auth/shops") {
+            header(HttpHeaders.Authorization, "Bearer ${created.token}")
+            json(encode(addShopRequest()))
+        }
+        afterRevoke.status shouldBe HttpStatusCode.Unauthorized
+    }
+
+    @Test
+    fun `token management requires an admin cookie session`() = testApp { t ->
+        val userCookie = t.userToken()
+        val adminCookie = t.adminToken()
+        val created = client.createToken(adminCookie, "bot")
+
+        // Unauthenticated -> 401
+        client.get("/api/v1/auth/api-tokens").status shouldBe HttpStatusCode.Unauthorized
+        client.post("/api/v1/auth/api-tokens") { json("{}") }.status shouldBe HttpStatusCode.Unauthorized
+        client.delete("/api/v1/auth/api-tokens/${created.apiToken.id}").status shouldBe HttpStatusCode.Unauthorized
+
+        // Normal user -> 403
+        client.get("/api/v1/auth/api-tokens") { session(userCookie) }.status shouldBe HttpStatusCode.Forbidden
+        client.post("/api/v1/auth/api-tokens") { session(userCookie); json("{}") }.status shouldBe HttpStatusCode.Forbidden
+        client.delete("/api/v1/auth/api-tokens/${created.apiToken.id}") { session(userCookie) }.status shouldBe HttpStatusCode.Forbidden
+
+        // Bearer token itself cannot manage tokens -> 401
+        client.get("/api/v1/auth/api-tokens") { header(HttpHeaders.Authorization, "Bearer ${created.token}") }.status shouldBe HttpStatusCode.Unauthorized
+        client.post("/api/v1/auth/api-tokens") { header(HttpHeaders.Authorization, "Bearer ${created.token}"); json("{}") }.status shouldBe HttpStatusCode.Unauthorized
+        client.delete("/api/v1/auth/api-tokens/${created.apiToken.id}") { header(HttpHeaders.Authorization, "Bearer ${created.token}") }.status shouldBe HttpStatusCode.Unauthorized
+    }
+
+    @Test
+    fun `bearer token can add and update shops including overwriting closedAt, and records lastUsedAt`() = testApp { t ->
+        val adminCookie = t.adminToken()
+        val created = client.createToken(adminCookie, "mcp")
+
+        val addRes = client.post("/api/v1/auth/shops") {
+            header(HttpHeaders.Authorization, "Bearer ${created.token}")
+            json(encode(addShopRequest(closedAt = "2026-09-22")))
+        }
+        addRes.status shouldBe HttpStatusCode.OK
+        val added = addRes.body<Shop>()
+        added.closedAt shouldBe "2026-09-22"
+
+        val updateRes = client.put("/api/v1/auth/shops/${added.id}") {
+            header(HttpHeaders.Authorization, "Bearer ${created.token}")
+            json(encode(addShopRequest(closedAt = "2024-06-30").toUpdate()))
+        }
+        updateRes.status shouldBe HttpStatusCode.OK
+
+        val shops = client.get("/api/v1/shops").body<ShopsResponse>().shops
+        shops.single { it.id == added.id }.closedAt shouldBe "2024-06-30"
+
+        val listed = client.get("/api/v1/auth/api-tokens") { session(adminCookie) }.body<ApiTokensResponse>().apiTokens
+        listed.single { it.id == created.apiToken.id }.lastUsedAt.shouldNotBeNull()
+    }
+
+    @Test
+    fun `bearer token is scoped out of destructive and non-shop admin endpoints`() = testApp { t ->
+        val adminCookie = t.adminToken()
+        val created = client.createToken(adminCookie, "scoped")
+        val added = client.post("/api/v1/auth/shops") {
+            header(HttpHeaders.Authorization, "Bearer ${created.token}")
+            json(encode(addShopRequest()))
+        }.body<Shop>()
+
+        val bearer = "Bearer ${created.token}"
+        client.delete("/api/v1/auth/shops/${added.id}") { header(HttpHeaders.Authorization, bearer) }.status shouldBe HttpStatusCode.Unauthorized
+        client.put("/api/v1/auth/shops/${added.id}/rate") {
+            header(HttpHeaders.Authorization, bearer)
+            json(encode(SetShopRateRequest(rate = 90.0)))
+        }.status shouldBe HttpStatusCode.Unauthorized
+        client.get("/api/v1/auth/sessions") { header(HttpHeaders.Authorization, bearer) }.status shouldBe HttpStatusCode.Unauthorized
+        client.post("/api/v1/auth/admin/backups") { header(HttpHeaders.Authorization, bearer); json("{}") }.status shouldBe HttpStatusCode.Unauthorized
+        client.post("/api/v1/auth/meal-records") {
+            header(HttpHeaders.Authorization, bearer)
+            json("""{"shopIds":["${added.id}"]}""")
+        }.status shouldBe HttpStatusCode.Unauthorized
+    }
+
+    @Test
+    fun `invalid bearer header does not fall back to admin cookie, and expired tokens are rejected and cleaned up`() = testApp { t ->
+        val adminCookie = t.adminToken()
+        val created = client.createToken(adminCookie, "temp")
+
+        // Bad Bearer + valid admin cookie must still be 401.
+        val badBearer = client.post("/api/v1/auth/shops") {
+            session(adminCookie)
+            header(HttpHeaders.Authorization, "Bearer nm_invalid")
+            json(encode(addShopRequest()))
+        }
+        badBearer.status shouldBe HttpStatusCode.Unauthorized
+        badBearer.body<ErrorBody>().type shouldBe ErrorType.AUTHENTICATION_REQUIRED
+
+        // Expire the token in DB and verify rejection + cleanup.
+        t.dataSource.connection.use { c ->
+            c.prepareStatement("UPDATE api_tokens SET expires_at = ? WHERE id = ?").use { ps ->
+                ps.setString(1, SessionTime.format(Instant.now().minusSeconds(10)))
+                ps.setString(2, created.apiToken.id)
+                ps.executeUpdate()
+            }
+        }
+        client.post("/api/v1/auth/shops") {
+            header(HttpHeaders.Authorization, "Bearer ${created.token}")
+            json(encode(addShopRequest()))
+        }.status shouldBe HttpStatusCode.Unauthorized
+
+        val alive = client.createToken(adminCookie, "alive")
+        t.sessions.deleteExpired()
+        val remaining = t.dataSource.connection.use { c ->
+            c.createStatement().executeQuery("SELECT id FROM api_tokens").use { rs ->
+                buildList { while (rs.next()) add(rs.getString(1)) }
+            }
+        }
+        remaining shouldBe listOf(alive.apiToken.id)
+    }
+
+    @Test
+    fun `rejects overlong or control-char names and enforces active token cap`() = testApp { t ->
+        val adminCookie = t.adminToken()
+
+        client.post("/api/v1/auth/api-tokens") {
+            session(adminCookie)
+            json(encode(CreateApiTokenRequest(name = "a".repeat(61))))
+        }.status shouldBe HttpStatusCode.BadRequest
+
+        client.post("/api/v1/auth/api-tokens") {
+            session(adminCookie)
+            json(encode(CreateApiTokenRequest(name = "bad\nname")))
+        }.status shouldBe HttpStatusCode.BadRequest
+
+        repeat(20) { i -> client.createToken(adminCookie, "tok-$i") }
+        val overCap = client.post("/api/v1/auth/api-tokens") {
+            session(adminCookie)
+            json(encode(CreateApiTokenRequest(name = "tok-21")))
+        }
+        overCap.status shouldBe HttpStatusCode.BadRequest
+        overCap.body<ErrorBody>().type shouldBe ErrorType.INVALID_REQUEST
+
+        // Unknown shop id with non-admin bearer still preserves 401/400/403 behavior.
+        val otherUser = t.seedUser("nonadmin@example.com")
+        val nonAdminRaw = "nm_${SessionTokens.newToken()}"
+        t.db.apiTokensQueries.insertApiToken(
+            id = UUID.randomUUID(),
+            user_id = otherUser,
+            name = "other",
+            token_hash = SessionTokens.hash(nonAdminRaw),
+            token_prefix = nonAdminRaw.take(10),
+            created_at = SessionTime.now(),
+            expires_at = SessionTime.format(Instant.now().plus(Duration.ofHours(1))),
+        )
+        client.put("/api/v1/auth/shops/not-a-uuid") {
+            header(HttpHeaders.Authorization, "Bearer $nonAdminRaw")
+            json(encode(addShopRequest().toUpdate()))
+        }.status shouldBe HttpStatusCode.BadRequest
+        client.put("/api/v1/auth/shops/${UUID.randomUUID()}") {
+            header(HttpHeaders.Authorization, "Bearer $nonAdminRaw")
+            json(encode(addShopRequest().toUpdate()))
+        }.status shouldBe HttpStatusCode.Forbidden
+    }
+}
