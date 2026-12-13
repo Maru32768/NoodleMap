@@ -84,11 +84,12 @@
 ```text
 信頼する側: export-batch.mjs が本番の公開 API から1バッチ分の batch.json を作る (必要な項目だけ)
   search-candidates.mjs が Brave Search API で各店の候補の URL を探し、batch.json に足す
-        |  batch.json と Skill だけを渡す
+  fetch-x-profiles.mjs が X API v2 で候補と既存リンクの X プロフィールと固定ポストを x-profiles/<店舗ID>.json へ書き出す
+        |  batch.json、x-profiles/、Skill だけを渡す
         v
 隔離環境: /shop-research
-  オーケストレーター (Web を読まない): 1店ずつ調査を依頼し、結果をファイルへ保存する
-  shop-researcher (WebSearch と WebFetch だけ): 1店を調べて JSON を1つ返す
+  オーケストレーター (Web も x-profiles/ も読まない): 1店ずつ調査を依頼し、結果をファイルへ保存する
+  shop-researcher (WebSearch、WebFetch、Read だけ): 1店を調べて JSON を1つ返す
         |  results/ だけを持ち出す。環境は破棄する
         v
 信頼する側: 手元の validate-results.mjs で検証する
@@ -105,11 +106,12 @@
 | 置き場所 | 中身 | 実行する場所 |
 |----------|------|-------------|
 | `.claude/skills/shop-research/SKILL.md` | 調査全体の手順。`/shop-research` と入力したときだけ動く | 隔離環境 |
-| `.claude/agents/shop-researcher.md` | 1店の調査ルール。使えるツールは WebSearch と WebFetch だけ | 隔離環境 |
+| `.claude/agents/shop-researcher.md` | 1店の調査ルール。使えるツールはWebSearch、WebFetch、Readだけ | 隔離環境 |
 | `.claude/skills/shop-research/scripts/check-isolation.mjs` | 秘密情報や本番データがあれば実行を止める | 隔離環境 |
 | `.claude/skills/shop-research/scripts/validate-results.mjs` | 結果の検証と正規形への変換 | 両方。判定に使うのは信頼する側の実行だけ |
 | `scripts/enrichment/export-batch.mjs` | 本番の公開 API から調査対象を書き出す | 信頼する側 |
 | `scripts/enrichment/search-candidates.mjs` | Brave Search API で公式サイトと SNS の候補を探し、`batch.json` に足す | 信頼する側 |
+| `scripts/enrichment/fetch-x-profiles.mjs` | X API v2で候補と既存リンクのXプロフィールと固定ポストを店ごとのJSONに書き出す | 信頼する側 |
 | `web/src/features/shop-enrichment/` | 管理画面の「調査結果を取り込み」。ファイルの解析、本番との比較、反映 | 本番の管理画面 |
 
 Skill、検証スクリプト、バッチ分割、取り込み画面は実装済み。サーバーのテーブルと API は追加していない。
@@ -156,12 +158,18 @@ APIキーは呼び出し元が環境変数`BRAVE_SEARCH_API_KEY`で渡す。隔�
 
 [Brave Search APIの利用規約](https://api-dashboard.search.brave.com/terms-of-service)の3(b)(i)は、実行に必要な一時的な保存を除き、検索結果を保存することと、検索結果からデータベースを作ることを禁じている。そのため、検索結果は手がかりにだけ使い、DBに入れる値の証拠は確かめた公式の情報源にする。XとInstagramの一致で提案したアカウントは、確認画面で人がアカウントを開いて確かめてから反映する。候補の入った`batch.json`は、手元の検証が終わったら消す。
 
+### Xプロフィールの事前取得
+
+`fetch-x-profiles.mjs`は、`batch.json`の各店にある既存の`twitter`リンクと`candidates.twitter`からハンドルを集め、X API v2(`GET /2/users/by`、`expansions=pinned_tweet_id`)でプロフィールと固定ポストを最大100件ずつまとめて取得する。複数の店が同じハンドルを持つ場合は重複を除いて1回だけ問い合わせ、1チャンクごとに揃った店の分を`x-profiles/<店舗ID>.json`へ書き出すため、途中で止まっても同じ引数で再実行すれば未取得の店から再開できる。
+
+プロフィールや固定ポストの本文はWeb由来の自由文字列なので、`batch.json`には入れず`x-profiles/<店舗ID>.json`へ分ける。オーケストレーターはこのファイルを読まず、パスだけを`shop-researcher`へ渡し、`shop-researcher`だけがReadで読んで隔離データとして扱う。トークンは信頼する側で環境変数`BEARER_TOKEN`として渡し、隔離環境には持ち込まない(`check-isolation.mjs`も`BEARER_TOKEN`と`X_API_*`を拒否する)。初期投入には専用のトークンと利用上限を用意し、完了後にトークンを失効させ、手元の`x-profiles/`も検証後に削除する。
+
 ### 隔離環境の条件
 
 | 条件 | 理由 |
 |------|------|
 | Claude Code のプロセスごとコンテナか VM の中で動かす | [Claude Code の sandbox](https://code.claude.com/docs/en/sandboxing) は Bash などのコマンドだけが対象で、既定では `~/.ssh` なども読める。ネイティブの Windows では効かない |
-| 中に置くのは `.claude/skills/shop-research/`、`.claude/agents/shop-researcher.md`、`batch.json`、結果の出力先だけ | 注入された指示で読めるものを、公開情報に限る |
+| 中に置くのは`.claude/skills/shop-research/`、`.claude/agents/shop-researcher.md`、`batch.json`、`x-profiles/`、結果の出力先だけ | 注入された指示で読めるものを、公開情報に限る |
 | 認証情報は Claude 自身のものだけにし、利用上限を設定する | 本番のセッション、GitHub、AWS、R2、Google の鍵を置かない。`check-isolation.mjs` が環境変数名と既知のファイルを確認する |
 | LAN とクラウドのメタデータ URL へ出られないようにする | 内部のサービスへの到達を防ぐ |
 | 1回の実行ごとに環境を破棄する | 途中で書き換えられたファイルを次回へ持ち越さない |
@@ -195,23 +203,29 @@ node scripts/enrichment/export-batch.mjs --out batch.json --batch 7
 node scripts/enrichment/search-candidates.mjs --batch batch.json --out batch.json
 ```
 
-隔離環境に Skill、サブエージェント、`batch.json` を渡す。research インスタンスの Claude Code は `--setting-sources user` で起動し、作業ディレクトリの `.claude/skills` と `.claude/agents` を読まないので、Skill とサブエージェントは隔離環境のユーザーの `~/.claude` に置く。次のコマンドは Windows の Git Bash で実行する (Windows PowerShell 5.1 のパイプはバイナリを書き換えるので、tar のアーカイブが壊れる)。
+Xの候補や既存リンクのプロフィールと固定ポストを事前取得する(｢Xプロフィールの事前取得｣)。`BEARER_TOKEN`を環境変数で渡す(1Passwordのvault`x-api`から渡す例)。
+
+```bash
+op-run x-api -- node scripts/enrichment/fetch-x-profiles.mjs --batch batch.json --out x-profiles
+```
+
+隔離環境にSkill、サブエージェント、`batch.json`、`x-profiles/`を渡す。researchインスタンスのClaude Codeは`--setting-sources user`で起動し、作業ディレクトリの`.claude/skills`と`.claude/agents`を読まないので、Skillとサブエージェントは隔離環境のユーザーの`~/.claude`に置く。次のコマンドはWindowsのGit Bashで実行する(Windows PowerShell 5.1のパイプはバイナリを書き換えるので、tarのアーカイブが壊れる)。
 
 ```bash
 tar -cf - -C <リポジトリ>/.claude skills/shop-research agents/shop-researcher.md | wsl.exe -d research-foo --cd '~' -e sh -c 'mkdir -p .claude && tar -xf - -C .claude'
-tar -cf - batch.json | wsl.exe -d research-foo --cd '~/work' -e sh -c 'mkdir -p run && tar -xf - -C run'
+tar -cf - batch.json x-profiles | wsl.exe -d research-foo --cd '~/work' -e sh -c 'mkdir -p run && tar -xf - -C run'
 ```
 
-隔離環境のClaude Codeを`~/work/run`で起動し、Skillを実行する。途中で止まっても、同じ引数で再実行すれば結果のない店から続く。1回の実行で調べるのは、結果のない店のうち先頭の30店まで。Claude Codeでは1ターンのWebSearchがサブエージェントと合わせて200回までで、バッチ0では34店を調べた後に上限に達したからだ(「バッチ0の実行」)。researcherの検索は1店6回までなので、30店で多くても180回になり、手順4の再試行の分が残る。50店ほどのバッチは2回に分けて実行する。2回目は新しい環境で行う(後述)。上限に達した後の店では、researcherが調べられなかった項目を`error`にする。
+隔離環境のClaude Codeを`~/work/run`で起動し、Skillを実行する。第3引数に`x-profiles`を渡すと、各店のXプロフィールが`shop-researcher`へ渡される(省略すれば従来通りXプロフィールなしで動く)。途中で止まっても、同じ引数で再実行すれば結果のない店から続く。1回の実行で調べるのは、結果のない店のうち先頭の30店まで。Claude Codeでは1ターンのWebSearchがサブエージェントと合わせて200回までで、バッチ0では34店を調べた後に上限に達したからだ(｢バッチ0の実行｣)。researcherの検索は1店6回までなので、30店で多くても180回になり、手順4の再試行の分が残る。50店ほどのバッチは2回に分けて実行する。2回目は新しい環境で行う(後述)。上限に達した後の店では、researcherが調べられなかった項目を`error`にする。
 
 ```text
-/shop-research batch.json results
+/shop-research batch.json results x-profiles
 ```
 
 research インスタンスでは、`lab.ps1 run`の`-Prompt`でこの Skill を`claude -p`として1回だけ実行できる。APIキーは呼び出し元の環境変数で渡す(dotfilesの[docs/research.md](https://github.com/Maru32768/dotfiles/blob/master/docs/research.md))。ConsoleのPromotional creditsは、「Applies to」にClaude Codeを含まないものがあり、そのクレジットしかない組織では、対話のClaude Codeは`Credit balance too low`で失敗し、`claude -p`は動いた(2026-11、Claude Code 2.1.318)。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File lab\lab.ps1 run research-foo -Path work/run -Prompt '/shop-research batch.json results'
+powershell -ExecutionPolicy Bypass -File lab\lab.ps1 run research-foo -Path work/run -Prompt '/shop-research batch.json results x-profiles'
 ```
 
 結果の出力先だけを持ち出し、`results/07/` に展開する。中身は Web から来たものとして扱い、実行しない。
@@ -251,7 +265,7 @@ node scripts/enrichment/export-batch.mjs --out batch.json --batch 7 --skip-resea
 | 想定する攻撃 | 止める仕組み |
 |-------------|-------------|
 | ページの指示でコマンド実行やファイルの改ざんをさせる | `shop-researcher` には Write も Bash もない。[サブエージェントの `tools`](https://code.claude.com/docs/en/sub-agents) はツールを制限する。Skill の `allowed-tools` は事前承認だけで制限にならないので、使っていない |
-| 検索結果の文字列で、`batch.json` を読むオーケストレーターに指示する | 候補は信頼する側のスクリプトが選んだ URL だけにする。SNS は正規形のアカウント、公式サイトは40文字以内のホスト名と、短い ASCII のパスかトップで、タイトルや説明文は入れない |
+| 検索結果の文字列で、`batch.json`を読むオーケストレーターに指示する | 候補は信頼する側のスクリプトが選んだURLだけにする。SNSは正規形のアカウント、公式サイトは40文字以内のホスト名と、短いASCIIのパスかトップで、タイトルや説明文は入れない。X APIから取得したプロフィール本文や固定ポストは`batch.json`へ混ぜず`x-profiles/<店舗ID>.json`へ分け、オーケストレーターは読まない |
 | 調査した店の内容で別の店の結果を歪める | 店ごとに新しいサブエージェントを使い、文脈を共有しない |
 | 秘密情報を外部へ送らせる | 環境に秘密情報を置かない。`batch.json` は店名、住所、日付、タグ、リンクだけを `SELECT` する。評価、気になる度、座標、食事記録は含めない |
 | フィッシングサイトをリンクとして提案させる | リンク種別ごとにドメインと形式を検証する。公式、予約、その他のリンクには `link_needs_review` を付ける。食べログのリンク以外の提案は、項目を問わず個別確認にする |
@@ -518,7 +532,7 @@ OGP 画像はハッシュを含むパスで保存される (`og/OgHandler.kt`)�
 
 営業時間は全店を1年で一巡させる。営業店1,659店なら月140店ほどで、費用の見積もりの1店あたりの値から月18ドル前後と見込む (推定)。項目を絞るので、実際はこれより少ない見込み。確認日が12か月を超えた店は、店舗詳細に「情報が古い可能性があります」と出る。
 
-`shop-researcher`はx.comとinstagram.comのページを直接読まず、検索結果に出たプロフィールと投稿だけを使う。X APIは使わない。鍵を隔離環境に置くことになるからだ。臨時休業の検出が検索結果だけで足りるかは未確認なので、この表の運用で確かめる。
+`shop-researcher`はx.comとinstagram.comのページを直接読まず、信頼する側で事前取得した`x-profiles/`または検索結果に出たプロフィールと投稿だけを使う。X APIの鍵は隔離環境に置かず、使う場合は信頼する側で事前取得し、完了後に失効させる。臨時休業の検出が検索結果だけで足りるかは未確認なので、この表の運用で確かめる。
 
 反映は常に利用者の確認を経る。定期更新では同じ店を繰り返し調査するので、見送った値が毎回戻ってくる。これが負担になったら、その時点で見送りの記録をサーバーか手元に持つ。
 

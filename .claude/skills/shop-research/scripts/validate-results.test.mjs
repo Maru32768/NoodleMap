@@ -825,3 +825,13 @@ test('the isolation check names what it finds and no values', () => {
     ['workspace:.env'],
   );
 });
+
+test('the isolation check flags X API credentials', () => {
+  const exposures = findExposures({
+    env: { BEARER_TOKEN: 'secret-1', X_API_KEY: 'secret-2', ANTHROPIC_API_KEY: 'allowed' },
+    cwd: '/work',
+    home: '/home/u',
+    exists: () => false,
+  });
+  assert.deepEqual(exposures, ['env:BEARER_TOKEN', 'env:X_API_KEY']);
+});
