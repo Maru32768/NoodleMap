@@ -33,16 +33,20 @@ test('normalizeNameKana converts katakana to hiragana and rejects non-kana', () 
   assert.throws(() => normalizeNameKana('あ\u200bい'), /control/);
 });
 
-test('normalizeLinks canonicalizes URLs, deduplicates, and rejects invalid SNS or third-party official URLs', () => {
+test('normalizeLinks canonicalizes URLs, deduplicates SNS case-insensitively, and preserves path case on official URLs', () => {
   assert.deepEqual(
     normalizeLinks([
       { type: 'twitter', url: 'https://twitter.com/@patapataramen?s=20' },
       { type: 'twitter', url: 'https://x.com/PatapataRamen' },
       { type: 'tabelog', url: 'https://s.tabelog.com/tokyo/A1319/A131905/13000001/' },
+      { type: 'official', url: 'https://shop.example/A' },
+      { type: 'official', url: 'https://shop.example/a' },
     ]),
     [
       { type: 'twitter', url: 'https://x.com/patapataramen' },
       { type: 'tabelog', url: 'https://tabelog.com/tokyo/A1319/A131905/13000001/' },
+      { type: 'official', url: 'https://shop.example/A' },
+      { type: 'official', url: 'https://shop.example/a' },
     ],
   );
   assert.throws(() => normalizeLinks([{ type: 'twitter', url: 'https://x.com/a/status/123' }]), /Invalid URL/);
@@ -64,15 +68,47 @@ test('patch_shop overwrites placeholder closedAt by default while preserving omi
   assert.equal(payload.nameKana, 'とんこつそうしょう');
   assert.equal(payload.lat, baseShop.lat);
   assert.equal(payload.lng, baseShop.lng);
-  assert.equal(payload.googlePlaceId, 'place-1');
-  assert.equal(payload.wishLevel, 'high');
-  assert.equal(payload.publicNote, '既存メモ');
+  assert.equal(payload.googlePlaceId, undefined);
+  assert.equal(payload.wishLevel, undefined);
+  assert.equal(payload.publicNote, undefined);
   assert.deepEqual(payload.tagIds, ['t-tonkotsu', 't-morning']);
   assert.deepEqual(payload.links, [
     { type: 'official', url: 'https://shop.example/' },
     { type: 'twitter', url: 'https://x.com/patapataramen' },
   ]);
   assert.deepEqual(changes.map((c) => c.field), ['nameKana', 'closedAt', 'tags', 'links']);
+});
+
+test('patch_shop deduplicates addLinks against unnormalized existing links, supports multiline 500-char hours notes, and skips unrelated date checks', () => {
+  const legacyShop = {
+    ...baseShop,
+    openedAt: '2026-10-01',
+    closedAt: '2026-09-22',
+    links: [
+      { type: 'twitter', url: 'https://twitter.com/PatapataRamen' },
+      { type: 'official', url: 'https://shop.example' },
+    ],
+  };
+  const { payload, changes } = buildPatchShopPayload(
+    legacyShop,
+    {
+      nameKana: 'とんこつそうしょう',
+      businessHours: {
+        kind: 'irregular',
+        days: [],
+        note: `1行目\n${'あ'.repeat(300)}`,
+        checkedOn: '2026-12-14',
+      },
+      addLinks: [
+        { type: 'twitter', url: 'https://x.com/patapataramen' },
+        { type: 'official', url: 'https://shop.example/' },
+      ],
+    },
+    tags,
+  );
+  assert.equal(payload.links, undefined);
+  assert.equal(payload.businessHours.note.length, 304);
+  assert.deepEqual(changes.map((c) => c.field), ['nameKana', 'businessHours']);
 });
 
 test('patch_shop refuses to overwrite populated fields or clear closedAt without allowOverwrite', () => {

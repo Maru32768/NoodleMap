@@ -18,7 +18,8 @@ import kotlin.String
 
 public interface ApiV1AuthGooglePlacesAutocompleteController {
   /**
-   * Admin-only Google Places (New) autocomplete proxy. A blank query returns no suggestions.
+   * Admin Google Places (New) autocomplete proxy (accepts admin cookie session or Bearer API
+   * token). A blank query returns no suggestions.
    *
    * Route is expected to respond with
    * [dev.marulabs.noodlemap.generated.models.PlaceSuggestionsResponse].
@@ -45,8 +46,8 @@ public interface ApiV1AuthGooglePlacesAutocompleteController {
     /**
      * Mounts all routes for the ApiV1AuthGooglePlacesAutocomplete resource
      *
-     * - GET /api/v1/auth/google-places/autocomplete Admin-only Google Places (New) autocomplete
-     * proxy. A blank query returns no suggestions.
+     * - GET /api/v1/auth/google-places/autocomplete Admin Google Places (New) autocomplete proxy
+     * (accepts admin cookie session or Bearer API token). A blank query returns no suggestions.
      */
     public
         fun Route.apiV1AuthGooglePlacesAutocompleteRoutes(controller: ApiV1AuthGooglePlacesAutocompleteController) {

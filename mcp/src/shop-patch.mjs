@@ -5,7 +5,8 @@ const NAME_MAX = 100;
 const KANA_MAX = 100;
 const LABEL_MAX = 100;
 const PUBLIC_NOTE_MAX = 2000;
-const HOURS_NOTE_MAX = 200;
+const HOURS_NOTE_MAX = 500;
+const CASE_INSENSITIVE_LINK_TYPES = new Set(['twitter', 'instagram', 'facebook']);
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const BUSINESS_DAYS = [...WEEKDAYS, 'holiday'];
 const FORBIDDEN_CHARS = /[\p{Cc}\p{Cf}]/u;
@@ -41,6 +42,20 @@ export function validateDate(raw, field) {
   return raw;
 }
 
+export function linkDedupeKey(type, rawUrl) {
+  const normalized = canonicalLinkUrl(type, rawUrl) ?? rawUrl.trim();
+  if (CASE_INSENSITIVE_LINK_TYPES.has(type)) {
+    return `${type}:${normalized.toLowerCase()}`;
+  }
+  try {
+    const parsed = new URL(normalized);
+    // Hostnames are case-insensitive, while path and query case can distinguish pages.
+    return `${type}:${parsed.protocol}//${parsed.hostname.toLowerCase()}${parsed.pathname}${parsed.search}`;
+  } catch {
+    return `${type}:${normalized}`;
+  }
+}
+
 export function normalizeLinks(links) {
   if (!Array.isArray(links)) throw new Error('links must be an array');
   const out = [];
@@ -51,7 +66,7 @@ export function normalizeLinks(links) {
     }
     const url = canonicalLinkUrl(item.type, item.url);
     if (!url) throw new Error(`Invalid URL for link type ${item.type}: ${item.url}`);
-    const key = `${item.type}:${url.toLowerCase()}`;
+    const key = linkDedupeKey(item.type, url);
     if (seen.has(key)) continue;
     seen.add(key);
     const label = item.label === undefined || item.label === null || item.label.trim() === ''
@@ -82,7 +97,7 @@ function normalizeBusinessHours(raw) {
   if (!raw || (raw.kind !== 'weekly' && raw.kind !== 'irregular')) {
     throw new Error('businessHours.kind must be weekly or irregular');
   }
-  const note = raw.note ? cleanText(raw.note, 'businessHours.note', HOURS_NOTE_MAX) : undefined;
+  const note = raw.note ? cleanText(raw.note, 'businessHours.note', HOURS_NOTE_MAX, { allowNewlines: true }) : undefined;
   const checkedOn = raw.checkedOn ? validateDate(raw.checkedOn, 'businessHours.checkedOn') : undefined;
   if (raw.kind === 'irregular') {
     if (Array.isArray(raw.days) && raw.days.length > 0) {
@@ -226,11 +241,11 @@ export function buildPatchShopPayload(currentShop, patch, allTags) {
     name = next;
   }
 
-  let nameKana = currentShop.nameKana ?? undefined;
+  let nameKana;
   if (patch.nameKana !== undefined) {
     const next = patch.nameKana === null ? '' : normalizeNameKana(patch.nameKana);
     guardOverwrite('nameKana', currentShop.nameKana ?? null, next === '' ? null : next);
-    nameKana = next;
+    if ((currentShop.nameKana ?? null) !== (next === '' ? null : next)) nameKana = next;
   }
 
   let address = currentShop.address;
@@ -254,33 +269,37 @@ export function buildPatchShopPayload(currentShop, patch, allTags) {
     closedAt = next;
   }
 
-  if (openedAt && closedAt && openedAt > closedAt) {
+  if ((patch.openedAt !== undefined || patch.closedAt !== undefined) && openedAt && closedAt && openedAt > closedAt) {
     throw new Error('openedAt must not be after closedAt');
   }
 
-  let temporaryClosure = currentShop.temporaryClosure ?? undefined;
+  let temporaryClosure;
   if (patch.temporaryClosure !== undefined) {
     const next = patch.temporaryClosure === null ? {} : normalizeTemporaryClosure(patch.temporaryClosure);
     guardOverwrite('temporaryClosure', currentShop.temporaryClosure ?? null, patch.temporaryClosure === null ? null : next, {
       defaultOverwritable: true,
     });
-    temporaryClosure = next;
+    if (JSON.stringify(currentShop.temporaryClosure ?? null) !== JSON.stringify(patch.temporaryClosure === null ? null : next)) {
+      temporaryClosure = next;
+    }
   }
 
-  let businessHours = currentShop.businessHours ?? undefined;
+  let businessHours;
   if (patch.businessHours !== undefined) {
     const next = patch.businessHours === null ? {} : normalizeBusinessHours(patch.businessHours);
     guardOverwrite('businessHours', currentShop.businessHours ?? null, patch.businessHours === null ? null : next, {
       defaultOverwritable: true,
     });
-    businessHours = next;
+    if (JSON.stringify(currentShop.businessHours ?? null) !== JSON.stringify(patch.businessHours === null ? null : next)) {
+      businessHours = next;
+    }
   }
 
-  let publicNote = currentShop.publicNote ?? undefined;
+  let publicNote;
   if (patch.publicNote !== undefined) {
     const next = patch.publicNote === null ? '' : cleanText(patch.publicNote, 'publicNote', PUBLIC_NOTE_MAX, { allowNewlines: true });
     guardOverwrite('publicNote', currentShop.publicNote ?? null, next === '' ? null : next);
-    publicNote = next;
+    if ((currentShop.publicNote ?? null) !== (next === '' ? null : next)) publicNote = next;
   }
 
   let tagIds = (currentShop.tags ?? []).map((t) => t.id);
@@ -305,37 +324,39 @@ export function buildPatchShopPayload(currentShop, patch, allTags) {
     }
   }
 
-  let links = (currentShop.links ?? []).map(shopLinkToInput);
+  let links;
+  const currentLinks = (currentShop.links ?? []).map(shopLinkToInput);
   if (patch.addLinks !== undefined && patch.replaceLinks !== undefined) {
     throw new Error('Specify either addLinks or replaceLinks, not both');
   }
   if (patch.addLinks !== undefined) {
     const incoming = normalizeLinks(patch.addLinks);
-    const seen = new Set(links.map((l) => `${l.type}:${l.url.toLowerCase()}`));
-    const merged = [...links];
+    const seen = new Set(currentLinks.map((l) => linkDedupeKey(l.type, l.url)));
+    const merged = [...currentLinks];
     for (const link of incoming) {
-      const key = `${link.type}:${link.url.toLowerCase()}`;
+      const key = linkDedupeKey(link.type, link.url);
       if (!seen.has(key)) {
         seen.add(key);
         merged.push(link);
       }
     }
     if (merged.length > MAX_LINKS) throw new Error(`At most ${MAX_LINKS} links are allowed`);
-    if (merged.length !== links.length) {
-      changes.push({ field: 'links', before: links, after: merged });
+    if (merged.length !== currentLinks.length) {
+      changes.push({ field: 'links', before: currentLinks, after: merged });
       links = merged;
     }
   } else if (patch.replaceLinks !== undefined) {
     const nextLinks = normalizeLinks(patch.replaceLinks);
-    if (JSON.stringify(links) !== JSON.stringify(nextLinks)) {
-      if (links.length > 0 && !allowOverwrite) {
+    if (JSON.stringify(currentLinks) !== JSON.stringify(nextLinks)) {
+      if (currentLinks.length > 0 && !allowOverwrite) {
         throw new Error('Refusing to replace existing links without allowOverwrite=true');
       }
-      changes.push({ field: 'links', before: links, after: nextLinks });
+      changes.push({ field: 'links', before: currentLinks, after: nextLinks });
       links = nextLinks;
     }
   }
 
+  // Omit unchanged optional fields so UpdateShopRequest keeps the server's stored values untouched.
   const payload = {
     name,
     ...(nameKana !== undefined ? { nameKana } : {}),
@@ -346,12 +367,10 @@ export function buildPatchShopPayload(currentShop, patch, allTags) {
     ...(closedAt !== undefined ? { closedAt } : {}),
     ...(temporaryClosure !== undefined ? { temporaryClosure } : {}),
     ...(businessHours !== undefined ? { businessHours } : {}),
-    ...(currentShop.googlePlaceId ? { googlePlaceId: currentShop.googlePlaceId } : {}),
     category: currentShop.category,
     tagIds,
-    ...(currentShop.wishLevel ? { wishLevel: currentShop.wishLevel } : {}),
     ...(publicNote !== undefined ? { publicNote } : {}),
-    links,
+    ...(links !== undefined ? { links } : {}),
   };
 
   return { payload, changes };

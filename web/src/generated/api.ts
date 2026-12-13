@@ -79,7 +79,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Admin-only Google Places (New) autocomplete proxy. A blank query returns no suggestions. */
+        /** @description Admin Google Places (New) autocomplete proxy (accepts admin cookie session or Bearer API token). A blank query returns no suggestions. */
         get: operations["googlePlacesAutocomplete"];
         put?: never;
         post?: never;
@@ -96,7 +96,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Admin-only Google Places (New) place details proxy. */
+        /** @description Admin Google Places (New) place details proxy (accepts admin cookie session or Bearer API token). */
         get: operations["googlePlacesDetails"];
         put?: never;
         post?: never;
@@ -287,6 +287,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Adds a shop. Accepts an admin cookie session or a short-lived admin Bearer API token. */
         post: operations["addShop"];
         delete?: never;
         options?: never;
@@ -302,6 +303,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Replaces a shop's fields (omitted optional fields keep stored values). Accepts an admin cookie session or a short-lived admin Bearer API token. */
         put: operations["updateShop"];
         post?: never;
         /** @description Deletes a shop with its tags and links. A shop with meal records cannot be deleted (409). */

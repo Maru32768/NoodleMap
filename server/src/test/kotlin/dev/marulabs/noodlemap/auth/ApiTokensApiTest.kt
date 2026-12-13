@@ -1,5 +1,6 @@
 package dev.marulabs.noodlemap.auth
 
+import com.sun.net.httpserver.HttpServer
 import dev.marulabs.noodlemap.addShopRequest
 import dev.marulabs.noodlemap.body
 import dev.marulabs.noodlemap.common.SessionTime
@@ -9,6 +10,8 @@ import dev.marulabs.noodlemap.errors.ErrorType
 import dev.marulabs.noodlemap.generated.models.ApiTokensResponse
 import dev.marulabs.noodlemap.generated.models.CreateApiTokenRequest
 import dev.marulabs.noodlemap.generated.models.CreateApiTokenResponse
+import dev.marulabs.noodlemap.generated.models.PlaceDetails
+import dev.marulabs.noodlemap.generated.models.PlaceSuggestionsResponse
 import dev.marulabs.noodlemap.generated.models.SetShopRateRequest
 import dev.marulabs.noodlemap.generated.models.Shop
 import dev.marulabs.noodlemap.generated.models.ShopsResponse
@@ -28,6 +31,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import java.net.InetSocketAddress
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -239,5 +243,47 @@ class ApiTokensApiTest {
             header(HttpHeaders.Authorization, "Bearer $nonAdminRaw")
             json(encode(addShopRequest().toUpdate()))
         }.status shouldBe HttpStatusCode.Forbidden
+    }
+
+    @Test
+    fun `bearer token can call Google Places autocomplete and details`() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/v1/places:autocomplete") { ex ->
+                val bytes = """{"suggestions":[{"placePrediction":{"placeId":"p1","text":{"text":"豚骨蒼翔"}}}]}""".encodeToByteArray()
+                ex.sendResponseHeaders(200, bytes.size.toLong())
+                ex.responseBody.use { it.write(bytes) }
+            }
+            createContext("/v1/places/p1") { ex ->
+                val bytes = """{"id":"p1","displayName":{"text":"豚骨蒼翔"},"formattedAddress":"日本、〒166-0012 東京都杉並区和田3-60-10","location":{"latitude":35.6975,"longitude":139.6602}}""".encodeToByteArray()
+                ex.sendResponseHeaders(200, bytes.size.toLong())
+                ex.responseBody.use { it.write(bytes) }
+            }
+            start()
+        }
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}"
+            testApp(placesApiKey = "test-places-key", placesBaseUrl = baseUrl) { t ->
+                val created = client.createToken(t.adminToken(), "places")
+                val bearer = "Bearer ${created.token}"
+
+                val auto = client.get("/api/v1/auth/google-places/autocomplete?q=%E8%B1%9A%E9%AA%A8&sessionToken=tok-1") {
+                    header(HttpHeaders.Authorization, bearer)
+                }
+                auto.status shouldBe HttpStatusCode.OK
+                auto.body<PlaceSuggestionsResponse>().suggestions.single().placeId shouldBe "p1"
+
+                val details = client.get("/api/v1/auth/google-places/details?placeId=p1&sessionToken=tok-1") {
+                    header(HttpHeaders.Authorization, bearer)
+                }
+                details.status shouldBe HttpStatusCode.OK
+                details.body<PlaceDetails>().name shouldBe "豚骨蒼翔"
+
+                client.get("/api/v1/auth/google-places/details?placeId=p1&sessionToken=tok-1") {
+                    header(HttpHeaders.Authorization, "Bearer nm_invalid")
+                }.status shouldBe HttpStatusCode.Unauthorized
+            }
+        } finally {
+            server.stop(0)
+        }
     }
 }

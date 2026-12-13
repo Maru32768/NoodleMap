@@ -934,12 +934,14 @@ op revokeApiToken(
 @route("/auth/admin/backups")
 op forceBackup(): NoContentResponse | BadRequestResponse<InvalidRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | ServiceUnavailableResponse<BackupBusyErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
+@doc("Adds a shop. Accepts an admin cookie session or a short-lived admin Bearer API token.")
 @post
 @route("/auth/shops")
 op addShop(
   @body body: AddShopRequest,
 ): RequestBodyErrorResponse | OkResponse<Shop> | BadRequestResponse<AddShopBadRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
+@doc("Replaces a shop's fields (omitted optional fields keep stored values). Accepts an admin cookie session or a short-lived admin Bearer API token.")
 @put
 @route("/auth/shops/{id}")
 op updateShop(
@@ -1045,7 +1047,7 @@ op deleteMealRecordImage(
   @path imageId: uuid,
 ): NoContentResponse | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
-@doc("Admin-only Google Places (New) autocomplete proxy. A blank query returns no suggestions.")
+@doc("Admin Google Places (New) autocomplete proxy (accepts admin cookie session or Bearer API token). A blank query returns no suggestions.")
 @get
 @route("/auth/google-places/autocomplete")
 op googlePlacesAutocomplete(
@@ -1067,7 +1069,7 @@ op googlePlacesAutocomplete(
   lng?: float64,
 ): OkResponse<PlaceSuggestionsResponse> | BadRequestResponse<InvalidRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody> | BadGatewayResponse<GooglePlacesFailedErrorBody> | ServiceUnavailableResponse<GooglePlacesNotConfiguredErrorBody>;
 
-@doc("Admin-only Google Places (New) place details proxy.")
+@doc("Admin Google Places (New) place details proxy (accepts admin cookie session or Bearer API token).")
 @get
 @route("/auth/google-places/details")
 op googlePlacesDetails(

@@ -10,6 +10,7 @@ This repository contains a full-stack noodle map application.
 - `api/openapi.yaml`: generated OpenAPI document.
 - `e2e/`: Playwright end-to-end tests against the real backend and frontend.
 - `edge/`: Cloudflare Worker that puts a shop's OGP tags into `/search?shop=<id>` pages, deployed by `terraform/`.
+- `mcp/`: local stdio MCP server for registering and patching shops via short-lived admin API tokens.
 - `db/`: source seed CSVs, the committed default database, and its generator. The schema and queries live in `server/`.
 - `render.yaml`: Render Blueprint for deployed services and non-secret environment variables.
 
@@ -44,6 +45,8 @@ API generation commands run from the repository root:
 
 - `npm run api:generate`: regenerate OpenAPI, frontend TypeScript API types, and backend Kotlin API bindings.
 - `npm run api:check`: verify TypeSpec and generated frontend API types are current.
+- `npm run test:enrichment`: run enrichment script and validator unit tests.
+- `npm run test:mcp`: run local shop MCP server tests (`mcp/`).
 
 Use `docker-compose.yml` at the repository root for local container orchestration when database services are needed.
 

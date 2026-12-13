@@ -64,6 +64,13 @@ test('MCP server exposes shop-only tools, patches closedAt and businessHours, an
       arguments: {
         shopId: SHOP_ID,
         closedAt: '2025-12-31',
+        businessHours: {
+          kind: 'irregular',
+          days: [],
+          note: '売り切れ次第終了\n最新はX参照',
+          checkedOn: '2026-12-14',
+        },
+        temporaryClosure: { startsOn: '2026-12-20', reopensOn: '2026-12-25' },
         addLinks: [{ type: 'twitter', url: 'https://twitter.com/patapataramen' }],
         addTagSlugs: ['tonkotsu-ramen'],
       },
@@ -72,7 +79,19 @@ test('MCP server exposes shop-only tools, patches closedAt and businessHours, an
     const patchData = JSON.parse(patchRes.content[0].text);
     assert.equal(patchData.updated, true);
     assert.equal(shops[0].closedAt, '2025-12-31');
+    assert.equal(shops[0].businessHours.kind, 'irregular');
+    assert.equal(shops[0].temporaryClosure.startsOn, '2026-12-20');
     assert.deepEqual(shops[0].links, [{ type: 'twitter', url: 'https://x.com/patapataramen' }]);
+
+    // Clearing temporaryClosure and businessHours sends {} to the server when allowOverwrite=true.
+    const clearRes = await client.callTool({
+      name: 'patch_shop',
+      arguments: { shopId: SHOP_ID, temporaryClosure: null, businessHours: null, allowOverwrite: true },
+    });
+    assert.equal(clearRes.isError, undefined);
+    const lastPutBody = JSON.parse(requests.filter((r) => r.method === 'PUT').at(-1).body);
+    assert.deepEqual(lastPutBody.temporaryClosure, {});
+    assert.deepEqual(lastPutBody.businessHours, {});
 
     const putReq = requests.find((r) => r.method === 'PUT');
     assert.equal(putReq.auth, 'Bearer nm_secret_token');
@@ -87,7 +106,76 @@ test('MCP server exposes shop-only tools, patches closedAt and businessHours, an
   }
 });
 
-test('createApiClient never leaks the token in error messages', async () => {
+test('concurrent patch_shop calls on the same shop are serialized so neither update is lost', async () => {
+  const shops = [
+    {
+      id: SHOP_ID,
+      name: '豚骨蒼翔',
+      nameKana: null,
+      lat: 35.6975,
+      lng: 139.6602,
+      address: '東京都杉並区和田3-60-10',
+      openedAt: null,
+      closedAt: null,
+      temporaryClosure: null,
+      businessHours: null,
+      category: 'ramen',
+      tags: [],
+      links: [],
+    },
+  ];
+  const api = createApiClient({
+    origin: 'https://api.example',
+    token: 'nm_secret_token',
+    fetchImpl: async (url, init) => {
+      const parsed = new URL(url);
+      if (init.method === 'GET' && parsed.pathname === '/api/v1/shops') {
+        await new Promise((r) => setTimeout(r, 10));
+        return Response.json({ shops: structuredClone(shops) });
+      }
+      if (init.method === 'GET' && parsed.pathname === '/api/v1/tags') return Response.json({ tags: TAGS });
+      if (init.method === 'PUT' && parsed.pathname === `/api/v1/auth/shops/${SHOP_ID}`) {
+        const body = JSON.parse(init.body);
+        shops[0] = {
+          ...shops[0],
+          ...body,
+          links: body.links ?? shops[0].links,
+          tags: TAGS.filter((t) => body.tagIds.includes(t.id)),
+        };
+        return new Response(null, { status: 200 });
+      }
+      return new Response(null, { status: 404 });
+    },
+  });
+
+  const server = createNoodleMapMcpServer(api);
+  const client = new Client({ name: 'test-client', version: '0.1.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+
+  try {
+    const [r1, r2] = await Promise.all([
+      client.callTool({ name: 'patch_shop', arguments: { shopId: SHOP_ID, closedAt: '2025-12-31' } }),
+      client.callTool({
+        name: 'patch_shop',
+        arguments: { shopId: SHOP_ID, addLinks: [{ type: 'twitter', url: 'https://x.com/patapataramen' }] },
+      }),
+    ]);
+    assert.equal(r1.isError, undefined);
+    assert.equal(r2.isError, undefined);
+    assert.equal(shops[0].closedAt, '2025-12-31');
+    assert.deepEqual(shops[0].links, [{ type: 'twitter', url: 'https://x.com/patapataramen' }]);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
+test('createApiClient rejects malformed tokens and never leaks the token in error messages', async () => {
+  assert.throws(
+    () => createApiClient({ origin: 'https://api.example', token: 'nm_bad\nline' }),
+    /invalid format/,
+  );
   const api = createApiClient({
     origin: 'https://api.example',
     token: 'nm_super_secret',
@@ -96,5 +184,16 @@ test('createApiClient never leaks the token in error messages', async () => {
   await assert.rejects(
     api.updateShop(SHOP_ID, {}),
     (err) => /401 \(authentication_required\)/.test(err.message) && !err.message.includes('nm_super_secret'),
+  );
+  const failingApi = createApiClient({
+    origin: 'https://api.example',
+    token: 'nm_super_secret',
+    fetchImpl: async () => {
+      throw new TypeError('failed with Bearer nm_super_secret');
+    },
+  });
+  await assert.rejects(
+    failingApi.updateShop(SHOP_ID, {}),
+    (err) => /network error/.test(err.message) && !err.message.includes('nm_super_secret'),
   );
 });

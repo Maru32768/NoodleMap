@@ -17,7 +17,8 @@ import kotlin.String
 
 public interface ApiV1AuthGooglePlacesDetailsController {
   /**
-   * Admin-only Google Places (New) place details proxy.
+   * Admin Google Places (New) place details proxy (accepts admin cookie session or Bearer API
+   * token).
    *
    * Route is expected to respond with [dev.marulabs.noodlemap.generated.models.PlaceDetails].
    * Use [dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall.respondTyped] to send
@@ -37,7 +38,8 @@ public interface ApiV1AuthGooglePlacesDetailsController {
     /**
      * Mounts all routes for the ApiV1AuthGooglePlacesDetails resource
      *
-     * - GET /api/v1/auth/google-places/details Admin-only Google Places (New) place details proxy.
+     * - GET /api/v1/auth/google-places/details Admin Google Places (New) place details proxy
+     * (accepts admin cookie session or Bearer API token).
      */
     public
         fun Route.apiV1AuthGooglePlacesDetailsRoutes(controller: ApiV1AuthGooglePlacesDetailsController) {

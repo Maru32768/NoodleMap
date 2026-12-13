@@ -61,9 +61,7 @@ export function ApiTokensSection() {
       });
       return;
     }
-    if (issued?.apiToken.id === token.id) {
-      setIssued(null);
-    }
+    setIssued((current) => (current?.apiToken.id === token.id ? null : current));
     toaster.success({ description: "一時APIトークンを失効しました" });
   };
 
@@ -94,6 +92,7 @@ export function ApiTokensSection() {
           size="sm"
           bg="nm.shu"
           color="white"
+          disabled={!apiTokens}
           onClick={handleCreate}
         >
           発行(24時間有効)

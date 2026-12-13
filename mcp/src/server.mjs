@@ -29,7 +29,7 @@ const businessDaySchema = z.object({
 const businessHoursSchema = z.object({
   kind: z.enum(['weekly', 'irregular']),
   days: z.array(businessDaySchema).default([]),
-  note: z.string().max(200).optional(),
+  note: z.string().max(500).optional(),
   checkedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
@@ -55,6 +55,21 @@ export function createNoodleMapMcpServer(api) {
     name: 'noodle-map-shops',
     version: '0.1.0',
   });
+  // Serialize patch_shop per shopId inside this MCP process so concurrent tool calls cannot drop updates.
+  const patchQueues = new Map();
+  const serializeByShop = (shopId, fn) => {
+    const previous = patchQueues.get(shopId) ?? Promise.resolve();
+    const run = previous.then(fn);
+    const tail = run.then(
+      () => {},
+      () => {},
+    );
+    const cleanup = tail.finally(() => {
+      if (patchQueues.get(shopId) === cleanup) patchQueues.delete(shopId);
+    });
+    patchQueues.set(shopId, cleanup);
+    return run;
+  };
 
   server.registerTool(
     'search_shops',
@@ -188,17 +203,19 @@ export function createNoodleMapMcpServer(api) {
       },
     },
     (args) =>
-      wrap(async () => {
-        const [shops, allTags] = await Promise.all([api.listShops(), api.listTags()]);
-        const current = shops.find((s) => s.id === args.shopId);
-        if (!current) throw new Error(`Shop not found: ${args.shopId}`);
-        const { payload, changes } = buildPatchShopPayload(current, args, allTags);
-        if (changes.length === 0) {
-          return { shopId: current.id, updated: false, changes: [] };
-        }
-        await api.updateShop(current.id, payload);
-        return { shopId: current.id, updated: true, changes };
-      }),
+      wrap(() =>
+        serializeByShop(args.shopId, async () => {
+          const [shops, allTags] = await Promise.all([api.listShops(), api.listTags()]);
+          const current = shops.find((s) => s.id === args.shopId);
+          if (!current) throw new Error(`Shop not found: ${args.shopId}`);
+          const { payload, changes } = buildPatchShopPayload(current, args, allTags);
+          if (changes.length === 0) {
+            return { shopId: current.id, updated: false, changes: [] };
+          }
+          await api.updateShop(current.id, payload);
+          return { shopId: current.id, updated: true, changes };
+        }),
+      ),
   );
 
   return server;

@@ -218,7 +218,7 @@ paths:
   /api/v1/auth/google-places/autocomplete:
     get:
       operationId: googlePlacesAutocomplete
-      description: Admin-only Google Places (New) autocomplete proxy. A blank query returns no suggestions.
+      description: Admin Google Places (New) autocomplete proxy (accepts admin cookie session or Bearer API token). A blank query returns no suggestions.
       parameters:
         - name: q
           in: query
@@ -301,7 +301,7 @@ paths:
   /api/v1/auth/google-places/details:
     get:
       operationId: googlePlacesDetails
-      description: Admin-only Google Places (New) place details proxy.
+      description: Admin Google Places (New) place details proxy (accepts admin cookie session or Bearer API token).
       parameters:
         - name: placeId
           in: query
@@ -915,6 +915,7 @@ paths:
   /api/v1/auth/shops:
     post:
       operationId: addShop
+      description: Adds a shop. Accepts an admin cookie session or a short-lived admin Bearer API token.
       parameters: []
       responses:
         '200':
@@ -974,6 +975,7 @@ paths:
   /api/v1/auth/shops/{id}:
     put:
       operationId: updateShop
+      description: Replaces a shop's fields (omitted optional fields keep stored values). Accepts an admin cookie session or a short-lived admin Bearer API token.
       parameters:
         - name: id
           in: path

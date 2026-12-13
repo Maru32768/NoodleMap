@@ -2,12 +2,17 @@ import { randomUUID } from 'node:crypto';
 
 export const DEFAULT_ORIGIN = 'https://noodle-map.marulabs.dev';
 
+const TOKEN_PATTERN = /^nm_[A-Za-z0-9_-]+$/;
+
 /**
  * Thin client for NoodleMap's public reads and Bearer-authenticated shop-editor endpoints.
- * Never includes the raw token in URLs or error messages.
+ * Validates the token format up front and never includes the raw token in URLs or error messages.
  */
 export function createApiClient({ origin = DEFAULT_ORIGIN, token, fetchImpl = fetch }) {
   if (!token) throw new Error('NOODLEMAP_API_TOKEN is required');
+  if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) {
+    throw new Error('NOODLEMAP_API_TOKEN has an invalid format (expected nm_... without whitespace or control characters)');
+  }
   const base = origin.replace(/\/+$/, '');
 
   async function request(method, path, { body, auth = false } = {}) {
@@ -15,11 +20,18 @@ export function createApiClient({ origin = DEFAULT_ORIGIN, token, fetchImpl = fe
     if (auth) headers.Authorization = `Bearer ${token}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
-    const response = await fetchImpl(`${base}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    let response;
+    try {
+      response = await fetchImpl(`${base}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      const safeDetail = detail.includes(token) ? 'request failed' : detail;
+      throw new Error(`NoodleMap API ${method} ${path} network error: ${safeDetail}`);
+    }
 
     const text = await response.text();
     let parsed = null;

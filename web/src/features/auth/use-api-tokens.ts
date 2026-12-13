@@ -92,8 +92,9 @@ export function useApiTokens() {
           }
 
           await mutate(
-            (current) => [res.data.apiToken, ...(current ?? [])],
-            false,
+            (current) =>
+              current ? [res.data.apiToken, ...current] : undefined,
+            { revalidate: true },
           );
           return apiOk(res.data);
         },

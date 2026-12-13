@@ -23,6 +23,8 @@ import kotlin.String
 
 public interface ApiV1AuthShopsController {
   /**
+   * Adds a shop. Accepts an admin cookie session or a short-lived admin Bearer API token.
+   *
    * Route is expected to respond with [dev.marulabs.noodlemap.generated.models.Shop].
    * Use [dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall.respondTyped] to send
    * the response.
@@ -33,6 +35,9 @@ public interface ApiV1AuthShopsController {
   public suspend fun addShop(addShopRequest: AddShopRequest, call: TypedApplicationCall<Shop>)
 
   /**
+   * Replaces a shop's fields (omitted optional fields keep stored values). Accepts an admin cookie
+   * session or a short-lived admin Bearer API token.
+   *
    * Route is expected to respond with status 200.
    * Use [io.ktor.server.response.respond] to send the response.
    *
@@ -61,8 +66,10 @@ public interface ApiV1AuthShopsController {
     /**
      * Mounts all routes for the ApiV1AuthShops resource
      *
-     * - POST /api/v1/auth/shops 
-     * - PUT /api/v1/auth/shops/{id} 
+     * - POST /api/v1/auth/shops Adds a shop. Accepts an admin cookie session or a short-lived admin
+     * Bearer API token.
+     * - PUT /api/v1/auth/shops/{id} Replaces a shop's fields (omitted optional fields keep stored
+     * values). Accepts an admin cookie session or a short-lived admin Bearer API token.
      * - DELETE /api/v1/auth/shops/{id} Deletes a shop with its tags and links. A shop with meal
      * records cannot be deleted (409).
      */
