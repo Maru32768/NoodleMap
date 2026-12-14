@@ -69,7 +69,7 @@ const SNS_DOMAINS = [
   'line.me',
   'lin.ee',
 ];
-const MAP_DOMAINS = ['google.com', 'google.co.jp', 'goo.gl', 'openstreetmap.org'];
+const RAMEN_DATABASE = 'supleks.jp';
 // Gourmet and map sites describe a shop without speaking for it, and may copy Tabelog, so they are no one's evidence.
 const GOURMET_AND_MAP_DOMAINS = [
   'tabelog.com',
@@ -83,6 +83,19 @@ const GOURMET_AND_MAP_DOMAINS = [
   'openstreetmap.org',
 ];
 const NOT_OFFICIAL_DOMAINS = [...SNS_DOMAINS, ...GOURMET_AND_MAP_DOMAINS, 'tablecheck.com', 'bit.ly', 't.co'];
+// Shorteners, translators, and archives can serve any page, Tabelog's included, under their own host.
+const NOT_REVIEW_DOMAINS = [
+  ...SNS_DOMAINS,
+  ...GOURMET_AND_MAP_DOMAINS.filter((domain) => domain !== RAMEN_DATABASE),
+  'maps.apple.com',
+  'map.yahoo.co.jp',
+  'bit.ly',
+  't.co',
+  'translate.goog',
+  'web.archive.org',
+  'archive.ph',
+  'archive.today',
+];
 const X_RESERVED = new Set(['home', 'i', 'intent', 'search', 'share', 'hashtag', 'explore', 'login', 'settings']);
 const INSTAGRAM_RESERVED = new Set(['p', 'reel', 'reels', 'explore', 'stories', 'accounts', 'tv']);
 const FACEBOOK_RESERVED = new Set([
@@ -276,7 +289,7 @@ function parseEvidenceItem(raw, allowedSources, today) {
   if (onTabelog !== (raw.sourceKind === 'tabelog')) reject('source_domain_mismatch');
   if (onTabelog && TABELOG_NON_FACT_PAGE.test(url.pathname)) reject('tabelog_review_or_photo_page');
   if (raw.sourceKind === 'review_site') {
-    if (onAnyDomain(url.hostname, [...SNS_DOMAINS, ...MAP_DOMAINS])) reject('source_site_not_allowed');
+    if (onAnyDomain(url.hostname, NOT_REVIEW_DOMAINS)) reject('source_site_not_allowed');
   } else if (!onTabelog && onAnyDomain(url.hostname, GOURMET_AND_MAP_DOMAINS)) reject('source_site_not_allowed');
   if (raw.sourceKind === 'official_sns' && !onAnyDomain(url.hostname, SNS_DOMAINS)) reject('source_domain_mismatch');
   const ownPage = ['official_site', 'facility_site', 'news_site'].includes(raw.sourceKind);

@@ -308,7 +308,15 @@ test('a review backs only a soup or noodle style tag, never off a map, SNS, or T
     business_hours: 'found',
   });
   assert.deepEqual(reasons(hoursFromReview), ['source_not_allowed_for_field']);
-  for (const url of ['https://www.google.com/maps/place/x', 'https://x.com/someone/status/1']) {
+  for (const url of [
+    'https://www.google.com/maps/place/x',
+    'https://x.com/someone/status/1',
+    'https://retty.me/area/x/',
+    'https://bit.ly/x',
+    'https://tabelog-com.translate.goog/tokyo/A1319/A131905/13245678/',
+    'https://web.archive.org/web/2026/https://tabelog.com/tokyo/A1319/A131905/13245678/',
+    'https://maps.apple.com/place?q=x',
+  ]) {
     const output = runProposal({ field: 'tag', value: 'shoyu-ramen', evidence: [{ ...review, url }] }, { tag: 'found' });
     assert.deepEqual(reasons(output), ['source_site_not_allowed']);
   }
