@@ -29,7 +29,7 @@ const businessDaySchema = z.object({
 const businessHoursSchema = z.object({
   kind: z.enum(['weekly', 'irregular']),
   days: z.array(businessDaySchema).default([]),
-  note: z.string().max(500).optional(),
+  note: z.string().max(500).nullable().optional(),
   checkedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 

@@ -93,6 +93,15 @@ test('MCP server exposes shop-only tools, patches closedAt and businessHours, an
     assert.deepEqual(lastPutBody.temporaryClosure, {});
     assert.deepEqual(lastPutBody.businessHours, {});
 
+    // The research validator writes a missing note as null.
+    const nullNoteRes = await client.callTool({
+      name: 'patch_shop',
+      arguments: { shopId: SHOP_ID, businessHours: { kind: 'irregular', days: [], note: null } },
+    });
+    assert.equal(nullNoteRes.isError, undefined);
+    const nullNoteBody = JSON.parse(requests.filter((r) => r.method === 'PUT').at(-1).body);
+    assert.deepEqual(nullNoteBody.businessHours, { kind: 'irregular', days: [] });
+
     const putReq = requests.find((r) => r.method === 'PUT');
     assert.equal(putReq.auth, 'Bearer nm_secret_token');
 
