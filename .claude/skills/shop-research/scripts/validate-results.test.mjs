@@ -291,6 +291,34 @@ test('a closing date needs an official announcement or a news article', () => {
   assert.deepEqual(reasons(pausedFromNews), ['source_not_allowed_for_field']);
 });
 
+test('a review backs only a soup or noodle style tag, never off a map, SNS, or Tabelog, and goes to a person', () => {
+  const review = { ...officialEvidence, sourceKind: 'review_site', url: 'https://ramendb.supleks.jp/s/12345.html' };
+  const styleTag = runProposal({ field: 'tag', value: 'shoyu-ramen', evidence: [review] }, { tag: 'found' });
+  assert.deepEqual(styleTag.rejected, []);
+  assert.deepEqual(proposals(styleTag)[0].reviewReasons, ['source_unconfirmed']);
+  const fromBlog = runProposal(
+    { field: 'tag', value: 'shoyu-ramen', evidence: [{ ...review, url: 'https://ramen-blog.example/hitosuji' }] },
+    { tag: 'found' },
+  );
+  assert.deepEqual(fromBlog.rejected, []);
+
+  const factTag = runProposal({ field: 'tag', value: 'morning-service', evidence: [review] }, { tag: 'found' });
+  assert.deepEqual(reasons(factTag), ['review_source_for_non_style_tag']);
+  const hoursFromReview = runProposal(hoursProposal({ kind: 'weekly', days: week(), note: null }, [review]), {
+    business_hours: 'found',
+  });
+  assert.deepEqual(reasons(hoursFromReview), ['source_not_allowed_for_field']);
+  for (const url of ['https://www.google.com/maps/place/x', 'https://x.com/someone/status/1']) {
+    const output = runProposal({ field: 'tag', value: 'shoyu-ramen', evidence: [{ ...review, url }] }, { tag: 'found' });
+    assert.deepEqual(reasons(output), ['source_site_not_allowed']);
+  }
+  const onTabelog = runProposal(
+    { field: 'tag', value: 'shoyu-ramen', evidence: [{ ...review, url: tabelogEvidence().url }] },
+    { tag: 'found' },
+  );
+  assert.deepEqual(reasons(onTabelog), ['source_domain_mismatch']);
+});
+
 test('a closing date known only to the month is its last day, marked as estimated', () => {
   const monthEnd = (value, evidence = [officialEvidence]) =>
     runProposal({ field: 'closed_at', value, evidence, estimated: true }, { closed_at: 'found' });

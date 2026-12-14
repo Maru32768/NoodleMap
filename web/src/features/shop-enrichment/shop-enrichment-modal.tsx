@@ -86,6 +86,7 @@ const SOURCE_LABELS: Record<SourceKind, string> = {
   tabelog: "食べログ",
   reservation_site: "予約サイト",
   news_site: "地域のニュース",
+  review_site: "記事･口コミ",
 };
 
 const NOTICE_LABELS: Record<NoticeKind, string> = {

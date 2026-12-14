@@ -36,7 +36,8 @@ const EVIDENCE_SOURCES = {
   closed_at: [...OFFICIAL_SOURCES, 'news_site'],
   temporary_closure: OFFICIAL_SOURCES,
   business_hours: [...SHOP_PAGE_SOURCES, 'reservation_site'],
-  tag: [...SHOP_PAGE_SOURCES, 'reservation_site'],
+  // Independent shops rarely publish a text menu, so articles and Ramen DB may back a soup or noodle style tag.
+  tag: [...SHOP_PAGE_SOURCES, 'reservation_site', 'review_site'],
   'link.official': SHOP_PAGE_SOURCES,
   'link.tabelog': ['tabelog'],
   'link.twitter': OFFICIAL_SOURCES,
@@ -68,6 +69,7 @@ const SNS_DOMAINS = [
   'line.me',
   'lin.ee',
 ];
+const MAP_DOMAINS = ['google.com', 'google.co.jp', 'goo.gl', 'openstreetmap.org'];
 // Gourmet and map sites describe a shop without speaking for it, and may copy Tabelog, so they are no one's evidence.
 const GOURMET_AND_MAP_DOMAINS = [
   'tabelog.com',
@@ -273,7 +275,9 @@ function parseEvidenceItem(raw, allowedSources, today) {
   const onTabelog = onDomain(url.hostname, 'tabelog.com');
   if (onTabelog !== (raw.sourceKind === 'tabelog')) reject('source_domain_mismatch');
   if (onTabelog && TABELOG_NON_FACT_PAGE.test(url.pathname)) reject('tabelog_review_or_photo_page');
-  if (!onTabelog && onAnyDomain(url.hostname, GOURMET_AND_MAP_DOMAINS)) reject('source_site_not_allowed');
+  if (raw.sourceKind === 'review_site') {
+    if (onAnyDomain(url.hostname, [...SNS_DOMAINS, ...MAP_DOMAINS])) reject('source_site_not_allowed');
+  } else if (!onTabelog && onAnyDomain(url.hostname, GOURMET_AND_MAP_DOMAINS)) reject('source_site_not_allowed');
   if (raw.sourceKind === 'official_sns' && !onAnyDomain(url.hostname, SNS_DOMAINS)) reject('source_domain_mismatch');
   const ownPage = ['official_site', 'facility_site', 'news_site'].includes(raw.sourceKind);
   if (ownPage && onAnyDomain(url.hostname, NOT_OFFICIAL_DOMAINS)) reject('source_domain_mismatch');
@@ -516,6 +520,10 @@ function parseProposal(raw, shop, requested, tagsBySlug, today, notices) {
   const checkField = checkFieldOf(raw.field, value);
   if (!requested.has(checkField)) reject('field_not_requested');
   const evidence = parseEvidence(raw.evidence, checkField, estimated, today);
+  // A review can tell the soup, not facts such as 予約可 or 老舗, which only the shop can state.
+  if (raw.field === 'tag' && tagsBySlug.get(value).category === null && evidence.some((item) => item.sourceKind === 'review_site')) {
+    reject('review_source_for_non_style_tag');
+  }
   if (raw.field === 'business_hours') {
     value.checkedOn = evidence.map((item) => item.observedAt).toSorted().at(-1);
   }

@@ -29,6 +29,7 @@ const SOURCE_KINDS = [
   "tabelog",
   "reservation_site",
   "news_site",
+  "review_site",
 ] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 
