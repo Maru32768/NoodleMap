@@ -36,6 +36,17 @@ describe("toApiError", () => {
     expect(error.type).toBeUndefined();
     expect(error.message).toBe("Unknown Error");
   });
+
+  it.each([
+    "backup_busy",
+    "request_body_too_large",
+    "request_body_busy",
+    "request_body_timeout",
+  ] as const)("recognizes %s as a typed error discriminator", (type) => {
+    const error = toApiError(URL, response(503), { type });
+
+    expect(error.type).toBe(type);
+  });
 });
 
 describe("withApiError", () => {

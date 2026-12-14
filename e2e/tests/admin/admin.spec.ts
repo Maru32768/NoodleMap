@@ -1,6 +1,7 @@
+import { existsSync, rmSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { seedSession } from "../../support/db.ts";
-import { ADMIN_EMAIL, BASE_URL, SESSION_COOKIE } from "../../support/env.ts";
+import { ADMIN_EMAIL, BASE_URL, DB_PATH, SESSION_COOKIE } from "../../support/env.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
 
 async function openAdmin(page: Page) {
@@ -395,6 +396,52 @@ test("dropping a pin on the map opens the add form", async ({ page }) => {
   await expect(page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" })).toBeVisible({
     timeout: 5_000,
   });
+});
+
+test("admin runs a forced DB backup from the desktop topbar and hides the button on narrower viewports", async ({ page }) => {
+  const backupPath = `${DB_PATH}.bak`;
+  rmSync(backupPath, { force: true });
+
+  await openAdmin(page);
+  const backupButton = page.getByRole("button", { name: "DBバックアップ" });
+  await expect(backupButton).toBeVisible();
+
+  const headerLayout = await page.locator("header").evaluate((header) => {
+    const headerRect = header.getBoundingClientRect();
+    const searchInput = header.querySelector("input");
+    const searchWidth = searchInput ? searchInput.getBoundingClientRect().width : 0;
+    const verticalOverflow = [...header.children].some((child) => {
+      const rect = child.getBoundingClientRect();
+      return rect.height > 0 && (rect.top < headerRect.top - 1 || rect.bottom > headerRect.bottom + 1);
+    });
+    return {
+      horizontalOverflow: header.scrollWidth - header.clientWidth,
+      verticalOverflow,
+      searchWidth,
+    };
+  });
+  expect(headerLayout.horizontalOverflow).toBeLessThanOrEqual(0);
+  expect(headerLayout.verticalOverflow).toBe(false);
+  expect(headerLayout.searchWidth).toBeGreaterThanOrEqual(120);
+
+  await backupButton.click();
+  const dialog = page.getByRole("dialog").filter({ hasText: "現在のデータベースを強制バックアップしますか?" });
+  await expect(dialog).toBeVisible();
+
+  const backupResponse = page.waitForResponse(
+    (res) => res.url().endsWith("/api/v1/auth/admin/backups") && res.request().method() === "POST",
+  );
+  await dialog.getByRole("button", { name: "実行", exact: true }).click();
+  expect((await backupResponse).status()).toBe(204);
+  await expect(page.getByText("DBバックアップを実行しました")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  expect(existsSync(backupPath)).toBe(true);
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(backupButton).toBeHidden();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(backupButton).toBeHidden();
 });
 
 test("signed-in admin is redirected away from /login", async ({ page }) => {

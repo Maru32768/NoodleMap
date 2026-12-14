@@ -3,6 +3,7 @@ import { AddModal } from "@/features/admin/add-modal.tsx";
 import { AdminFilters } from "@/features/admin/admin-filters.tsx";
 import { AdminMap } from "@/features/admin/admin-map.tsx";
 import { AdminTable } from "@/features/admin/admin-table.tsx";
+import { ForceBackupButton } from "@/features/admin/force-backup-button.tsx";
 import {
   matchesMealRecordFilter,
   MealRecordFilter,
@@ -379,6 +380,8 @@ export default function AdminPage() {
             <LuFileCheck />
             調査結果を取り込み
           </Button>
+          {/* Forced DB backup is desktop-only, and the topbar is already tight below xl. */}
+          <ForceBackupButton display={{ base: "none", xl: "flex" }} />
           <Button
             variant="plain"
             display="flex"

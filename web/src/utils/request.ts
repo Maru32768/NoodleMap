@@ -223,21 +223,29 @@ const errors: Readonly<Record<number, string>> = {
   503: "Service Unavailable",
 };
 
-const errorTypes = new Set<ErrorType>([
-  "invalid_request",
-  "authentication_required",
-  "permission_denied",
-  "google_auth_failed",
-  "session_creation_failed",
-  "not_found",
-  "internal_error",
-  "google_places_not_configured",
-  "google_places_failed",
-  "shop_has_meal_records",
-  "meal_record_image_limit_reached",
-  "meal_record_image_processing_busy",
-  "meal_record_images_storage_unconfigured",
-]);
+const errorTypeRecord: Record<ErrorType, true> = {
+  request_body_too_large: true,
+  request_body_busy: true,
+  request_body_timeout: true,
+  backup_busy: true,
+  invalid_request: true,
+  authentication_required: true,
+  permission_denied: true,
+  google_auth_failed: true,
+  session_creation_failed: true,
+  not_found: true,
+  internal_error: true,
+  google_places_not_configured: true,
+  google_places_failed: true,
+  shop_has_meal_records: true,
+  meal_record_image_limit_reached: true,
+  meal_record_image_processing_busy: true,
+  meal_record_images_storage_unconfigured: true,
+};
+
+const errorTypes = new Set<ErrorType>(
+  Object.keys(errorTypeRecord) as ErrorType[],
+);
 
 function getErrorType(body: ApiErrorBody | undefined): ErrorType | undefined {
   if (!isErrorBody(body)) {
