@@ -398,7 +398,7 @@ test("dropping a pin on the map opens the add form", async ({ page }) => {
   });
 });
 
-test("admin runs a forced DB backup from the desktop topbar and hides the button on mobile", async ({ page }) => {
+test("admin runs a forced DB backup from the desktop topbar and hides the button on narrower viewports", async ({ page }) => {
   const backupPath = `${DB_PATH}.bak`;
   rmSync(backupPath, { force: true });
 
@@ -406,8 +406,23 @@ test("admin runs a forced DB backup from the desktop topbar and hides the button
   const backupButton = page.getByRole("button", { name: "DBバックアップ" });
   await expect(backupButton).toBeVisible();
 
-  const headerOverflow = await page.locator("header").evaluate((el) => el.scrollWidth - el.clientWidth);
-  expect(headerOverflow).toBeLessThanOrEqual(0);
+  const headerLayout = await page.locator("header").evaluate((header) => {
+    const headerRect = header.getBoundingClientRect();
+    const searchInput = header.querySelector("input");
+    const searchWidth = searchInput ? searchInput.getBoundingClientRect().width : 0;
+    const verticalOverflow = [...header.children].some((child) => {
+      const rect = child.getBoundingClientRect();
+      return rect.height > 0 && (rect.top < headerRect.top - 1 || rect.bottom > headerRect.bottom + 1);
+    });
+    return {
+      horizontalOverflow: header.scrollWidth - header.clientWidth,
+      verticalOverflow,
+      searchWidth,
+    };
+  });
+  expect(headerLayout.horizontalOverflow).toBeLessThanOrEqual(0);
+  expect(headerLayout.verticalOverflow).toBe(false);
+  expect(headerLayout.searchWidth).toBeGreaterThanOrEqual(120);
 
   await backupButton.click();
   const dialog = page.getByRole("dialog").filter({ hasText: "現在のデータベースを強制バックアップしますか?" });
@@ -423,9 +438,7 @@ test("admin runs a forced DB backup from the desktop topbar and hides the button
   expect(existsSync(backupPath)).toBe(true);
 
   await page.setViewportSize({ width: 1024, height: 768 });
-  await expect(backupButton).toBeVisible();
-  const lgHeaderOverflow = await page.locator("header").evaluate((el) => el.scrollWidth - el.clientWidth);
-  expect(lgHeaderOverflow).toBeLessThanOrEqual(0);
+  await expect(backupButton).toBeHidden();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(backupButton).toBeHidden();

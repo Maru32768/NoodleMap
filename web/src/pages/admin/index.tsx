@@ -380,7 +380,8 @@ export default function AdminPage() {
             <LuFileCheck />
             調査結果を取り込み
           </Button>
-          <ForceBackupButton display={{ base: "none", lg: "flex" }} />
+          {/* Forced DB backup is desktop-only, and the topbar is already tight below xl. */}
+          <ForceBackupButton display={{ base: "none", xl: "flex" }} />
           <Button
             variant="plain"
             display="flex"

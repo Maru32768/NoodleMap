@@ -50,7 +50,7 @@ export function ForceBackupButton({
         display={display}
         alignItems="center"
         gap="6px"
-        px={{ lg: "10px", "2xl": "12px" }}
+        px={{ base: "10px", "2xl": "12px" }}
         py="8px"
         h="auto"
         minH="auto"
@@ -90,7 +90,7 @@ export function ForceBackupButton({
           現在のデータベースを強制バックアップしますか?
         </Box>
         <Box fontSize="12px" color="nm.inkMuted" mt="6px">
-          データに変更がない場合でもスナップショットを作成し、保存先へアップロードします。完了まで数秒かかることがあります。
+          データに変更がない場合でもスナップショットを作成します。外部保存先が設定されている場合はアップロードも行います。完了まで数秒かかることがあります。
         </Box>
         <Box display="flex" justifyContent="flex-end" gap="8px" mt="20px">
           <Button
