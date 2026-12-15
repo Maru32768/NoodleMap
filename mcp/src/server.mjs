@@ -181,12 +181,15 @@ export function createNoodleMapMcpServer(api) {
     'patch_shop',
     {
       description:
-        'Safely patch an existing shop without losing omitted fields. closedAt (often a placeholder date), businessHours, and temporaryClosure can be updated by default; clearing them or overwriting other populated fields requires allowOverwrite=true. Coordinates, category, wishLevel, and ratings are preserved.',
+        'Safely patch an existing shop without losing omitted fields. closedAt (often a placeholder date), businessHours, and temporaryClosure can be updated by default; clearing them or overwriting other populated fields requires allowOverwrite=true. For a shop that moved, pass address, lat, lng, and googlePlaceId together so the map pin and the Google Maps link follow. Category, wishLevel, and ratings are preserved.',
       inputSchema: {
         shopId: z.string().uuid(),
         name: z.string().min(1).max(100).optional(),
         nameKana: z.string().max(100).nullable().optional(),
         address: z.string().min(1).max(300).optional(),
+        lat: z.number().min(-90).max(90).optional().describe('Requires lng.'),
+        lng: z.number().min(-180).max(180).optional().describe('Requires lat.'),
+        googlePlaceId: z.string().min(1).max(512).nullable().optional(),
         openedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
         closedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
         temporaryClosure: temporaryClosureSchema.nullable().optional(),

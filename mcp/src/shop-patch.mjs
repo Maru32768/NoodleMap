@@ -255,6 +255,23 @@ export function buildPatchShopPayload(currentShop, patch, allTags) {
     address = next;
   }
 
+  let { lat, lng } = currentShop;
+  if (patch.lat !== undefined || patch.lng !== undefined) {
+    if (patch.lat === undefined || patch.lng === undefined) throw new Error('Specify lat and lng together');
+    if (typeof patch.lat !== 'number' || !(patch.lat >= -90 && patch.lat <= 90)) throw new Error('Invalid lat');
+    if (typeof patch.lng !== 'number' || !(patch.lng >= -180 && patch.lng <= 180)) throw new Error('Invalid lng');
+    guardOverwrite('coordinates', { lat, lng }, { lat: patch.lat, lng: patch.lng });
+    lat = patch.lat;
+    lng = patch.lng;
+  }
+
+  let googlePlaceId;
+  if (patch.googlePlaceId !== undefined) {
+    const next = patch.googlePlaceId === null ? '' : cleanText(patch.googlePlaceId, 'googlePlaceId', 512);
+    guardOverwrite('googlePlaceId', currentShop.googlePlaceId ?? null, next === '' ? null : next);
+    if ((currentShop.googlePlaceId ?? null) !== (next === '' ? null : next)) googlePlaceId = next;
+  }
+
   let openedAt = currentShop.openedAt ?? undefined;
   if (patch.openedAt !== undefined) {
     const next = patch.openedAt === null ? undefined : validateDate(patch.openedAt, 'openedAt');
@@ -360,11 +377,12 @@ export function buildPatchShopPayload(currentShop, patch, allTags) {
   const payload = {
     name,
     ...(nameKana !== undefined ? { nameKana } : {}),
-    lat: currentShop.lat,
-    lng: currentShop.lng,
+    lat,
+    lng,
     address,
     ...(openedAt !== undefined ? { openedAt } : {}),
     ...(closedAt !== undefined ? { closedAt } : {}),
+    ...(googlePlaceId !== undefined ? { googlePlaceId } : {}),
     ...(temporaryClosure !== undefined ? { temporaryClosure } : {}),
     ...(businessHours !== undefined ? { businessHours } : {}),
     category: currentShop.category,

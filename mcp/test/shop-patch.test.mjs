@@ -134,6 +134,22 @@ test('patch_shop refuses to overwrite populated fields or clear closedAt without
   assert.deepEqual(cleared.changes, [{ field: 'closedAt', before: '2026-09-22', after: null }]);
 });
 
+test('patch_shop moves a shop by address, coordinates, and place id together, and guards each of them', () => {
+  const move = { address: '東京都足立区花畑1-16-11', lat: 35.7987, lng: 139.8127, googlePlaceId: 'place-2' };
+  const { payload, changes } = buildPatchShopPayload(baseShop, { ...move, allowOverwrite: true }, tags);
+  assert.deepEqual(
+    { address: payload.address, lat: payload.lat, lng: payload.lng, googlePlaceId: payload.googlePlaceId },
+    move,
+  );
+  assert.deepEqual(changes.map((c) => c.field), ['address', 'coordinates', 'googlePlaceId']);
+
+  assert.equal(buildPatchShopPayload(baseShop, { googlePlaceId: null, allowOverwrite: true }, tags).payload.googlePlaceId, '');
+  assert.deepEqual(buildPatchShopPayload(baseShop, { lat: baseShop.lat, lng: baseShop.lng, googlePlaceId: 'place-1' }, tags).changes, []);
+  assert.throws(() => buildPatchShopPayload(baseShop, { lat: 35, lng: 139 }, tags), /overwrite existing coordinates/);
+  assert.throws(() => buildPatchShopPayload(baseShop, { googlePlaceId: 'place-2' }, tags), /overwrite existing googlePlaceId/);
+  assert.throws(() => buildPatchShopPayload(baseShop, { lat: 35, allowOverwrite: true }, tags), /lat and lng together/);
+});
+
 test('buildAddShopPayload validates category tags and date ordering', () => {
   assert.throws(
     () =>

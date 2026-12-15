@@ -42,5 +42,6 @@ NOODLEMAP_API_TOKEN=nm_... claude -p --mcp-config mcp-noodlemap.json "豚骨蒼�
 - 読取: `search_shops`･`get_shop`･`list_tags`･`search_places`･`get_place_details`
 - 書込: `add_shop`･`patch_shop`
 - `patch_shop`は現在値を取得してマージしてから保存するため、省略した項目(評価･気になる度･座標･既存リンク等)を消しません。
-- `closedAt`(仮の閉店日の修正用)･`businessHours`･`temporaryClosure`は既定で更新できます。これらを`null`でクリアする場合や、すでに値が入っている他の項目(`name`･`nameKana`･`address`･`openedAt`･`publicNote`･既存リンク/タグの全置換)を上書きする場合は`allowOverwrite: true`が必要です。
+- 移転した店は`address`･`lat`･`lng`･`googlePlaceId`をまとめて渡します。`lat`と`lng`は片方だけでは更新できません。最寄り駅はサーバーが座標から計算し直します。
+- `closedAt`(仮の閉店日の修正用)･`businessHours`･`temporaryClosure`は既定で更新できます。これらを`null`でクリアする場合や、すでに値が入っている他の項目(`name`･`nameKana`･`address`･`lat`/`lng`･`googlePlaceId`･`openedAt`･`publicNote`･既存リンク/タグの全置換)を上書きする場合は`allowOverwrite: true`が必要です。
 - サーバー側でも一時APIトークンは店舗の登録･更新とGoogle Places検索にスコープ制限されており、店舗削除･評価変更･食事記録･バックアップ･トークン管理には使えません。
