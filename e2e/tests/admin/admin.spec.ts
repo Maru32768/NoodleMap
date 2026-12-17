@@ -354,13 +354,21 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
       json: { suggestions: [{ placeId: "e2e-place", mainText: "麺屋テスト", secondaryText: "東京都千代田区" }] },
     }),
   );
-  await page.route("**/api/v1/auth/geocode?*", (route) =>
-    route.fulfill({
+  await page.route("**/api/v1/auth/geocode?*", (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    if (q === "東京都千代田区") {
+      return route.fulfill({
+        json: {
+          candidates: [{ title: "東京都千代田区", lat: 35.694, lng: 139.7536 }],
+        },
+      });
+    }
+    return route.fulfill({
       json: {
         candidates: [{ title: "東京都千代田区丸の内一丁目", lat: 35.6812, lng: 139.7671 }],
       },
-    }),
-  );
+    });
+  });
   await openAdmin(page);
   await page.getByRole("button", { name: "店舗追加" }).click();
   await page.getByRole("button", { name: /フォームから追加/ }).click();
@@ -370,8 +378,11 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
   await dialog.getByText("麺屋テスト 東京都千代田区").click();
 
   await expect(dialog.locator('label:has-text("Google Place ID") + input')).toHaveValue("e2e-place");
-  // Place ID search must not overwrite shop name or coordinates.
+  // Picking a Place suggestion automatically geocodes its secondaryText via GSI without overwriting shop name.
   await expect(dialog.locator('label:has-text("店名") + input')).toHaveValue("");
+  await expect(dialog.locator('label:has-text("緯度") + input')).toHaveValue("35.694");
+  await expect(dialog.locator('label:has-text("経度") + input')).toHaveValue("139.7536");
+  await expect(dialog.getByText("取得:東京都千代田区(出典:国土地理院)")).toBeVisible();
 
   await dialog.locator('label:has-text("住所") + input').fill("東京都千代田区丸の内1");
   await dialog.getByRole("button", { name: "住所から座標を取得" }).click();

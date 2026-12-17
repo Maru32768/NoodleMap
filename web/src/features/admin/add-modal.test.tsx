@@ -58,6 +58,7 @@ async function renderAddModal(
   server.use(
     http.get("/api/v1/shops", () => HttpResponse.json({ shops: [] })),
     http.get("/api/v1/tags", () => HttpResponse.json({ tags })),
+    http.get("/api/v1/auth/geocode", () => HttpResponse.json({ candidates: [] })),
     http.post("/api/v1/auth/shops", addResponse),
   );
   const onClose = vi.fn();
@@ -191,13 +192,31 @@ describe("AddModal", () => {
     expect(placeIdInput).not.toHaveAttribute("aria-invalid");
   });
 
-  it("fills only Google Place ID when a place is picked and keeps typed fields", async () => {
+  it("fills Google Place ID and geocodes secondaryText via GSI without overwriting typed fields", async () => {
     await renderAddModal(
       fieldErrorResponse([
         { field: "googlePlaceId", type: "duplicate" },
         { field: "name", type: "required" },
+        { field: "lat", type: "out_of_range" },
         { field: "category", type: "invalid_format" },
       ]),
+    );
+    server.use(
+      http.get("/api/v1/auth/geocode", ({ request }) => {
+        const q = new URL(request.url).searchParams.get("q");
+        if (q === "東京都千代田区丸の内1丁目") {
+          return HttpResponse.json({
+            candidates: [
+              {
+                title: "東京都千代田区丸の内一丁目",
+                lat: 35.6812,
+                lng: 139.7671,
+              },
+            ],
+          });
+        }
+        return HttpResponse.json({ candidates: [] });
+      }),
     );
     await fillNameAndSave();
     expect(
@@ -209,11 +228,53 @@ describe("AddModal", () => {
     expect(inputLabelled("Google Place ID")).toHaveValue("picked-place");
     expect(inputLabelled("店名")).toHaveValue("麺屋テスト");
     expect(
+      await screen.findByText(
+        "取得:東京都千代田区丸の内一丁目(出典:国土地理院)",
+      ),
+    ).toBeInTheDocument();
+    expect(inputLabelled("緯度")).toHaveValue(35.6812);
+    expect(inputLabelled("経度")).toHaveValue(139.7671);
+    expect(
       screen.queryByText("Google Place ID が他の店舗と重複しています"),
     ).toBeNull();
-    // Place ID lookup only fills googlePlaceId, so other errors stay.
+    expect(screen.queryByText("範囲外の値です")).toBeNull();
+    // Place ID lookup only fills googlePlaceId and GSI coordinates, so other errors stay.
     expect(screen.getByText("入力してください")).toBeInTheDocument();
     expect(screen.getByText("形式が正しくありません")).toBeInTheDocument();
+  });
+
+  it("drops a stale place-triggered geocode response if the admin clicks the map while loading", async () => {
+    let resolveGeocode!: (res: Response) => void;
+    await renderAddModal(() => HttpResponse.json(makeShop()));
+    server.use(
+      http.get(
+        "/api/v1/auth/geocode",
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveGeocode = resolve;
+          }),
+      ),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "場所を選ぶ" }));
+    expect(
+      await screen.findByText("候補の住所から座標を取得中..."),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "地図をクリック" }),
+    );
+    expect(inputLabelled("緯度")).toHaveValue(35.690123);
+
+    resolveGeocode(
+      HttpResponse.json({
+        candidates: [{ title: "古い結果", lat: 34.0, lng: 135.0 }],
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("候補の住所から座標を取得中...")).toBeNull(),
+    );
+    expect(inputLabelled("緯度")).toHaveValue(35.690123);
+    expect(inputLabelled("経度")).toHaveValue(139.701235);
   });
 
   it("geocodes the address via GSI, lets the admin switch candidates, and clears coordinate errors", async () => {
