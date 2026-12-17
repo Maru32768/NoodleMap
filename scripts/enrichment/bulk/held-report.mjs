@@ -23,15 +23,16 @@ const TITLES = {
 
 /** A shop researched again counts once, with its latest value. */
 export function latestHeld(rows) {
-  const keyOf = (row) => `${row.shopId} ${row.field} ${['link', 'tag'].includes(row.field) ? JSON.stringify(row.value) : ''}`;
+  const keyOf = (row) => `${row.shopId} ${row.field} ${['link', 'tag', 'notice'].includes(row.field) ? JSON.stringify(row.value) : ''}`;
   return [...new Map(rows.map((row) => [keyOf(row), row])).values()];
 }
 
 // Names come from the web, so they must not be able to break out of a table cell.
 const cell = (text) => String(text).replaceAll('|', '｜').replace(/\s+/g, ' ');
 
-function textOf({ field, value }) {
+function textOf({ field, value, current }) {
   if (field === 'link' || field === 'tag') return field;
+  if (current !== undefined) return `${field}: ${JSON.stringify(current)} -> ${JSON.stringify(value)}`;
   return `${field}=${JSON.stringify(field === 'business_hours' ? (value.note ?? value.kind) : value)}`;
 }
 
@@ -41,13 +42,14 @@ function main() {
   const held = latestHeld(chunksOf(run).flatMap((chunk) => readJsonl(join(chunk, 'held.jsonl'))));
   const names = held.filter((h) => h.field === 'name');
   const readings = held.filter((h) => h.why === 'uncertain_reading');
-  const others = held.filter((h) => h.field !== 'name' && h.why !== 'uncertain_reading');
+  const others = held.filter((h) => h.why !== 'name_change' && h.field !== 'name' && h.why !== 'uncertain_reading');
+  const readingOf = new Map(held.filter((h) => h.field === 'name_kana').map((h) => [h.shopId, h.value]));
 
   const groups = Map.groupBy(names, (h) => renameGroup(h.name, h.value));
   const sections = Object.entries(TITLES).map(([group, title]) => {
     const rows = groups.get(group) ?? [];
-    const lines = rows.map((h) => `| ${cell(h.name)} | ${cell(h.value)} | ${h.evidence[0] ?? ''} |\n`);
-    return `\n## ${title}(${rows.length}件)\n\n| 今の名前 | 変更後 | 根拠 |\n|---|---|---|\n${lines.join('')}`;
+    const lines = rows.map((h) => `| ${cell(h.name)} | ${cell(h.value)} | ${cell(readingOf.get(h.shopId) ?? '')} | ${h.evidence[0] ?? ''} |\n`);
+    return `\n## ${title}(${rows.length}件)\n\n| 今の名前 | 変更後 | 変更後の読み | 根拠 |\n|---|---|---|---|\n${lines.join('')}`;
   });
   writeFileSync(join(run, 'held-names.md'), `# 店名の変更候補\n${sections.join('')}`);
   const lines = readings.map((h) => `| ${cell(h.name)} | ${cell(h.value)} |\n`);

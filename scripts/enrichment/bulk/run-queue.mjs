@@ -48,13 +48,14 @@ async function main() {
       lab: { type: 'string' },
       minutes: { type: 'string', default: '70' },
       chunks: { type: 'string', default: '1000' },
+      'accept-unhealthy': { type: 'boolean', default: false },
     },
   });
   const lanes = values.lanes.split(',');
   const max = Number(values['max-weekly']);
   if (positionals.length !== 1 || !(max > 0 && max <= 100) || !lanes.every((l) => ['claude', 'codex'].includes(l)) || (lanes.includes('claude') && !values.lab)) {
     throw new Error(
-      'Usage: run-queue.mjs <run folder> --max-weekly <percent used at which a plan stops> [--lanes claude,codex] [--lab <lab.ps1, for claude>] [--minutes 70] [--chunks <n>]',
+      'Usage: run-queue.mjs <run folder> --max-weekly <percent used at which a plan stops> [--lanes claude,codex] [--lab <lab.ps1, for claude>] [--minutes 70] [--chunks <n>] [--accept-unhealthy]',
     );
   }
   for (const key of ['BRAVE_SEARCH_API_KEY', 'BEARER_TOKEN']) if (!process.env[key]) throw new Error(`${key} is not set`);
@@ -80,7 +81,9 @@ async function main() {
 
     const health = chunkHealth(idsOf(chunk), readJsonl(join(chunk, 'validated', 'accepted.jsonl')));
     console.log(`chunk ${number}: researched=${health.researched} recheck=${health.recheck.length}`);
-    if (!health.healthy) throw new Error(`chunk ${number} has too few usable results; look at the environment before going on`);
+    if (!health.healthy && !values['accept-unhealthy']) {
+      throw new Error(`chunk ${number} has too few usable results. Look at the environment; if the shops themselves are the cause, go on with --accept-unhealthy`);
+    }
     if (health.recheck.length) appendFileSync(join(run, 'recheck.txt'), `${health.recheck.join('\n')}\n`);
     // Candidates and profiles may be kept only as long as the research needs them; review needs the names.
     const { shops } = JSON.parse(readFileSync(join(chunk, 'batch.json'), 'utf8'));

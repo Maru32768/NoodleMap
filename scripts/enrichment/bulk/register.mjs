@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { todayInJapan } from '../../../.claude/skills/shop-research/scripts/validate-results.mjs';
-import { apiFromEnv, reportWrite, writePatches } from './apply.mjs';
-import { namesOf, readJsonl } from './run-folder.mjs';
+import { fetchCatalog } from '../export-batch.mjs';
+import { apiFromEnv, previewPatches, reportWrite, writePatches } from './apply.mjs';
+import { renameGroup } from './held-report.mjs';
+import { namesOf, PRODUCTION_ORIGIN, readJsonl } from './run-folder.mjs';
 
 const HOLD_SHOP_NOTICES = new Set(['address_differs', 'multiple_candidates', 'suspected_injection', 'possibly_closed', 'closed_without_date']);
 const UNSURE_NOTE = /要確認|読める|読み取れ|可能性|はっきりしない|不確か|食い違|矛盾|差異|異なる|と記載|との記載|休業を告知|休業中|詳細は不明/;
@@ -19,6 +21,10 @@ export function planRegistration(rows, { hold = {}, names = new Map(), today }) 
   const notices = Map.groupBy(rows.filter((row) => row.kind === 'notice'), (row) => row.shopId);
   const listed = (list, shopId) => (list ?? []).some((prefix) => prefix && shopId.startsWith(prefix));
   const announcesMove = (shopId) => (notices.get(shopId) ?? []).some((n) => n.noticeKind === 'possibly_relocated');
+
+  const getsAnotherName = new Set(
+    proposals.filter((p) => p.field === 'name' && renameGroup(names.get(p.shopId) ?? '', p.proposedValue) !== 'spelling').map((p) => p.shopId),
+  );
 
   const shopReason = (shopId) => {
     const notice = (notices.get(shopId) ?? []).find((n) => HOLD_SHOP_NOTICES.has(n.noticeKind));
@@ -38,6 +44,8 @@ export function planRegistration(rows, { hold = {}, names = new Map(), today }) 
     }
     if (field === 'temporary_closure' && value.reopensOn === null && !announcesMove(shopId)) return 'open_ended_closure';
     if (field === 'name_kana' && listed(hold.kana, shopId)) return 'uncertain_reading';
+    // The reading belongs to the proposed name, which the user may turn down.
+    if (field === 'name_kana' && getsAnotherName.has(shopId)) return 'name_change';
     if (field === 'link' && (hold.urls ?? []).includes(value.url)) return 'operator_hold';
     return null;
   };
@@ -69,7 +77,12 @@ export function planRegistration(rows, { hold = {}, names = new Map(), today }) 
     else throw new Error(`Unhandled field: ${field}`);
   }
 
-  for (const notice of [...notices.values()].flat().filter((n) => n.noticeKind === 'possibly_relocated')) {
+  for (const notice of [...notices.values()].flat()) {
+    // A shop can have a notice and no proposal, so the notice itself goes to the user.
+    if (notice.noticeKind !== 'possibly_relocated') {
+      holdItem(notice.shopId, 'notice', notice.note, notice.noticeKind, [notice.url].filter(Boolean));
+      continue;
+    }
     const patch = patches.get(notice.shopId);
     if (patch?.temporaryClosure) patch.publicNote = `${notice.note}(${today}時点)${notice.url ? `。告知: ${notice.url}` : ''}`;
     else holdItem(notice.shopId, 'notice', notice.note, shopReason(notice.shopId) ?? 'possibly_relocated', [notice.url].filter(Boolean));
@@ -77,18 +90,57 @@ export function planRegistration(rows, { hold = {}, names = new Map(), today }) 
   return { patches: [...patches.values()], held };
 }
 
+const FIELD_OF_CHANGE = {
+  nameKana: 'name_kana',
+  openedAt: 'opened_at',
+  businessHours: 'business_hours',
+  temporaryClosure: 'temporary_closure',
+  publicNote: 'notice',
+};
+const weekOf = ({ kind, days }) => JSON.stringify([kind, days]);
+
+/**
+ * Moves every value that would replace one in production from the patches to the held items. patch_shop itself
+ * replaces hours and closures without asking. Hours that only confirm the same week, and a closure that has ended,
+ * are no loss.
+ */
+export function holdReplacements({ patches, held }, catalog, today) {
+  const kept = [];
+  const heldNow = [...held];
+  for (const { patch, name, changes } of previewPatches(catalog, patches.map((p) => ({ ...p, allowOverwrite: true })))) {
+    const { allowOverwrite: _, ...rest } = patch;
+    for (const { field, before, after } of changes) {
+      if (!(field in FIELD_OF_CHANGE) || before === null) continue;
+      if (field === 'businessHours' && weekOf(before) === weekOf(after)) continue;
+      if (field === 'temporaryClosure' && before.reopensOn && before.reopensOn <= today) continue;
+      delete rest[field];
+      // The date in a note that an earlier, interrupted registration wrote.
+      if (field === 'publicNote' && before.split('(20')[0] === after.split('(20')[0]) continue;
+      heldNow.push({ shopId: patch.shopId, name, field: FIELD_OF_CHANGE[field], value: after, why: 'replaces_existing_value', current: before, evidence: [] });
+    }
+    if (Object.keys(rest).length > 1) kept.push(rest);
+  }
+  return { patches: kept, held: heldNow };
+}
+
 async function main() {
   const { values, positionals: chunks } = parseArgs({ allowPositionals: true, options: { write: { type: 'boolean', default: false } } });
   if (!chunks.length) throw new Error('Usage: register.mjs <chunk folder>... [--write]');
   for (const chunk of chunks) {
-    if (existsSync(join(chunk, 'REGISTERED'))) continue;
+    if (existsSync(join(chunk, 'REGISTERED'))) {
+      console.log(`${chunk}: already registered`);
+      continue;
+    }
+    if (!existsSync(join(chunk, 'DONE'))) throw new Error(`${chunk} is not researched yet`);
     const holdFile = join(chunk, 'hold.json');
     if (!existsSync(holdFile)) throw new Error(`${holdFile} is missing: read what review.mjs prints first, then write {} or what to hold`);
-    const { patches, held } = planRegistration(readJsonl(join(chunk, 'validated', 'accepted.jsonl')), {
+    const today = todayInJapan();
+    const plan = planRegistration(readJsonl(join(chunk, 'validated', 'accepted.jsonl')), {
       hold: JSON.parse(readFileSync(holdFile, 'utf8')),
       names: namesOf(chunk),
-      today: todayInJapan(),
+      today,
     });
+    const { patches, held } = holdReplacements(plan, await fetchCatalog(PRODUCTION_ORIGIN), today);
     console.log(`${chunk}: patches=${patches.length} held=${held.length}`);
     if (!values.write) {
       for (const patch of patches) console.log(JSON.stringify(patch));

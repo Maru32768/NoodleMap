@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { namesOf, readJsonl } from './run-folder.mjs';
 
@@ -15,6 +16,7 @@ const unusual = (hours) =>
   hours.days.some((d) => d.periods.some((p) => p.closesAt > '26:00' || p.opensAt < '06:00'));
 
 for (const chunk of chunks) {
+  if (!existsSync(join(chunk, 'DONE'))) throw new Error(`${chunk} is not researched yet`);
   const names = namesOf(chunk);
   const show = (row, label, ...rest) => console.log(label, row.shopId.slice(0, 8), names.get(row.shopId), '|', ...rest);
   console.log(`== ${chunk}`);

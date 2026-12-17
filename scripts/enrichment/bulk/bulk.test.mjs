@@ -4,7 +4,7 @@ import { batchOf } from '../export-batch.mjs';
 import { previewPatches, writePatches } from './apply.mjs';
 import { envWithoutSecrets } from './child-env.mjs';
 import { latestHeld, renameGroup } from './held-report.mjs';
-import { planRegistration } from './register.mjs';
+import { holdReplacements, planRegistration } from './register.mjs';
 import { chunkHealth } from './run-queue.mjs';
 import { splitShops } from './split-chunks.mjs';
 import { pickLane } from './weekly-limits.mjs';
@@ -59,7 +59,7 @@ test('irregular hours need a source that says so', () => {
 test('a notice about the identity of a shop holds all its values and no other shop', () => {
   for (const kind of ['address_differs', 'multiple_candidates', 'suspected_injection', 'possibly_closed', 'closed_without_date']) {
     const { patches, held } = plan([notice(kind), proposal('tag', 'shio-ramen'), proposal('tag', 'shio-ramen', { shopId: B })]);
-    assert.deepEqual(held.map((h) => [h.shopId, h.why]), [[A, kind]]);
+    assert.deepEqual(held.map((h) => [h.shopId, h.field, h.why]), [[A, 'tag', kind], [A, 'notice', kind]]);
     assert.deepEqual(patches.map((p) => p.shopId), [B]);
   }
 });
@@ -76,6 +76,17 @@ test('a move is written only when the shop announced it', () => {
     ['tag', 'possibly_relocated'],
     ['notice', 'possibly_relocated'],
   ]);
+});
+
+test('a notice without any proposal still reaches the user', () => {
+  assert.deepEqual(plan([notice('closed_without_date')]).held.map((h) => [h.field, h.value]), [['notice', '移転先は未定']]);
+});
+
+test('the reading of a name that is not settled is held with it', () => {
+  const rows = (name) => [proposal('name', name), proposal('name_kana', 'x')];
+  const reasons = (name) => planRegistration(rows(name), { names: new Map([[A, 'ちばき屋']]), today: TODAY }).held.map((h) => h.field);
+  assert.deepEqual(reasons('ちばき屋 葛西店'), ['name', 'name_kana']);
+  assert.deepEqual(reasons('ちばき 屋'), ['name']);
 });
 
 test('a closure that has ended is dropped', () => {
@@ -96,6 +107,31 @@ test('what the reviewer listed is held', () => {
 });
 
 const shop = (id, extra = {}) => ({ id, name: '麺屋', lat: 35, lng: 139, address: '東京都', category: 'ramen', tags: [], links: [], ...extra });
+
+const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const open = (opensAt, checkedOn) => ({ kind: 'weekly', days: DAYS.map((day) => ({ day, periods: [{ opensAt, closesAt: '15:00' }] })), checkedOn });
+
+test('a value that would replace one in production is held, with both values', () => {
+  const current = { businessHours: open('11:00', '2026-11-01'), temporaryClosure: { startsOn: '2026-12-01' }, publicNote: 'おすすめは塩' };
+  const catalog = { shops: [shop(A, current)], tags: [] };
+  const patch = { shopId: A, businessHours: open('10:00', TODAY), temporaryClosure: { startsOn: '2026-12-28' }, publicNote: '移転予定(2026-12-17時点)', openedAt: '2020-01-01' };
+  const { patches, held } = holdReplacements({ patches: [patch], held: [] }, catalog, TODAY);
+  assert.deepEqual(patches, [{ shopId: A, openedAt: '2020-01-01' }]);
+  assert.deepEqual(held.map((h) => [h.field, h.why]), [
+    ['temporary_closure', 'replaces_existing_value'],
+    ['business_hours', 'replaces_existing_value'],
+    ['notice', 'replaces_existing_value'],
+  ]);
+  assert.deepEqual(held[1].current, current.businessHours);
+});
+
+test('confirming the same week, replacing an ended closure, and registering again are not held', () => {
+  const current = { businessHours: open('11:00', '2026-11-01'), temporaryClosure: { startsOn: '2026-11-01', reopensOn: '2026-11-03' }, publicNote: '移転予定(2026-12-16時点)' };
+  const patch = { shopId: A, businessHours: open('11:00', TODAY), temporaryClosure: { startsOn: '2026-12-28' }, publicNote: '移転予定(2026-12-17時点)' };
+  const { patches, held } = holdReplacements({ patches: [patch], held: [] }, { shops: [shop(A, current)], tags: [] }, TODAY);
+  assert.deepEqual(held, []);
+  assert.deepEqual(patches, [{ shopId: A, businessHours: patch.businessHours, temporaryClosure: patch.temporaryClosure }]);
+});
 
 test('writing reports patches that failed, did not arrive, or met another edit', async () => {
   const state = new Map([A, B, C].map((id) => [id, shop(id)]));

@@ -39,7 +39,7 @@ op-run 'noodlemap-research,x-api' -- node scripts/enrichment/bulk/run-queue.mjs 
 
 Only the steps that collect candidates and profiles see the API keys. Never pass `NOODLEMAP_API_TOKEN` to this script.
 
-When a chunk has too few usable results, the script stops: look at the environment, not at the shops. A chunk without `DONE` is researched from the start on the next call.
+When a chunk has too few usable results, the script stops: look at the environment first. If the shops are the cause, as in a chunk of shops researched again, go on with `--accept-unhealthy`. A chunk without `DONE` is researched from the start on the next call.
 
 Shops without a usable answer are collected in `<run>/recheck.txt`. Research them once more at the end: pass that file to `split-chunks.mjs --shop-ids`, which appends new chunks to the same run.
 
@@ -66,7 +66,7 @@ node scripts/enrichment/bulk/register.mjs <run>/001 <run>/002            # shows
 node scripts/enrichment/bulk/register.mjs <run>/001 <run>/002 --write    # needs NOODLEMAP_API_TOKEN
 ```
 
-The script sorts the values by these rules and writes what is held to `<run>/001/held.jsonl`. It refuses to replace an existing value.
+The script sorts the values by these rules and writes what is held to `<run>/001/held.jsonl`. A value that would replace one in production is held with both values, except hours that confirm the same week.
 
 | Write | Hold for the user |
 |-------|-------------------|
@@ -75,7 +75,7 @@ The script sorts the values by these rules and writes what is held to `<run>/001
 | opening dates, links, tags | any `closed_at` |
 | readings that can be read one way only | other readings |
 | an announced move: the closure, and the last day, new site and source in the public note | a move that nobody official announced |
-| | a changed name, or anything that replaces an existing value |
+| | a changed name with its reading, unless only the spelling differs, or anything that replaces an existing value |
 | | every value of a shop with `address_differs`, `multiple_candidates`, `possibly_closed`, `closed_without_date`, or `suspected_injection` |
 
 A closure that has ended by the time of registration is skipped.
