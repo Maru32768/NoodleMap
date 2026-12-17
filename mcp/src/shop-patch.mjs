@@ -394,6 +394,17 @@ export function buildPatchShopPayload(currentShop, patch, allTags) {
   return { payload, changes };
 }
 
+/** Reads the shop's current record, merges the patch into it, and saves it when anything changes. */
+export async function patchShop(api, patch) {
+  const [shops, allTags] = await Promise.all([api.listShops(), api.listTags()]);
+  const current = shops.find((s) => s.id === patch.shopId);
+  if (!current) throw new Error(`Shop not found: ${patch.shopId}`);
+  const { payload, changes } = buildPatchShopPayload(current, patch, allTags);
+  if (changes.length === 0) return { shopId: current.id, updated: false, changes: [] };
+  await api.updateShop(current.id, payload);
+  return { shopId: current.id, updated: true, changes };
+}
+
 export function filterShops(shops, { query, category, closedOnly, missingField, limit = 20 } = {}) {
   const normalizedQuery = query?.trim().toLowerCase();
   const cappedLimit = Math.min(Math.max(1, limit), 100);

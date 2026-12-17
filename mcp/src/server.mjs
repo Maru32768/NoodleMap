@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { buildAddShopPayload, buildPatchShopPayload, filterShops } from './shop-patch.mjs';
+import { buildAddShopPayload, patchShop, filterShops } from './shop-patch.mjs';
 
 const shopLinkSchema = z.object({
   type: z.enum(['official', 'twitter', 'instagram', 'facebook', 'tabelog', 'reservation', 'other']),
@@ -207,17 +207,7 @@ export function createNoodleMapMcpServer(api) {
     },
     (args) =>
       wrap(() =>
-        serializeByShop(args.shopId, async () => {
-          const [shops, allTags] = await Promise.all([api.listShops(), api.listTags()]);
-          const current = shops.find((s) => s.id === args.shopId);
-          if (!current) throw new Error(`Shop not found: ${args.shopId}`);
-          const { payload, changes } = buildPatchShopPayload(current, args, allTags);
-          if (changes.length === 0) {
-            return { shopId: current.id, updated: false, changes: [] };
-          }
-          await api.updateShop(current.id, payload);
-          return { shopId: current.id, updated: true, changes };
-        }),
+        serializeByShop(args.shopId, () => patchShop(api, args)),
       ),
   );
 

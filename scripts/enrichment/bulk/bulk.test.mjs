@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { batchOf } from '../export-batch.mjs';
+import { previewPatches, writePatches } from './apply.mjs';
+import { envWithoutSecrets } from './child-env.mjs';
+import { latestHeld, renameGroup } from './held-report.mjs';
+import { planRegistration } from './register.mjs';
+import { chunkHealth } from './run-queue.mjs';
+import { splitShops } from './split-chunks.mjs';
+import { pickLane } from './weekly-limits.mjs';
+
+const A = '018ff6e8-5291-7a01-9ab8-0000000000aa';
+const B = '018ff6e8-5291-7a01-9ab8-0000000000bb';
+const C = '018ff6e8-5291-7a01-9ab8-0000000000cc';
+const TODAY = '2026-12-17';
+
+const proposal = (field, proposedValue, { shopId = A, reviewReasons = [], note = '' } = {}) => ({
+  kind: 'proposal',
+  shopId,
+  field,
+  proposedValue,
+  reviewReasons,
+  evidence: [{ url: 'https://example.com/', note }],
+});
+const notice = (noticeKind, shopId = A) => ({ kind: 'notice', shopId, noticeKind, note: '移転先は未定', url: 'https://x.com/a/status/1' });
+const plan = (rows, hold) => planRegistration(rows, { hold, today: TODAY });
+const heldReasons = (rows, hold) => plan(rows, hold).held.map((h) => h.why);
+const weekly = (note = null) => ({ kind: 'weekly', days: [], note });
+
+test('plain values become one patch per shop', () => {
+  const { patches, held } = plan([
+    proposal('business_hours', weekly()),
+    proposal('name_kana', 'らーめん'),
+    proposal('tag', 'shoyu-ramen'),
+    proposal('link', { type: 'twitter', url: 'https://x.com/a', label: null }),
+    proposal('opened_at', '2020-01-01', { shopId: B }),
+  ]);
+  assert.deepEqual(held, []);
+  assert.deepEqual(patches, [
+    { shopId: A, businessHours: weekly(), nameKana: 'らーめん', addTagSlugs: ['shoyu-ramen'], addLinks: [{ type: 'twitter', url: 'https://x.com/a' }] },
+    { shopId: B, openedAt: '2020-01-01' },
+  ]);
+});
+
+test('values that need a decision are held', () => {
+  assert.deepEqual(heldReasons([proposal('name', '新しい名前')]), ['name_change']);
+  assert.deepEqual(heldReasons([proposal('closed_at', '2026-12-01')]), ['closed_at']);
+  assert.deepEqual(heldReasons([proposal('name_kana', 'x', { reviewReasons: ['replaces_existing_value'] })]), ['replaces_existing_value']);
+  assert.deepEqual(heldReasons([proposal('business_hours', weekly('水曜は要確認'))]), ['uncertain_hours']);
+  assert.deepEqual(heldReasons([proposal('temporary_closure', { startsOn: '2026-12-30', reopensOn: null })]), ['open_ended_closure']);
+});
+
+test('irregular hours need a source that says so', () => {
+  const irregular = { kind: 'irregular', days: [], note: null };
+  assert.deepEqual(heldReasons([proposal('business_hours', irregular)]), ['uncertain_hours']);
+  assert.deepEqual(heldReasons([proposal('business_hours', irregular, { note: '不定休と記載' })]), []);
+});
+
+test('a notice about the identity of a shop holds all its values and no other shop', () => {
+  for (const kind of ['address_differs', 'multiple_candidates', 'suspected_injection', 'possibly_closed', 'closed_without_date']) {
+    const { patches, held } = plan([notice(kind), proposal('tag', 'shio-ramen'), proposal('tag', 'shio-ramen', { shopId: B })]);
+    assert.deepEqual(held.map((h) => [h.shopId, h.why]), [[A, kind]]);
+    assert.deepEqual(patches.map((p) => p.shopId), [B]);
+  }
+});
+
+test('a move is written only when the shop announced it', () => {
+  const closure = proposal('temporary_closure', { startsOn: '2026-12-28', reopensOn: null });
+  assert.deepEqual(plan([notice('possibly_relocated'), closure]), {
+    held: [],
+    patches: [{ shopId: A, temporaryClosure: { startsOn: '2026-12-28' }, publicNote: '移転先は未定(2026-12-17時点)。告知: https://x.com/a/status/1' }],
+  });
+  const rumour = plan([notice('possibly_relocated'), proposal('tag', 'shio-ramen')]);
+  assert.deepEqual(rumour.patches, []);
+  assert.deepEqual(rumour.held.map((h) => [h.field, h.why]), [
+    ['tag', 'possibly_relocated'],
+    ['notice', 'possibly_relocated'],
+  ]);
+});
+
+test('a closure that has ended is dropped', () => {
+  assert.deepEqual(plan([proposal('temporary_closure', { startsOn: '2026-12-10', reopensOn: TODAY })]), { patches: [], held: [] });
+});
+
+test('what the reviewer listed is held', () => {
+  const rows = [
+    proposal('name_kana', 'x'),
+    proposal('business_hours', weekly()),
+    proposal('link', { type: 'other', url: 'https://example.com/a' }),
+    proposal('tag', 't'),
+  ];
+  assert.deepEqual(heldReasons(rows, { kana: [A.slice(0, -1)], urls: ['https://example.com/a'] }), ['uncertain_reading', 'operator_hold']);
+  assert.deepEqual(heldReasons(rows, { hours: [A] }), ['uncertain_hours']);
+  assert.deepEqual(heldReasons(rows, { shops: [A] }), Array(4).fill('operator_hold'));
+  assert.deepEqual(heldReasons(rows, { kana: [''] }), []);
+});
+
+const shop = (id, extra = {}) => ({ id, name: '麺屋', lat: 35, lng: 139, address: '東京都', category: 'ramen', tags: [], links: [], ...extra });
+
+test('writing reports patches that failed, did not arrive, or met another edit', async () => {
+  const state = new Map([A, B, C].map((id) => [id, shop(id)]));
+  const shops = () => [...state.values()];
+  const api = {
+    listShops: async () => shops(),
+    listTags: async () => [],
+    updateShop: async (id, { tagIds: _, ...payload }) => {
+      if (id === A) state.set(A, { ...state.get(A), ...payload });
+      state.set(C, shop(C, { name: '別の編集' }));
+    },
+  };
+  const patches = [{ shopId: A, openedAt: '2020-01-01' }, { shopId: B, openedAt: '2020-01-01' }, { shopId: 'gone', name: 'x' }];
+  const result = await writePatches(api, patches, async () => ({ shops: shops(), tags: [] }));
+  assert.deepEqual(result.failed.map((f) => f.shopId), ['gone']);
+  assert.deepEqual(result.mismatched.map((m) => m.shopId), [B]);
+  assert.deepEqual(result.changedElsewhere, [C]);
+});
+
+test('a preview refuses to replace a value without allowOverwrite', () => {
+  const catalog = { shops: [shop(A)], tags: [] };
+  assert.match(previewPatches(catalog, [{ shopId: A, name: '新' }])[0].error, /allowOverwrite/);
+  assert.equal(previewPatches(catalog, [{ shopId: A, name: '新', allowOverwrite: true }])[0].changes[0].after, '新');
+});
+
+test('chunks keep the open shops that were asked for', () => {
+  const shops = [shop(A), shop(B), shop(C, { closedAt: TODAY })];
+  const byIds = splitShops(shops, { ids: [A, B, C], size: 1, today: TODAY });
+  assert.deepEqual(byIds.map((chunk) => chunk.length), [1, 1]);
+  assert.deepEqual(byIds.flat().sort(), [A, B]);
+  const open = [A, B].filter((id) => batchOf(id) === batchOf(A));
+  assert.deepEqual(splitShops(shops, { batches: new Set([batchOf(A)]), size: 20, today: TODAY }), [open]);
+});
+
+test('a chunk with few results is unhealthy, and its unfinished shops are listed again', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e'];
+  const check = (shopId, outcome = 'found') => ({ kind: 'check', shopId, outcome });
+  assert.deepEqual(chunkHealth(ids, [check('a'), check('b'), check('c'), check('d', 'error')]), { researched: 4, recheck: ['d', 'e'], healthy: true });
+  assert.equal(chunkHealth(ids, [check('a'), check('b'), check('c')]).healthy, false);
+  assert.equal(chunkHealth(ids, ids.map((id, i) => check(id, i < 3 ? 'error' : 'found'))).healthy, false);
+});
+
+test('a plan is used while it has room, and not when its limit cannot be read', () => {
+  assert.equal(pickLane({ claude: 30, codex: 10 }, 60), 'codex');
+  assert.equal(pickLane({ claude: 30, codex: null }, 60), 'claude');
+  assert.equal(pickLane({ claude: 61, codex: null }, 60), null);
+});
+
+test('the process that reads the web gets no keys', () => {
+  const env = { PATH: '/bin', BRAVE_SEARCH_API_KEY: 'k', BEARER_TOKEN: 'k', NOODLEMAP_API_TOKEN: 'k', ANTHROPIC_API_KEY: 'k' };
+  assert.deepEqual(envWithoutSecrets(env), { PATH: '/bin' });
+});
+
+test('renames are grouped by what happens to the current name', () => {
+  assert.equal(renameGroup('麺屋　一燈', '麺屋一燈'), 'spelling');
+  assert.equal(renameGroup('ちばき屋', 'ちばき屋 葛西店'), 'longer');
+  assert.equal(renameGroup('うどん 慎（しん）', 'うどん慎'), 'shorter');
+  assert.equal(renameGroup('煮干らーめん 田中にぼる', '煮干しらーめん 田中にぼる'), 'other');
+});
+
+test('a shop researched twice is reported with its latest value', () => {
+  const row = (field, value) => ({ shopId: A, field, value });
+  assert.deepEqual(
+    latestHeld([row('name', '旧'), row('tag', 'x'), row('tag', 'y'), row('name', '新')]).map((h) => h.value),
+    ['新', 'x', 'y'],
+  );
+});

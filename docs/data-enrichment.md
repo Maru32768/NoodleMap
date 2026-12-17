@@ -113,6 +113,7 @@
 | `scripts/enrichment/export-batch.mjs` | 本番の公開 API から調査対象を書き出す | 信頼する側 |
 | `scripts/enrichment/search-candidates.mjs` | Brave Search API で公式サイトと SNS の候補を探し、`batch.json` に足す | 信頼する側 |
 | `scripts/enrichment/fetch-x-profiles.mjs` | X API v2で候補と既存リンクのXプロフィールと固定ポストを店ごとのJSONに書き出す | 信頼する側 |
+| `scripts/enrichment/bulk/` | 多くの店を分けて調べ、確認し、登録するスクリプト(｢一括登録｣) | 信頼する側 |
 | `web/src/features/shop-enrichment/` | 管理画面の「調査結果を取り込み」。ファイルの解析、本番との比較、反映 | 本番の管理画面 |
 
 Skill、検証スクリプト、バッチ分割、取り込み画面は実装済み。サーバーのテーブルと API は追加していない。
@@ -182,7 +183,7 @@ APIキーは呼び出し元が環境変数`BRAVE_SEARCH_API_KEY`で渡す。隔�
 
 `lab.ps1 run`に`-Subscription`を付けると、APIキーの代わりに保存したトークンでプランの枠を使う。利用額の上限を掛けられず、持ち出されたときの被害がAPIキーより大きいので、利用者が選んだときだけ使う。
 
-Codexのプランで調べるときは、隔離環境を使わず、信頼する側で1店ごとに`codex exec`を起動する。Web検索以外のツールを無効にし、ほかのツールの呼び出しが1つでも出たら全体を止める。実行前に、手元の無害なファイルを読めないことを確かめた。ツールの無効化だけに頼るので、環境ごと分ける方法より弱い。
+Codexのプランで調べるときは、隔離環境を使わず、信頼する側で1店ごとに`codex exec`を起動する。Web検索以外のツールを無効にし、ほかのツールの呼び出しが1つでも出たら全体を止める。`run-queue.mjs`は、Codexが手元のファイルを読めないことを始める前に毎回確かめ、APIキーを除いた環境変数で起動する。ツールの無効化だけに頼るので、環境ごと分ける方法より弱い。
 
 ### 実行方法
 
@@ -267,7 +268,7 @@ node scripts/enrichment/export-batch.mjs --out batch.json --batch 7 --skip-resea
 
 ### 一括登録
 
-多くの店をまとめて調べるときは、`patch_shop`(`mcp/`)で登録する。手順と、登録するものと利用者に聞くものの分け方は`.claude/skills/shop-research-run/SKILL.md`にある。管理画面で1件ずつ確認する代わりになるのは、利用者がその規則を認めた実行だけ。
+多くの店をまとめて調べるときは、`scripts/enrichment/bulk/`のスクリプトで、書き出しから登録と本番との照合までを行う。登録には`patch_shop`(`mcp/`)と同じ処理を使う。手順と、登録するものと利用者に聞くものの分け方は`.claude/skills/shop-research-run/SKILL.md`にある。管理画面で1件ずつ確認する代わりになるのは、利用者がその規則を認めた実行だけ。
 
 日付が決まっていない移転や閉店の予定は、公開メモに｢予定｣か｢未定｣を入れて書く。管理画面の｢要確認｣は、この言葉と、再開日が未定の臨時休業で店を拾う。
 
