@@ -1,3 +1,12 @@
+import {
+  ensureReactDevToolsHook,
+  uninstallRenderProbe,
+} from "@/test/render-counts.ts";
+
+// Must run before @testing-library/react loads react-dom, which captures the
+// DevTools hook at module initialization time.
+ensureReactDevToolsHook();
+
 import { server } from "@/test/server.ts";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
@@ -44,6 +53,7 @@ server.listen({ onUnhandledFrame: "error" });
 
 afterEach(() => {
   cleanup();
+  uninstallRenderProbe();
   server.resetHandlers();
   localStorage.clear();
 });
