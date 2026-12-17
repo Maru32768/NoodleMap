@@ -683,6 +683,15 @@ function validateShopResult(raw, shop, batch, tagsBySlug, today, output) {
   });
 }
 
+// Researchers sometimes wrap their JSON in prose; what is inside is validated like any other result.
+function parseResult(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+  }
+}
+
 export function parseBatch(text) {
   const batch = JSON.parse(text);
   if (batch.schemaVersion !== 1 || typeof batch.runId !== 'string') throw new Error('Unsupported batch file');
@@ -716,7 +725,7 @@ export function validateResults({ batch, readResult, today }) {
       if (Buffer.byteLength(text) > MAX_RESULT_BYTES) reject('result_too_large');
       let raw;
       try {
-        raw = JSON.parse(text);
+        raw = parseResult(text);
       } catch {
         reject('invalid_json');
       }

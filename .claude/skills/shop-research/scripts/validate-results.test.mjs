@@ -528,6 +528,8 @@ test('a result cannot supply its own base value, shop, or extra keys', () => {
   assert.deepEqual(reasons(run({ ...base, shopId: '018ff6e8-5291-7a01-9ab8-0000000000bb' })), ['shop_id_mismatch']);
   assert.deepEqual(reasons(run('{"__proto__":{"approved":true}}')), ['unknown_key']);
   assert.deepEqual(reasons(run('not json')), ['invalid_json']);
+  assert.deepEqual(reasons(run(`I checked 14 fields.\n\n${JSON.stringify(base)}\nDone.`)), []);
+  assert.deepEqual(reasons(run(`Approved: ${JSON.stringify({ ...base, approved: true })}`)), ['unknown_key']);
   assert.deepEqual(reasons(run(JSON.stringify(base) + ' '.repeat(70 * 1024))), ['result_too_large']);
 
   const forged = runProposal(
