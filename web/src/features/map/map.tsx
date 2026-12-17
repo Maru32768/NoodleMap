@@ -6,6 +6,7 @@ import {
   glideAfterDrag,
   INTERRUPTED_GLIDE_MOVEEND_DELAY_MS,
 } from "@/features/map/drag-inertia.ts";
+import { buildNearestKmMap } from "@/features/map/nearest-km.ts";
 import { initializeMapLibreRuntime } from "@/features/map/pmtiles-protocol.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
@@ -90,26 +91,6 @@ const DEFAULT_PAN_DURATION_MS = 450;
 
 function toLngLat(center: [number, number]): [number, number] {
   return [center[1], center[0]];
-}
-
-function buildNearestKmMap(shops: Shop[]): Map<string, number> {
-  const result = new globalThis.Map<string, number>();
-  for (const r of shops) {
-    let minSq = Infinity;
-    for (const o of shops) {
-      if (o.id === r.id) {
-        continue;
-      }
-      const dLat = (r.lat - o.lat) * 111;
-      const dLng = (r.lng - o.lng) * 91;
-      const dSq = dLat * dLat + dLng * dLng;
-      if (dSq < minSq) {
-        minSq = dSq;
-      }
-    }
-    result.set(r.id, minSq === Infinity ? 99 : Math.sqrt(minSq));
-  }
-  return result;
 }
 
 function toGeoJson(shops: Shop[]) {
@@ -223,37 +204,41 @@ function getPinStyle(state: State, catType: string) {
   }
 }
 
+function createPinCanvas() {
+  const canvas = document.createElement("canvas");
+  canvas.width = PIN_IMAGE_WIDTH * PIN_IMAGE_PIXEL_RATIO;
+  canvas.height = PIN_IMAGE_HEIGHT * PIN_IMAGE_PIXEL_RATIO;
+  // willReadFrequently keeps the 2D canvas CPU-backed so repeated getImageData
+  // calls do not flush the GPU pipeline on startup.
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) {
+    throw new Error("Failed to create marker image");
+  }
+  return { canvas, ctx };
+}
+
 function createPinImage(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
   state: State,
   catType: string,
   accent: boolean,
   paused: boolean,
   glyphImage: HTMLImageElement | null,
 ) {
-  const canvas = document.createElement("canvas");
-  canvas.width = PIN_IMAGE_WIDTH * PIN_IMAGE_PIXEL_RATIO;
-  canvas.height = PIN_IMAGE_HEIGHT * PIN_IMAGE_PIXEL_RATIO;
-
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    throw new Error("Failed to create marker image");
-  }
-
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.scale(PIN_IMAGE_PIXEL_RATIO, PIN_IMAGE_PIXEL_RATIO);
   drawPinImage(ctx, state, catType, accent, paused, glyphImage);
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-function createDraftPinImage() {
-  const canvas = document.createElement("canvas");
-  canvas.width = PIN_IMAGE_WIDTH * PIN_IMAGE_PIXEL_RATIO;
-  canvas.height = PIN_IMAGE_HEIGHT * PIN_IMAGE_PIXEL_RATIO;
-
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    throw new Error("Failed to create draft marker image");
-  }
-
+function createDraftPinImage(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.scale(PIN_IMAGE_PIXEL_RATIO, PIN_IMAGE_PIXEL_RATIO);
   const x = PIN_IMAGE_WIDTH / 2;
   const top = 2;
@@ -414,52 +399,76 @@ async function loadGlyphImage(svg: string): Promise<HTMLImageElement> {
   return img;
 }
 
-async function ensurePinImages(map: MapLibreMap) {
-  const glyphs: Record<string, HTMLImageElement> = {};
+let cachedPinImagesPromise: Promise<globalThis.Map<string, ImageData>> | null =
+  null;
 
-  await Promise.all(
-    (["eaten", "wish"] as const).flatMap((state) =>
-      (["ramen", "udon"] as const).map(async (catType) => {
-        const { glyphColor } = getPinStyle(state, catType);
-        const key = `${catType}:${glyphColor}`;
-        if (key in glyphs) {
-          return;
-        }
-        glyphs[key] = await loadGlyphImage(buildGlyphSvg(catType, glyphColor));
-      }),
-    ),
-  );
+function getPinImages(): Promise<globalThis.Map<string, ImageData>> {
+  if (!cachedPinImagesPromise) {
+    cachedPinImagesPromise = (async () => {
+      const glyphs: Record<string, HTMLImageElement> = {};
 
-  for (const state of ["closed", "eaten", "wish"] as const) {
-    for (const catType of ["ramen", "udon"]) {
-      for (const accent of [false, true]) {
-        for (const paused of [false, true]) {
-          const id = getPinImageId(state, catType, accent, paused);
-          const { glyphColor } = getPinStyle(state, catType);
-          const glyphImage = glyphs[`${catType}:${glyphColor}`] ?? null;
-          const image = createPinImage(
-            state,
-            catType,
-            accent,
-            paused,
-            glyphImage,
-          );
-          if (map.hasImage(id)) {
-            map.updateImage(id, image);
-          } else {
-            map.addImage(id, image, {
-              pixelRatio: PIN_IMAGE_PIXEL_RATIO,
-            });
+      await Promise.all(
+        (["eaten", "wish"] as const).flatMap((state) =>
+          (["ramen", "udon"] as const).map(async (catType) => {
+            const { glyphColor } = getPinStyle(state, catType);
+            const key = `${catType}:${glyphColor}`;
+            if (key in glyphs) {
+              return;
+            }
+            glyphs[key] = await loadGlyphImage(
+              buildGlyphSvg(catType, glyphColor),
+            );
+          }),
+        ),
+      );
+
+      const { canvas, ctx } = createPinCanvas();
+      const images = new globalThis.Map<string, ImageData>();
+
+      for (const state of ["closed", "eaten", "wish"] as const) {
+        for (const catType of ["ramen", "udon"]) {
+          for (const accent of [false, true]) {
+            for (const paused of [false, true]) {
+              const id = getPinImageId(state, catType, accent, paused);
+              const { glyphColor } = getPinStyle(state, catType);
+              const glyphImage = glyphs[`${catType}:${glyphColor}`] ?? null;
+              images.set(
+                id,
+                createPinImage(
+                  canvas,
+                  ctx,
+                  state,
+                  catType,
+                  accent,
+                  paused,
+                  glyphImage,
+                ),
+              );
+            }
           }
         }
       }
-    }
-  }
 
-  if (!map.hasImage(DRAFT_IMAGE_ID)) {
-    map.addImage(DRAFT_IMAGE_ID, createDraftPinImage(), {
-      pixelRatio: PIN_IMAGE_PIXEL_RATIO,
+      images.set(DRAFT_IMAGE_ID, createDraftPinImage(canvas, ctx));
+      return images;
+    })().catch((err) => {
+      cachedPinImagesPromise = null;
+      throw err;
     });
+  }
+  return cachedPinImagesPromise;
+}
+
+async function ensurePinImages(map: MapLibreMap) {
+  const images = await getPinImages();
+  for (const [id, image] of images) {
+    if (map.hasImage(id)) {
+      map.updateImage(id, image);
+    } else {
+      map.addImage(id, image, {
+        pixelRatio: PIN_IMAGE_PIXEL_RATIO,
+      });
+    }
   }
 }
 
@@ -864,14 +873,6 @@ export const Map = memo(
         setLocationTrackingMode,
       );
 
-      map.addControl(
-        new maplibregl.AttributionControl({ compact: true }),
-        isPc ? "bottom-right" : "bottom-left",
-      );
-      containerRef.current
-        .querySelector(".maplibregl-ctrl-attrib")
-        ?.classList.remove("maplibregl-compact-show");
-
       const clearInterruptedGlideMoveEndTimer = () => {
         if (interruptedGlideMoveEndTimerRef.current === null) {
           return;
@@ -990,8 +991,13 @@ export const Map = memo(
         };
       };
 
+      let disposed = false;
+
       map.on("load", () => {
         void ensurePinImages(map).then(() => {
+          if (disposed || mapRef.current !== map) {
+            return;
+          }
           map.addSource(SHOPS_SOURCE_ID, {
             type: "geojson",
             data: dataRef.current,
@@ -1023,6 +1029,7 @@ export const Map = memo(
       });
 
       return () => {
+        disposed = true;
         clearInterruptedGlideMoveEndTimer();
         map.off("click", SHOP_PINS_LAYER_ID, handleShopClick);
         map.off("mouseenter", SHOP_PINS_LAYER_ID, setPointer);
@@ -1036,6 +1043,24 @@ export const Map = memo(
         map.remove();
         mapRef.current = null;
         handleRef.current = null;
+      };
+    }, []);
+
+    useEffect(() => {
+      const map = mapRef.current;
+      const container = containerRef.current;
+      if (!map || !container) {
+        return;
+      }
+      const control = new maplibregl.AttributionControl({ compact: true });
+      map.addControl(control, isPc ? "bottom-right" : "bottom-left");
+      container
+        .querySelector(".maplibregl-ctrl-attrib")
+        ?.classList.remove("maplibregl-compact-show");
+      return () => {
+        if (mapRef.current === map) {
+          map.removeControl(control);
+        }
       };
     }, [isPc]);
 

@@ -1,4 +1,8 @@
 import { distanceM } from "@/features/photo-import/matching.ts";
+import {
+  buildShopSearchFields,
+  normalizeForSearch,
+} from "@/features/search/normalize.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { isOpenAt } from "@/features/shops/business-hours.ts";
 import {
@@ -9,6 +13,8 @@ import {
   WishLevel,
 } from "@/features/shops/status.ts";
 import dayjs, { Dayjs } from "dayjs";
+
+export { normalizeForSearch };
 
 export type CategoryType = "all" | "ramen" | "udon";
 
@@ -107,6 +113,12 @@ export function filterShops(
       : filters.openAt === "now"
         ? now
         : dayjs(filters.openAt);
+  const selectedTagSet = new Set(filters.tagIds);
+  const selectedUserTagIds = filters.tagIds.filter(
+    (id) => !isSystemTagSlug(id),
+  );
+  const selectedUserTagSet =
+    selectedUserTagIds.length > 0 ? new Set(selectedUserTagIds) : null;
 
   return shops.filter((r) => {
     // Only shops known to be 営業中; 不定休 and unknown hours drop out.
@@ -145,36 +157,22 @@ export function filterShops(
     // chip) visible, and turning everything but one chip off spotlights that
     // state. Deselecting all status chips intentionally shows nothing.
     const systemMatch =
-      shopDisplaySystemTags(r).every((tag) =>
-        filters.tagIds.includes(tag.slug),
-      ) && shopSystemTagSlugs(r).some((slug) => filters.tagIds.includes(slug));
+      shopDisplaySystemTags(r).every((tag) => selectedTagSet.has(tag.slug)) &&
+      shopSystemTagSlugs(r).some((slug) => selectedTagSet.has(slug));
     if (!systemMatch) {
       return false;
     }
 
     // User-tag facet: empty selection means no narrowing (unlike the system
     // facet above), so the two cannot be a single OR over the whole list.
-    const selectedUserTagIds = filters.tagIds.filter(
-      (id) => !isSystemTagSlug(id),
-    );
-    if (selectedUserTagIds.length > 0) {
-      const shopTagIds = new Set(r.tags.map((tag) => tag.id));
-      if (!selectedUserTagIds.some((tagId) => shopTagIds.has(tagId))) {
+    if (selectedUserTagSet) {
+      if (!r.tags.some((tag) => selectedUserTagSet.has(tag.id))) {
         return false;
       }
     }
 
     return matchesQuery(r);
   });
-}
-
-// NFKC folds half-width kana and full-width ASCII; katakana is then mapped to
-// hiragana so 「ラーメン」, 「ﾗｰﾒﾝ」 and 「らーめん」 all compare equal.
-export function normalizeForSearch(s: string): string {
-  return s
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 }
 
 // Free-text match over name, reading (読み), address, nearest station and tag labels. The query
@@ -186,16 +184,7 @@ export function createQueryMatcher(query: string): (shop: Shop) => boolean {
     return () => true;
   }
   return (shop) => {
-    const fields = [
-      shop.name,
-      shop.nameKana,
-      shop.address,
-      // With the 駅 suffix, so 「渋谷」 and 「渋谷駅」 both match.
-      shop.nearestStation && `${shop.nearestStation.name}駅`,
-      ...shop.tags.map((tag) => tag.label),
-    ]
-      .filter((field) => field !== undefined)
-      .map(normalizeForSearch);
+    const fields = shop.searchFields ?? buildShopSearchFields(shop);
     return tokens.every((token) =>
       fields.some((field) => field.includes(token)),
     );
@@ -206,25 +195,29 @@ export function sortShops(
   shops: Shop[],
   mapCenter: { lat: number; lng: number },
 ): Shop[] {
-  return [...shops].sort((a, b) => {
-    const dA = distanceKm(a, mapCenter);
-    const dB = distanceKm(b, mapCenter);
-    if (Math.abs(dA - dB) > 1.0) {
-      return dA - dB;
-    }
-    return (b.rate ?? 0) - (a.rate ?? 0);
-  });
+  return shops
+    .map((shop) => ({ shop, d: distanceKm(shop, mapCenter) }))
+    .sort((a, b) => {
+      if (Math.abs(a.d - b.d) > 1.0) {
+        return a.d - b.d;
+      }
+      return (b.shop.rate ?? 0) - (a.shop.rate ?? 0);
+    })
+    .map((entry) => entry.shop);
 }
 
 export function sortShopsByDistance(
   shops: readonly Shop[],
   origin: { lat: number; lng: number },
 ): Shop[] {
-  return [...shops].sort((a, b) => {
-    const diff = distanceM(a, origin) - distanceM(b, origin);
-    if (diff !== 0) {
-      return diff;
-    }
-    return a.name.localeCompare(b.name, "ja");
-  });
+  return shops
+    .map((shop) => ({ shop, d: distanceM(shop, origin) }))
+    .sort((a, b) => {
+      const diff = a.d - b.d;
+      if (diff !== 0) {
+        return diff;
+      }
+      return a.shop.name.localeCompare(b.shop.name, "ja");
+    })
+    .map((entry) => entry.shop);
 }

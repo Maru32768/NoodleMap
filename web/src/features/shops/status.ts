@@ -1,13 +1,6 @@
 import type { Shop } from "@/features/shops/api/use-shops.ts";
 import type { components } from "@/generated/api.ts";
 import dayjs, { Dayjs } from "dayjs";
-import customParseFormat from "dayjs/plugin/customParseFormat";
-
-// Strict format parsing so malformed dates (e.g. month 13) are rejected rather
-// than silently rolling over the way the native Date constructor would.
-dayjs.extend(customParseFormat);
-
-const DATE_FORMAT = "YYYY-MM-DD";
 
 export type ShopLifecycleStatus =
   | "closed"
@@ -25,6 +18,8 @@ export type ShopEatenStatus = "eaten" | "uneaten";
 // A shop counts as "new" for one year after it opens.
 const NEW_SHOP_WINDOW_DAYS = 365;
 
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
 // Parses an ISO calendar date (YYYY-MM-DD) into a local-midnight dayjs value so
 // comparisons happen at day granularity. Returns null for missing/invalid input.
 // Shop date strings are parsed once at fetch time (see useShops); the status
@@ -34,8 +29,22 @@ export function parseShopDate(value: string | undefined | null): Dayjs | null {
   if (!value) {
     return null;
   }
-  const parsed = dayjs(value, DATE_FORMAT, true);
-  return parsed.isValid() ? parsed.startOf("day") : null;
+  const match = ISO_DATE_RE.exec(value);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+  return dayjs(date);
 }
 
 // Formats an ISO calendar date (YYYY-MM-DD) as a Japanese-style date for display.
@@ -214,8 +223,13 @@ export const DEFAULT_SYSTEM_TAG_SELECTION: SystemTagSlug[] = SYSTEM_TAGS.filter(
 // The system tag slugs a shop currently has: its single lifecycle status plus
 // the orthogonal `new` flag and 臨時休業 state.
 export function shopSystemTagSlugs(
-  shop: Pick<Shop, "lifecycleStatus" | "recencyStatus" | "closureStatus">,
-): SystemTagSlug[] {
+  shop: Pick<Shop, "lifecycleStatus" | "recencyStatus" | "closureStatus"> & {
+    readonly systemTagSlugs?: readonly SystemTagSlug[];
+  },
+): readonly SystemTagSlug[] {
+  if (shop.systemTagSlugs) {
+    return shop.systemTagSlugs;
+  }
   const slugs: SystemTagSlug[] = [`system:${shop.lifecycleStatus}`];
   if (shop.recencyStatus === "new") {
     slugs.push("system:new");
@@ -230,8 +244,13 @@ export function shopSystemTagSlugs(
 
 // System tags shown as chips on a shop (excludes the default 営業店 state).
 export function shopDisplaySystemTags(
-  shop: Pick<Shop, "lifecycleStatus" | "recencyStatus" | "closureStatus">,
-): SystemTagDef[] {
+  shop: Pick<Shop, "lifecycleStatus" | "recencyStatus" | "closureStatus"> & {
+    readonly displaySystemTags?: readonly SystemTagDef[];
+  },
+): readonly SystemTagDef[] {
+  if (shop.displaySystemTags) {
+    return shop.displaySystemTags;
+  }
   const slugs = new Set<string>(shopSystemTagSlugs(shop));
   return SYSTEM_TAGS.filter((tag) => tag.showOnShop && slugs.has(tag.slug));
 }

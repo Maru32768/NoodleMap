@@ -1,15 +1,20 @@
+import { buildShopSearchFields } from "@/features/search/normalize.ts";
 import type {
   ShopClosureStatus,
   ShopEatenStatus,
   ShopLifecycleStatus,
   ShopRecencyStatus,
+  SystemTagDef,
+  SystemTagSlug,
 } from "@/features/shops/status.ts";
 import {
   parseShopDate,
   shopClosureStatus,
+  shopDisplaySystemTags,
   shopEatenStatus,
   shopLifecycleStatus,
   shopRecencyStatus,
+  shopSystemTagSlugs,
 } from "@/features/shops/status.ts";
 import type { components } from "@/generated/api.ts";
 import {
@@ -23,7 +28,7 @@ import {
   withApiResult,
 } from "@/utils/request.ts";
 import { toastApiError } from "@/utils/toast.ts";
-import type { Dayjs } from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 import { useCallback } from "react";
 import useSWR, { SWRConfiguration } from "swr";
 
@@ -39,23 +44,37 @@ export type Shop = ApiShop & {
   readonly recencyStatus: ShopRecencyStatus;
   readonly closureStatus: ShopClosureStatus;
   readonly eatenStatus: ShopEatenStatus;
+  readonly systemTagSlugs: readonly SystemTagSlug[];
+  readonly displaySystemTags: readonly SystemTagDef[];
+  readonly searchFields: readonly string[];
 };
 
-// Attaches the cached parsed dates used by the status helpers. Run wherever a
-// raw API shop enters the SWR cache (fetch, optimistic add, optimistic update).
-export function decorateShop(shop: ApiShop): Shop {
+// Attaches the cached parsed dates, status tags, and pre-normalized search
+// fields. Run wherever a raw API shop enters the SWR cache.
+export function decorateShop(shop: ApiShop, now: Dayjs = dayjs()): Shop {
   const datedShop = {
     ...shop,
     openedAtDate: parseShopDate(shop.openedAt),
     closedAtDate: parseShopDate(shop.closedAt),
   };
 
+  const lifecycleStatus = shopLifecycleStatus(datedShop, now);
+  const recencyStatus = shopRecencyStatus(datedShop, now);
+  const closureStatus = shopClosureStatus(datedShop, now);
+  const eatenStatus = shopEatenStatus(datedShop);
+  const statusFields = { lifecycleStatus, recencyStatus, closureStatus };
+  const systemTagSlugs = shopSystemTagSlugs(statusFields);
+  const displaySystemTags = shopDisplaySystemTags(statusFields);
+
   return {
     ...datedShop,
-    lifecycleStatus: shopLifecycleStatus(datedShop),
-    recencyStatus: shopRecencyStatus(datedShop),
-    closureStatus: shopClosureStatus(datedShop),
-    eatenStatus: shopEatenStatus(datedShop),
+    lifecycleStatus,
+    recencyStatus,
+    closureStatus,
+    eatenStatus,
+    systemTagSlugs,
+    displaySystemTags,
+    searchFields: buildShopSearchFields(shop),
   };
 }
 export type Tag = components["schemas"]["Tag"];
@@ -80,7 +99,8 @@ export const fetchShops = () =>
       throwApiError("/api/v1/shops", res.response, res.error);
     }
 
-    return res.data.shops.map(decorateShop);
+    const now = dayjs();
+    return res.data.shops.map((shop) => decorateShop(shop, now));
   });
 
 /** Production's tags as they are now. Throws `ApiError`. */

@@ -81,7 +81,7 @@ export function SystemTagChips({
   tags,
   size = "sm",
 }: {
-  tags: SystemTagDef[];
+  tags: readonly SystemTagDef[];
   size?: "xs" | "sm";
 }) {
   if (tags.length === 0) {
