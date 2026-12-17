@@ -20,10 +20,11 @@ Run these from `web/`:
 - `npm run dev`: start the HTTPS Vite dev server.
 - `npm run dev:http`: start the HTTP Vite dev server.
 - `npm run build`: run TypeScript checks and the production build. It does not lint or check for mojibake.
-- `npm run check`: run mojibake checks, lint, and TypeScript checks.
+- `npm run check`: run mojibake checks, React Compiler audit, lint, and TypeScript checks.
 - `npm run lint`: run ESLint.
 - `npm run format`: format with Prettier.
 - `npm run check:mojibake`: check Japanese text for mojibake.
+- `npm run check:compiler`: audit React Compiler skipped functions and pruned reactive scopes.
 - `npm test`: run unit and component tests with Vitest (jsdom).
 - `npm run test:watch`: run Vitest in watch mode.
 - `npm run test:coverage`: run unit tests with V8 coverage (report in `coverage/`).

@@ -47,28 +47,10 @@ declare global {
 }
 
 /**
- * Registers a minimal `__REACT_DEVTOOLS_GLOBAL_HOOK__` before React loads so the
- * render probe works even without Vite React Refresh. Call before `page.goto`.
- */
-export async function prepareRenderProbe(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    if (!window.__REACT_DEVTOOLS_GLOBAL_HOOK__) {
-      let nextId = 1;
-      window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
-        supportsFiber: true,
-        inject() {
-          return nextId++;
-        },
-        onCommitFiberRoot() {},
-        onCommitFiberUnmount() {},
-      };
-    }
-  });
-}
-
-/**
  * Hooks React's DevTools `onCommitFiberRoot` in the page to count committed
  * component renders by name and fiber key without touching app source.
+ * Requires the Vite dev server (`E2E_WEB_DEV=1`), where `@react-refresh`
+ * installs `__REACT_DEVTOOLS_GLOBAL_HOOK__` and component names are unminified.
  */
 export async function installRenderProbe(page: Page): Promise<void> {
   const result = await page.evaluate(() => {
@@ -157,7 +139,7 @@ export async function installRenderProbe(page: Page): Promise<void> {
 
   if (result === "no-hook") {
     throw new Error(
-      "__REACT_DEVTOOLS_GLOBAL_HOOK__ is missing; call prepareRenderProbe(page) before page.goto() or run with E2E_WEB_DEV=1",
+      "__REACT_DEVTOOLS_GLOBAL_HOOK__ is missing; run against the Vite dev server with E2E_WEB_DEV=1",
     );
   }
 }

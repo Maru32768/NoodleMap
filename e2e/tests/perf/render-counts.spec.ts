@@ -5,7 +5,6 @@ import {
   installRenderProbe,
   measureRenders,
   mountedComponents,
-  prepareRenderProbe,
 } from "../../support/render-counts.ts";
 
 test.describe("desktop render-count contracts", () => {
@@ -18,7 +17,6 @@ test.describe("desktop render-count contracts", () => {
     const second = await api.createShop({ name: `${id} 塩二番` });
     await api.createShop({ name: `${id} 味噌三番` });
 
-    await prepareRenderProbe(page);
     await page.goto("/search");
 
     const sidebar = page.getByRole("complementary");
@@ -28,6 +26,7 @@ test.describe("desktop render-count contracts", () => {
     await searchInput.fill(id);
     await expect(sidebar.getByText(first.name, { exact: true })).toBeVisible();
     await expect(sidebar.getByText(second.name, { exact: true })).toBeVisible();
+    await expect(page.locator(".maplibregl-map")).toBeVisible();
 
     await installRenderProbe(page);
     await assertMounted(page, [
@@ -98,7 +97,6 @@ test.describe("mobile render-count contracts", () => {
     const id = uid();
     await api.createShop({ name: `${id} 煮干しそば` });
 
-    await prepareRenderProbe(page);
     await page.goto("/search");
 
     const input = page
@@ -108,6 +106,7 @@ test.describe("mobile render-count contracts", () => {
     await expect(
       page.getByText(/件 \/ SHOPS$/).filter({ visible: true }),
     ).toBeVisible();
+    await expect(page.locator(".maplibregl-map")).toBeVisible();
 
     await installRenderProbe(page);
     await assertMounted(page, [
