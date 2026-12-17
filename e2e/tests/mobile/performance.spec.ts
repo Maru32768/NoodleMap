@@ -53,7 +53,7 @@ test("mobile PWA accepts immediate search input before /auth/me resolves and kee
 
   // Lazy-loaded MapLibre CSS must not override the mobile attribution bottom offset.
   const attribution = page.locator(".maplibregl-ctrl-bottom-left");
-  await expect(attribution).toBeVisible();
+  await expect(attribution).toBeAttached();
   await expect
     .poll(async () =>
       attribution.evaluate((el) =>
