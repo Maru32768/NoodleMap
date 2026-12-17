@@ -13,6 +13,8 @@ import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode
 import java.net.InetSocketAddress
 import java.net.URLDecoder
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 
 class GeocodeApiTest {
@@ -158,20 +160,26 @@ class GeocodeApiTest {
     }
 
     @Test
-    fun `buildQueryCandidates handles country prefix, postal code, spaces before numbers, Kyoto streets, and branch numbers`() {
-        GeocodeHandler.buildQueryCandidates("日本、〒160-0022 東京都新宿区新宿3-1-1 テストビル 2F") shouldBe listOf(
-            "東京都新宿区新宿3-1-1 テストビル 2F",
-            "東京都新宿区新宿3-1-1",
-            "東京都新宿区新宿3-1",
-        )
-        GeocodeHandler.buildQueryCandidates("京都府京都市中京区三本木町 462-5 1F") shouldBe listOf(
-            "京都府京都市中京区三本木町 462-5 1F",
-            "京都府京都市中京区三本木町 462-5",
-            "京都府京都市中京区三本木町 462",
-        )
-        GeocodeHandler.buildQueryCandidates("京都府京都市下京区高辻通堺町西入泉正寺町463") shouldBe listOf(
-            "京都府京都市下京区高辻通堺町西入泉正寺町463",
-            "京都府京都市下京区泉正寺町463",
-        )
+    fun `buildQueryCandidates and hasLotLevelMatch match the shared fixture`() {
+        val stream = checkNotNull(javaClass.getResourceAsStream("/geocode-query-cases.json"))
+        val fixture = Json.decodeFromString<SharedGeocodeFixture>(stream.bufferedReader(Charsets.UTF_8).readText())
+        for (case in fixture.queryCandidates) {
+            GeocodeHandler.buildQueryCandidates(case.input) shouldBe case.expected
+        }
+        for (case in fixture.lotLevelTitles) {
+            GeocodeHandler.hasLotLevelMatch(case.title) shouldBe case.expected
+        }
     }
+
+    @Serializable
+    private data class SharedGeocodeFixture(
+        val queryCandidates: List<QueryCase>,
+        val lotLevelTitles: List<LotLevelCase>,
+    )
+
+    @Serializable
+    private data class QueryCase(val input: String, val expected: List<String>)
+
+    @Serializable
+    private data class LotLevelCase(val title: String, val expected: Boolean)
 }

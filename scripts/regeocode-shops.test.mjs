@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   buildQueryCandidates,
@@ -11,17 +12,17 @@ import {
   summarizeReport,
 } from './regeocode-shops.mjs';
 
-test('buildQueryCandidates mirrors server fallback rules', () => {
-  assert.deepEqual(buildQueryCandidates('日本、〒160-0022 東京都新宿区新宿3-1-1 テストビル 2F'), [
-    '東京都新宿区新宿3-1-1 テストビル 2F',
-    '東京都新宿区新宿3-1-1',
-    '東京都新宿区新宿3-1',
-  ]);
-  assert.deepEqual(buildQueryCandidates('京都府京都市下京区高辻通堺町西入泉正寺町463'), [
-    '京都府京都市下京区高辻通堺町西入泉正寺町463',
-    '京都府京都市下京区泉正寺町463',
-  ]);
-  assert.deepEqual(buildQueryCandidates('   '), []);
+const SHARED_FIXTURE = JSON.parse(
+  readFileSync(new URL('../server/src/test/resources/geocode-query-cases.json', import.meta.url), 'utf8'),
+);
+
+test('buildQueryCandidates and hasLotLevelMatch match the shared fixture', () => {
+  for (const { input, expected } of SHARED_FIXTURE.queryCandidates) {
+    assert.deepEqual(buildQueryCandidates(input), expected);
+  }
+  for (const { title, expected } of SHARED_FIXTURE.lotLevelTitles) {
+    assert.equal(hasLotLevelMatch(title), expected);
+  }
 });
 
 test('parseCsv round-trips valid CSV and rejects unclosed quotes or column mismatches', () => {

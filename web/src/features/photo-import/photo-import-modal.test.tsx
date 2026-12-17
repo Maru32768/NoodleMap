@@ -1,4 +1,4 @@
-import type { PlaceIdSelection } from "@/features/map/google-place-finder.tsx";
+import type { PlaceSuggestion } from "@/features/map/google-place-finder.tsx";
 import { PhotoImportModal } from "@/features/photo-import/photo-import-modal.tsx";
 import { Shop, useShops } from "@/features/shops/api/use-shops.ts";
 import type { components } from "@/generated/api.ts";
@@ -70,7 +70,7 @@ function StubPlaceFinder({
   onSelect,
   near,
 }: {
-  onSelect: (res: PlaceIdSelection) => void;
+  onSelect: (res: PlaceSuggestion) => void;
   near?: { lat: number; lng: number };
 }) {
   return (

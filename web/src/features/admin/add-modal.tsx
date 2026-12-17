@@ -9,7 +9,7 @@ import { AddressGeocodeControl } from "@/features/map/address-geocode-control.ts
 import type { GeocodeCandidate } from "@/features/map/geocode.ts";
 import {
   GooglePlaceFinder,
-  type PlaceIdSelection,
+  type PlaceSuggestion,
 } from "@/features/map/google-place-finder.tsx";
 import {
   AddShopCommand,
@@ -79,7 +79,7 @@ interface AddModalProps {
   initialLatLng?: { lat: number; lng: number };
   // Replaceable because its WebGL map cannot render in jsdom tests.
   PlaceFinder?: ComponentType<{
-    onSelect: (res: PlaceIdSelection) => void;
+    onSelect: (res: PlaceSuggestion) => void;
     pin?: { lat: number; lng: number } | null;
     onMapClick?: (latlng: { lat: number; lng: number }) => void;
     near?: { lat: number; lng: number };
@@ -153,7 +153,7 @@ export function AddModal({
   initialLatLng,
   PlaceFinder = GooglePlaceFinder,
 }: AddModalProps) {
-  const [placeSelection, setPlaceSelection] = useState<PlaceIdSelection | null>(
+  const [placeSelection, setPlaceSelection] = useState<PlaceSuggestion | null>(
     null,
   );
   const [draft, setDraft] = useState<AddDraft>(() => ({
@@ -211,7 +211,7 @@ export function AddModal({
     [tags, draftTagIds],
   );
 
-  const handleSelectPlaceId = (res: PlaceIdSelection) => {
+  const handleSelectPlaceId = (res: PlaceSuggestion) => {
     setPlaceSelection(res);
     clearErrors(["googlePlaceId"]);
     setDraft((d) => ({
