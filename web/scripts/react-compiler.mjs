@@ -99,10 +99,6 @@ const PRUNED_SCOPE_ALLOWLIST = new Map([
     'src/features/shops/business-hours-editor.tsx::BusinessHoursEditor::PruneAlwaysInvalidatingScopes::<Box display="flex" flexDirection="column" gap="10px">',
     1,
   ],
-  [
-    "src/utils/use-is-pc.ts::useIsPc::FlattenScopesWithHooksOrUseHIR::return useBreakpointValue({ base: false, md: true }) ?? false;",
-    1,
-  ],
 ]);
 
 const files = globSync("src/**/*.{ts,tsx}")

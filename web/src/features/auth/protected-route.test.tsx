@@ -4,8 +4,10 @@ import {
   CurrentUser,
   CurrentUserProvider,
   GUEST_USER,
+  PENDING_GUEST_USER,
 } from "@/features/auth/use-current-user.ts";
-import { render, screen } from "@testing-library/react";
+import { renderWithProviders } from "@/test/render.tsx";
+import { screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
 
@@ -25,7 +27,7 @@ function renderAdminRoute(
   entry: string,
   permissionPredicate?: (user: AuthenticatedUser) => boolean,
 ) {
-  render(
+  renderWithProviders(
     <CurrentUserProvider value={user}>
       <MemoryRouter initialEntries={[entry]}>
         <Routes>
@@ -45,6 +47,13 @@ function renderAdminRoute(
 }
 
 describe("ProtectedRoute", () => {
+  it("waits on a loading state instead of redirecting while auth is pending", () => {
+    renderAdminRoute(PENDING_GUEST_USER, "/admin");
+
+    expect(screen.queryByText(/at \/login/)).not.toBeInTheDocument();
+    expect(screen.queryByText("admin page")).not.toBeInTheDocument();
+  });
+
   it("sends guests to login with the full return path", () => {
     renderAdminRoute(GUEST_USER, "/admin?shop=1#edit");
 

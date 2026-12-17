@@ -19,7 +19,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 
 function App() {
   const { currentUser: authUser, isLoading, error: authError } = useAuth();
-  const currentUser = toCurrentUser(authUser, !!authError);
+  const currentUser = toCurrentUser(authUser, !!authError, isLoading);
   const location = useLocation();
   // Rebuilding the map is slow, so the search page stays mounted (hidden)
   // while the user is on a page the footer or a record links to.
@@ -60,13 +60,7 @@ function App() {
     touchIconLink.href = touchIconHref;
   }, [location.pathname]);
 
-  return isLoading ? (
-    <Box position="relative" height="100vh" width="100vw">
-      <AbsoluteCenter>
-        <Loading size="xl" />
-      </AbsoluteCenter>
-    </Box>
-  ) : (
+  return (
     <CurrentUserProvider value={currentUser}>
       {/* Before <Routes> so a page's title effect runs after the hidden map's. */}
       {showSearch && (
@@ -121,9 +115,24 @@ function App() {
               </ProtectedRoute>
             }
           />
-          {currentUser.type === "guest" && (
-            <Route path={LOGIN_PATH} element={<LazyLoginPage />} />
-          )}
+          <Route
+            path={LOGIN_PATH}
+            element={
+              currentUser.type === "guest" ? (
+                currentUser.authPending ? (
+                  <Box position="relative" height="100vh" width="100vw">
+                    <AbsoluteCenter>
+                      <Loading size="xl" />
+                    </AbsoluteCenter>
+                  </Box>
+                ) : (
+                  <LazyLoginPage />
+                )
+              ) : (
+                <Navigate to={SEARCH_PATH} replace />
+              )
+            }
+          />
           <Route path="*" element={<Navigate to={SEARCH_PATH} replace />} />
         </Route>
       </Routes>

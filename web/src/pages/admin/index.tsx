@@ -25,6 +25,7 @@ import { ShopEditModal } from "@/features/shops/shop-edit-modal.tsx";
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
 import type { WishLevel } from "@/features/shops/status.ts";
 import { SITE_TITLE, useDocumentTitle } from "@/utils/document-title.ts";
+import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useUserGeolocation } from "@/utils/use-user-geolocation.ts";
 import { Box, Input, Span } from "@chakra-ui/react";
 import { useCallback, useDeferredValue, useMemo, useState } from "react";
@@ -142,6 +143,7 @@ function AdminSearchBox({
 
 export default function AdminPage() {
   useDocumentTitle(undefined, `${SITE_TITLE} Admin`);
+  const isPc = useIsPc();
   const { shops, mutate: mutateShops } = useShops();
 
   const [keyword, setKeyword] = useState("");
@@ -314,11 +316,13 @@ export default function AdminPage() {
           </Box>
         </Box>
 
-        <AdminSearchBox
-          keyword={keyword}
-          onKeywordChange={setKeyword}
-          placement="header"
-        />
+        {isPc && (
+          <AdminSearchBox
+            keyword={keyword}
+            onKeywordChange={setKeyword}
+            placement="header"
+          />
+        )}
 
         <Box
           display={{ base: "none", md: "flex" }}
@@ -592,11 +596,13 @@ export default function AdminPage() {
           overflow="hidden"
           pb={{ base: "70px", md: 0 }}
         >
-          <AdminSearchBox
-            keyword={keyword}
-            onKeywordChange={setKeyword}
-            placement="mobile"
-          />
+          {!isPc && (
+            <AdminSearchBox
+              keyword={keyword}
+              onKeywordChange={setKeyword}
+              placement="mobile"
+            />
+          )}
           <AdminFilters
             categoryFilter={categoryFilter}
             setCategoryFilter={setCategoryFilter}
@@ -614,29 +620,20 @@ export default function AdminPage() {
           />
           <ShopsLoadState>
             <Box h="100%" minH="0" overflow="hidden">
-              <Box
-                display={{ base: "none", md: "block" }}
-                h="100%"
-                overflow="hidden"
-              >
+              {isPc ? (
                 <AdminTable
                   shops={sorted}
                   selectedId={selectedId}
                   onSelect={setSelectedId}
                   onEdit={handleEdit}
                 />
-              </Box>
-              <Box
-                display={{ base: "block", md: "none" }}
-                h="100%"
-                overflow="hidden"
-              >
+              ) : (
                 <MobileShopList
                   shops={sorted}
                   selectedId={selectedId}
                   onEdit={handleEdit}
                 />
-              </Box>
+              )}
             </Box>
           </ShopsLoadState>
         </Box>

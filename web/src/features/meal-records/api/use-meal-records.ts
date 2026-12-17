@@ -47,7 +47,7 @@ export const mealRecordsKey = (
     shopId,
     user.type !== "guest"
       ? user.id
-      : user.authFailed
+      : user.authFailed || user.authPending
         ? `unknown:${unknownOwner}`
         : "guest",
   ] as const;
@@ -69,8 +69,11 @@ const isRecordKey = (key: unknown) =>
 export function useAllMealRecords() {
   const user = useCurrentUser();
   const owner = useId();
+  const authPending = user.type === "guest" && !!user.authPending;
   return useSWR(
-    [ALL_MEAL_RECORDS_PATH, mealRecordsKey("", user, owner)[2]],
+    authPending
+      ? null
+      : [ALL_MEAL_RECORDS_PATH, mealRecordsKey("", user, owner)[2]],
     () =>
       withApiError(ALL_MEAL_RECORDS_PATH, async () => {
         const res = await apiClient.GET(ALL_MEAL_RECORDS_PATH);
@@ -161,9 +164,12 @@ export function mealRecordInputOf(mealRecord: MealRecord): MealRecordInput {
 export function useMealRecords(shopId: string | null) {
   const currentUser = useCurrentUser();
   const hookId = useId();
-  // The app renders pages only after /auth/me has settled, so the user is known.
+  const authPending =
+    currentUser.type === "guest" && !!currentUser.authPending;
   const resp = useSWR(
-    shopId ? mealRecordsKey(shopId, currentUser, hookId) : null,
+    shopId && !authPending
+      ? mealRecordsKey(shopId, currentUser, hookId)
+      : null,
     ([, id]) => fetchMealRecords(id),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );

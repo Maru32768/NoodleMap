@@ -11,6 +11,7 @@ import { Shop } from "@/features/shops/api/use-shops.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useUserGeolocation } from "@/utils/use-user-geolocation.ts";
 import maplibregl, { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 import {
   Dispatch,
   forwardRef,

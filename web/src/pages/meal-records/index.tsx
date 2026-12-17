@@ -1,4 +1,3 @@
-import { ModalDialog } from "@/components/modal-dialog.tsx";
 import {
   SegmentedOption,
   SegmentedPicker,
@@ -13,20 +12,12 @@ import {
   DrawerRoot,
   DrawerTitle,
 } from "@/components/ui/drawer.tsx";
-import { toaster } from "@/components/ui/toaster.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import {
   CATEGORY_OPTIONS,
   type CategorySlug,
 } from "@/features/categories/categories.ts";
-import {
-  useAllMealRecords,
-  useMealRecordMutations,
-} from "@/features/meal-records/api/use-meal-records.ts";
-import {
-  MealRecordForm,
-  type RecordScope,
-} from "@/features/meal-records/meal-record-form.tsx";
+import { useAllMealRecords } from "@/features/meal-records/api/use-meal-records.ts";
 import { MealRecordGrid } from "@/features/meal-records/meal-record-grid.tsx";
 import { mealRecordInputProps } from "@/features/meal-records/meal-record-input-props.ts";
 import { MealRecordsLoadState } from "@/features/meal-records/meal-record-list.tsx";
@@ -35,9 +26,15 @@ import { useShops } from "@/features/shops/api/use-shops.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Box, Input, NativeSelect } from "@chakra-ui/react";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { LuListFilter } from "react-icons/lu";
 import { useLocation, useSearchParams } from "react-router";
+
+const LazyAddMealRecordDialog = lazy(() =>
+  import("@/features/meal-records/add-meal-record-dialog.tsx").then((m) => ({
+    default: m.AddMealRecordDialog,
+  })),
+);
 
 type CategoryChoice = CategorySlug | "all";
 type Order = "desc" | "asc";
@@ -51,54 +48,17 @@ const ORDER_CHOICES: readonly SegmentedOption<Order>[] = [
   { id: "asc", label: "古い順" },
 ];
 
-const ALL: RecordScope = { kind: "all" };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** The admin adds a 食べた記録 with no shop or venue preset, e.g. at a 催事 that has no page yet. */
-function AddMealRecordDialog({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
-  const { addMealRecord, updateMealRecord } = useMealRecordMutations();
-  const [dirty, setDirty] = useState(false);
-  const [busy, setBusy] = useState(false);
-  return (
-    <ModalDialog
-      open={open}
-      // A backdrop click or Esc leaves an edited draft open; キャンセル discards it.
-      onOpenChange={(open) => !open && !dirty && !busy && onClose()}
-      width="100%"
-      maxWidth="640px"
-      title="食べた記録を追加"
-      // Sticky elements stop at the padding: the form's action row is the footer.
-      bodyProps={{ pb: 0 }}
-    >
-      {/* The dialog mounts its content fresh on each open and unmounts it after the close animation. */}
-      <MealRecordForm
-        scope={ALL}
-        onDirtyChange={setDirty}
-        onBusyChange={setBusy}
-        onCancel={onClose}
-        onSave={(input, savedId) =>
-          savedId ? updateMealRecord(savedId, input) : addMealRecord(input)
-        }
-        onSaved={() => {
-          onClose();
-          toaster.success({ description: "食べた記録を保存しました" });
-        }}
-      />
-    </ModalDialog>
-  );
-}
 
 export default function MealRecordsPage() {
   useDocumentTitle("食べた記録");
   const { data, error, isValidating, mutate } = useAllMealRecords();
   const isAdmin = useCurrentUser().type === "admin";
   const [adding, setAdding] = useState(false);
+  const [addDialogMounted, setAddDialogMounted] = useState(false);
+  if (adding && !addDialogMounted) {
+    setAddDialogMounted(true);
+  }
   const { shops } = useShops();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -308,6 +268,8 @@ export default function MealRecordsPage() {
               open={filtersOpen}
               onOpenChange={(details) => setFiltersOpen(details.open)}
               placement="bottom"
+              lazyMount
+              unmountOnExit
             >
               <DrawerBackdrop />
               <DrawerContent borderTopRadius="nmLg">
@@ -342,8 +304,13 @@ export default function MealRecordsPage() {
           )}
         </MealRecordsLoadState>
       </Box>
-      {isAdmin && (
-        <AddMealRecordDialog open={adding} onClose={() => setAdding(false)} />
+      {isAdmin && addDialogMounted && (
+        <Suspense fallback={null}>
+          <LazyAddMealRecordDialog
+            open={adding}
+            onClose={() => setAdding(false)}
+          />
+        </Suspense>
       )}
     </Box>
   );

@@ -2,6 +2,7 @@ import {
   CurrentUser,
   CurrentUserProvider,
   GUEST_USER,
+  PENDING_GUEST_USER,
 } from "@/features/auth/use-current-user.ts";
 import { useMealRecordImageMutations } from "@/features/meal-records/api/use-meal-record-images.ts";
 import {
@@ -36,6 +37,41 @@ function History() {
 }
 
 describe("venue history cache", () => {
+  it("waits until auth settles before fetching venue history so admin private notes never land in a guest cache", async () => {
+    let requests = 0;
+    server.use(
+      http.get("/api/v1/venues/:venueId/meal-records", () => {
+        requests++;
+        return HttpResponse.json({
+          venue,
+          mealRecords: [
+            {
+              id: "record",
+              shops: [],
+              menuItems: [],
+              images: [],
+              privateNote: "秘密",
+            },
+          ],
+        });
+      }),
+    );
+    const view = (user: CurrentUser) => (
+      <CurrentUserProvider value={user}>
+        <History />
+      </CurrentUserProvider>
+    );
+    const { rerender } = renderWithProviders(view(PENDING_GUEST_USER));
+    await Promise.resolve();
+    expect(requests).toBe(0);
+
+    rerender(view(admin));
+    await waitFor(() =>
+      expect(screen.getByTestId("history")).toHaveTextContent("秘密"),
+    );
+    expect(requests).toBe(1);
+  });
+
   it("keeps admin private notes out of guest history and does not reuse notes after an auth failure", async () => {
     let privateResponse = true;
     let requests = 0;

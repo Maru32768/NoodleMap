@@ -9,9 +9,8 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer.tsx";
 import { FlyToLocationButton } from "@/features/map/fly-to-location-button.tsx";
-import {
+import type {
   LocationTrackingMode,
-  Map,
   MapEventHandler,
   MapHandle,
   MapSelectDetails,
@@ -22,14 +21,16 @@ import { filterShops, sortShops } from "@/features/search/utils.ts";
 import { useShops } from "@/features/shops/api/use-shops.ts";
 import { DetailPanel } from "@/features/shops/detail-panel.tsx";
 import { MobileSheet } from "@/features/shops/mobile-sheet.tsx";
-import { ShopEditModal } from "@/features/shops/shop-edit-modal.tsx";
 import { ShopFilters, Sidebar } from "@/features/shops/sidebar.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { SHOP_PARAM } from "@/utils/path.ts";
+import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Box, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
 import {
+  lazy,
   SetStateAction,
+  Suspense,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -39,6 +40,15 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+
+const LazyMap = lazy(() =>
+  import("@/features/map/map.tsx").then((m) => ({ default: m.Map })),
+);
+const LazyShopEditModal = lazy(() =>
+  import("@/features/shops/shop-edit-modal.tsx").then((m) => ({
+    default: m.ShopEditModal,
+  })),
+);
 import { CiFilter } from "react-icons/ci";
 import { LuX } from "react-icons/lu";
 import { useLocation, useSearchParams } from "react-router";
@@ -145,6 +155,7 @@ function formatMapCoordinate(n: number) {
 
 /** `active` is false while the page stays mounted, hidden, behind another page. */
 export default function SearchPage({ active = true }: { active?: boolean }) {
+  const isPc = useIsPc();
   const {
     filters,
     handleFilterChange,
@@ -340,25 +351,29 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       display="flex"
     >
       {/* Sidebar (desktop) */}
-      <Sidebar
-        allShops={shops}
-        sortedShops={sortedShops}
-        query={query}
-        onQueryChange={handleQueryChange}
-        filters={filters}
-        onFilterChange={handleFilterChange}
-        selectedId={selectedId}
-        onSelect={handleSelect}
-      />
+      {isPc && (
+        <Sidebar
+          allShops={shops}
+          sortedShops={sortedShops}
+          query={query}
+          onQueryChange={handleQueryChange}
+          filters={filters}
+          onFilterChange={handleFilterChange}
+          selectedId={selectedId}
+          onSelect={handleSelect}
+        />
+      )}
 
       {/* Map column */}
       <Box position="absolute" inset="0" overflow="hidden" h="100%" w="100%">
         {/* Mobile search bar */}
-        <MobileSearchBar
-          query={query}
-          onQueryChange={handleQueryChange}
-          onFilterClick={() => setMobileFiltersOpen(true)}
-        />
+        {!isPc && (
+          <MobileSearchBar
+            query={query}
+            onQueryChange={handleQueryChange}
+            onFilterClick={() => setMobileFiltersOpen(true)}
+          />
+        )}
 
         <Box
           position="relative"
@@ -367,69 +382,73 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           h="100%"
           w="100%"
         >
-          <Map
-            ref={mapRef}
-            initialCenter={mapView.center}
-            initialZoom={mapView.zoom}
-            shops={mapShops}
-            selectedId={selectedId}
-            onSelect={handleSelect}
-            onMoveEnd={handleMoveEnd}
-            onLocationTrackingModeChange={setLocationTrackingMode}
-          />
+          <Suspense fallback={null}>
+            <LazyMap
+              ref={mapRef}
+              initialCenter={mapView.center}
+              initialZoom={mapView.zoom}
+              shops={mapShops}
+              selectedId={selectedId}
+              onSelect={handleSelect}
+              onMoveEnd={handleMoveEnd}
+              onLocationTrackingModeChange={setLocationTrackingMode}
+            />
+          </Suspense>
 
           {/* Map legend */}
-          <Box
-            position="absolute"
-            bottom="28px"
-            left="396px"
-            zIndex={500}
-            bg="nm.paper"
-            borderRadius="nmMd"
-            px="14px"
-            py="10px"
-            boxShadow="nmMd"
-            fontSize="11px"
-            display={{ base: "none", md: "flex" }}
-            alignItems="center"
-            gap="14px"
-          >
-            {[
-              { label: "食べた", bg: "nm.shu" },
-              { label: "気になる", bg: "nm.paper", border: "nm.inkSoft" },
-              { label: "閉店", bg: "nm.ink" },
-              { label: "臨時休業", bg: "#3f4c59", glyph: "休" },
-            ].map(({ label, bg, border, glyph }) => (
-              <Box
-                key={label}
-                display="flex"
-                alignItems="center"
-                gap="6px"
-                color="nm.inkSoft"
-              >
+          {isPc && (
+            <Box
+              position="absolute"
+              bottom="28px"
+              left="396px"
+              zIndex={500}
+              bg="nm.paper"
+              borderRadius="nmMd"
+              px="14px"
+              py="10px"
+              boxShadow="nmMd"
+              fontSize="11px"
+              display="flex"
+              alignItems="center"
+              gap="14px"
+            >
+              {[
+                { label: "食べた", bg: "nm.shu" },
+                { label: "気になる", bg: "nm.paper", border: "nm.inkSoft" },
+                { label: "閉店", bg: "nm.ink" },
+                { label: "臨時休業", bg: "#3f4c59", glyph: "休" },
+              ].map(({ label, bg, border, glyph }) => (
                 <Box
-                  w={glyph ? "14px" : "10px"}
-                  h={glyph ? "14px" : "10px"}
-                  borderRadius="full"
-                  bg={bg}
-                  border={
-                    border ? "2px solid" : glyph ? "0" : "2px solid white"
-                  }
-                  borderColor={border ?? "white"}
-                  boxShadow={`0 0 0 1px var(--chakra-colors-nm-line-strong)`}
-                  display="grid"
-                  placeItems="center"
-                  color="white"
-                  fontSize="8px"
-                  fontWeight={700}
-                  lineHeight={1}
+                  key={label}
+                  display="flex"
+                  alignItems="center"
+                  gap="6px"
+                  color="nm.inkSoft"
                 >
-                  {glyph}
+                  <Box
+                    w={glyph ? "14px" : "10px"}
+                    h={glyph ? "14px" : "10px"}
+                    borderRadius="full"
+                    bg={bg}
+                    border={
+                      border ? "2px solid" : glyph ? "0" : "2px solid white"
+                    }
+                    borderColor={border ?? "white"}
+                    boxShadow={`0 0 0 1px var(--chakra-colors-nm-line-strong)`}
+                    display="grid"
+                    placeItems="center"
+                    color="white"
+                    fontSize="8px"
+                    fontWeight={700}
+                    lineHeight={1}
+                  >
+                    {glyph}
+                  </Box>
+                  {label}
                 </Box>
-                {label}
-              </Box>
-            ))}
-          </Box>
+              ))}
+            </Box>
+          )}
 
           {/* Fly to location button */}
           <Box
@@ -450,7 +469,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
         </Box>
 
         {/* Desktop detail panel */}
-        {selectedShop && (
+        {isPc && selectedShop && (
           <DetailPanel
             shop={selectedShop}
             onAdminEdit={handleEditOpen}
@@ -460,43 +479,51 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       </Box>
 
       {/* Mobile bottom sheet */}
-      <MobileSheet
-        hidden={!active}
-        shop={selectedShop}
-        sortedShops={sortedShops}
-        onAdminEdit={handleEditOpen}
-        onSelect={handleSelect}
-        onClose={handleClose}
-      />
+      {!isPc && (
+        <MobileSheet
+          hidden={!active}
+          shop={selectedShop}
+          sortedShops={sortedShops}
+          onAdminEdit={handleEditOpen}
+          onSelect={handleSelect}
+          onClose={handleClose}
+        />
+      )}
 
-      <DrawerRoot
-        open={active && mobileFiltersOpen}
-        onOpenChange={(details) => setMobileFiltersOpen(details.open)}
-        placement="bottom"
-      >
-        <DrawerBackdrop />
-        <DrawerContent borderTopRadius="nmLg" height="90vh">
-          <DrawerHeader>
-            <DrawerTitle>フィルター</DrawerTitle>
-          </DrawerHeader>
-          <DrawerCloseTrigger />
-          <DrawerBody px="0">
-            <ShopFilters
-              filters={filters}
-              onFilterChange={handleFilterChange}
-            />
-          </DrawerBody>
-        </DrawerContent>
-      </DrawerRoot>
+      {!isPc && (
+        <DrawerRoot
+          open={active && mobileFiltersOpen}
+          onOpenChange={(details) => setMobileFiltersOpen(details.open)}
+          placement="bottom"
+          lazyMount
+          unmountOnExit
+        >
+          <DrawerBackdrop />
+          <DrawerContent borderTopRadius="nmLg" height="90vh">
+            <DrawerHeader>
+              <DrawerTitle>フィルター</DrawerTitle>
+            </DrawerHeader>
+            <DrawerCloseTrigger />
+            <DrawerBody px="0">
+              <ShopFilters
+                filters={filters}
+                onFilterChange={handleFilterChange}
+              />
+            </DrawerBody>
+          </DrawerContent>
+        </DrawerRoot>
+      )}
 
       {active && editShop && (
-        <ShopEditModal
-          shop={editShop}
-          open={!!editId}
-          initialTab="info"
-          onClose={() => setEditId(null)}
-          onDeleted={handleShopDeleted}
-        />
+        <Suspense fallback={null}>
+          <LazyShopEditModal
+            shop={editShop}
+            open={!!editId}
+            initialTab="info"
+            onClose={() => setEditId(null)}
+            onDeleted={handleShopDeleted}
+          />
+        </Suspense>
       )}
     </Box>
   );

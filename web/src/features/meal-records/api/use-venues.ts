@@ -23,8 +23,11 @@ export function useVenues() {
 export function useVenueMealRecords(venueId: string) {
   const user = useCurrentUser();
   const owner = useId();
+  const authPending = user.type === "guest" && !!user.authPending;
   return useSWR(
-    [VENUE_MEAL_RECORDS_PATH, ...mealRecordsKey(venueId, user, owner).slice(1)],
+    authPending
+      ? null
+      : [VENUE_MEAL_RECORDS_PATH, ...mealRecordsKey(venueId, user, owner).slice(1)],
     () =>
       withApiError(VENUE_MEAL_RECORDS_PATH, async () => {
         const res = await apiClient.GET(

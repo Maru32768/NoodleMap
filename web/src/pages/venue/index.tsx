@@ -1,14 +1,19 @@
 import { Button } from "@/components/ui/button.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { useVenueMealRecords } from "@/features/meal-records/api/use-venues.ts";
-import { MealRecordsAdmin } from "@/features/meal-records/meal-record-editor.tsx";
 import { MealRecordGrid } from "@/features/meal-records/meal-record-grid.tsx";
 import { MealRecordsLoadState } from "@/features/meal-records/meal-record-list.tsx";
 import { BackToMapLink } from "@/features/meal-records/record-navigation.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { Box } from "@chakra-ui/react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useParams } from "react-router";
+
+const LazyMealRecordsAdmin = lazy(() =>
+  import("@/features/meal-records/meal-record-editor.tsx").then((m) => ({
+    default: m.MealRecordsAdmin,
+  })),
+);
 
 export default function VenuePage() {
   const { venueId = "" } = useParams();
@@ -56,15 +61,17 @@ export default function VenuePage() {
         </Box>
         {/* The admin manages the venue's records here, those served by no registered shop included. */}
         {isAdmin && data && managing ? (
-          <MealRecordsAdmin
-            scope={{ kind: "venue", venueId, venueName: data.venue.name }}
-            mealRecords={data.mealRecords}
-            error={error}
-            isValidating={isValidating}
-            onRetry={() => mutate()}
-            onFormOpenChange={setFormOpen}
-            onBusyChange={setBusy}
-          />
+          <Suspense fallback={null}>
+            <LazyMealRecordsAdmin
+              scope={{ kind: "venue", venueId, venueName: data.venue.name }}
+              mealRecords={data.mealRecords}
+              error={error}
+              isValidating={isValidating}
+              onRetry={() => mutate()}
+              onFormOpenChange={setFormOpen}
+              onBusyChange={setBusy}
+            />
+          </Suspense>
         ) : (
           <MealRecordsLoadState
             mealRecords={data?.mealRecords}
