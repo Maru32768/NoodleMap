@@ -1,5 +1,6 @@
 import { Dialog as ChakraDialog, Portal } from "@chakra-ui/react";
 import * as React from "react";
+import { useEffect, useState } from "react";
 import { CloseButton } from "./close-button";
 
 interface DialogContentProps extends ChakraDialog.ContentProps {
@@ -60,8 +61,8 @@ export const DialogCloseTrigger = React.forwardRef<
  * it closes. Opening after the machine has started avoids the second run.
  */
 export function DialogRoot({ open, ...props }: ChakraDialog.RootProps) {
-  const [ready, setReady] = React.useState(!open);
-  React.useEffect(() => {
+  const [ready, setReady] = useState(!open);
+  useEffect(() => {
     if (ready) {
       return;
     }

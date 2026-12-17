@@ -13,7 +13,7 @@ import {
 } from "@/utils/request.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { useCallback } from "react";
-import useSWR from "swr";
+import useSWR, { SWRResponse, useSWRConfig } from "swr";
 
 export type ApiToken = components["schemas"]["ApiToken"];
 export type CreateApiTokenResponse =
@@ -33,7 +33,26 @@ function redirectToLogin() {
   );
 }
 
+function createApiTokensReturn<TActions extends Record<string, unknown>>(
+  resp: SWRResponse<ApiToken[], ApiError>,
+  actions: TActions,
+) {
+  return {
+    get apiTokens() {
+      return resp.data;
+    },
+    get error() {
+      return resp.error;
+    },
+    get isValidating() {
+      return resp.isValidating;
+    },
+    ...actions,
+  };
+}
+
 export function useApiTokens() {
+  const { cache } = useSWRConfig();
   const currentUser = useCurrentUser();
   const key =
     currentUser.type === "admin"
@@ -55,12 +74,12 @@ export function useApiTokens() {
       revalidateOnReconnect: false,
       shouldRetryOnError: (err) =>
         !(err instanceof ApiError && (err.status === 401 || err.status === 403)),
-      onError: (err: ApiError) => {
+      onError: (err: ApiError, cacheKey: string) => {
         if (err.status === 401) {
           redirectToLogin();
           return;
         }
-        if (resp.data) {
+        if (cache.get(cacheKey)?.data) {
           toastApiError(err, {
             id: "api-tokens-revalidate-error",
             fallbackTitle: "一時APIトークンを読み込めませんでした",
@@ -131,18 +150,9 @@ export function useApiTokens() {
     [mutate],
   );
 
-  return {
-    get apiTokens() {
-      return resp.data;
-    },
-    get error() {
-      return resp.error as ApiError | undefined;
-    },
-    get isValidating() {
-      return resp.isValidating;
-    },
+  return createApiTokensReturn(resp, {
     mutate,
     createApiToken,
     revokeApiToken,
-  };
+  });
 }

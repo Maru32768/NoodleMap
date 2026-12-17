@@ -765,12 +765,8 @@ export const Map = memo(
     const handleRef = useRef<MapHandle | null>(null);
     const pendingHandleRef = useRef<MapHandle | null>(null);
     const pendingProgrammaticMoveEndsRef = useRef(0);
-    // Read when the map is (re)created, e.g. after an isPc flip, so a re-created
-    // map starts from the latest view the parent passes rather than the first.
     const initialCenterRef = useRef(initialCenter);
-    initialCenterRef.current = initialCenter;
     const initialZoomRef = useRef(initialZoom);
-    initialZoomRef.current = initialZoom;
     const dragGlideStateRef = useRef<DragGlideState>({ type: "idle" });
     const interruptedGlideMoveEndTimerRef = useRef<number | null>(null);
     const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
@@ -787,14 +783,6 @@ export const Map = memo(
       onMoveEnd,
       onMapClick,
       onLocationTrackingModeChange,
-    });
-    useLayoutEffect(() => {
-      handlersRef.current = {
-        onSelect,
-        onMoveEnd,
-        onMapClick,
-        onLocationTrackingModeChange,
-      };
     });
     const onSelectEvent = (id: string, details: MapSelectDetails) => {
       handlersRef.current.onSelect(id, details);
@@ -815,32 +803,44 @@ export const Map = memo(
       return toGeoJson(shops);
     }, [shops]);
     const dataRef = useRef(geoJsonData);
-    dataRef.current = geoJsonData;
     const draftGeoJsonData = useMemo(() => {
       return toDraftGeoJson(draftLatLng ?? null);
     }, [draftLatLng]);
     const draftDataRef = useRef(draftGeoJsonData);
-    draftDataRef.current = draftGeoJsonData;
     const userLocationGeoJsonData = useMemo(() => {
       return toUserLocationGeoJson(userLocation ?? null);
     }, [userLocation]);
     const userLocationDataRef = useRef(userLocationGeoJsonData);
-    userLocationDataRef.current = userLocationGeoJsonData;
 
-    if (!pendingHandleRef.current) {
-      pendingHandleRef.current = createPendingMapHandle(
-        mapRef,
-        initialCenterRef,
-        pendingProgrammaticMoveEndsRef,
-        userLocationRef,
-        setLocationTrackingMode,
-      );
-    }
+    useLayoutEffect(() => {
+      initialCenterRef.current = initialCenter;
+      initialZoomRef.current = initialZoom;
+      handlersRef.current = {
+        onSelect,
+        onMoveEnd,
+        onMapClick,
+        onLocationTrackingModeChange,
+      };
+      dataRef.current = geoJsonData;
+      draftDataRef.current = draftGeoJsonData;
+      userLocationDataRef.current = userLocationGeoJsonData;
+    });
 
-    useImperativeHandle(
-      ref,
-      () => handleRef.current ?? pendingHandleRef.current!,
-    );
+    useImperativeHandle(ref, () => {
+      if (handleRef.current) {
+        return handleRef.current;
+      }
+      if (!pendingHandleRef.current) {
+        pendingHandleRef.current = createPendingMapHandle(
+          mapRef,
+          initialCenterRef,
+          pendingProgrammaticMoveEndsRef,
+          userLocationRef,
+          setLocationTrackingMode,
+        );
+      }
+      return pendingHandleRef.current;
+    });
 
     useEffect(() => {
       if (!containerRef.current || mapRef.current) {

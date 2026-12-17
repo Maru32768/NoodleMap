@@ -162,7 +162,8 @@ export function AdminTable({
   onSelect,
   onEdit,
 }: AdminTableProps) {
-  const tableRef = React.useRef<TableVirtuosoHandle>(null);
+  const tableRef = useRef<TableVirtuosoHandle>(null);
+  const lastScrolledIdRef = useRef<string | null>(null);
   const rows = useMemo(
     () =>
       shops.map((shop) => ({
@@ -177,8 +178,6 @@ export function AdminTable({
   // Leave the default order to the caller (nearest to the user's location).
   const { sortedData, createSortableColumn } =
     useSortableListTableHeader<AdminTableRow>(rows);
-
-  const lastScrolledIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!selectedId) {

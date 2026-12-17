@@ -28,7 +28,14 @@ import { SITE_TITLE, useDocumentTitle } from "@/utils/document-title.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useUserGeolocation } from "@/utils/use-user-geolocation.ts";
 import { Box, Input, Span } from "@chakra-ui/react";
-import { useCallback, useDeferredValue, useMemo, useState } from "react";
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useState,
+} from "react";
 import { CiLocationOn, CiSearch } from "react-icons/ci";
 import { LuFileCheck, LuImagePlus, LuPlus, LuTags } from "react-icons/lu";
 
@@ -69,7 +76,7 @@ function AdminStat({
   );
 }
 
-function AdminSearchBox({
+const AdminSearchBox = memo(function AdminSearchBox({
   keyword,
   onKeywordChange,
   placement,
@@ -78,6 +85,13 @@ function AdminSearchBox({
   onKeywordChange: (keyword: string) => void;
   placement: "header" | "mobile";
 }) {
+  const [localKeyword, setLocalKeyword] = useState(keyword);
+  const [prevKeyword, setPrevKeyword] = useState(keyword);
+  if (prevKeyword !== keyword) {
+    setLocalKeyword(keyword);
+    setPrevKeyword(keyword);
+  }
+
   const input = (
     <Box position="relative">
       <Box
@@ -94,8 +108,14 @@ function AdminSearchBox({
       />
       <Input
         placeholder="店名・読み・住所・タグで絞り込み..."
-        value={keyword}
-        onChange={(e) => onKeywordChange(e.target.value)}
+        value={localKeyword}
+        onChange={(e) => {
+          const next = e.target.value;
+          setLocalKeyword(next);
+          startTransition(() => {
+            onKeywordChange(next);
+          });
+        }}
         w="100%"
         pl="36px"
         pr="14px"
@@ -139,7 +159,7 @@ function AdminSearchBox({
       {input}
     </Box>
   );
-}
+});
 
 export default function AdminPage() {
   useDocumentTitle(undefined, `${SITE_TITLE} Admin`);

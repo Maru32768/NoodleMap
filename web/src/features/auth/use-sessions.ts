@@ -13,7 +13,7 @@ import {
 } from "@/utils/request.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { useCallback } from "react";
-import useSWR from "swr";
+import useSWR, { SWRResponse, useSWRConfig } from "swr";
 
 export type AuthSession = components["schemas"]["AuthSession"];
 type RevokeSessionErrorBody = ApiErrorBodyFor<
@@ -34,7 +34,26 @@ function redirectToLogin() {
   );
 }
 
+function createSessionsReturn<TActions extends Record<string, unknown>>(
+  resp: SWRResponse<AuthSession[], ApiError>,
+  actions: TActions,
+) {
+  return {
+    get sessions() {
+      return resp.data;
+    },
+    get error() {
+      return resp.error;
+    },
+    get isValidating() {
+      return resp.isValidating;
+    },
+    ...actions,
+  };
+}
+
 export function useSessions() {
+  const { cache } = useSWRConfig();
   const currentUser = useCurrentUser();
   // Keyed by user so a cached list never outlives a logout/login as someone else.
   const key =
@@ -61,12 +80,12 @@ export function useSessions() {
       },
       // Without data the page shows the failure inline; toast only when a
       // revalidation fails behind a list that stays on screen.
-      onError: (err: ApiError) => {
+      onError: (err: ApiError, cacheKey: string) => {
         if (err.status === 401) {
           redirectToLogin();
           return;
         }
-        if (resp.data) {
+        if (cache.get(cacheKey)?.data) {
           toastApiError(err, {
             id: "sessions-revalidate-error",
             fallbackTitle: "ログイン中の端末を読み込めませんでした",
@@ -132,18 +151,9 @@ export function useSessions() {
     );
   }, [mutate]);
 
-  return {
-    get sessions() {
-      return resp.data;
-    },
-    get error() {
-      return resp.error as ApiError | undefined;
-    },
-    get isValidating() {
-      return resp.isValidating;
-    },
+  return createSessionsReturn(resp, {
     mutate,
     revokeSession,
     revokeOtherSessions,
-  };
+  });
 }

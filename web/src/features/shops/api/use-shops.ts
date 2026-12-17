@@ -30,7 +30,7 @@ import {
 import { toastApiError } from "@/utils/toast.ts";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback } from "react";
-import useSWR, { SWRConfiguration } from "swr";
+import useSWR, { SWRConfiguration, SWRResponse, useSWRConfig } from "swr";
 
 type ApiShop = components["schemas"]["Shop"];
 
@@ -133,15 +133,51 @@ export const putShop = (id: string, command: UpdateShopCommand) =>
     },
   );
 
+// Kept outside hooks so React Compiler compiles useShops/useTags while preserving
+// SWR's lazy property access tracking on resp.data / resp.isValidating / resp.error.
+function createShopsReturn<TActions extends Record<string, unknown>>(
+  resp: SWRResponse<Shop[], ApiError>,
+  actions: TActions,
+) {
+  return {
+    get shops() {
+      return resp.data;
+    },
+    get isValidating() {
+      return resp.isValidating;
+    },
+    get error() {
+      return resp.error;
+    },
+    ...actions,
+  };
+}
+
+function createTagsReturn<TActions extends Record<string, unknown>>(
+  resp: SWRResponse<Tag[], ApiError>,
+  actions: TActions,
+) {
+  return {
+    get tags() {
+      return resp.data;
+    },
+    get isLoading() {
+      return resp.isLoading;
+    },
+    ...actions,
+  };
+}
+
 export function useShops(config?: SWRConfiguration<Shop[]>) {
+  const { cache } = useSWRConfig();
   const resp = useSWR(SHOPS_KEY, fetchShops, {
     revalidateIfStale: false,
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     // Without data, ShopsLoadState shows the failure inline; toast only when
     // a revalidation fails behind stale data that stays on screen.
-    onError: (err: ApiError) => {
-      if (resp.data) {
+    onError: (err: ApiError, key: string) => {
+      if (cache.get(key)?.data) {
         // Fixed id so SWR's automatic retries replace the toast, not stack it.
         toastApiError(err, {
           id: "shops-revalidate-error",
@@ -356,23 +392,14 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
     [mutate],
   );
 
-  return {
-    get shops() {
-      return resp.data;
-    },
-    get isValidating() {
-      return resp.isValidating;
-    },
-    get error() {
-      return resp.error as ApiError | undefined;
-    },
+  return createShopsReturn(resp, {
     addShop,
     updateShop,
     deleteShop,
     setRepresentativeMealRecord,
     setShopRate,
     mutate,
-  };
+  });
 }
 
 export function useTags(config?: SWRConfiguration<Tag[]>) {
@@ -416,14 +443,8 @@ export function useTags(config?: SWRConfiguration<Tag[]>) {
     [mutate],
   );
 
-  return {
-    get tags() {
-      return resp.data;
-    },
-    get isLoading() {
-      return resp.isLoading;
-    },
+  return createTagsReturn(resp, {
     saveTags,
     mutate,
-  };
+  });
 }

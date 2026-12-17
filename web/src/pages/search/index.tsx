@@ -29,7 +29,9 @@ import { Box, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
 import {
   lazy,
+  memo,
   SetStateAction,
+  startTransition,
   Suspense,
   useCallback,
   useDeferredValue,
@@ -55,7 +57,7 @@ import { useLocation, useSearchParams } from "react-router";
 
 const DEFAULT_CENTER = { lat: 35.6895315, lng: 139.700492 } as const;
 
-function MobileSearchBar({
+const MobileSearchBar = memo(function MobileSearchBar({
   query,
   onQueryChange,
   onFilterClick,
@@ -64,6 +66,13 @@ function MobileSearchBar({
   onQueryChange: (q: string) => void;
   onFilterClick: () => void;
 }) {
+  const [localQuery, setLocalQuery] = useState(query);
+  const [prevQuery, setPrevQuery] = useState(query);
+  if (prevQuery !== query) {
+    setLocalQuery(query);
+    setPrevQuery(query);
+  }
+
   return (
     <Box
       position="absolute"
@@ -104,12 +113,16 @@ function MobileSearchBar({
         outline="none"
         fontSize="14px"
         placeholder="店名・読み・エリア・タグで検索..."
-        value={query}
+        value={localQuery}
         onChange={(e) => {
-          onQueryChange(e.target.value);
+          const next = e.target.value;
+          setLocalQuery(next);
+          startTransition(() => {
+            onQueryChange(next);
+          });
         }}
       />
-      {query && (
+      {localQuery && (
         <Button
           variant="plain"
           w="28px"
@@ -123,7 +136,12 @@ function MobileSearchBar({
           placeItems="center"
           // Keeps the keyboard up: the input keeps focus.
           onPointerDown={(e) => e.preventDefault()}
-          onClick={() => onQueryChange("")}
+          onClick={() => {
+            setLocalQuery("");
+            startTransition(() => {
+              onQueryChange("");
+            });
+          }}
           aria-label="検索語をクリア"
         >
           <LuX style={{ width: 18, height: 18 }} />
@@ -147,7 +165,138 @@ function MobileSearchBar({
       </Button>
     </Box>
   );
-}
+});
+
+const SearchMapViewport = memo(function SearchMapViewport({
+  isPc,
+  mapHandleRef,
+  onMapReady,
+  initialCenter,
+  initialZoom,
+  shops,
+  selectedId,
+  onSelect,
+  onMoveEnd,
+}: {
+  isPc: boolean;
+  mapHandleRef: React.RefObject<MapHandle | null>;
+  onMapReady: () => void;
+  initialCenter: [number, number];
+  initialZoom: number;
+  shops: ReturnType<typeof filterShops>;
+  selectedId: string | null;
+  onSelect: (id: string, details: MapSelectDetails) => void;
+  onMoveEnd: MapEventHandler;
+}) {
+  // Kept local so GPS tracking toggles only re-render FlyToLocationButton, not SearchPage.
+  const [locationTrackingMode, setLocationTrackingMode] =
+    useState<LocationTrackingMode>("off");
+
+  const setMapRef = useCallback(
+    (handle: MapHandle | null) => {
+      mapHandleRef.current = handle;
+      if (handle) {
+        onMapReady();
+      }
+    },
+    [mapHandleRef, onMapReady],
+  );
+
+  const handleFlyToLocation = useCallback(() => {
+    mapHandleRef.current?.requestUserLocationTracking();
+  }, [mapHandleRef]);
+
+  return (
+    <Box
+      position="relative"
+      bg="nm.bgSoft"
+      overflow="hidden"
+      h="100%"
+      w="100%"
+    >
+      <Suspense fallback={null}>
+        <LazyMap
+          ref={setMapRef}
+          initialCenter={initialCenter}
+          initialZoom={initialZoom}
+          shops={shops}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          onMoveEnd={onMoveEnd}
+          onLocationTrackingModeChange={setLocationTrackingMode}
+        />
+      </Suspense>
+
+      {/* Map legend */}
+      {isPc && (
+        <Box
+          position="absolute"
+          bottom="28px"
+          left="396px"
+          zIndex={500}
+          bg="nm.paper"
+          borderRadius="nmMd"
+          px="14px"
+          py="10px"
+          boxShadow="nmMd"
+          fontSize="11px"
+          display="flex"
+          alignItems="center"
+          gap="14px"
+        >
+          {[
+            { label: "食べた", bg: "nm.shu" },
+            { label: "気になる", bg: "nm.paper", border: "nm.inkSoft" },
+            { label: "閉店", bg: "nm.ink" },
+            { label: "臨時休業", bg: "#3f4c59", glyph: "休" },
+          ].map(({ label, bg, border, glyph }) => (
+            <Box
+              key={label}
+              display="flex"
+              alignItems="center"
+              gap="6px"
+              color="nm.inkSoft"
+            >
+              <Box
+                w={glyph ? "14px" : "10px"}
+                h={glyph ? "14px" : "10px"}
+                borderRadius="full"
+                bg={bg}
+                border={border ? "2px solid" : glyph ? "0" : "2px solid white"}
+                borderColor={border ?? "white"}
+                boxShadow={`0 0 0 1px var(--chakra-colors-nm-line-strong)`}
+                display="grid"
+                placeItems="center"
+                color="white"
+                fontSize="8px"
+                fontWeight={700}
+                lineHeight={1}
+              >
+                {glyph}
+              </Box>
+              {label}
+            </Box>
+          ))}
+        </Box>
+      )}
+
+      {/* Fly to location button */}
+      <Box
+        position="absolute"
+        bg="nm.bg"
+        borderRadius="full"
+        bottom="calc(var(--nm-mobile-sheet-peek) + 0.75rem)"
+        right={3}
+        lg={{ bottom: 20, right: 5 }}
+      >
+        <FlyToLocationButton
+          trackingMode={locationTrackingMode}
+          onClick={handleFlyToLocation}
+        />
+      </Box>
+    </Box>
+  );
+});
 
 function formatMapCoordinate(n: number) {
   return n.toFixed(6);
@@ -161,6 +310,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     handleFilterChange,
     handleMapViewChange,
     handleQueryChange,
+    initialMapView,
     mapView,
     query,
   } = useSearchState();
@@ -203,10 +353,17 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   } | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [locationTrackingMode, setLocationTrackingMode] =
-    useState<LocationTrackingMode>("off");
+  const [mapReady, setMapReady] = useState(false);
 
   const mapRef = useRef<MapHandle>(null);
+  const mapZoomRef = useRef(mapView.zoom);
+  useLayoutEffect(() => {
+    mapZoomRef.current = mapView.zoom;
+  });
+
+  const handleMapReady = useCallback(() => {
+    setMapReady(true);
+  }, []);
 
   const handleMoveEnd: MapEventHandler = useCallback(
     (map, source) => {
@@ -283,6 +440,9 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       setSelectedId(null);
       return;
     }
+    if (!mapReady) {
+      return;
+    }
     if (handledLocationKeyRef.current === location.key) {
       return;
     }
@@ -301,15 +461,15 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       pending.details.latlng
         ? pending.details.latlng
         : [selectedShop.lat, selectedShop.lng];
-    handleMapViewChange({ center, zoom: mapView.zoom });
+    handleMapViewChange({ center, zoom: mapZoomRef.current });
     mapRef.current?.panTo(center, { animate });
   }, [
     shops,
     selectedId,
     selectedShop,
+    mapReady,
     setSelectedId,
     handleMapViewChange,
-    mapView.zoom,
     location.key,
     location.state,
   ]);
@@ -334,6 +494,21 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const handleEditOpen = useCallback((id: string) => {
     setEditId(id);
   }, []);
+
+  const handleEditClose = useCallback(() => {
+    setEditId(null);
+  }, []);
+
+  const handleMobileFiltersOpen = useCallback(() => {
+    setMobileFiltersOpen(true);
+  }, []);
+
+  const handleMobileFiltersOpenChange = useCallback(
+    (details: { open: boolean }) => {
+      setMobileFiltersOpen(details.open);
+    },
+    [],
+  );
 
   const handleShopDeleted = useCallback(
     (id: string) => {
@@ -371,102 +546,21 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           <MobileSearchBar
             query={query}
             onQueryChange={handleQueryChange}
-            onFilterClick={() => setMobileFiltersOpen(true)}
+            onFilterClick={handleMobileFiltersOpen}
           />
         )}
 
-        <Box
-          position="relative"
-          bg="nm.bgSoft"
-          overflow="hidden"
-          h="100%"
-          w="100%"
-        >
-          <Suspense fallback={null}>
-            <LazyMap
-              ref={mapRef}
-              initialCenter={mapView.center}
-              initialZoom={mapView.zoom}
-              shops={mapShops}
-              selectedId={selectedId}
-              onSelect={handleSelect}
-              onMoveEnd={handleMoveEnd}
-              onLocationTrackingModeChange={setLocationTrackingMode}
-            />
-          </Suspense>
-
-          {/* Map legend */}
-          {isPc && (
-            <Box
-              position="absolute"
-              bottom="28px"
-              left="396px"
-              zIndex={500}
-              bg="nm.paper"
-              borderRadius="nmMd"
-              px="14px"
-              py="10px"
-              boxShadow="nmMd"
-              fontSize="11px"
-              display="flex"
-              alignItems="center"
-              gap="14px"
-            >
-              {[
-                { label: "食べた", bg: "nm.shu" },
-                { label: "気になる", bg: "nm.paper", border: "nm.inkSoft" },
-                { label: "閉店", bg: "nm.ink" },
-                { label: "臨時休業", bg: "#3f4c59", glyph: "休" },
-              ].map(({ label, bg, border, glyph }) => (
-                <Box
-                  key={label}
-                  display="flex"
-                  alignItems="center"
-                  gap="6px"
-                  color="nm.inkSoft"
-                >
-                  <Box
-                    w={glyph ? "14px" : "10px"}
-                    h={glyph ? "14px" : "10px"}
-                    borderRadius="full"
-                    bg={bg}
-                    border={
-                      border ? "2px solid" : glyph ? "0" : "2px solid white"
-                    }
-                    borderColor={border ?? "white"}
-                    boxShadow={`0 0 0 1px var(--chakra-colors-nm-line-strong)`}
-                    display="grid"
-                    placeItems="center"
-                    color="white"
-                    fontSize="8px"
-                    fontWeight={700}
-                    lineHeight={1}
-                  >
-                    {glyph}
-                  </Box>
-                  {label}
-                </Box>
-              ))}
-            </Box>
-          )}
-
-          {/* Fly to location button */}
-          <Box
-            position="absolute"
-            bg="nm.bg"
-            borderRadius="full"
-            bottom="calc(var(--nm-mobile-sheet-peek) + 0.75rem)"
-            right={3}
-            lg={{ bottom: 20, right: 5 }}
-          >
-            <FlyToLocationButton
-              trackingMode={locationTrackingMode}
-              onClick={() => {
-                mapRef.current?.requestUserLocationTracking();
-              }}
-            />
-          </Box>
-        </Box>
+        <SearchMapViewport
+          isPc={isPc}
+          mapHandleRef={mapRef}
+          onMapReady={handleMapReady}
+          initialCenter={initialMapView.center}
+          initialZoom={initialMapView.zoom}
+          shops={mapShops}
+          selectedId={selectedId}
+          onSelect={handleSelect}
+          onMoveEnd={handleMoveEnd}
+        />
 
         {/* Desktop detail panel */}
         {isPc && selectedShop && (
@@ -493,7 +587,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       {!isPc && (
         <DrawerRoot
           open={active && mobileFiltersOpen}
-          onOpenChange={(details) => setMobileFiltersOpen(details.open)}
+          onOpenChange={handleMobileFiltersOpenChange}
           placement="bottom"
           lazyMount
           unmountOnExit
@@ -520,7 +614,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             shop={editShop}
             open={!!editId}
             initialTab="info"
-            onClose={() => setEditId(null)}
+            onClose={handleEditClose}
             onDeleted={handleShopDeleted}
           />
         </Suspense>

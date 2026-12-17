@@ -15,7 +15,7 @@ import {
   withApiResult,
 } from "@/utils/request.ts";
 import { useCallback, useId, useMemo } from "react";
-import useSWR, { useSWRConfig } from "swr";
+import useSWR, { SWRResponse, useSWRConfig } from "swr";
 
 export type MealRecord = components["schemas"]["MealRecord"];
 export type MealRecordInput = components["schemas"]["MealRecordInput"];
@@ -160,6 +160,24 @@ export function mealRecordInputOf(mealRecord: MealRecord): MealRecordInput {
   return input;
 }
 
+function createMealRecordsReturn<TActions extends Record<string, unknown>>(
+  resp: SWRResponse<MealRecord[], ApiError>,
+  actions: TActions,
+) {
+  return {
+    get mealRecords() {
+      return resp.data;
+    },
+    get error() {
+      return resp.error;
+    },
+    get isValidating() {
+      return resp.isValidating;
+    },
+    ...actions,
+  };
+}
+
 /** A shop's 食べた記録, newest first; privateNote only for the admin. Pass null to skip loading. */
 export function useMealRecords(shopId: string | null) {
   const currentUser = useCurrentUser();
@@ -177,18 +195,7 @@ export function useMealRecords(shopId: string | null) {
   // Called with no argument: mutate(data) would replace the cache.
   const retry = useCallback(() => mutate(), [mutate]);
 
-  return {
-    get mealRecords() {
-      return resp.data;
-    },
-    get error() {
-      return resp.error as ApiError | undefined;
-    },
-    get isValidating() {
-      return resp.isValidating;
-    },
-    retry,
-  };
+  return createMealRecordsReturn(resp, { retry });
 }
 
 /**

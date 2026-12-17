@@ -85,20 +85,22 @@ export function BusinessHoursEditor({
   stampToday?: boolean;
 }) {
   const [checkedOnByHand, setCheckedOnByHand] = useState(false);
-  const kind: Kind = value?.kind ?? "unknown";
-  const today = dayjs().format("YYYY-MM-DD");
-  const change = (next: Omit<BusinessHours, "checkedOn">) =>
-    onChange({
-      ...next,
-      checkedOn: stampToday && !checkedOnByHand ? today : value?.checkedOn,
-    });
-
   // A click away and back gives that kind's hours back as they were, 確認日 included,
   // so a misclick neither empties the week nor stamps a new 確認日.
   const lastByKind = useRef<
     Partial<Record<BusinessHours["kind"], BusinessHours>>
   >({});
   const lastNote = useRef<string | undefined>(undefined);
+
+  const kind: Kind = value?.kind ?? "unknown";
+  const change = (next: Omit<BusinessHours, "checkedOn">) =>
+    onChange({
+      ...next,
+      checkedOn:
+        stampToday && !checkedOnByHand
+          ? dayjs().format("YYYY-MM-DD")
+          : value?.checkedOn,
+    });
 
   const setKind = (next: Kind) => {
     if (next === kind) {

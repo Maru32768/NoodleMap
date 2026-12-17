@@ -24,7 +24,15 @@ import { SystemTagChips, TagChips } from "@/features/shops/tag-chips.tsx";
 import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Box } from "@chakra-ui/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Sheet, type SheetRef } from "react-modal-sheet";
 import { Virtuoso } from "react-virtuoso";
 
@@ -62,12 +70,32 @@ function getPeekRatio(
   return (height + footerHeight) / viewportHeight;
 }
 
-function MobileListItem({
+const SHEET_VISIBLE_STYLE = { zIndex: 800 } as const;
+const SHEET_HIDDEN_STYLE = { zIndex: 800, visibility: "hidden" } as const;
+const SHEET_CONTAINER_STYLE = {
+  backgroundColor: "var(--chakra-colors-nm-paper)",
+  borderTopLeftRadius: "var(--chakra-radii-nmLg)",
+  borderTopRightRadius: "var(--chakra-radii-nmLg)",
+  boxShadow: "0 -10px 40px rgba(26,22,20,0.18)",
+  overflow: "hidden",
+} as const;
+const SHEET_CONTENT_STYLE = { paddingBottom: "var(--nm-footer-h)" } as const;
+const VIRTUOSO_STYLE = {
+  // The open sheet's height (react-modal-sheet's default) less
+  // the drag handle and count row above, and the footer below.
+  height:
+    "calc(100dvh - env(safe-area-inset-top) - 34px - 50px - var(--nm-footer-h))",
+} as const;
+const disableSheetScroll = (state: { currentSnap?: number }) =>
+  state.currentSnap !== FULL_SNAP;
+const computeShopKey = (_index: number, shop: Shop) => shop.id;
+
+const MobileListItem = memo(function MobileListItem({
   shop,
-  onClick,
+  onSelect,
 }: {
   shop: Shop;
-  onClick: () => void;
+  onSelect: (id: string) => void;
 }) {
   const currentUser = useCurrentUser();
   const displaySystemTags = shopDisplaySystemTags(shop);
@@ -82,7 +110,7 @@ function MobileListItem({
       opacity={shop.lifecycleStatus === "closed" ? 0.55 : 1}
       cursor="pointer"
       _active={{ bg: "nm.bg" }}
-      onClick={onClick}
+      onClick={() => onSelect(shop.id)}
     >
       <ShopThumb
         catType={shop.category}
@@ -122,9 +150,9 @@ function MobileListItem({
       </Box>
     </Box>
   );
-}
+});
 
-export function MobileSheet({
+export const MobileSheet = memo(function MobileSheet({
   hidden = false,
   shop,
   sortedShops,
@@ -143,13 +171,25 @@ export function MobileSheet({
   // --nm-footer-h includes the safe area, which only CSS knows; a probe measures it.
   const footerProbeRef = useRef<HTMLDivElement>(null);
   const [footerHeight, setFooterHeight] = useState(0);
+  const footerHeightRef = useRef(0);
+  // Skip mounting the virtualized list while the sheet starts collapsed so
+  // startup and immediate search typing pay zero list/row rendering cost.
+  const [listRevealed, setListRevealed] = useState(false);
+  const settledRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const fh = footerProbeRef.current?.offsetHeight ?? 0;
+    footerHeightRef.current = fh;
+    setFooterHeight(fh);
+  }, []);
 
   useEffect(() => {
     const handleResize = () => {
       setViewportHeight(window.innerHeight);
-      setFooterHeight(footerProbeRef.current?.offsetHeight ?? 0);
+      const fh = footerProbeRef.current?.offsetHeight ?? 0;
+      footerHeightRef.current = fh;
+      setFooterHeight(fh);
     };
-    handleResize();
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
@@ -159,6 +199,10 @@ export function MobileSheet({
     sheetRef.current?.snapTo(COLLAPSED_SNAP);
   }, [onClose]);
 
+  const revealList = useCallback(() => {
+    setListRevealed(true);
+  }, []);
+
   // The map's controls ride just above the sheet, up to its peek height.
   useEffect(() => {
     const sheet = sheetRef.current;
@@ -166,12 +210,20 @@ export function MobileSheet({
       return;
     }
     const root = document.documentElement;
+    let lastPeek = "";
     const update = (visible: number) => {
       const peek = sheetRef.current?.snapPoints[PEEK_SNAP]?.snapValue;
-      root.style.setProperty(
-        "--nm-mobile-sheet-peek",
-        `${peek === undefined ? visible : Math.min(visible, peek)}px`,
-      );
+      const next = `${peek === undefined ? visible : Math.min(visible, peek)}px`;
+      if (next !== lastPeek) {
+        lastPeek = next;
+        root.style.setProperty("--nm-mobile-sheet-peek", next);
+      }
+      if (
+        settledRef.current &&
+        visible > COLLAPSED_PX + footerHeightRef.current + 16
+      ) {
+        setListRevealed(true);
+      }
     };
     update(sheet.yInverted.get());
     const unsubscribe = sheet.yInverted.on("change", update);
@@ -209,21 +261,32 @@ export function MobileSheet({
         requestAnimationFrame(settle);
         return;
       }
+      settledRef.current = true;
       sheet.snapTo(shopSelectedRef.current ? PEEK_SNAP : COLLAPSED_SNAP);
     };
     settle();
   }, []);
 
-  const snapPoints = [
-    0,
-    getPeekRatio(
-      viewportHeight,
-      { minPx: COLLAPSED_PX, ratio: 0, maxPx: COLLAPSED_PX },
-      footerHeight,
+  const snapPoints = useMemo(
+    () => [
+      0,
+      getPeekRatio(
+        viewportHeight,
+        { minPx: COLLAPSED_PX, ratio: 0, maxPx: COLLAPSED_PX },
+        footerHeight,
+      ),
+      getPeekRatio(viewportHeight, PEEK, footerHeight),
+      1,
+    ],
+    [viewportHeight, footerHeight],
+  );
+
+  const renderListItem = useCallback(
+    (_index: number, r: Shop) => (
+      <MobileListItem shop={r} onSelect={onSelect} />
     ),
-    getPeekRatio(viewportHeight, PEEK, footerHeight),
-    1,
-  ];
+    [onSelect],
+  );
 
   if (isPc) {
     return null;
@@ -250,19 +313,11 @@ export function MobileSheet({
         disableScrollLocking={hidden}
         // Hidden without display: none, which would measure the sheet as 0px and empty its snap points.
         // Spread only when hidden: a visibility key overrides the sheet's own.
-        style={{
-          zIndex: 800,
-          ...(hidden && { visibility: "hidden" as const }),
-        }}
+        style={hidden ? SHEET_HIDDEN_STYLE : SHEET_VISIBLE_STYLE}
       >
         <Sheet.Container
-          style={{
-            backgroundColor: "var(--chakra-colors-nm-paper)",
-            borderTopLeftRadius: "var(--chakra-radii-nmLg)",
-            borderTopRightRadius: "var(--chakra-radii-nmLg)",
-            boxShadow: "0 -10px 40px rgba(26,22,20,0.18)",
-            overflow: "hidden",
-          }}
+          style={SHEET_CONTAINER_STYLE}
+          onPointerDown={revealList}
         >
           <Sheet.Header>
             <Box
@@ -276,8 +331,8 @@ export function MobileSheet({
           </Sheet.Header>
 
           <Sheet.Content
-            disableScroll={(state) => state.currentSnap !== FULL_SNAP}
-            style={{ paddingBottom: "var(--nm-footer-h)" }}
+            disableScroll={disableSheetScroll}
+            style={SHEET_CONTENT_STYLE}
           >
             {shop ? (
               <Box px="1.125rem" pb="1.125rem">
@@ -535,24 +590,14 @@ export function MobileSheet({
                     </Box>
                     <Box>条件を変えて再度お試しください</Box>
                   </Box>
-                ) : (
+                ) : listRevealed ? (
                   <Virtuoso
-                    // The open sheet's height (react-modal-sheet's default) less
-                    // the drag handle and count row above, and the footer below.
-                    style={{
-                      height:
-                        "calc(100dvh - env(safe-area-inset-top) - 34px - 50px - var(--nm-footer-h))",
-                    }}
+                    style={VIRTUOSO_STYLE}
                     data={sortedShops}
-                    itemContent={(_, r) => (
-                      <MobileListItem
-                        key={r.id}
-                        shop={r}
-                        onClick={() => onSelect(r.id)}
-                      />
-                    )}
+                    computeItemKey={computeShopKey}
+                    itemContent={renderListItem}
                   />
-                )}
+                ) : null}
               </ShopsLoadState>
             )}
           </Sheet.Content>
@@ -560,4 +605,4 @@ export function MobileSheet({
       </Sheet>
     </>
   );
-}
+});

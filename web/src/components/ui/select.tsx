@@ -54,11 +54,8 @@ export const SelectContent = React.forwardRef<
   SelectContentProps
 >(function SelectContent(props, ref) {
   const modalDialogContext = useContext(ModalDialogContext);
-  const {
-    portalled = true,
-    portalRef = modalDialogContext?.contentRef,
-    ...rest
-  } = props;
+  const defaultPortalRef = modalDialogContext?.contentRef;
+  const { portalled = true, portalRef = defaultPortalRef, ...rest } = props;
 
   return (
     <Portal disabled={!portalled} container={portalRef}>

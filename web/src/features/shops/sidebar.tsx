@@ -29,7 +29,7 @@ import {
 import { Box, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
 import { isEqual } from "es-toolkit";
-import { useState } from "react";
+import { memo, startTransition, useCallback, useState } from "react";
 import { LuX } from "react-icons/lu";
 import { Virtuoso } from "react-virtuoso";
 
@@ -72,14 +72,17 @@ function StatusPill({ shop }: { shop: Shop }) {
   );
 }
 
-function ShopCard({
+const SIDEBAR_VIRTUOSO_STYLE = { flex: 1 } as const;
+const computeSidebarShopKey = (_index: number, shop: Shop) => shop.id;
+
+const ShopCard = memo(function ShopCard({
   shop,
   active,
-  onClick,
+  onSelect,
 }: {
   shop: Shop;
   active: boolean;
-  onClick: () => void;
+  onSelect: (id: string) => void;
 }) {
   const displaySystemTags = shopDisplaySystemTags(shop);
   return (
@@ -100,7 +103,7 @@ function ShopCard({
       }
       opacity={shop.lifecycleStatus === "closed" ? 0.55 : 1}
       _hover={{ bg: "nm.bg" }}
-      onClick={onClick}
+      onClick={() => onSelect(shop.id)}
     >
       <ShopThumb
         catType={shop.category}
@@ -152,7 +155,7 @@ function ShopCard({
       <StatusPill shop={shop} />
     </Box>
   );
-}
+});
 
 const WALK_MAX_OPTIONS = [0, 5, 10, 15] as const;
 
@@ -426,7 +429,10 @@ export interface SidebarProps {
 
 export type ShopFiltersProps = Pick<SidebarProps, "filters" | "onFilterChange">;
 
-export function ShopFilters({ filters, onFilterChange }: ShopFiltersProps) {
+export const ShopFilters = memo(function ShopFilters({
+  filters,
+  onFilterChange,
+}: ShopFiltersProps) {
   const { tags } = useTags();
   const toggleTag = (id: string) => {
     onFilterChange(
@@ -688,9 +694,108 @@ export function ShopFilters({ filters, onFilterChange }: ShopFiltersProps) {
       </Box>
     </Box>
   );
-}
+});
 
-export function Sidebar({
+const SidebarSearchInput = memo(function SidebarSearchInput({
+  query,
+  onQueryChange,
+}: {
+  query: string;
+  onQueryChange: (q: string) => void;
+}) {
+  const [localQuery, setLocalQuery] = useState(query);
+  const [prevQuery, setPrevQuery] = useState(query);
+  if (prevQuery !== query) {
+    setLocalQuery(query);
+    setPrevQuery(query);
+  }
+
+  return (
+    <Box px="1.25rem" pt="0.5rem" pb="0.75rem">
+      <Box position="relative">
+        <Box
+          position="absolute"
+          left="0.75rem"
+          top="50%"
+          transform="translateY(-50%)"
+          w="16px"
+          h="16px"
+          color="nm.inkMuted"
+          pointerEvents="none"
+          zIndex={1}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            style={{ width: "100%", height: "100%" }}
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+        </Box>
+        <Input
+          w="100%"
+          pl="2.375rem"
+          pr={localQuery ? "2.25rem" : "0.875rem"}
+          py="0.6875rem"
+          h="auto"
+          bg="nm.bg"
+          border="1px solid"
+          borderColor="nm.line"
+          borderRadius="nmMd"
+          fontSize="0.875rem"
+          color="nm.ink"
+          outline="none"
+          transition="border-color 0.15s, background 0.15s"
+          _focus={{ borderColor: "nm.shu", bg: "white" }}
+          _placeholder={{ color: "nm.inkFaint" }}
+          placeholder="店名・読み・エリア・タグで検索..."
+          value={localQuery}
+          onChange={(e) => {
+            const next = e.target.value;
+            setLocalQuery(next);
+            startTransition(() => {
+              onQueryChange(next);
+            });
+          }}
+        />
+        {localQuery && (
+          <Button
+            variant="plain"
+            position="absolute"
+            right="0.5rem"
+            top="50%"
+            transform="translateY(-50%)"
+            w="22px"
+            h="22px"
+            minW="22px"
+            minH="22px"
+            p="0"
+            borderRadius="full"
+            bg="nm.inkFaint"
+            color="nm.paper"
+            display="grid"
+            placeItems="center"
+            opacity={0.7}
+            _hover={{ opacity: 1 }}
+            onClick={() => {
+              setLocalQuery("");
+              startTransition(() => {
+                onQueryChange("");
+              });
+            }}
+          >
+            <LuX style={{ width: 12, height: 12 }} />
+          </Button>
+        )}
+      </Box>
+    </Box>
+  );
+});
+
+export const Sidebar = memo(function Sidebar({
   allShops,
   sortedShops,
   query,
@@ -700,12 +805,14 @@ export function Sidebar({
   selectedId,
   onSelect,
 }: SidebarProps) {
-  const [localQuery, setLocalQuery] = useState(query);
-  const [prevQuery, setPrevQuery] = useState(query);
-  if (prevQuery !== query) {
-    setLocalQuery(query);
-    setPrevQuery(query);
-  }
+  const renderShopItem = useCallback(
+    (_index: number, r: Shop) => (
+      <Box px="0.75rem" pb="0">
+        <ShopCard shop={r} active={r.id === selectedId} onSelect={onSelect} />
+      </Box>
+    ),
+    [selectedId, onSelect],
+  );
 
   return (
     <Box
@@ -795,82 +902,7 @@ export function Sidebar({
       </Box>
 
       {/* Search */}
-      <Box px="1.25rem" pt="0.5rem" pb="0.75rem">
-        <Box position="relative">
-          <Box
-            position="absolute"
-            left="0.75rem"
-            top="50%"
-            transform="translateY(-50%)"
-            w="16px"
-            h="16px"
-            color="nm.inkMuted"
-            pointerEvents="none"
-            zIndex={1}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              style={{ width: "100%", height: "100%" }}
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-          </Box>
-          <Input
-            w="100%"
-            pl="2.375rem"
-            pr={localQuery ? "2.25rem" : "0.875rem"}
-            py="0.6875rem"
-            h="auto"
-            bg="nm.bg"
-            border="1px solid"
-            borderColor="nm.line"
-            borderRadius="nmMd"
-            fontSize="0.875rem"
-            color="nm.ink"
-            outline="none"
-            transition="border-color 0.15s, background 0.15s"
-            _focus={{ borderColor: "nm.shu", bg: "white" }}
-            _placeholder={{ color: "nm.inkFaint" }}
-            placeholder="店名・読み・エリア・タグで検索..."
-            value={localQuery}
-            onChange={(e) => {
-              setLocalQuery(e.target.value);
-              onQueryChange(e.target.value);
-            }}
-          />
-          {localQuery && (
-            <Button
-              variant="plain"
-              position="absolute"
-              right="0.5rem"
-              top="50%"
-              transform="translateY(-50%)"
-              w="22px"
-              h="22px"
-              minW="22px"
-              minH="22px"
-              p="0"
-              borderRadius="full"
-              bg="nm.inkFaint"
-              color="nm.paper"
-              display="grid"
-              placeItems="center"
-              opacity={0.7}
-              _hover={{ opacity: 1 }}
-              onClick={() => {
-                setLocalQuery("");
-                onQueryChange("");
-              }}
-            >
-              <LuX style={{ width: 12, height: 12 }} />
-            </Button>
-          )}
-        </Box>
-      </Box>
+      <SidebarSearchInput query={query} onQueryChange={onQueryChange} />
 
       {/* Count */}
       <Box
@@ -965,18 +997,10 @@ export function Sidebar({
             </Box>
           ) : (
             <Virtuoso
-              style={{ flex: 1 }}
+              style={SIDEBAR_VIRTUOSO_STYLE}
               data={sortedShops}
-              itemContent={(_index, r) => (
-                <Box px="0.75rem" pb="0">
-                  <ShopCard
-                    key={r.id}
-                    shop={r}
-                    active={r.id === selectedId}
-                    onClick={() => onSelect(r.id)}
-                  />
-                </Box>
-              )}
+              computeItemKey={computeSidebarShopKey}
+              itemContent={renderShopItem}
               overscan={200}
             />
           )}
@@ -984,4 +1008,4 @@ export function Sidebar({
       </Box>
     </Box>
   );
-}
+});

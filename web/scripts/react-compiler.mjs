@@ -7,36 +7,12 @@ import { analyzeFile, diffCountAllowlist } from "./react-compiler-check.mjs";
 // new skips fail check; fixed skips must be removed.
 const SKIPPED_ALLOWLIST = new Map([
   [
-    "src/components/ui/select.tsx::(BuildHIR::node.lowerReorderableExpression) Expression type `OptionalMemberExpression` cannot be safely reordered::>(function SelectContent(props, ref) {",
-    1,
-  ],
-  [
     "src/features/admin/add-modal.tsx::(BuildHIR::lowerStatement) Handle TryStatement without a catch clause::export function AddModal({",
     1,
   ],
   [
     "src/features/admin/force-backup-button.tsx::(BuildHIR::lowerStatement) Handle TryStatement without a catch clause::export function ForceBackupButton({",
     1,
-  ],
-  [
-    "src/features/auth/use-api-tokens.ts::(BuildHIR::lowerExpression) Handle get functions in ObjectExpression::export function useApiTokens() {",
-    3,
-  ],
-  [
-    "src/features/auth/use-auth.ts::(BuildHIR::lowerExpression) Handle get functions in ObjectExpression::export function useAuth() {",
-    3,
-  ],
-  [
-    "src/features/auth/use-sessions.ts::(BuildHIR::lowerExpression) Handle get functions in ObjectExpression::export function useSessions() {",
-    3,
-  ],
-  [
-    "src/features/map/map.tsx::Cannot access refs during render::forwardRef<MapHandle, Props>(function Map(",
-    10,
-  ],
-  [
-    "src/features/meal-records/api/use-meal-records.ts::(BuildHIR::lowerExpression) Handle get functions in ObjectExpression::export function useMealRecords(shopId: string | null) {",
-    3,
   ],
   [
     "src/features/meal-records/meal-record-editor.tsx::(BuildHIR::lowerStatement) Handle TryStatement without a catch clause::export function MealRecordsAdmin({",
@@ -67,14 +43,6 @@ const SKIPPED_ALLOWLIST = new Map([
     1,
   ],
   [
-    "src/features/shops/api/use-shops.ts::(BuildHIR::lowerExpression) Handle get functions in ObjectExpression::export function useShops(config?: SWRConfiguration<Shop[]>) {",
-    3,
-  ],
-  [
-    "src/features/shops/api/use-shops.ts::(BuildHIR::lowerExpression) Handle get functions in ObjectExpression::export function useTags(config?: SWRConfiguration<Tag[]>) {",
-    2,
-  ],
-  [
     "src/features/shops/shop-edit-modal.tsx::(BuildHIR::lowerStatement) Handle TryStatement without a catch clause::export function ShopEditModal({",
     2,
   ],
@@ -82,24 +50,7 @@ const SKIPPED_ALLOWLIST = new Map([
 
 // Ratchet allowlist for pre-existing pruned scopes (exact count per key):
 // new scopes fail check; fixed scopes must be removed.
-const PRUNED_SCOPE_ALLOWLIST = new Map([
-  [
-    "src/components/ui/dialog.tsx::DialogRoot::FlattenScopesWithHooksOrUseHIR::const [ready, setReady] = React.useState(!open);",
-    1,
-  ],
-  [
-    "src/features/admin/admin-table.tsx::AdminTable::FlattenScopesWithHooksOrUseHIR::const tableRef = React.useRef<TableVirtuosoHandle>(null);",
-    1,
-  ],
-  [
-    'src/features/shops/business-hours-editor.tsx::BusinessHoursEditor::FlattenScopesWithHooksOrUseHIR::const today = dayjs().format("YYYY-MM-DD");',
-    1,
-  ],
-  [
-    'src/features/shops/business-hours-editor.tsx::BusinessHoursEditor::PruneAlwaysInvalidatingScopes::<Box display="flex" flexDirection="column" gap="10px">',
-    1,
-  ],
-]);
+const PRUNED_SCOPE_ALLOWLIST = new Map();
 
 const files = globSync("src/**/*.{ts,tsx}")
   .map((f) => f.replaceAll("\\", "/"))

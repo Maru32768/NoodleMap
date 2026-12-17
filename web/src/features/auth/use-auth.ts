@@ -10,7 +10,7 @@ import {
   withApiResult,
 } from "@/utils/request.ts";
 import { useCallback } from "react";
-import useSWR from "swr";
+import useSWR, { SWRResponse } from "swr";
 
 // Best-effort cleanup of the pre-Google-auth token that older clients persisted
 // in localStorage. Safe to remove once all active sessions have rotated.
@@ -19,6 +19,25 @@ localStorage.removeItem("token");
 export type User = components["schemas"]["User"];
 type GoogleAuthErrorBody = ApiErrorBodyFor<"/api/v1/auth/google", "post">;
 type LogoutErrorBody = ApiErrorBodyFor<"/api/v1/auth/logout", "post">;
+
+function createAuthReturn<TActions extends Record<string, unknown>>(
+  resp: SWRResponse<User | undefined, ApiError>,
+  actions: TActions,
+) {
+  return {
+    get currentUser() {
+      return resp.data;
+    },
+    get isLoading() {
+      return resp.isLoading;
+    },
+    // Set when /auth/me failed for a reason other than being signed out.
+    get error() {
+      return resp.error;
+    },
+    ...actions,
+  };
+}
 
 export function useAuth() {
   const resp = useSWR(
@@ -84,18 +103,8 @@ export function useAuth() {
     );
   }, [mutate]);
 
-  return {
-    get currentUser() {
-      return resp.data;
-    },
-    get isLoading() {
-      return resp.isLoading;
-    },
-    // Set when /auth/me failed for a reason other than being signed out.
-    get error() {
-      return resp.error as ApiError | undefined;
-    },
+  return createAuthReturn(resp, {
     loginWithGoogle,
     logout,
-  };
+  });
 }

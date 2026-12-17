@@ -8,7 +8,7 @@ import {
 } from "@/features/shops/status.ts";
 import { SystemTagChips, TagChips } from "@/features/shops/tag-chips.tsx";
 import { Box } from "@chakra-ui/react";
-import { useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
 
 interface MobileShopListProps {
@@ -54,7 +54,10 @@ const PILL: Record<ShopEatenStatus, { bg: string; color: string }> = {
   uneaten: { bg: "nm.bg", color: "nm.inkMuted" },
 };
 
-function MobileShopListItem({
+const MOBILE_LIST_STYLE = { height: "100%" } as const;
+const computeMobileShopKey = (_index: number, shop: Shop) => shop.id;
+
+const MobileShopListItem = memo(function MobileShopListItem({
   shop,
   selected,
   onEdit,
@@ -185,7 +188,7 @@ function MobileShopListItem({
       </Box>
     </Box>
   );
-}
+});
 
 export function MobileShopList({
   shops,
@@ -194,6 +197,16 @@ export function MobileShopList({
 }: MobileShopListProps) {
   const listRef = useRef<VirtuosoHandle>(null);
   const lastScrolledIdRef = useRef<string | null>(null);
+  const renderItem = useCallback(
+    (_index: number, shop: Shop) => (
+      <MobileShopListItem
+        shop={shop}
+        selected={shop.id === selectedId}
+        onEdit={onEdit}
+      />
+    ),
+    [selectedId, onEdit],
+  );
 
   useEffect(() => {
     if (!selectedId) {
@@ -233,15 +246,10 @@ export function MobileShopList({
       {shops.length > 0 && (
         <Virtuoso
           ref={listRef}
-          style={{ height: "100%" }}
+          style={MOBILE_LIST_STYLE}
           data={shops}
-          itemContent={(_, shop) => (
-            <MobileShopListItem
-              shop={shop}
-              selected={shop.id === selectedId}
-              onEdit={onEdit}
-            />
-          )}
+          computeItemKey={computeMobileShopKey}
+          itemContent={renderItem}
         />
       )}
     </Box>
