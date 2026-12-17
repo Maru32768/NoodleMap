@@ -173,9 +173,9 @@ class PlacesHandler(
             (status == 404 && notFoundIsClientError) ||
                 (status == 400 && "INVALID_ARGUMENT" in body && "API_KEY" !in body)
 
-        /** Drops the leading "日本、" and "〒123-4567 " that Places prepends to Japanese addresses. */
+        /** Drops the leading "日本、" and "〒123-4567 " that Places prepends, then writes the rest as shops store it. */
         fun normalizeAddress(formatted: String): String =
-            formatted.trim().removePrefix("日本、").replace(LEADING_POSTAL_CODE, "")
+            normalizeJapaneseAddress(formatted.trim().removePrefix("日本、").replace(LEADING_POSTAL_CODE, ""))
     }
 }
 

@@ -153,7 +153,7 @@ class PlacesApiTest {
             res.status shouldBe HttpStatusCode.OK
             res.body<PlaceDetails>() shouldBe PlaceDetails(
                 placeId = "ChIJ_abc-1", name = "ラーメン太郎",
-                address = "東京都新宿区新宿３丁目１−１", lat = 35.69, lng = 139.70, closed = true,
+                address = "東京都新宿区新宿3-1-1", lat = 35.69, lng = 139.70, closed = true,
             )
             val req = google.requests.single()
             req.method shouldBe "GET"
@@ -228,9 +228,61 @@ class PlacesApiTest {
 
     @Test
     fun `address normalization keeps addresses without a country or postal prefix`() {
-        PlacesHandler.normalizeAddress("〒100-0005 東京都千代田区丸の内１丁目") shouldBe "東京都千代田区丸の内１丁目"
+        PlacesHandler.normalizeAddress("〒100-0005 東京都千代田区丸の内１丁目") shouldBe "東京都千代田区丸の内1"
         PlacesHandler.normalizeAddress("日本、東京都千代田区") shouldBe "東京都千代田区"
         PlacesHandler.normalizeAddress("東京都千代田区") shouldBe "東京都千代田区"
-        PlacesHandler.normalizeAddress("〒160-0022\u3000ABC\u3000DEF") shouldBe "ABC\u3000DEF"
+        PlacesHandler.normalizeAddress("〒160-0022\u3000ABC\u3000DEF") shouldBe "ABC DEF"
+    }
+
+    @Test
+    fun `addresses are written half-width with hyphenated block numbers and spaced floors`() {
+        mapOf(
+            "東京都墨田区向島２丁目１０−２" to "東京都墨田区向島2-10-2",
+            "東京都新宿区早稲田町7番地1 コーポプレジデント 101号室" to "東京都新宿区早稲田町7-1 コーポプレジデント 101号室",
+            "群馬県高崎市中泉町142番地1" to "群馬県高崎市中泉町142-1",
+            "大阪府堺市北区中百舌鳥町２丁３００" to "大阪府堺市北区中百舌鳥町2-300",
+            "北海道札幌市中央区南８条西１３丁目３−３５ ビブレ南８条" to "北海道札幌市中央区南8条西13-3-35 ビブレ南8条",
+            "北海道札幌市中央区南６条西４丁目 プラザ6.4ビル 2F" to "北海道札幌市中央区南6条西4 プラザ6.4ビル 2F",
+            "東京都千代田区神田神保町１丁目 5 M2 神保町 1F" to "東京都千代田区神田神保町1-5 M2 神保町 1F",
+            "埼玉県久喜市樋ノ口584ｰ4" to "埼玉県久喜市樋ノ口584-4",
+            "東京都福生市志茂143- 7" to "東京都福生市志茂143-7",
+            "京都府京都市中京区三本木町 ４６２−５ １Ｆ" to "京都府京都市中京区三本木町462-5 1F",
+            "埼玉県朝霞市仲町1丁目10-1キャラット内田店舗D" to "埼玉県朝霞市仲町1-10-1 キャラット内田店舗D",
+            "東京都多摩市落合１丁目41−１, マグレブWEST2" to "東京都多摩市落合1-41-1 マグレブWEST2",
+            "東京都新宿区新宿１丁目１７−１ LAND・DEN1F" to "東京都新宿区新宿1-17-1 LAND･DEN 1F",
+            "神奈川県海老名市中央2-5-41 サティ立体駐車場　1F" to "神奈川県海老名市中央2-5-41 サティ立体駐車場 1F",
+        ).forEach { (raw, stored) -> PlacesHandler.normalizeAddress(raw) shouldBe stored }
+    }
+
+    @Test
+    fun `numbers that belong to a town or building name are kept`() {
+        mapOf(
+            "新潟県新潟市中央区西堀通８番町１５７６−１３" to "新潟県新潟市中央区西堀通8番町1576-13",
+            "香川県高松市番町５丁目２−２３" to "香川県高松市番町5-2-23",
+            "大阪府大阪市中央区道頓堀1丁目東6-18 エクセルビル" to "大阪府大阪市中央区道頓堀1丁目東6-18 エクセルビル",
+            "東京都新宿区新宿３丁目４−８ 京王フレンテ新宿3丁目" to "東京都新宿区新宿3-4-8 京王フレンテ新宿3丁目",
+            "東京都世田谷区玉川３丁目１５−１２ 玉川三丁目マンション 102号" to "東京都世田谷区玉川3-15-12 玉川三丁目マンション 102号",
+            "岩手県遠野市宮守町上鱒沢６地割２７−３" to "岩手県遠野市宮守町上鱒沢6地割27-3",
+            "東京都港区新橋２丁目２０−１５ 新橋駅前ビル1号館 2F" to "東京都港区新橋2-20-15 新橋駅前ビル1号館 2F",
+            "3 Luongo Square, Providence, RI 02903, United States" to "3 Luongo Square, Providence, RI 02903, United States",
+        ).forEach { (raw, stored) -> PlacesHandler.normalizeAddress(raw) shouldBe stored }
+    }
+
+    @Test
+    fun `floors are written as F and rooms are set apart from them`() {
+        mapOf(
+            "東京都渋谷区宇田川町１５−１ 渋谷PARCOB1F" to "東京都渋谷区宇田川町15-1 渋谷PARCO B1F",
+            "東京都世田谷区用賀４丁目９−５ 地下 一階" to "東京都世田谷区用賀4-9-5 B1F",
+            "東京都港区六本木６丁目４−１ メトロハット／ハリウッドプラザ 地下２階" to "東京都港区六本木6-4-1 メトロハット/ハリウッドプラザ B2F",
+            "東京都中央区八重洲２丁目１ 地下街北 B1階 1号" to "東京都中央区八重洲2-1 地下街北 B1F 1号",
+            "東京都品川区大崎２丁目１１−１１ ウィズシティテラス1階103号" to "東京都品川区大崎2-11-11 ウィズシティテラス 1F 103号",
+            "茨城県筑西市二木成１０２３ 前田ビル1 階北" to "茨城県筑西市二木成1023 前田ビル 1F北",
+            "東京都文京区湯島２丁目１−２ 佐藤ビル 1f" to "東京都文京区湯島2-1-2 佐藤ビル 1F",
+            "東京都台東区上野７丁目１−１ 上野駅 中央改札 内 中二階" to "東京都台東区上野7-1-1 上野駅 中央改札 内 中二階",
+            "東京都三鷹市下連雀３丁目２８−２１ 公団三鷹駅前第2アパートB1" to "東京都三鷹市下連雀3-28-21 公団三鷹駅前第2アパート B1",
+            "東京都文京区本郷３丁目３０−７ 熊野ビル B101" to "東京都文京区本郷3-30-7 熊野ビル B101",
+            "東京都豊島区南池袋3-18-35 橋本荘101" to "東京都豊島区南池袋3-18-35 橋本荘 101",
+            "三重県松阪市中道町５３０−４ フードパークこむぎむら1号地" to "三重県松阪市中道町530-4 フードパークこむぎむら 1号地",
+        ).forEach { (raw, stored) -> PlacesHandler.normalizeAddress(raw) shouldBe stored }
     }
 }
