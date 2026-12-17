@@ -113,6 +113,31 @@ class GeocodeApiTest {
     }
 
     @Test
+    fun `keeps trying fallback queries when initial GSI result is only town or prefecture level`() = FakeGsi { q ->
+        when (q) {
+            "東京都新宿区新宿3-1-1 テストビル" ->
+                200 to """[{"geometry":{"coordinates":[139.69,35.69],"type":"Point"},"type":"Feature","properties":{"title":"東京都新宿区新宿三丁目"}}]"""
+            "東京都新宿区新宿3-1-1" ->
+                200 to """[{"geometry":{"coordinates":[139.705,35.691],"type":"Point"},"type":"Feature","properties":{"title":"東京都新宿区新宿三丁目1番1号"}}]"""
+            else -> 200 to "[]"
+        }
+    }.use { gsi ->
+        testApp(geocodeBaseUrl = gsi.url) { t ->
+            val encoded = java.net.URLEncoder.encode("東京都新宿区新宿3-1-1 テストビル", Charsets.UTF_8)
+            val res = client.get("/api/v1/auth/geocode?q=$encoded") { session(t.adminToken()) }
+
+            res.status shouldBe HttpStatusCode.OK
+            res.body<GeocodeResponse>().candidates shouldBe listOf(
+                GeocodeCandidate(title = "東京都新宿区新宿三丁目1番1号", lat = 35.691, lng = 139.705),
+            )
+            gsi.queries shouldBe listOf(
+                "東京都新宿区新宿3-1-1 テストビル",
+                "東京都新宿区新宿3-1-1",
+            )
+        }
+    }
+
+    @Test
     fun `GSI errors and invalid JSON become 502 geocode_failed`() {
         for ((status, body) in listOf(500 to "err", 503 to "busy", 200 to "not json")) {
             FakeGsi { status to body }.use { gsi ->

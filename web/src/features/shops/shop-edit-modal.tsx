@@ -769,6 +769,7 @@ export function ShopEditModal({
                   />
                   <AddressGeocodeControl
                     address={draft.address}
+                    coordsKey={`${draft.lat},${draft.lng}`}
                     onApply={handleGeocodeApply}
                   />
                 </FormField>

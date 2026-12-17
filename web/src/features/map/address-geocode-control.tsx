@@ -6,16 +6,19 @@ import {
 } from "@/features/map/geocode.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { Box } from "@chakra-ui/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface AddressGeocodeControlProps {
   address: string;
+  /** Changes whenever coordinates are edited manually or via map click, cancelling in-flight geocodes. */
+  coordsKey: string;
   onApply: (candidate: GeocodeCandidate) => void;
   canPickOnMap?: boolean;
 }
 
 export function AddressGeocodeControl({
   address,
+  coordsKey,
   onApply,
   canPickOnMap = false,
 }: AddressGeocodeControlProps) {
@@ -25,8 +28,13 @@ export function AddressGeocodeControl({
     selectedIndex: number;
   } | null>(null);
   const latestRequestRef = useRef(0);
-
   const trimmed = address.trim();
+
+  // Any edit to the address or coordinates invalidates an in-flight geocode response.
+  useEffect(() => {
+    latestRequestRef.current += 1;
+  }, [trimmed, coordsKey]);
+
   const activeResult = result?.address === trimmed ? result : null;
 
   const handleGeocode = async () => {

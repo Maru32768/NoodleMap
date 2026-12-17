@@ -49,6 +49,20 @@ interface Props {
   near?: { lat: number; lng: number };
 }
 
+function isValidLatLng(
+  point: { lat: number; lng: number } | null | undefined,
+): point is { lat: number; lng: number } {
+  return (
+    !!point &&
+    Number.isFinite(point.lat) &&
+    Number.isFinite(point.lng) &&
+    point.lat >= -90 &&
+    point.lat <= 90 &&
+    point.lng >= -180 &&
+    point.lng <= 180
+  );
+}
+
 export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
   // Only the latest input may update suggestions, so slow stale responses are dropped.
   const latestQueryRef = useRef(0);
@@ -60,8 +74,9 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string>();
 
-  const pinLat = pin?.lat;
-  const pinLng = pin?.lng;
+  const validPin = isValidLatLng(pin) ? pin : null;
+  const pinLat = validPin?.lat;
+  const pinLng = validPin?.lng;
   useEffect(() => {
     if (pinLat !== undefined && pinLng !== undefined) {
       mapRef.current?.panTo([pinLat, pinLng], { animate: true });
@@ -143,9 +158,9 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
         <Map
           ref={mapRef}
           initialCenter={
-            pin
-              ? [pin.lat, pin.lng]
-              : near
+            validPin
+              ? [validPin.lat, validPin.lng]
+              : isValidLatLng(near)
                 ? [near.lat, near.lng]
                 : DEFAULT_MAP_VIEW.center
           }
@@ -155,7 +170,7 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
           onSelect={noop}
           onMoveEnd={noop}
           onMapClick={onMapClick}
-          draftLatLng={pin ?? null}
+          draftLatLng={validPin}
         />
       </Box>
     </VStack>

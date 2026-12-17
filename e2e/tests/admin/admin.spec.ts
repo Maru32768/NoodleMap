@@ -180,7 +180,7 @@ test("admin adds a shop by typing its details into the add form", async ({ page,
 
   // The E2E backend has no Places key, so the Google Place search is unavailable; the form still works.
   await page.getByRole("button", { name: "店舗追加" }).click();
-  await page.getByRole("button", { name: /Googleで検索して追加/ }).click();
+  await page.getByRole("button", { name: /フォームから追加/ }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
   await dialog.getByRole("radio", { name: "うどん", exact: true }).click();
   await dialog.locator('label:has-text("店名") + input').fill(name);
@@ -201,7 +201,7 @@ test("admin adds a shop with business hours and links", async ({ page, api }) =>
   await openAdmin(page);
 
   await page.getByRole("button", { name: "店舗追加" }).click();
-  await page.getByRole("button", { name: /Googleで検索して追加/ }).click();
+  await page.getByRole("button", { name: /フォームから追加/ }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
   await dialog.locator('label:has-text("店名") + input').fill(name);
   await dialog.locator('label:has-text("緯度") + input').fill("35.6812");
@@ -288,7 +288,7 @@ test("admin adds two shops in a row without a Google Place ID", async ({ page, a
 
   for (const name of names) {
     await page.getByRole("button", { name: "店舗追加" }).click();
-    await page.getByRole("button", { name: /Googleで検索して追加/ }).click();
+    await page.getByRole("button", { name: /フォームから追加/ }).click();
     const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
     await dialog.locator('label:has-text("店名") + input').fill(name);
     await dialog.locator('label:has-text("緯度") + input').fill("35.6812");
@@ -312,7 +312,7 @@ test("add form shows a duplicate Google Place ID under its input", async ({ page
   await openAdmin(page);
 
   await page.getByRole("button", { name: "店舗追加" }).click();
-  await page.getByRole("button", { name: /Googleで検索して追加/ }).click();
+  await page.getByRole("button", { name: /フォームから追加/ }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
   await dialog.locator('label:has-text("店名") + input').fill(name);
   await dialog.locator('label:has-text("緯度") + input').fill("35.6812");

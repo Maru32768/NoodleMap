@@ -40,14 +40,18 @@ class GeocodeHandler(
         }
 
         val candidates = buildQueryCandidates(trimmed)
+        val expectsLotLevel = HAS_DIGIT.containsMatchIn(trimmed)
+        var coarseFallback: List<GeocodeCandidate>? = null
         for (query in candidates) {
             val hits = fetchCandidates(query)
-            if (hits.isNotEmpty()) {
+            if (hits.isEmpty()) continue
+            if (!expectsLotLevel || hits.any { hasLotLevelMatch(it.title) }) {
                 call.respondTyped(GeocodeResponse(hits))
                 return
             }
+            if (coarseFallback == null) coarseFallback = hits
         }
-        call.respondTyped(GeocodeResponse(emptyList()))
+        call.respondTyped(GeocodeResponse(coarseFallback.orEmpty()))
     }
 
     private suspend fun fetchCandidates(query: String): List<GeocodeCandidate> {
@@ -101,6 +105,11 @@ class GeocodeHandler(
         private val KYOTO_STREET =
             Regex("(京都市[^区\\s　]{1,4}区)[^0-9０-９\\s　]+?通[^0-9０-９\\s　]*?(?:上る|下る|東入ル?|西入ル?|上ル|下ル)[\\s　]*")
         private val TRAILING_BRANCH_NUMBER = Regex("(?:[\\-－−‐ー][0-9０-９]+|[0-9０-９]+号)$")
+        private val HAS_DIGIT = Regex("[0-9０-９]")
+        private val LOT_LEVEL_TITLE = Regex("[0-9０-９]+(?:番地?|号)")
+
+        /** True when a GSI result title matched down to a lot/house number rather than a town/city centroid. */
+        fun hasLotLevelMatch(title: String): Boolean = LOT_LEVEL_TITLE.containsMatchIn(title)
 
         /**
          * Builds progressively simpler Japanese address queries for GSI lookup.

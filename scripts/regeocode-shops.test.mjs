@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   buildQueryCandidates,
+  evaluateUpdate,
   geocodeViaGsi,
+  hasLotLevelMatch,
   haversineMeters,
   parseCsv,
   serializeCsv,
@@ -22,56 +24,85 @@ test('buildQueryCandidates mirrors server fallback rules', () => {
   assert.deepEqual(buildQueryCandidates('   '), []);
 });
 
-test('parseCsv and serializeCsv round-trip quoted commas and Japanese text', () => {
+test('parseCsv round-trips valid CSV and rejects unclosed quotes or column mismatches', () => {
   const input = 'ID,NAME,ADDRESS,LAT,LNG\n1,"らーめん, 太郎",東京都渋谷区1-1-1,35.65,139.70\n';
   const parsed = parseCsv(input);
   assert.deepEqual(parsed.headers, ['ID', 'NAME', 'ADDRESS', 'LAT', 'LNG']);
   assert.equal(parsed.rows[0].NAME, 'らーめん, 太郎');
   assert.equal(serializeCsv(parsed.headers, parsed.rows), input);
+
+  assert.throws(() => parseCsv('ID,NAME\n1,"unclosed\n2,next\n'), /unclosed double quote/);
+  assert.throws(() => parseCsv('ID,NAME\n1,a,extra\n'), /expected 2 columns, got 3/);
 });
 
-test('geocodeViaGsi falls back on empty results and converts GeoJSON [lng, lat]', async () => {
+test('geocodeViaGsi prefers lot-level fallback matches over coarse hits and throws on non-array responses', async () => {
   const seen = [];
-  const res = await geocodeViaGsi('京都府京都市下京区高辻通堺町西入泉正寺町463 1F', {
+  const res = await geocodeViaGsi('東京都新宿区新宿3-1-1 テストビル', {
     delayMs: 0,
     fetchImpl: async (url) => {
       const q = new URL(url).searchParams.get('q');
       seen.push(q);
-      if (q === '京都府京都市下京区泉正寺町463') {
+      if (q === '東京都新宿区新宿3-1-1') {
         return Response.json([
-          { geometry: { coordinates: [135.7621, 35.0012] }, properties: { title: '京都府京都市下京区泉正寺町463番地' } },
+          { geometry: { coordinates: [139.705, 35.691] }, properties: { title: '東京都新宿区新宿三丁目1番1号' } },
         ]);
       }
-      return Response.json([]);
+      return Response.json([
+        { geometry: { coordinates: [139.69, 35.69] }, properties: { title: '東京都新宿区新宿三丁目' } },
+      ]);
     },
   });
-  assert.deepEqual(seen, [
-    '京都府京都市下京区高辻通堺町西入泉正寺町463 1F',
-    '京都府京都市下京区高辻通堺町西入泉正寺町463',
-    '京都府京都市下京区泉正寺町463',
-  ]);
-  assert.deepEqual(res, {
-    queryUsed: '京都府京都市下京区泉正寺町463',
-    candidate: { title: '京都府京都市下京区泉正寺町463番地', lat: 35.0012, lng: 135.7621 },
-    candidateCount: 1,
-  });
+  assert.deepEqual(seen, ['東京都新宿区新宿3-1-1 テストビル', '東京都新宿区新宿3-1-1']);
+  assert.equal(res.candidate.title, '東京都新宿区新宿三丁目1番1号');
+
+  await assert.rejects(
+    geocodeViaGsi('東京都新宿区新宿3-1-1', {
+      delayMs: 0,
+      fetchImpl: async () => Response.json({ error: 'upstream error' }),
+    }),
+    /Unexpected GSI response shape/,
+  );
 });
 
-test('summarizeReport computes percentiles, buckets, misses, and large drifts', () => {
-  const report = summarizeReport(
-    [
-      { id: '1', name: 'A', address: 'addr1', driftMeters: 10, result: { queryUsed: 'q1', candidate: { title: 't1', lat: 0, lng: 0 } } },
-      { id: '2', name: 'B', address: 'addr2', driftMeters: 250, result: { queryUsed: 'q2', candidate: { title: 't2', lat: 0, lng: 0 } } },
-      { id: '3', name: 'C', address: 'addr3', driftMeters: null, result: null },
-    ],
-    { driftWarningMeters: 200 },
-  );
-  assert.equal(report.total, 3);
-  assert.equal(report.hits, 2);
-  assert.equal(report.misses, 1);
-  assert.equal(report.buckets.lte30m, 1);
-  assert.equal(report.buckets.lte300m, 2);
-  assert.equal(report.largeDriftItems.length, 1);
-  assert.equal(report.largeDriftItems[0].name, 'B');
+test('evaluateUpdate and summarizeReport hold coarse matches, misses, and large drifts by default', () => {
+  assert.equal(hasLotLevelMatch('東京都新宿区新宿三丁目1番1号'), true);
+  assert.equal(hasLotLevelMatch('東京都'), false);
+  assert.equal(hasLotLevelMatch('山梨県北杜市'), false);
+
+  const entries = [
+    {
+      id: '1',
+      name: 'Exact',
+      address: '東京都新宿区新宿3-1-1',
+      driftMeters: 12,
+      result: { queryUsed: 'q1', candidate: { title: '東京都新宿区新宿三丁目1番1号', lat: 35.69, lng: 139.70 } },
+    },
+    {
+      id: '2',
+      name: 'Coarse',
+      address: '東京都代田区神田小川町1-7',
+      driftMeters: 6703,
+      result: { queryUsed: 'q2', candidate: { title: '東京都', lat: 35.68, lng: 139.69 } },
+    },
+    {
+      id: '3',
+      name: 'LargeDrift',
+      address: '香川県観音寺市柞田町甲46-3',
+      driftMeters: 1298,
+      result: { queryUsed: 'q3', candidate: { title: '香川県観音寺市柞田町甲1237番地', lat: 34.1, lng: 133.6 } },
+    },
+    { id: '4', name: 'Miss', address: '不明', driftMeters: null, result: null },
+  ];
+
+  assert.deepEqual(evaluateUpdate(entries[0]), { apply: true, reason: null });
+  assert.deepEqual(evaluateUpdate(entries[1]), { apply: false, reason: 'coarse_match' });
+  assert.deepEqual(evaluateUpdate(entries[2]), { apply: false, reason: 'drift_exceeded' });
+  assert.deepEqual(evaluateUpdate(entries[3]), { apply: false, reason: 'miss' });
+
+  const report = summarizeReport(entries);
+  assert.equal(report.total, 4);
+  assert.equal(report.applicable, 1);
+  assert.equal(report.heldCount, 3);
+  assert.equal(report.heldItems[0].name, 'Miss');
   assert.ok(haversineMeters(35.6812, 139.7671, 35.6812, 139.7671) === 0);
 });

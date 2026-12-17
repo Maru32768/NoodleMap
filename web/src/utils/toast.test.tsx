@@ -92,7 +92,7 @@ describe("toastApiError", () => {
     const toast = await findToast("住所から座標を取得できませんでした");
     expect(
       toast.getByText(
-        "時間をおいてもう一度お試しください。緯度･経度は直接入力や地図クリックでも指定できます。",
+        "時間をおいてもう一度お試しください。緯度･経度は直接入力することもできます。",
       ),
     ).toBeInTheDocument();
   });

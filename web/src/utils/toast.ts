@@ -88,7 +88,7 @@ const apiErrorMessages: Readonly<Record<ErrorType, UserErrorMessage>> = {
   geocode_failed: {
     title: "住所から座標を取得できませんでした",
     description:
-      "時間をおいてもう一度お試しください。緯度･経度は直接入力や地図クリックでも指定できます。",
+      "時間をおいてもう一度お試しください。緯度･経度は直接入力することもできます。",
   },
   shop_has_meal_records: {
     title: "店舗を削除できませんでした",

@@ -573,6 +573,7 @@ export function AddModal({
                 />
                 <AddressGeocodeControl
                   address={draft.address}
+                  coordsKey={`${draft.lat},${draft.lng}`}
                   onApply={handleGeocodeApply}
                   canPickOnMap
                 />
@@ -693,7 +694,14 @@ export function AddModal({
               <PlaceFinder
                 onSelect={handleSelectPlaceId}
                 pin={
-                  draft.lat !== 0 && draft.lng !== 0
+                  Number.isFinite(draft.lat) &&
+                  Number.isFinite(draft.lng) &&
+                  draft.lat >= -90 &&
+                  draft.lat <= 90 &&
+                  draft.lng >= -180 &&
+                  draft.lng <= 180 &&
+                  draft.lat !== 0 &&
+                  draft.lng !== 0
                     ? { lat: draft.lat, lng: draft.lng }
                     : null
                 }

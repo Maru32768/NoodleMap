@@ -26,12 +26,17 @@ const place: PlaceIdSelection = {
 function StubPlaceFinder({
   onSelect,
   onMapClick,
+  pin,
 }: {
   onSelect: (res: PlaceIdSelection) => void;
   onMapClick?: (latlng: { lat: number; lng: number }) => void;
+  pin?: { lat: number; lng: number } | null;
 }) {
   return (
     <div>
+      <span data-testid="stub-pin">
+        {pin ? `${pin.lat},${pin.lng}` : "none"}
+      </span>
       <button type="button" onClick={() => onSelect(place)}>
         場所を選ぶ
       </button>
@@ -279,6 +284,52 @@ describe("AddModal", () => {
     );
     expect(inputLabelled("緯度")).toHaveValue(35.690123);
     expect(inputLabelled("経度")).toHaveValue(139.701235);
+  });
+
+  it("drops a stale geocode response if the admin edits the address or clicks the map while loading", async () => {
+    let resolveGeocode!: (res: Response) => void;
+    await renderAddModal(() => HttpResponse.json(makeShop()));
+    server.use(
+      http.get(
+        "/api/v1/auth/geocode",
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveGeocode = resolve;
+          }),
+      ),
+    );
+
+    await userEvent.type(inputLabelled("住所"), "東京都渋谷区1-1-1");
+    await userEvent.click(
+      screen.getByRole("button", { name: "住所から座標を取得" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "地図をクリック" }),
+    );
+    expect(inputLabelled("緯度")).toHaveValue(35.690123);
+
+    resolveGeocode(
+      HttpResponse.json({
+        candidates: [{ title: "古い結果", lat: 34.0, lng: 135.0 }],
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "住所から座標を取得" }),
+      ).toBeEnabled(),
+    );
+    expect(inputLabelled("緯度")).toHaveValue(35.690123);
+    expect(inputLabelled("経度")).toHaveValue(139.701235);
+  });
+
+  it("omits out-of-range coordinates from the map pin", async () => {
+    await renderAddModal(() => HttpResponse.json(makeShop()));
+
+    const latInput = inputLabelled("緯度");
+    await userEvent.clear(latInput);
+    await userEvent.type(latInput, "91");
+
+    expect(screen.getByTestId("stub-pin")).toHaveTextContent("none");
   });
 
   it("clears a tag error when changing the category drops the tag", async () => {

@@ -10,11 +10,18 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SEED_FILES = [join(REPO_ROOT, 'db', 'data', 'ramen.csv'), join(REPO_ROOT, 'db', 'data', 'udon.csv')];
 const GSI_BASE_URL = 'https://msearch.gsi.go.jp';
 const USER_AGENT = 'NoodleMap-Regeocode/1.0';
+const DEFAULT_MAX_DRIFT_METERS = 200;
 
 const LEADING_POSTAL_CODE = /^〒[0-9０-９\-－]+[\s\u3000]+/;
 const TRAILING_AFTER_NUMBER = /(?<=[0-9０-９番地号丁目])[\s\u3000]+.*$/;
 const KYOTO_STREET = /(京都市[^区\s\u3000]{1,4}区)[^0-9０-９\s\u3000]+?通[^0-9０-９\s\u3000]*?(?:上る|下る|東入ル?|西入ル?|上ル|下ル)[\s\u3000]*/;
 const TRAILING_BRANCH_NUMBER = /(?:[-－−‐ー][0-9０-９]+|[0-9０-９]+号)$/;
+const HAS_DIGIT = /[0-9０-９]/;
+const LOT_LEVEL_TITLE = /[0-9０-９]+(?:番地?|号)/;
+
+export function hasLotLevelMatch(title) {
+  return LOT_LEVEL_TITLE.test(String(title ?? ''));
+}
 
 /**
  * Mirrors server GeocodeHandler.buildQueryCandidates so migration matches runtime geocoding.
@@ -55,7 +62,7 @@ export function haversineMeters(lat1, lng1, lat2, lng2) {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-/** RFC 4180 CSV parser preserving all field values as strings. */
+/** Strict RFC 4180 CSV parser: rejects unclosed quotes and column-count mismatches. */
 export function parseCsv(text) {
   const records = [];
   let row = [];
@@ -92,13 +99,21 @@ export function parseCsv(text) {
       field += ch;
     }
   }
+  if (inQuotes) {
+    throw new Error('Malformed CSV: unclosed double quote');
+  }
   if (field !== '' || row.length > 0) {
     row.push(field);
     records.push(row);
   }
   if (records.length === 0) return { headers: [], rows: [] };
   const [headers, ...body] = records;
-  const rows = body.map((cols) => Object.fromEntries(headers.map((h, idx) => [h, cols[idx] ?? ''])));
+  const rows = body.map((cols, idx) => {
+    if (cols.length !== headers.length) {
+      throw new Error(`Malformed CSV at row ${idx + 2}: expected ${headers.length} columns, got ${cols.length}`);
+    }
+    return Object.fromEntries(headers.map((h, colIdx) => [h, cols[colIdx]]));
+  });
   return { headers, rows };
 }
 
@@ -123,6 +138,9 @@ export async function geocodeViaGsi(
   { fetchImpl = fetch, baseUrl = GSI_BASE_URL, delayMs = 200, sleep = defaultSleep, maxRetries = 3 } = {},
 ) {
   const candidates = buildQueryCandidates(address);
+  const expectsLotLevel = HAS_DIGIT.test(String(address ?? ''));
+  let coarseFallback = null;
+
   for (const query of candidates) {
     const url = `${baseUrl}/address-search/AddressSearch?q=${encodeURIComponent(query)}`;
     let features = null;
@@ -146,40 +164,79 @@ export async function geocodeViaGsi(
       break;
     }
 
-    const parsed = Array.isArray(features)
-      ? features
-          .map((f) => {
-            const coords = f?.geometry?.coordinates;
-            const title = typeof f?.properties?.title === 'string' ? f.properties.title.trim() : '';
-            if (!Array.isArray(coords) || coords.length < 2 || !title) return null;
-            const [lng, lat] = coords;
-            if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
-            return { title, lat, lng };
-          })
-          .filter(Boolean)
-      : [];
-
-    if (parsed.length > 0) {
-      return { queryUsed: query, candidate: parsed[0], candidateCount: parsed.length };
+    if (!Array.isArray(features)) {
+      throw new Error(`Unexpected GSI response shape for ${query}`);
     }
+
+    const parsed = features
+      .map((f) => {
+        const coords = f?.geometry?.coordinates;
+        const title = typeof f?.properties?.title === 'string' ? f.properties.title.trim() : '';
+        if (!Array.isArray(coords) || coords.length < 2 || !title) return null;
+        const [lng, lat] = coords;
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+        return { title, lat, lng };
+      })
+      .filter(Boolean);
+
+    if (parsed.length === 0) continue;
+    const hit = { queryUsed: query, candidate: parsed[0], candidateCount: parsed.length };
+    if (!expectsLotLevel || hasLotLevelMatch(parsed[0].title)) {
+      return hit;
+    }
+    if (!coarseFallback) coarseFallback = hit;
   }
-  return null;
+  return coarseFallback;
 }
 
-export function summarizeReport(entries, { driftWarningMeters = 200 } = {}) {
+/**
+ * Decides whether a geocoded shop entry is safe to apply automatically.
+ * Holds misses, coarse (municipality/town-level) matches when the address has digits,
+ * and drifts exceeding maxDriftMeters.
+ */
+export function evaluateUpdate(entry, { maxDriftMeters = DEFAULT_MAX_DRIFT_METERS, allowCoarse = false } = {}) {
+  if (!entry.result) return { apply: false, reason: 'miss' };
+  const expectsLotLevel = HAS_DIGIT.test(String(entry.address ?? ''));
+  if (!allowCoarse && expectsLotLevel && !hasLotLevelMatch(entry.result.candidate.title)) {
+    return { apply: false, reason: 'coarse_match' };
+  }
+  if (maxDriftMeters !== undefined && entry.driftMeters > maxDriftMeters) {
+    return { apply: false, reason: 'drift_exceeded' };
+  }
+  return { apply: true, reason: null };
+}
+
+export function summarizeReport(entries, { maxDriftMeters = DEFAULT_MAX_DRIFT_METERS, allowCoarse = false } = {}) {
   const hits = entries.filter((e) => e.result !== null);
   const misses = entries.filter((e) => e.result === null);
   const distances = hits.map((e) => e.driftMeters).sort((a, b) => a - b);
   const percentile = (p) => (distances.length ? distances[Math.min(distances.length - 1, Math.floor(distances.length * p))] : null);
 
-  const largeDrifts = hits
-    .filter((e) => e.driftMeters > driftWarningMeters)
-    .sort((a, b) => b.driftMeters - a.driftMeters);
+  const held = [];
+  for (const entry of entries) {
+    const decision = evaluateUpdate(entry, { maxDriftMeters, allowCoarse });
+    if (!decision.apply) {
+      held.push({
+        id: entry.id,
+        name: entry.name,
+        address: entry.address,
+        reason: decision.reason,
+        driftMeters: entry.driftMeters === null ? null : Number(entry.driftMeters.toFixed(1)),
+        matchedTitle: entry.result?.candidate.title ?? null,
+        queryUsed: entry.result?.queryUsed ?? null,
+      });
+    }
+  }
+  held.sort((a, b) => (b.driftMeters ?? Infinity) - (a.driftMeters ?? Infinity));
 
   return {
     total: entries.length,
     hits: hits.length,
     misses: misses.length,
+    applicable: entries.length - held.length,
+    heldCount: held.length,
+    maxDriftMeters,
+    allowCoarse,
     medianMeters: percentile(0.5),
     p80Meters: percentile(0.8),
     p90Meters: percentile(0.9),
@@ -192,15 +249,7 @@ export function summarizeReport(entries, { driftWarningMeters = 200 } = {}) {
       lte300m: distances.filter((d) => d <= 300).length,
       gt300m: distances.filter((d) => d > 300).length,
     },
-    missItems: misses.map(({ id, name, address }) => ({ id, name, address })),
-    largeDriftItems: largeDrifts.map(({ id, name, address, driftMeters, result }) => ({
-      id,
-      name,
-      address,
-      driftMeters: Number(driftMeters.toFixed(1)),
-      matchedTitle: result.candidate.title,
-      queryUsed: result.queryUsed,
-    })),
+    heldItems: held,
   };
 }
 
@@ -224,8 +273,12 @@ async function resolveShopCoordinates(shops, { cachePath, delayMs }) {
     const shop = shops[i];
     const key = shop.address.trim();
     let result;
-    if (Object.prototype.hasOwnProperty.call(cache, key)) {
-      result = cache[key];
+    const cached = Object.prototype.hasOwnProperty.call(cache, key) ? cache[key] : undefined;
+    // Re-query cached coarse matches when fallback rules may yield a finer hit.
+    const needsRetryForCoarse =
+      cached && HAS_DIGIT.test(key) && !hasLotLevelMatch(cached.candidate?.title) && buildQueryCandidates(key).length > 1;
+    if (cached !== undefined && !needsRetryForCoarse) {
+      result = cached;
     } else {
       result = await geocodeViaGsi(key, { delayMs });
       cache[key] = result;
@@ -244,28 +297,33 @@ async function resolveShopCoordinates(shops, { cachePath, delayMs }) {
 
 function printSummary(summary) {
   const fmt = (v) => (v === null ? 'n/a' : `${v.toFixed(1)}m`);
-  console.log(`Total: ${summary.total}, Hits: ${summary.hits}, Misses: ${summary.misses}`);
+  console.log(
+    `Total: ${summary.total}, Hits: ${summary.hits}, Misses: ${summary.misses}, SafeToApply: ${summary.applicable}, Held: ${summary.heldCount} (maxDrift=${summary.maxDriftMeters}m, allowCoarse=${summary.allowCoarse})`,
+  );
   console.log(
     `Drift: median=${fmt(summary.medianMeters)}, p80=${fmt(summary.p80Meters)}, p90=${fmt(summary.p90Meters)}, p95=${fmt(summary.p95Meters)}, p99=${fmt(summary.p99Meters)}, max=${fmt(summary.maxMeters)}`,
   );
   const b = summary.buckets;
   console.log(`Buckets: <=30m:${b.lte30m}, <=100m:${b.lte100m}, <=300m:${b.lte300m}, >300m:${b.gt300m}`);
-  if (summary.missItems.length > 0) {
-    console.log(`\nMisses (${summary.missItems.length}):`);
-    for (const m of summary.missItems) console.log(`  - ${m.name} | ${m.address}`);
-  }
-  if (summary.largeDriftItems.length > 0) {
-    console.log(`\nLarge drifts (${summary.largeDriftItems.length}):`);
-    for (const d of summary.largeDriftItems.slice(0, 30)) {
-      console.log(`  - ${d.driftMeters}m | ${d.name} | ${d.address} -> ${d.matchedTitle}`);
+  if (summary.heldItems.length > 0) {
+    console.log(`\nHeld for manual review (${summary.heldItems.length}):`);
+    for (const h of summary.heldItems.slice(0, 30)) {
+      console.log(`  - [${h.reason}] ${h.driftMeters ?? 'n/a'}m | ${h.name} | ${h.address} -> ${h.matchedTitle ?? '(miss)'}`);
     }
-    if (summary.largeDriftItems.length > 30) {
-      console.log(`  ... and ${summary.largeDriftItems.length - 30} more`);
+    if (summary.heldItems.length > 30) {
+      console.log(`  ... and ${summary.heldItems.length - 30} more`);
     }
   }
 }
 
-async function runSeedMode({ write, cachePath, reportPath, maxDriftMeters, delayMs }) {
+function writeReportFile(reportPath, summary) {
+  if (!reportPath) return;
+  mkdirSync(dirname(reportPath), { recursive: true });
+  writeFileSync(reportPath, `${JSON.stringify(summary, null, 2)}\n`);
+  console.log(`Wrote report: ${reportPath}`);
+}
+
+async function runSeedMode({ write, cachePath, reportPath, maxDriftMeters, allowCoarse, delayMs }) {
   const parsedFiles = SEED_FILES.map((filePath) => {
     const parsed = parseCsv(readFileSync(filePath, 'utf8'));
     return { filePath, ...parsed };
@@ -283,14 +341,9 @@ async function runSeedMode({ write, cachePath, reportPath, maxDriftMeters, delay
   );
 
   const entries = await resolveShopCoordinates(shops, { cachePath, delayMs });
-  const summary = summarizeReport(entries);
+  const summary = summarizeReport(entries, { maxDriftMeters, allowCoarse });
   printSummary(summary);
-
-  if (reportPath) {
-    mkdirSync(dirname(reportPath), { recursive: true });
-    writeFileSync(reportPath, `${JSON.stringify(summary, null, 2)}\n`);
-    console.log(`Wrote report: ${reportPath}`);
-  }
+  writeReportFile(reportPath, summary);
 
   if (!write) {
     console.log('\nDry-run only. Re-run with --write to update seed CSVs (then run `python db/generate_default.py`).');
@@ -298,14 +351,10 @@ async function runSeedMode({ write, cachePath, reportPath, maxDriftMeters, delay
   }
 
   let updated = 0;
-  let skipped = 0;
+  let held = 0;
   for (const entry of entries) {
-    if (!entry.result) {
-      skipped += 1;
-      continue;
-    }
-    if (maxDriftMeters !== undefined && entry.driftMeters > maxDriftMeters) {
-      skipped += 1;
+    if (!evaluateUpdate(entry, { maxDriftMeters, allowCoarse }).apply) {
+      held += 1;
       continue;
     }
     entry.row.LAT = String(entry.result.candidate.lat);
@@ -316,51 +365,53 @@ async function runSeedMode({ write, cachePath, reportPath, maxDriftMeters, delay
   for (const file of parsedFiles) {
     writeFileSync(file.filePath, serializeCsv(file.headers, file.rows), 'utf8');
   }
-  console.log(`\nUpdated seed CSVs: updated=${updated}, skipped=${skipped}`);
+  console.log(`\nUpdated seed CSVs: updated=${updated}, held=${held}`);
 }
 
-async function runApiMode({ write, cachePath, reportPath, maxDriftMeters, delayMs, origin }) {
+async function runApiMode({ write, cachePath, reportPath, maxDriftMeters, allowCoarse, delayMs, origin }) {
   const token = process.env.NOODLEMAP_API_TOKEN;
   const api = createApiClient({ origin, token });
-  const [shops, allTags] = await Promise.all([api.listShops(), api.listTags()]);
-  const entries = await resolveShopCoordinates(shops, { cachePath, delayMs });
-  const summary = summarizeReport(entries);
+  const initialShops = await api.listShops();
+  const entries = await resolveShopCoordinates(initialShops, { cachePath, delayMs });
+  const summary = summarizeReport(entries, { maxDriftMeters, allowCoarse });
   printSummary(summary);
-
-  if (reportPath) {
-    mkdirSync(dirname(reportPath), { recursive: true });
-    writeFileSync(reportPath, `${JSON.stringify(summary, null, 2)}\n`);
-    console.log(`Wrote report: ${reportPath}`);
-  }
+  writeReportFile(reportPath, summary);
 
   if (!write) {
-    console.log('\nDry-run only. Re-run with --write to update coordinates via PUT /api/v1/auth/shops/{id}.');
+    console.log('\nDry-run only. Re-run with --write to update safe coordinates via PUT /api/v1/auth/shops/{id}.');
     return;
   }
 
+  // Re-read the latest catalog after geocoding completes so edits made during the geocoding pass are not clobbered.
+  const [freshShops, allTags] = await Promise.all([api.listShops(), api.listTags()]);
+  const freshById = new Map(freshShops.map((s) => [s.id, s]));
+
   let updated = 0;
   let unchanged = 0;
-  let skipped = 0;
+  let held = 0;
+  let conflicts = 0;
   for (const entry of entries) {
-    if (!entry.result) {
-      skipped += 1;
+    if (!evaluateUpdate(entry, { maxDriftMeters, allowCoarse }).apply) {
+      held += 1;
       continue;
     }
-    if (maxDriftMeters !== undefined && entry.driftMeters > maxDriftMeters) {
-      skipped += 1;
+    const latest = freshById.get(entry.id);
+    if (!latest || latest.address !== entry.address || latest.lat !== entry.lat || latest.lng !== entry.lng) {
+      conflicts += 1;
+      console.error(`Skipped concurrently modified or deleted shop: ${entry.id} (${entry.name})`);
       continue;
     }
     const { lat, lng } = entry.result.candidate;
-    if (entry.lat === lat && entry.lng === lng) {
+    if (latest.lat === lat && latest.lng === lng) {
       unchanged += 1;
       continue;
     }
-    const { payload } = buildPatchShopPayload(entry, { lat, lng, allowOverwrite: true }, allTags);
-    await api.updateShop(entry.id, payload);
+    const { payload } = buildPatchShopPayload(latest, { lat, lng, allowOverwrite: true }, allTags);
+    await api.updateShop(latest.id, payload);
     updated += 1;
     if (updated % 25 === 0) console.error(`API update progress: updated=${updated}`);
   }
-  console.log(`\nAPI update complete: updated=${updated}, unchanged=${unchanged}, skipped=${skipped}`);
+  console.log(`\nAPI update complete: updated=${updated}, unchanged=${unchanged}, held=${held}, conflicts=${conflicts}`);
 }
 
 async function main() {
@@ -369,9 +420,10 @@ async function main() {
       seed: { type: 'boolean', default: false },
       api: { type: 'boolean', default: false },
       write: { type: 'boolean', default: false },
+      'allow-coarse': { type: 'boolean', default: false },
       cache: { type: 'string', default: join(tmpdir(), 'noodlemap-regeocode-gsi-cache.json') },
       report: { type: 'string' },
-      'max-drift': { type: 'string' },
+      'max-drift': { type: 'string', default: String(DEFAULT_MAX_DRIFT_METERS) },
       'delay-ms': { type: 'string', default: '150' },
       origin: { type: 'string', default: process.env.NOODLEMAP_API_ORIGIN || DEFAULT_ORIGIN },
     },
@@ -379,8 +431,8 @@ async function main() {
   if (values.seed === values.api) {
     throw new Error('Specify exactly one of --seed or --api');
   }
-  const maxDriftMeters = values['max-drift'] !== undefined ? Number(values['max-drift']) : undefined;
-  if (maxDriftMeters !== undefined && (!Number.isFinite(maxDriftMeters) || maxDriftMeters < 0)) {
+  const maxDriftMeters = Number(values['max-drift']);
+  if (!Number.isFinite(maxDriftMeters) || maxDriftMeters < 0) {
     throw new Error(`Invalid --max-drift: ${values['max-drift']}`);
   }
   const delayMs = Number(values['delay-ms']);
@@ -390,6 +442,7 @@ async function main() {
 
   const opts = {
     write: values.write,
+    allowCoarse: values['allow-coarse'],
     cachePath: values.cache,
     reportPath: values.report,
     maxDriftMeters,
