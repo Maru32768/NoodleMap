@@ -473,8 +473,14 @@ function getPinImages(): Promise<globalThis.Map<string, ImageData>> {
   return cachedPinImagesPromise;
 }
 
-async function ensurePinImages(map: MapLibreMap) {
+async function ensurePinImages(
+  map: MapLibreMap,
+  isDisposed: () => boolean,
+): Promise<boolean> {
   const images = await getPinImages();
+  if (isDisposed()) {
+    return false;
+  }
   for (const [id, image] of images) {
     if (map.hasImage(id)) {
       map.updateImage(id, image);
@@ -484,6 +490,7 @@ async function ensurePinImages(map: MapLibreMap) {
       });
     }
   }
+  return true;
 }
 
 function createMapHandle(
@@ -1007,34 +1014,39 @@ export const Map = memo(
       };
 
       let disposed = false;
+      const isMapDisposed = () => disposed || mapRef.current !== map;
 
       map.on("load", () => {
-        void ensurePinImages(map).then(() => {
-          if (disposed || mapRef.current !== map) {
-            return;
-          }
-          const initialShops = shopsRef.current;
-          map.addSource(SHOPS_SOURCE_ID, {
-            type: "geojson",
-            data: toGeoJson(initialShops),
+        void ensurePinImages(map, isMapDisposed)
+          .then((ready) => {
+            if (!ready || isMapDisposed()) {
+              return;
+            }
+            const initialShops = shopsRef.current;
+            map.addSource(SHOPS_SOURCE_ID, {
+              type: "geojson",
+              data: toGeoJson(initialShops),
+            });
+            shopsSourceReadyRef.current = true;
+            appliedShopCountRef.current = initialShops.length;
+            map.addSource(DRAFT_SOURCE_ID, {
+              type: "geojson",
+              data: draftDataRef.current,
+            });
+            map.addSource(USER_LOCATION_SOURCE_ID, {
+              type: "geojson",
+              data: userLocationDataRef.current,
+            });
+            addShopLayers(map, selectedIdRef.current);
+            addDraftLayer(map);
+            addUserLocationLayers(map);
+            map.on("click", SHOP_PINS_LAYER_ID, handleShopClick);
+            map.on("mouseenter", SHOP_PINS_LAYER_ID, setPointer);
+            map.on("mouseleave", SHOP_PINS_LAYER_ID, resetPointer);
+          })
+          .catch(() => {
+            // Pin glyph failed to decode or map was torn down mid-initialization.
           });
-          shopsSourceReadyRef.current = true;
-          appliedShopCountRef.current = initialShops.length;
-          map.addSource(DRAFT_SOURCE_ID, {
-            type: "geojson",
-            data: draftDataRef.current,
-          });
-          map.addSource(USER_LOCATION_SOURCE_ID, {
-            type: "geojson",
-            data: userLocationDataRef.current,
-          });
-          addShopLayers(map, selectedIdRef.current);
-          addDraftLayer(map);
-          addUserLocationLayers(map);
-          map.on("click", SHOP_PINS_LAYER_ID, handleShopClick);
-          map.on("mouseenter", SHOP_PINS_LAYER_ID, setPointer);
-          map.on("mouseleave", SHOP_PINS_LAYER_ID, resetPointer);
-        });
       });
 
       map.on("moveend", handleMoveEnd);

@@ -1,3 +1,4 @@
+import { LazyBoundary } from "@/components/chunk-error-boundary.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import {
   DrawerBackdrop,
@@ -29,7 +30,6 @@ import {
   memo,
   SetStateAction,
   startTransition,
-  Suspense,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -40,21 +40,22 @@ import {
   useSyncExternalStore,
 } from "react";
 
+const loadDetailPanel = () => import("@/features/shops/detail-panel.tsx");
+const loadSidebarModule = () => import("@/features/shops/sidebar.tsx");
+const loadShopMealRecordHistory = () =>
+  import("@/features/meal-records/shop-meal-record-history.tsx");
+
 const LazyMap = lazy(() =>
   import("@/features/map/map.tsx").then((m) => ({ default: m.Map })),
 );
 const LazySidebar = lazy(() =>
-  import("@/features/shops/sidebar.tsx").then((m) => ({ default: m.Sidebar })),
+  loadSidebarModule().then((m) => ({ default: m.Sidebar })),
 );
 const LazyShopFilters = lazy(() =>
-  import("@/features/shops/sidebar.tsx").then((m) => ({
-    default: m.ShopFilters,
-  })),
+  loadSidebarModule().then((m) => ({ default: m.ShopFilters })),
 );
 const LazyDetailPanel = lazy(() =>
-  import("@/features/shops/detail-panel.tsx").then((m) => ({
-    default: m.DetailPanel,
-  })),
+  loadDetailPanel().then((m) => ({ default: m.DetailPanel })),
 );
 const LazyMobileSheet = lazy(() =>
   import("@/features/shops/mobile-sheet.tsx").then((m) => ({
@@ -229,7 +230,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
       h="100%"
       w="100%"
     >
-      <Suspense fallback={null}>
+      <LazyBoundary>
         <LazyMap
           ref={setMapRef}
           initialCenter={initialCenter}
@@ -240,7 +241,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
           onMoveEnd={onMoveEnd}
           onLocationTrackingModeChange={setLocationTrackingMode}
         />
-      </Suspense>
+      </LazyBoundary>
 
       {/* Map legend */}
       {isPc && (
@@ -362,6 +363,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const handledLocationKeyRef = useRef<string | null>(
     restoresSearchCamera(location.state) ? location.key : null,
   );
+  const appliedSelectedIdRef = useRef<string | null>(null);
   const pendingSelectionRef = useRef<{
     id: string;
     details: MapSelectDetails;
@@ -448,7 +450,14 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   );
 
   useEffect(() => {
-    if (!shops || !selectedId) {
+    if (!active) {
+      return;
+    }
+    if (!selectedId) {
+      appliedSelectedIdRef.current = null;
+      return;
+    }
+    if (!shops) {
       return;
     }
     if (!selectedShop) {
@@ -461,14 +470,18 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     if (handledLocationKeyRef.current === location.key) {
       return;
     }
-    // Back from another page: the kept map is already where the user left it.
-    if (restoresSearchCamera(location.state)) {
+    // Back from another page: keep the camera only if this selection was already applied.
+    if (
+      restoresSearchCamera(location.state) &&
+      appliedSelectedIdRef.current === selectedId
+    ) {
       handledLocationKeyRef.current = location.key;
       return;
     }
     const pending = pendingSelectionRef.current;
     const animate = pending !== null || handledLocationKeyRef.current !== null;
     handledLocationKeyRef.current = location.key;
+    appliedSelectedIdRef.current = selectedId;
     pendingSelectionRef.current = null;
     const center: [number, number] =
       pending?.id === selectedId &&
@@ -479,6 +492,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     handleMapViewChange({ center, zoom: mapZoomRef.current });
     mapRef.current?.panTo(center, { animate });
   }, [
+    active,
     shops,
     selectedId,
     selectedShop,
@@ -488,6 +502,28 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     location.key,
     location.state,
   ]);
+
+  // Warm interaction-triggered chunks after initial paint so stale deploys or
+  // flaky mobile connections do not fail on first tap.
+  useEffect(() => {
+    if (!active || navigator.onLine === false) {
+      return;
+    }
+    const prefetch = () => {
+      void loadShopMealRecordHistory().catch(() => {});
+      if (isPc) {
+        void loadDetailPanel().catch(() => {});
+      } else {
+        void loadSidebarModule().catch(() => {});
+      }
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(prefetch, { timeout: 3000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(prefetch, 1500);
+    return () => window.clearTimeout(timer);
+  }, [active, isPc]);
 
   const editShop = useMemo(
     () => shops?.find((r) => r.id === editId) ?? undefined,
@@ -542,7 +578,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     >
       {/* Sidebar (desktop) */}
       {isPc && (
-        <Suspense fallback={null}>
+        <LazyBoundary>
           <LazySidebar
             allShops={shops}
             sortedShops={sortedShops}
@@ -553,7 +589,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             selectedId={selectedId}
             onSelect={handleSelect}
           />
-        </Suspense>
+        </LazyBoundary>
       )}
 
       {/* Map column */}
@@ -581,19 +617,19 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
 
         {/* Desktop detail panel */}
         {isPc && selectedShop && (
-          <Suspense fallback={null}>
+          <LazyBoundary>
             <LazyDetailPanel
               shop={selectedShop}
               onAdminEdit={handleEditOpen}
               onClose={handleClose}
             />
-          </Suspense>
+          </LazyBoundary>
         )}
       </Box>
 
       {/* Mobile bottom sheet */}
       {!isPc && (
-        <Suspense fallback={null}>
+        <LazyBoundary>
           <LazyMobileSheet
             hidden={!active}
             shop={selectedShop}
@@ -602,7 +638,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             onSelect={handleSelect}
             onClose={handleClose}
           />
-        </Suspense>
+        </LazyBoundary>
       )}
 
       {!isPc && (
@@ -620,19 +656,19 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             </DrawerHeader>
             <DrawerCloseTrigger />
             <DrawerBody px="0">
-              <Suspense fallback={null}>
+              <LazyBoundary>
                 <LazyShopFilters
                   filters={filters}
                   onFilterChange={handleFilterChange}
                 />
-              </Suspense>
+              </LazyBoundary>
             </DrawerBody>
           </DrawerContent>
         </DrawerRoot>
       )}
 
       {active && editShop && (
-        <Suspense fallback={null}>
+        <LazyBoundary>
           <LazyShopEditModal
             shop={editShop}
             open={!!editId}
@@ -640,7 +676,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             onClose={handleEditClose}
             onDeleted={handleShopDeleted}
           />
-        </Suspense>
+        </LazyBoundary>
       )}
     </Box>
   );

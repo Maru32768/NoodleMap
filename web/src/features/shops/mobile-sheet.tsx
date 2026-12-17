@@ -1,4 +1,5 @@
 import { CategoryBadge } from "@/components/category-badge.tsx";
+import { LazyBoundary } from "@/components/chunk-error-boundary.tsx";
 import { ShopThumb } from "@/components/shop-thumb.tsx";
 import { CloseButton } from "@/components/ui/close-button.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
@@ -26,7 +27,6 @@ import { Box } from "@chakra-ui/react";
 import {
   lazy,
   memo,
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -181,7 +181,8 @@ export const MobileSheet = memo(function MobileSheet({
   const footerHeightRef = useRef(0);
   // Skip mounting the virtualized list while the sheet starts collapsed so
   // startup and immediate search typing pay zero list/row rendering cost.
-  const [listRevealed, setListRevealed] = useState(false);
+  const [listRevealed, setListRevealed] = useState(() => shop !== undefined);
+  const openEndedRef = useRef(false);
   const settledRef = useRef(false);
 
   useLayoutEffect(() => {
@@ -225,10 +226,10 @@ export const MobileSheet = memo(function MobileSheet({
         lastPeek = next;
         root.style.setProperty("--nm-mobile-sheet-peek", next);
       }
-      if (
-        settledRef.current &&
-        visible > COLLAPSED_PX + footerHeightRef.current + 16
-      ) {
+      const isCollapsed = visible <= COLLAPSED_PX + footerHeightRef.current + 16;
+      if (openEndedRef.current && isCollapsed) {
+        settledRef.current = true;
+      } else if (settledRef.current && !isCollapsed) {
         setListRevealed(true);
       }
     };
@@ -268,8 +269,14 @@ export const MobileSheet = memo(function MobileSheet({
         requestAnimationFrame(settle);
         return;
       }
-      settledRef.current = true;
+      openEndedRef.current = true;
       sheet.snapTo(shopSelectedRef.current ? PEEK_SNAP : COLLAPSED_SNAP);
+      if (
+        !shopSelectedRef.current &&
+        sheet.yInverted.get() <= COLLAPSED_PX + footerHeightRef.current + 16
+      ) {
+        settledRef.current = true;
+      }
     };
     settle();
   }, []);
@@ -534,9 +541,9 @@ export const MobileSheet = memo(function MobileSheet({
 
                 {shop.eaten && (
                   <Box mt="1rem">
-                    <Suspense fallback={null}>
+                    <LazyBoundary>
                       <LazyShopMealRecordHistory shopId={shop.id} />
-                    </Suspense>
+                    </LazyBoundary>
                   </Box>
                 )}
 

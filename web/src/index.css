@@ -59,12 +59,6 @@ body {
   }
 }
 
-@media (max-width: 61.98em) {
-  .maplibregl-ctrl-bottom-left {
-    bottom: calc(var(--nm-mobile-sheet-peek) + 0.25rem);
-  }
-}
-
 /* Detail panel slide-in */
 @keyframes nm-detail-in {
   from {

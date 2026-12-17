@@ -1,3 +1,4 @@
+import { LazyBoundary } from "@/components/chunk-error-boundary.tsx";
 import {
   SegmentedOption,
   SegmentedPicker,
@@ -26,7 +27,7 @@ import { useShops } from "@/features/shops/api/use-shops.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Box, Input, NativeSelect } from "@chakra-ui/react";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, useMemo, useState } from "react";
 import { LuListFilter } from "react-icons/lu";
 import { useLocation, useSearchParams } from "react-router";
 
@@ -305,12 +306,12 @@ export default function MealRecordsPage() {
         </MealRecordsLoadState>
       </Box>
       {isAdmin && addDialogMounted && (
-        <Suspense fallback={null}>
+        <LazyBoundary>
           <LazyAddMealRecordDialog
             open={adding}
             onClose={() => setAdding(false)}
           />
-        </Suspense>
+        </LazyBoundary>
       )}
     </Box>
   );

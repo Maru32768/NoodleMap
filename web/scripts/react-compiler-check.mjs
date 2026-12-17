@@ -104,11 +104,39 @@ export function analyzeFile(file, src) {
   const prunedScopes = [];
   const unexplainedPruned = [];
   let compiled = 0;
+  let hasModuleOptOut = false;
+
+  const moduleOptOutPlugin = () => ({
+    visitor: {
+      Program(path) {
+        for (const directive of path.node.directives ?? []) {
+          const val = directive.value?.value;
+          if (val === "use no memo" || val === "use no forget") {
+            hasModuleOptOut = true;
+            const line = directive.loc?.start.line ?? 1;
+            const firstLine = firstSourceLine(lines, line);
+            const reason = `Module-level "${val}" directive`;
+            skipped.push({
+              file: normFile,
+              line,
+              reason,
+              firstLine,
+              key: `${normFile}::${reason}::${firstLine}`,
+            });
+          }
+        }
+      },
+    },
+  });
 
   let cur = null;
   const logger = {
     logEvent(_filename, e) {
       if (e.kind === "CompileSuccess") {
+        if (hasModuleOptOut) {
+          cur = null;
+          return;
+        }
         compiled++;
         const fnName = e.fnName ?? "<anonymous>";
         const fnLine = e.fnLoc?.start.line ?? 0;
@@ -143,9 +171,23 @@ export function analyzeFile(file, src) {
           });
         }
         cur = null;
-      } else if (e.kind === "CompileError" || e.kind === "PipelineError") {
-        const reason = e.kind === "CompileError" ? e.detail.reason : String(e.data);
-        const line = e.fnLoc?.start.line ?? 0;
+      } else if (
+        e.kind === "CompileError" ||
+        e.kind === "PipelineError" ||
+        e.kind === "CompileSkip"
+      ) {
+        const rawReason =
+          e.kind === "CompileError"
+            ? e.detail.reason
+            : e.kind === "CompileSkip"
+              ? e.reason
+              : String(e.data);
+        const reason =
+          e.kind === "CompileSkip" &&
+          (!rawReason || rawReason.includes("[object Object]"))
+            ? "CompileSkip (directive opt-out)"
+            : String(rawReason);
+        const line = e.fnLoc?.start.line ?? e.loc?.start.line ?? 0;
         const firstLine = firstSourceLine(lines, line);
         skipped.push({
           file: normFile,
@@ -186,7 +228,7 @@ export function analyzeFile(file, src) {
         ? ["typescript", "jsx"]
         : ["typescript"],
     },
-    plugins: [[reactCompiler, { logger, panicThreshold: "none" }]],
+    plugins: [moduleOptOutPlugin, [reactCompiler, { logger, panicThreshold: "none" }]],
   });
 
   return {

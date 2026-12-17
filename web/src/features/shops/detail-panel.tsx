@@ -1,4 +1,5 @@
 import { CategoryBadge } from "@/components/category-badge.tsx";
+import { LazyBoundary } from "@/components/chunk-error-boundary.tsx";
 import { CloseButton } from "@/components/ui/close-button.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { CategorySlug } from "@/features/categories/categories.ts";
@@ -23,7 +24,7 @@ import {
 import { SystemTagChips, TagChips } from "@/features/shops/tag-chips.tsx";
 import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
 import { Box, Image } from "@chakra-ui/react";
-import { lazy, Suspense, useEffect, useEffectEvent, useState } from "react";
+import { lazy, useEffect, useEffectEvent, useState } from "react";
 
 const LazyShopMealRecordHistory = lazy(() =>
   import("@/features/meal-records/shop-meal-record-history.tsx").then((m) => ({
@@ -367,9 +368,9 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
 
         {shop.eaten && (
           <Box mt="1.375rem">
-            <Suspense fallback={null}>
+            <LazyBoundary>
               <LazyShopMealRecordHistory shopId={shop.id} />
-            </Suspense>
+            </LazyBoundary>
           </Box>
         )}
       </Box>

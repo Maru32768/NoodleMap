@@ -1,3 +1,4 @@
+import { LazyBoundary } from "@/components/chunk-error-boundary.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { useVenueMealRecords } from "@/features/meal-records/api/use-venues.ts";
@@ -6,7 +7,7 @@ import { MealRecordsLoadState } from "@/features/meal-records/meal-record-list.t
 import { BackToMapLink } from "@/features/meal-records/record-navigation.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { Box } from "@chakra-ui/react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, useState } from "react";
 import { useParams } from "react-router";
 
 const LazyMealRecordsAdmin = lazy(() =>
@@ -61,7 +62,7 @@ export default function VenuePage() {
         </Box>
         {/* The admin manages the venue's records here, those served by no registered shop included. */}
         {isAdmin && data && managing ? (
-          <Suspense fallback={null}>
+          <LazyBoundary>
             <LazyMealRecordsAdmin
               scope={{ kind: "venue", venueId, venueName: data.venue.name }}
               mealRecords={data.mealRecords}
@@ -71,7 +72,7 @@ export default function VenuePage() {
               onFormOpenChange={setFormOpen}
               onBusyChange={setBusy}
             />
-          </Suspense>
+          </LazyBoundary>
         ) : (
           <MealRecordsLoadState
             mealRecords={data?.mealRecords}

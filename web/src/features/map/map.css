@@ -2,3 +2,10 @@
   height: 100%;
   width: 100%;
 }
+
+/* Keep attribution above the mobile bottom sheet; specificity wins regardless of CSS chunk order. */
+@media (max-width: 61.98em) {
+  .maplibregl-map .maplibregl-ctrl-bottom-left {
+    bottom: calc(var(--nm-mobile-sheet-peek) + 0.25rem);
+  }
+}

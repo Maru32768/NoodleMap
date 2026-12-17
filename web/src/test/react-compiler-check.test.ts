@@ -29,6 +29,29 @@ export function BadRef({ x }: { x: number }) {
     expect(analysis.skipped.length).toBeGreaterThan(0);
   });
 
+  it("detects function-level and module-level use no memo opt-outs", () => {
+    const fnOptOut = analyzeFile(
+      "src/fn-opt-out.tsx",
+      `export function OptOut({ x }: { x: number }) {
+  "use no memo";
+  return <div>{x + 1}</div>;
+}`,
+    );
+    expect(fnOptOut.compiled).toBe(0);
+    expect(fnOptOut.skipped).toHaveLength(1);
+
+    const modOptOut = analyzeFile(
+      "src/mod-opt-out.tsx",
+      `"use no memo";
+export function ModOptOut({ x }: { x: number }) {
+  return <div>{x + 1}</div>;
+}`,
+    );
+    expect(modOptOut.compiled).toBe(0);
+    expect(modOptOut.skipped).toHaveLength(1);
+    expect(modOptOut.skipped[0]?.reason).toContain("use no memo");
+  });
+
   it("matches allowlist counts strictly per key", () => {
     const entries = [{ key: "a" }, { key: "a" }, { key: "b" }];
     const diff = diffCountAllowlist(
