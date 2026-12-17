@@ -15,6 +15,27 @@ function rowShopNames() {
 }
 
 describe("AdminTable", () => {
+  it("shows the public note under the name only for 要確認 shops", () => {
+    renderWithProviders(
+      <VirtuosoMockContext.Provider
+        value={{ viewportHeight: 400, itemHeight: 40 }}
+      >
+        <AdminTable
+          shops={[
+            makeShop({ publicNote: "春頃に移転予定" }),
+            makeShop({ publicNote: "塩がおすすめ" }),
+          ]}
+          selectedId={null}
+          onSelect={vi.fn()}
+          onEdit={vi.fn()}
+        />
+      </VirtuosoMockContext.Provider>,
+    );
+
+    expect(screen.getByText("春頃に移転予定")).toBeInTheDocument();
+    expect(screen.queryByText("塩がおすすめ")).toBeNull();
+  });
+
   it("keeps the caller's order by default and restores it after cycling a column sort", async () => {
     const shops = [
       makeShop({ name: "わたなべ" }),

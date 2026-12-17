@@ -4,6 +4,7 @@ import {
   useSortableListTableHeader,
 } from "@/components/list-table.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { needsCheck } from "@/features/admin/meal-record-filter.ts";
 import { CategoryIcon } from "@/features/map/category-icon.tsx";
 import { favToHearts } from "@/features/search/utils.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
@@ -241,7 +242,16 @@ export function AdminTable({
       property: "name",
       header: "店名",
       width: "auto",
-      render: (name) => <>{name}</>,
+      render: (name, shop) => (
+        <>
+          {name}
+          {needsCheck(shop) && shop.publicNote && (
+            <Box mt="4px" fontSize="11px" color="nm.inkMuted">
+              {shop.publicNote}
+            </Box>
+          )}
+        </>
+      ),
     }),
     {
       property: undefined,

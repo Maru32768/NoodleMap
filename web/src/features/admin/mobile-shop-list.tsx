@@ -1,3 +1,4 @@
+import { needsCheck } from "@/features/admin/meal-record-filter.ts";
 import { favToHearts } from "@/features/search/utils.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import {
@@ -150,6 +151,11 @@ function MobileShopListItem({
         >
           {shop.address}
         </Box>
+        {needsCheck(shop) && shop.publicNote && (
+          <Box mt="4px" fontSize="11px" color="nm.inkMuted">
+            {shop.publicNote}
+          </Box>
+        )}
         <Box mt="5px">
           <Box
             as="span"
