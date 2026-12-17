@@ -77,13 +77,18 @@ const apiErrorMessages: Readonly<Record<ErrorType, UserErrorMessage>> = {
     description: "時間をおいてもう一度お試しください。",
   },
   google_places_not_configured: {
-    title: "Google Place 検索を利用できません",
-    description: "店舗情報はフォームに直接入力してください。",
+    title: "Google Place ID検索を利用できません",
+    description: "Place IDはフォームに直接入力してください。",
   },
   google_places_failed: {
-    title: "Google Place 検索に失敗しました",
+    title: "Google Place ID検索に失敗しました",
     description:
-      "時間をおいてもう一度お試しください。店舗情報はフォームに直接入力することもできます。",
+      "時間をおいてもう一度お試しください。Place IDはフォームに直接入力することもできます。",
+  },
+  geocode_failed: {
+    title: "住所から座標を取得できませんでした",
+    description:
+      "時間をおいてもう一度お試しください。緯度･経度は直接入力や地図クリックでも指定できます。",
   },
   shop_has_meal_records: {
     title: "店舗を削除できませんでした",

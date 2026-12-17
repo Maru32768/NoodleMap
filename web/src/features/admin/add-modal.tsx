@@ -5,9 +5,11 @@ import { Button } from "@/components/ui/button.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
 import { useRevealFirstError } from "@/components/use-reveal-first-error.ts";
 import { CATEGORY_OPTIONS } from "@/features/categories/categories.ts";
+import { AddressGeocodeControl } from "@/features/map/address-geocode-control.tsx";
+import type { GeocodeCandidate } from "@/features/map/geocode.ts";
 import {
-  FindResult,
   GooglePlaceFinder,
+  type PlaceIdSelection,
 } from "@/features/map/google-place-finder.tsx";
 import {
   AddShopCommand,
@@ -73,11 +75,13 @@ interface AddModalProps {
   onClose: () => void;
   /** Called with the saved shop, just before onClose. */
   onAdded?: (shop: Shop) => void;
-  /** Prefills 緯度/経度, and the Google Place search starts there. */
+  /** Prefills coordinates, and the Google Place ID search starts there. */
   initialLatLng?: { lat: number; lng: number };
   // Replaceable because its WebGL map cannot render in jsdom tests.
   PlaceFinder?: ComponentType<{
-    onSelect: (res: FindResult) => void;
+    onSelect: (res: PlaceIdSelection) => void;
+    pin?: { lat: number; lng: number } | null;
+    onMapClick?: (latlng: { lat: number; lng: number }) => void;
     near?: { lat: number; lng: number };
   }>;
 }
@@ -149,7 +153,9 @@ export function AddModal({
   initialLatLng,
   PlaceFinder = GooglePlaceFinder,
 }: AddModalProps) {
-  const [placeResult, setPlaceResult] = useState<FindResult | null>(null);
+  const [placeSelection, setPlaceSelection] = useState<PlaceIdSelection | null>(
+    null,
+  );
   const [draft, setDraft] = useState<AddDraft>(() => ({
     name: "",
     address: "",
@@ -205,27 +211,30 @@ export function AddModal({
     [tags, draftTagIds],
   );
 
-  const handleSelect = (res: FindResult) => {
-    setPlaceResult(res);
-    // Decided from `res` alone: this can run after an await, when `draft` is stale.
-    clearErrors([
-      ...(res.name ? (["name", "nameKana"] as const) : []),
-      "address",
-      "lat",
-      "lng",
-      "googlePlaceId",
-      "closedAt",
-    ]);
+  const handleSelectPlaceId = (res: PlaceIdSelection) => {
+    setPlaceSelection(res);
+    clearErrors(["googlePlaceId"]);
     setDraft((d) => ({
       ...d,
-      // Google may omit the name; keep what the admin typed (and its reading) rather than blanking it.
-      name: res.name || d.name,
-      nameKana: res.name ? undefined : d.nameKana,
-      address: res.address,
-      lat: res.lat,
-      lng: res.lng,
       googlePlaceId: res.placeId,
-      closedAt: undefined,
+    }));
+  };
+
+  const handleGeocodeApply = (candidate: GeocodeCandidate) => {
+    clearErrors(["lat", "lng"]);
+    setDraft((d) => ({
+      ...d,
+      lat: candidate.lat,
+      lng: candidate.lng,
+    }));
+  };
+
+  const handleMapClick = (latlng: { lat: number; lng: number }) => {
+    clearErrors(["lat", "lng"]);
+    setDraft((d) => ({
+      ...d,
+      lat: Number(latlng.lat.toFixed(6)),
+      lng: Number(latlng.lng.toFixed(6)),
     }));
   };
 
@@ -389,7 +398,7 @@ export function AddModal({
             minH={{ md: "0" }}
           >
             {/* Place banner */}
-            {placeResult ? (
+            {placeSelection ? (
               <Box
                 display="flex"
                 alignItems="flex-start"
@@ -426,10 +435,15 @@ export function AddModal({
                 </Box>
                 <Box>
                   <Box fontSize="13px" fontWeight={600} color="nm.ink">
-                    {placeResult.name}
+                    {placeSelection.mainText}
                   </Box>
-                  <Box fontSize="11px" color="nm.inkMuted" mt="2px">
-                    {placeResult.address}
+                  <Box
+                    fontSize="11px"
+                    fontFamily="mono"
+                    color="nm.inkMuted"
+                    mt="2px"
+                  >
+                    Place ID:{placeSelection.placeId}
                   </Box>
                 </Box>
               </Box>
@@ -471,10 +485,10 @@ export function AddModal({
                 </Box>
                 <Box>
                   <Box fontSize="13px" fontWeight={500} color="nm.inkMuted">
-                    右のマップから場所を検索
+                    住所から座標を取得、または右の地図をクリック
                   </Box>
                   <Box fontSize="11px" color="nm.inkFaint" mt="2px">
-                    Google Placeを選択すると自動入力されます{" "}
+                    Google Place IDは右の検索欄から選んで入力できます
                   </Box>
                 </Box>
               </Box>
@@ -556,6 +570,11 @@ export function AddModal({
                 <FormInput
                   value={draft.address}
                   onChange={(v) => set("address", v)}
+                />
+                <AddressGeocodeControl
+                  address={draft.address}
+                  onApply={handleGeocodeApply}
+                  canPickOnMap
                 />
               </FormField>
               <FormField
@@ -668,10 +687,19 @@ export function AddModal({
               color="nm.inkMuted"
               textTransform="uppercase"
             >
-              Google Place 検索
+              Google Place ID検索･地図で位置指定
             </Box>
             <Box flex="1" overflow="hidden">
-              <PlaceFinder onSelect={handleSelect} near={initialLatLng} />
+              <PlaceFinder
+                onSelect={handleSelectPlaceId}
+                pin={
+                  draft.lat !== 0 && draft.lng !== 0
+                    ? { lat: draft.lat, lng: draft.lng }
+                    : null
+                }
+                onMapClick={handleMapClick}
+                near={initialLatLng}
+              />
             </Box>
           </Box>
         </Box>

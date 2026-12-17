@@ -4,7 +4,6 @@ import com.sun.net.httpserver.HttpServer
 import dev.marulabs.noodlemap.body
 import dev.marulabs.noodlemap.errors.ErrorBody
 import dev.marulabs.noodlemap.errors.ErrorType
-import dev.marulabs.noodlemap.generated.models.PlaceDetails
 import dev.marulabs.noodlemap.generated.models.PlaceSuggestion
 import dev.marulabs.noodlemap.generated.models.PlaceSuggestionsResponse
 import dev.marulabs.noodlemap.session
@@ -45,24 +44,18 @@ class PlacesApiTest {
     }
 
     private val autocompletePath = "/api/v1/auth/google-places/autocomplete?q=%E3%83%A9%E3%83%BC%E3%83%A1%E3%83%B3&sessionToken=tok-1"
-    private val detailsPath = "/api/v1/auth/google-places/details?placeId=ChIJ_abc-1&sessionToken=tok-1"
 
     @Test
     fun `guests get 401 and non-admins get 403`() = testApp(placesApiKey = "key") { t ->
-        for (path in listOf(autocompletePath, detailsPath)) {
-            client.get(path).status shouldBe HttpStatusCode.Unauthorized
-            client.get(path) { session(t.userToken()) }.status shouldBe HttpStatusCode.Forbidden
-        }
+        client.get(autocompletePath).status shouldBe HttpStatusCode.Unauthorized
+        client.get(autocompletePath) { session(t.userToken()) }.status shouldBe HttpStatusCode.Forbidden
     }
 
     @Test
     fun `missing api key returns 503 google_places_not_configured`() = testApp { t ->
-        val admin = t.adminToken()
-        for (path in listOf(autocompletePath, detailsPath)) {
-            val res = client.get(path) { session(admin) }
-            res.status shouldBe HttpStatusCode.ServiceUnavailable
-            res.body<ErrorBody>().type shouldBe ErrorType.GOOGLE_PLACES_NOT_CONFIGURED
-        }
+        val res = client.get(autocompletePath) { session(t.adminToken()) }
+        res.status shouldBe HttpStatusCode.ServiceUnavailable
+        res.body<ErrorBody>().type shouldBe ErrorType.GOOGLE_PLACES_NOT_CONFIGURED
     }
 
     @Test
@@ -97,6 +90,19 @@ class PlacesApiTest {
             req.body shouldContain "\"sessionToken\":\"tok-1\""
             req.body shouldContain "\"includedRegionCodes\":[\"jp\"]"
             req.body shouldNotContain "locationBias"
+        }
+    }
+
+    @Test
+    fun `autocomplete works without sessionToken`() = FakeGoogle(200, """{"suggestions":[]}""").use { google ->
+        testApp(placesApiKey = "secret", placesBaseUrl = google.url) { t ->
+            val res = client.get("/api/v1/auth/google-places/autocomplete?q=%E3%83%A9%E3%83%BC%E3%83%A1%E3%83%B3") {
+                session(t.adminToken())
+            }
+
+            res.status shouldBe HttpStatusCode.OK
+            val req = google.requests.single()
+            req.body shouldNotContain "sessionToken"
         }
     }
 
@@ -139,38 +145,16 @@ class PlacesApiTest {
     }
 
     @Test
-    fun `details maps the place and normalizes the address`() = FakeGoogle(
-        200,
-        """
-        {"id":"ChIJ_abc-1","displayName":{"text":"ラーメン太郎","languageCode":"ja"},
-         "formattedAddress":"日本、〒160-0022 東京都新宿区新宿３丁目１−１",
-         "location":{"latitude":35.69,"longitude":139.70},"businessStatus":"CLOSED_PERMANENTLY"}
-        """,
-    ).use { google ->
-        testApp(placesApiKey = "secret", placesBaseUrl = google.url) { t ->
-            val res = client.get(detailsPath) { session(t.adminToken()) }
-
-            res.status shouldBe HttpStatusCode.OK
-            res.body<PlaceDetails>() shouldBe PlaceDetails(
-                placeId = "ChIJ_abc-1", name = "ラーメン太郎",
-                address = "東京都新宿区新宿３丁目１−１", lat = 35.69, lng = 139.70, closed = true,
-            )
-            val req = google.requests.single()
-            req.method shouldBe "GET"
-            req.uri shouldBe "/v1/places/ChIJ_abc-1?sessionToken=tok-1&languageCode=ja&regionCode=JP"
-            req.headers["x-goog-fieldmask"] shouldBe "id,displayName,formattedAddress,location,businessStatus"
-        }
-    }
-
-    @Test
     fun `Google errors and unusable responses become 502 google_places_failed`() {
         val keyInvalid = """{"error":{"code":400,"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}"""
         for ((status, body) in listOf(
-            403 to """{"error":{"status":"PERMISSION_DENIED"}}""", 400 to keyInvalid, 200 to "not json", 200 to "{}",
+            403 to """{"error":{"status":"PERMISSION_DENIED"}}""",
+            400 to keyInvalid,
+            200 to "not json",
         )) {
             FakeGoogle(status, body).use { google ->
                 testApp(placesApiKey = "secret", placesBaseUrl = google.url) { t ->
-                    val res = client.get(detailsPath) { session(t.adminToken()) }
+                    val res = client.get(autocompletePath) { session(t.adminToken()) }
 
                     res.status shouldBe HttpStatusCode.BadGateway
                     res.body<ErrorBody>() shouldBe ErrorBody(ErrorType.GOOGLE_PLACES_FAILED, "google places request failed")
@@ -181,17 +165,12 @@ class PlacesApiTest {
 
     @Test
     fun `Google rejecting the input becomes 400 invalid_request`() {
-        for ((status, body) in listOf(
-            400 to """{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"Not a valid Place ID."}}""",
-            404 to """{"error":{"code":404,"status":"NOT_FOUND"}}""",
-        )) {
-            FakeGoogle(status, body).use { google ->
-                testApp(placesApiKey = "secret", placesBaseUrl = google.url) { t ->
-                    val res = client.get(detailsPath) { session(t.adminToken()) }
+        FakeGoogle(400, """{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"Invalid input."}}""").use { google ->
+            testApp(placesApiKey = "secret", placesBaseUrl = google.url) { t ->
+                val res = client.get(autocompletePath) { session(t.adminToken()) }
 
-                    res.status shouldBe HttpStatusCode.BadRequest
-                    res.body<ErrorBody>().type shouldBe ErrorType.INVALID_REQUEST
-                }
+                res.status shouldBe HttpStatusCode.BadRequest
+                res.body<ErrorBody>().type shouldBe ErrorType.INVALID_REQUEST
             }
         }
     }
@@ -201,10 +180,8 @@ class PlacesApiTest {
         testApp(placesApiKey = "secret", placesBaseUrl = google.url) { t ->
             val admin = t.adminToken()
             for (token in listOf("a%26b", "x".repeat(37), "")) {
-                for (path in listOf("autocomplete?q=a", "details?placeId=ChIJ_abc-1")) {
-                    val res = client.get("/api/v1/auth/google-places/$path&sessionToken=$token") { session(admin) }
-                    res.status shouldBe HttpStatusCode.BadRequest
-                }
+                val res = client.get("/api/v1/auth/google-places/autocomplete?q=a&sessionToken=$token") { session(admin) }
+                res.status shouldBe HttpStatusCode.BadRequest
             }
             google.requests shouldBe emptyList()
         }
@@ -219,18 +196,10 @@ class PlacesApiTest {
     }
 
     @Test
-    fun `place ids that are not path-safe are rejected before calling Google`() = testApp(placesApiKey = "secret") { t ->
-        val res = client.get("/api/v1/auth/google-places/details?placeId=..%2Fother&sessionToken=tok") { session(t.adminToken()) }
-
-        res.status shouldBe HttpStatusCode.BadRequest
-        res.body<ErrorBody>().type shouldBe ErrorType.INVALID_REQUEST
-    }
-
-    @Test
-    fun `address normalization keeps addresses without a country or postal prefix`() {
-        PlacesHandler.normalizeAddress("〒100-0005 東京都千代田区丸の内１丁目") shouldBe "東京都千代田区丸の内１丁目"
-        PlacesHandler.normalizeAddress("日本、東京都千代田区") shouldBe "東京都千代田区"
-        PlacesHandler.normalizeAddress("東京都千代田区") shouldBe "東京都千代田区"
-        PlacesHandler.normalizeAddress("〒160-0022\u3000ABC\u3000DEF") shouldBe "ABC\u3000DEF"
+    fun `place details endpoint is removed`() = testApp(placesApiKey = "secret") { t ->
+        val res = client.get("/api/v1/auth/google-places/details?placeId=ChIJ_abc-1&sessionToken=tok-1") {
+            session(t.adminToken())
+        }
+        res.status shouldBe HttpStatusCode.NotFound
     }
 }

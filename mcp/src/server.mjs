@@ -123,7 +123,7 @@ export function createNoodleMapMcpServer(api) {
   server.registerTool(
     'search_places',
     {
-      description: 'Search Google Places via NoodleMap autocomplete to find a placeId before calling get_place_details and add_shop.',
+      description: 'Search Google Places autocomplete strictly to find a googlePlaceId for Google Maps links.',
       inputSchema: {
         query: z.string().min(1),
         lat: z.number().min(-90).max(90).optional(),
@@ -134,15 +134,14 @@ export function createNoodleMapMcpServer(api) {
   );
 
   server.registerTool(
-    'get_place_details',
+    'geocode_address',
     {
-      description: 'Fetch address, coordinates, and permanent-closure flag for a Google Place using the sessionToken from search_places.',
+      description: 'Resolve a Japanese street address to coordinates (lat, lng) via the GSI address search API.',
       inputSchema: {
-        placeId: z.string().min(1).max(512),
-        sessionToken: z.string().regex(/^[A-Za-z0-9_-]{1,36}$/),
+        address: z.string().min(1).max(300),
       },
     },
-    ({ placeId, sessionToken }) => wrap(() => api.getPlaceDetails({ placeId, sessionToken })),
+    ({ address }) => wrap(() => api.geocodeAddress({ q: address })),
   );
 
   server.registerTool(

@@ -1,4 +1,4 @@
-import type { FindResult } from "@/features/map/google-place-finder.tsx";
+import type { PlaceIdSelection } from "@/features/map/google-place-finder.tsx";
 import { PhotoImportModal } from "@/features/photo-import/photo-import-modal.tsx";
 import { Shop, useShops } from "@/features/shops/api/use-shops.ts";
 import type { components } from "@/generated/api.ts";
@@ -65,12 +65,12 @@ function renderModal() {
   return { onClose, onShopsChanged };
 }
 
-// Stands in for GooglePlaceFinder, whose WebGL map cannot render in jsdom: offers one place where it was opened.
+// Stands in for GooglePlaceFinder, whose WebGL map cannot render in jsdom: offers one place id where it was opened.
 function StubPlaceFinder({
   onSelect,
   near,
 }: {
-  onSelect: (res: FindResult) => void;
+  onSelect: (res: PlaceIdSelection) => void;
   near?: { lat: number; lng: number };
 }) {
   return (
@@ -80,11 +80,8 @@ function StubPlaceFinder({
       onClick={() =>
         onSelect({
           placeId: "new-place",
-          name: "麺処 しんき",
-          address: "東京都世田谷区",
-          lat: near!.lat,
-          lng: near!.lng,
-          closed: false,
+          mainText: "麺処 しんき",
+          secondaryText: "東京都世田谷区",
         })
       }
     >
@@ -506,6 +503,11 @@ describe("PhotoImportModal", () => {
         name: "35.6000,139.6000 の店を選ぶ",
       }),
     );
+    const nameInput = within(addDialog).getByText("店名").nextElementSibling;
+    if (!(nameInput instanceof HTMLInputElement)) {
+      throw new Error("no name input");
+    }
+    await user.type(nameInput, "麺処 しんき");
     await user.click(within(addDialog).getByRole("button", { name: "追加" }));
 
     await waitFor(() =>

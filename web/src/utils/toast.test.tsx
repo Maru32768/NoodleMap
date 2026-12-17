@@ -70,16 +70,30 @@ describe("toastApiError", () => {
         type: "google_places_failed" as const,
       }),
     );
-    await findToast("Google Place 検索に失敗しました");
+    await findToast("Google Place ID検索に失敗しました");
 
     showToast(
       toApiError(places, new Response(null, { status: 503 }), {
         type: "google_places_not_configured" as const,
       }),
     );
-    const toast = await findToast("Google Place 検索を利用できません");
+    const toast = await findToast("Google Place ID検索を利用できません");
     expect(
-      toast.getByText("店舗情報はフォームに直接入力してください。"),
+      toast.getByText("Place IDはフォームに直接入力してください。"),
+    ).toBeInTheDocument();
+  });
+
+  it("explains geocode failures in Japanese", async () => {
+    showToast(
+      toApiError("/api/v1/auth/geocode", new Response(null, { status: 502 }), {
+        type: "geocode_failed" as const,
+      }),
+    );
+    const toast = await findToast("住所から座標を取得できませんでした");
+    expect(
+      toast.getByText(
+        "時間をおいてもう一度お試しください。緯度･経度は直接入力や地図クリックでも指定できます。",
+      ),
     ).toBeInTheDocument();
   });
 });

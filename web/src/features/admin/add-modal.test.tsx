@@ -1,6 +1,6 @@
 import { toaster } from "@/components/ui/toaster.tsx";
 import { AddModal } from "@/features/admin/add-modal.tsx";
-import type { FindResult } from "@/features/map/google-place-finder.tsx";
+import type { PlaceIdSelection } from "@/features/map/google-place-finder.tsx";
 import type { Tag } from "@/features/shops/api/use-shops.ts";
 import type { components } from "@/generated/api.ts";
 import { makeShop, makeTag } from "@/test/fixtures.ts";
@@ -16,25 +16,32 @@ type AddShopRequest = components["schemas"]["AddShopRequest"];
 // The toaster store is global; clear it so one test's toast never leaks into the next.
 afterEach(() => toaster.remove());
 
-const place: FindResult = {
+const place: PlaceIdSelection = {
   placeId: "picked-place",
-  name: "麺屋ピック",
-  address: "東京都千代田区丸の内１丁目",
-  lat: 35.6812,
-  lng: 139.7671,
-  closed: false,
+  mainText: "麺屋ピック",
+  secondaryText: "東京都千代田区丸の内1丁目",
 };
 
 // Stands in for GooglePlaceFinder, whose WebGL map cannot render in jsdom.
 function StubPlaceFinder({
   onSelect,
+  onMapClick,
 }: {
-  onSelect: (res: FindResult) => void;
+  onSelect: (res: PlaceIdSelection) => void;
+  onMapClick?: (latlng: { lat: number; lng: number }) => void;
 }) {
   return (
-    <button type="button" onClick={() => onSelect(place)}>
-      場所を選ぶ
-    </button>
+    <div>
+      <button type="button" onClick={() => onSelect(place)}>
+        場所を選ぶ
+      </button>
+      <button
+        type="button"
+        onClick={() => onMapClick?.({ lat: 35.6901234, lng: 139.7012346 })}
+      >
+        地図をクリック
+      </button>
+    </div>
   );
 }
 
@@ -179,12 +186,11 @@ describe("AddModal", () => {
     expect(placeIdInput).not.toHaveAttribute("aria-invalid");
   });
 
-  it("clears the errors of fields a picked place changes", async () => {
+  it("fills only Google Place ID when a place is picked and keeps typed fields", async () => {
     await renderAddModal(
       fieldErrorResponse([
         { field: "googlePlaceId", type: "duplicate" },
         { field: "name", type: "required" },
-        { field: "nameKana", type: "too_long" },
         { field: "category", type: "invalid_format" },
       ]),
     );
@@ -196,55 +202,83 @@ describe("AddModal", () => {
     await userEvent.click(screen.getByRole("button", { name: "場所を選ぶ" }));
 
     expect(inputLabelled("Google Place ID")).toHaveValue("picked-place");
-    expect(inputLabelled("店名")).toHaveValue("麺屋ピック");
+    expect(inputLabelled("店名")).toHaveValue("麺屋テスト");
     expect(
       screen.queryByText("Google Place ID が他の店舗と重複しています"),
     ).toBeNull();
-    // A named place replaces the name and its reading.
-    expect(screen.queryByText("入力してください")).toBeNull();
-    expect(screen.queryByText("100文字以内で入力してください")).toBeNull();
-    // カテゴリ is not filled from the place, so its error stays.
+    // Place ID lookup only fills googlePlaceId, so other errors stay.
+    expect(screen.getByText("入力してください")).toBeInTheDocument();
     expect(screen.getByText("形式が正しくありません")).toBeInTheDocument();
   });
 
-  it("keeps a name typed while the place details load", async () => {
-    let loadDetails!: () => void;
-    const detailsLoaded = new Promise<void>(
-      (resolve) => (loadDetails = resolve),
-    );
-    // Like GooglePlaceFinder: onSelect is the one from the render where the
-    // admin picked the place, called after the details request returns.
-    function SlowPlaceFinder({
-      onSelect,
-    }: {
-      onSelect: (res: FindResult) => void;
-    }) {
-      return (
-        <button
-          type="button"
-          onClick={async () => {
-            await detailsLoaded;
-            onSelect({ ...place, name: "" });
-          }}
-        >
-          場所を選ぶ
-        </button>
-      );
-    }
+  it("geocodes the address via GSI, lets the admin switch candidates, and clears coordinate errors", async () => {
     await renderAddModal(
-      () => HttpResponse.json(makeShop()),
-      [],
-      SlowPlaceFinder,
+      fieldErrorResponse([
+        { field: "lat", type: "out_of_range" },
+        { field: "lng", type: "out_of_range" },
+      ]),
+    );
+    server.use(
+      http.get("/api/v1/auth/geocode", ({ request }) => {
+        const q = new URL(request.url).searchParams.get("q");
+        if (q === "東京都新宿区新宿3-1-1") {
+          return HttpResponse.json({
+            candidates: [
+              { title: "東京都新宿区新宿三丁目1番1号", lat: 35.69, lng: 139.705 },
+              { title: "東京都新宿区新宿三丁目1番", lat: 35.691, lng: 139.706 },
+            ],
+          });
+        }
+        return HttpResponse.json({ candidates: [] });
+      }),
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "場所を選ぶ" }));
-    await userEvent.type(inputLabelled("店名"), "後から入力");
-    loadDetails();
+    await fillNameAndSave();
+    expect(await screen.findAllByText("範囲外の値です")).toHaveLength(2);
 
-    await waitFor(() =>
-      expect(inputLabelled("Google Place ID")).toHaveValue("picked-place"),
+    await userEvent.type(inputLabelled("住所"), "東京都新宿区新宿3-1-1");
+    await userEvent.click(
+      screen.getByRole("button", { name: "住所から座標を取得" }),
     );
-    expect(inputLabelled("店名")).toHaveValue("後から入力");
+
+    expect(
+      await screen.findByText(
+        "取得:東京都新宿区新宿三丁目1番1号(出典:国土地理院)",
+      ),
+    ).toBeInTheDocument();
+    expect(inputLabelled("緯度")).toHaveValue(35.69);
+    expect(inputLabelled("経度")).toHaveValue(139.705);
+    expect(screen.queryByText("範囲外の値です")).toBeNull();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "東京都新宿区新宿三丁目1番" }),
+    );
+    expect(inputLabelled("緯度")).toHaveValue(35.691);
+    expect(inputLabelled("経度")).toHaveValue(139.706);
+  });
+
+  it("shows a hint when geocoding returns no candidates and updates coordinates on map click", async () => {
+    await renderAddModal(() => HttpResponse.json(makeShop()));
+    server.use(
+      http.get("/api/v1/auth/geocode", () =>
+        HttpResponse.json({ candidates: [] }),
+      ),
+    );
+
+    await userEvent.type(inputLabelled("住所"), "不明な住所");
+    await userEvent.click(
+      screen.getByRole("button", { name: "住所から座標を取得" }),
+    );
+
+    expect(
+      await screen.findByText(/該当する住所が見つかりませんでした/),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "地図をクリック" }),
+    );
+    expect(inputLabelled("緯度")).toHaveValue(35.690123);
+    expect(inputLabelled("経度")).toHaveValue(139.701235);
   });
 
   it("clears a tag error when changing the category drops the tag", async () => {

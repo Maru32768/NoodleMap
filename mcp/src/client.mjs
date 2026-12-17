@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 export const DEFAULT_ORIGIN = 'https://noodle-map.marulabs.dev';
 
 const TOKEN_PATTERN = /^nm_[A-Za-z0-9_-]+$/;
@@ -64,18 +62,19 @@ export function createApiClient({ origin = DEFAULT_ORIGIN, token, fetchImpl = fe
       if (!Array.isArray(body?.tags)) throw new Error('NoodleMap API returned no tags list');
       return body.tags;
     },
-    async searchPlaces({ q, lat, lng, sessionToken = randomUUID() }) {
-      const params = new URLSearchParams({ q, sessionToken });
+    async searchPlaces({ q, lat, lng }) {
+      const params = new URLSearchParams({ q });
       if (lat !== undefined && lng !== undefined) {
         params.set('lat', String(lat));
         params.set('lng', String(lng));
       }
       const body = await request('GET', `/api/v1/auth/google-places/autocomplete?${params}`, { auth: true });
-      return { sessionToken, suggestions: body?.suggestions ?? [] };
+      return { suggestions: body?.suggestions ?? [] };
     },
-    async getPlaceDetails({ placeId, sessionToken }) {
-      const params = new URLSearchParams({ placeId, sessionToken });
-      return request('GET', `/api/v1/auth/google-places/details?${params}`, { auth: true });
+    async geocodeAddress({ q }) {
+      const params = new URLSearchParams({ q });
+      const body = await request('GET', `/api/v1/auth/geocode?${params}`, { auth: true });
+      return { candidates: body?.candidates ?? [] };
     },
     async addShop(payload) {
       return request('POST', '/api/v1/auth/shops', { body: payload, auth: true });

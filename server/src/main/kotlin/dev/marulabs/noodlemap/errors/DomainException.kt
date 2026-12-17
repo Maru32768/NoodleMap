@@ -20,6 +20,7 @@ enum class ErrorType {
     @SerialName("internal_error") INTERNAL_ERROR,
     @SerialName("google_places_not_configured") GOOGLE_PLACES_NOT_CONFIGURED,
     @SerialName("google_places_failed") GOOGLE_PLACES_FAILED,
+    @SerialName("geocode_failed") GEOCODE_FAILED,
     @SerialName("shop_has_meal_records") SHOP_HAS_MEAL_RECORD_LOGS,
     @SerialName("meal_record_image_limit_reached") MEAL_RECORD_IMAGE_LIMIT_REACHED,
     @SerialName("meal_record_image_processing_busy") MEAL_RECORD_IMAGE_PROCESSING_BUSY,
@@ -114,6 +115,9 @@ sealed class DomainException(
 
     class GooglePlacesFailed(cause: Throwable? = null) :
         DomainException(HttpStatusCode.BadGateway, ErrorType.GOOGLE_PLACES_FAILED, "google places request failed", cause = cause)
+
+    class GeocodeFailed(cause: Throwable? = null) :
+        DomainException(HttpStatusCode.BadGateway, ErrorType.GEOCODE_FAILED, "geocode request failed", cause = cause)
 
     // --- Domain-specific 400s ported from shops/handler.go ---
 

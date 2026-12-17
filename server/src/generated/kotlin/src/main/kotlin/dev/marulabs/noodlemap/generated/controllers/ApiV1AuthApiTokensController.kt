@@ -34,8 +34,8 @@ public interface ApiV1AuthApiTokensController {
   public suspend fun listApiTokens(call: TypedApplicationCall<ApiTokensResponse>)
 
   /**
-   * Issues a 24-hour admin API token scoped to shop writes and Google Places lookup. Cookie admin
-   * session only.
+   * Issues a 24-hour admin API token scoped to shop writes, geocoding, and Google Places Place ID
+   * lookup. Cookie admin session only.
    *
    * Route is expected to respond with
    * [dev.marulabs.noodlemap.generated.models.CreateApiTokenResponse].
@@ -65,8 +65,8 @@ public interface ApiV1AuthApiTokensController {
      *
      * - GET /api/v1/auth/api-tokens Lists the admin's active short-lived API tokens. Cookie admin
      * session only.
-     * - POST /api/v1/auth/api-tokens Issues a 24-hour admin API token scoped to shop writes and
-     * Google Places lookup. Cookie admin session only.
+     * - POST /api/v1/auth/api-tokens Issues a 24-hour admin API token scoped to shop writes,
+     * geocoding, and Google Places Place ID lookup. Cookie admin session only.
      * - DELETE /api/v1/auth/api-tokens/{id} Revokes one of the admin's API tokens. Cookie admin
      * session only.
      */

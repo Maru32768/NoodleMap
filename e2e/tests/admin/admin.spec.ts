@@ -336,54 +336,48 @@ test("add form falls back to manual entry when Google Places is not configured",
   // No route stub: the E2E backend runs without GOOGLE_PLACES_API_KEY and answers 503.
   await openAdmin(page);
   await page.getByRole("button", { name: "店舗追加" }).click();
-  await page.getByRole("button", { name: /Googleで検索して追加/ }).click();
+  await page.getByRole("button", { name: /フォームから追加/ }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
-  await dialog.getByRole("combobox", { name: "Google Place を検索" }).fill("ラーメン");
+  await dialog.getByRole("combobox", { name: "Google Place IDを検索" }).fill("ラーメン");
 
   await expect(
-    dialog.getByText("Google Place 検索を利用できません。店舗情報はフォームに直接入力できます。"),
+    dialog.getByText("Google Place ID検索を利用できません。Place IDはフォームに直接入力できます。"),
   ).toBeVisible();
   const name = dialog.locator('label:has-text("店名") + input');
   await name.fill("手入力できる");
   await expect(name).toHaveValue("手入力できる");
 });
 
-test("admin fills the add form from a Google Place search", async ({ page }) => {
-  const sessionTokens: string[] = [];
-  await page.route("**/api/v1/auth/google-places/autocomplete?*", (route) => {
-    sessionTokens.push(new URL(route.request().url()).searchParams.get("sessionToken") ?? "");
-    return route.fulfill({
+test("admin fills Place ID from Google autocomplete and coordinates from GSI geocode", async ({ page }) => {
+  await page.route("**/api/v1/auth/google-places/autocomplete?*", (route) =>
+    route.fulfill({
       json: { suggestions: [{ placeId: "e2e-place", mainText: "麺屋テスト", secondaryText: "東京都千代田区" }] },
-    });
-  });
-  await page.route("**/api/v1/auth/google-places/details?*", (route) => {
-    sessionTokens.push(new URL(route.request().url()).searchParams.get("sessionToken") ?? "");
-    return route.fulfill({
+    }),
+  );
+  await page.route("**/api/v1/auth/geocode?*", (route) =>
+    route.fulfill({
       json: {
-        placeId: "e2e-place",
-        name: "麺屋テスト",
-        address: "東京都千代田区丸の内１丁目",
-        lat: 35.6812,
-        lng: 139.7671,
-        closed: false,
+        candidates: [{ title: "東京都千代田区丸の内一丁目", lat: 35.6812, lng: 139.7671 }],
       },
-    });
-  });
+    }),
+  );
   await openAdmin(page);
   await page.getByRole("button", { name: "店舗追加" }).click();
-  await page.getByRole("button", { name: /Googleで検索して追加/ }).click();
+  await page.getByRole("button", { name: /フォームから追加/ }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
 
-  await dialog.getByRole("combobox", { name: "Google Place を検索" }).fill("麺屋");
+  await dialog.getByRole("combobox", { name: "Google Place IDを検索" }).fill("麺屋");
   await dialog.getByText("麺屋テスト 東京都千代田区").click();
 
-  await expect(dialog.locator('label:has-text("店名") + input')).toHaveValue("麺屋テスト");
-  await expect(dialog.locator('label:has-text("住所") + input')).toHaveValue("東京都千代田区丸の内１丁目");
   await expect(dialog.locator('label:has-text("Google Place ID") + input')).toHaveValue("e2e-place");
+  // Place ID search must not overwrite shop name or coordinates.
+  await expect(dialog.locator('label:has-text("店名") + input')).toHaveValue("");
+
+  await dialog.locator('label:has-text("住所") + input').fill("東京都千代田区丸の内1");
+  await dialog.getByRole("button", { name: "住所から座標を取得" }).click();
   await expect(dialog.locator('label:has-text("緯度") + input')).toHaveValue("35.6812");
-  // The details call closes the autocomplete billing session it belongs to.
-  expect(new Set(sessionTokens).size).toBe(1);
-  expect(sessionTokens[0]).not.toBe("");
+  await expect(dialog.locator('label:has-text("経度") + input')).toHaveValue("139.7671");
+  await expect(dialog.getByText("取得:東京都千代田区丸の内一丁目(出典:国土地理院)")).toBeVisible();
 });
 
 test("dropping a pin on the map opens the add form", async ({ page }) => {

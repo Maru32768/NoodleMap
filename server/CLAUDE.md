@@ -48,7 +48,8 @@
   centrally by `installStatusPages`. Don't leak internal exception strings.
 - Auth: enforce per-handler via `SessionService.requireUser`/`requireAdmin` (cookie sessions only)
   or `requireShopEditor` (admin cookie session or 24-hour Bearer API token, strictly scoped to
-  `POST /api/v1/auth/shops`, `PUT /api/v1/auth/shops/{id}`, and Google Places proxy endpoints).
+  `POST /api/v1/auth/shops`, `PUT /api/v1/auth/shops/{id}`, `GET /api/v1/auth/geocode`,
+  and `GET /api/v1/auth/google-places/autocomplete`).
   Sessions and API tokens are opaque tokens hashed in the DB — never JWT sessions. Don't install ForwardedHeaders (trust no proxy).
 - Store UUIDs as lowercase text (`UuidAdapter`).
 - Keep handlers thin; put new code in the package of its domain (`auth`, `shops`, `mealrecords`, `places`, `og`, `db`,

@@ -90,10 +90,10 @@ test("adds the unregistered shop of a photo where it was taken, then imports the
   );
   // The search is biased to the photo; with no Places key the backend answers 503 and the form stays manual.
   const autocomplete = page.waitForRequest("**/api/v1/auth/google-places/autocomplete?*");
-  await add.getByRole("combobox", { name: "Google Place を検索" }).fill("ラーメン");
+  await add.getByRole("combobox", { name: "Google Place IDを検索" }).fill("ラーメン");
   const params = new URL((await autocomplete).url()).searchParams;
   atPhoto(params.get("lat"), params.get("lng"));
-  await expect(add.getByText("Google Place 検索を利用できません。店舗情報はフォームに直接入力できます。")).toBeVisible();
+  await expect(add.getByText("Google Place ID検索を利用できません。Place IDはフォームに直接入力できます。")).toBeVisible();
   await add.locator('label:has-text("店名") + input').fill(name);
   await add.getByRole("button", { name: "追加", exact: true }).click();
   await expect(add).toBeHidden();

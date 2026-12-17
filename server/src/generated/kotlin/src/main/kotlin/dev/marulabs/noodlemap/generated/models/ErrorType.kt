@@ -33,6 +33,8 @@ public enum class ErrorType(
   GOOGLE_PLACES_NOT_CONFIGURED("google_places_not_configured"),
   @SerialName("google_places_failed")
   GOOGLE_PLACES_FAILED("google_places_failed"),
+  @SerialName("geocode_failed")
+  GEOCODE_FAILED("geocode_failed"),
   @SerialName("shop_has_meal_records")
   SHOP_HAS_MEAL_RECORDS("shop_has_meal_records"),
   @SerialName("meal_record_image_limit_reached")

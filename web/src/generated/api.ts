@@ -31,7 +31,7 @@ export interface paths {
         /** @description Lists the admin's active short-lived API tokens. Cookie admin session only. */
         get: operations["listApiTokens"];
         put?: never;
-        /** @description Issues a 24-hour admin API token scoped to shop writes and Google Places lookup. Cookie admin session only. */
+        /** @description Issues a 24-hour admin API token scoped to shop writes, geocoding, and Google Places Place ID lookup. Cookie admin session only. */
         post: operations["createApiToken"];
         delete?: never;
         options?: never;
@@ -51,6 +51,23 @@ export interface paths {
         post?: never;
         /** @description Revokes one of the admin's API tokens. Cookie admin session only. */
         delete: operations["revokeApiToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/geocode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Admin Japanese address geocoding proxy backed by the GSI address search API (accepts admin cookie session or Bearer API token). A blank query returns no candidates. */
+        get: operations["geocodeAddress"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -79,25 +96,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Admin Google Places (New) autocomplete proxy (accepts admin cookie session or Bearer API token). A blank query returns no suggestions. */
+        /** @description Admin Google Places (New) autocomplete proxy used to look up a googlePlaceId (accepts admin cookie session or Bearer API token). A blank query returns no suggestions. */
         get: operations["googlePlacesAutocomplete"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/google-places/details": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Admin Google Places (New) place details proxy (accepts admin cookie session or Bearer API token). */
-        get: operations["googlePlacesDetails"];
         put?: never;
         post?: never;
         delete?: never;
@@ -593,9 +593,26 @@ export interface components {
             apiToken: components["schemas"]["ApiToken"];
         };
         /** @enum {string} */
-        ErrorType: "request_body_too_large" | "request_body_busy" | "request_body_timeout" | "backup_busy" | "invalid_request" | "authentication_required" | "permission_denied" | "google_auth_failed" | "session_creation_failed" | "not_found" | "internal_error" | "google_places_not_configured" | "google_places_failed" | "shop_has_meal_records" | "meal_record_image_limit_reached" | "meal_record_image_processing_busy" | "meal_record_images_storage_unconfigured";
+        ErrorType: "request_body_too_large" | "request_body_busy" | "request_body_timeout" | "backup_busy" | "invalid_request" | "authentication_required" | "permission_denied" | "google_auth_failed" | "session_creation_failed" | "not_found" | "internal_error" | "google_places_not_configured" | "google_places_failed" | "geocode_failed" | "shop_has_meal_records" | "meal_record_image_limit_reached" | "meal_record_image_processing_busy" | "meal_record_images_storage_unconfigured";
         /** @enum {string} */
         FieldErrorType: "required" | "invalid_format" | "out_of_range" | "too_long" | "duplicate" | "unknown";
+        GeocodeCandidate: {
+            /** @description Matched address label returned by the GSI address search API. */
+            title: string;
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lng: number;
+        };
+        /** @description The geocoding API request failed or returned an unusable response. */
+        GeocodeFailedErrorBody: {
+            /** @enum {string} */
+            type: "geocode_failed";
+            message?: string;
+        };
+        GeocodeResponse: {
+            candidates: components["schemas"]["GeocodeCandidate"][];
+        };
         GoogleAuthBadRequestErrorBody: {
             /** @enum {string} */
             type: "invalid_request" | "google_auth_failed";
@@ -792,18 +809,6 @@ export interface components {
             /** @enum {string} */
             type: "permission_denied";
             message?: string;
-        };
-        PlaceDetails: {
-            placeId: string;
-            name: string;
-            /** @description Formatted address without the leading country name and postal code. */
-            address: string;
-            /** Format: double */
-            lat: number;
-            /** Format: double */
-            lng: number;
-            /** @description True when Google reports the place as permanently closed. */
-            closed: boolean;
         };
         PlaceSuggestion: {
             placeId: string;
@@ -1310,6 +1315,73 @@ export interface operations {
             };
         };
     };
+    geocodeAddress: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeocodeResponse"];
+                };
+            };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequestErrorBody"];
+                };
+            };
+            /** @description Access is unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthenticationRequiredErrorBody"];
+                };
+            };
+            /** @description Access is forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedErrorBody"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalErrorBody"];
+                };
+            };
+            /** @description Server error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeocodeFailedErrorBody"];
+                };
+            };
+        };
+    };
     googleAuth: {
         parameters: {
             query?: never;
@@ -1383,8 +1455,8 @@ export interface operations {
         parameters: {
             query: {
                 q: string;
-                /** @description Client-generated token grouping an autocomplete session with its details call for billing. */
-                sessionToken: string;
+                /** @description Optional client-generated session token. */
+                sessionToken?: string;
                 /** @description With lng, biases suggestions toward this point, e.g. where a photo was taken. Ignored alone. */
                 lat?: number;
                 /** @description With lat, biases suggestions toward this point. Ignored alone. */
@@ -1403,84 +1475,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlaceSuggestionsResponse"];
-                };
-            };
-            /** @description The server could not understand the request due to invalid syntax. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvalidRequestErrorBody"];
-                };
-            };
-            /** @description Access is unauthorized. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuthenticationRequiredErrorBody"];
-                };
-            };
-            /** @description Access is forbidden. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PermissionDeniedErrorBody"];
-                };
-            };
-            /** @description Server error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InternalErrorBody"];
-                };
-            };
-            /** @description Server error */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GooglePlacesFailedErrorBody"];
-                };
-            };
-            /** @description Service unavailable. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GooglePlacesNotConfiguredErrorBody"];
-                };
-            };
-        };
-    };
-    googlePlacesDetails: {
-        parameters: {
-            query: {
-                placeId: string;
-                /** @description The token used by the autocomplete session this selection ends. */
-                sessionToken: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The request has succeeded. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlaceDetails"];
                 };
             };
             /** @description The server could not understand the request due to invalid syntax. */

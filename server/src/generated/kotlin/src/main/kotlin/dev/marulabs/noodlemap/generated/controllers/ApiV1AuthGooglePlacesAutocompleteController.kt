@@ -18,8 +18,8 @@ import kotlin.String
 
 public interface ApiV1AuthGooglePlacesAutocompleteController {
   /**
-   * Admin Google Places (New) autocomplete proxy (accepts admin cookie session or Bearer API
-   * token). A blank query returns no suggestions.
+   * Admin Google Places (New) autocomplete proxy used to look up a googlePlaceId (accepts admin
+   * cookie session or Bearer API token). A blank query returns no suggestions.
    *
    * Route is expected to respond with
    * [dev.marulabs.noodlemap.generated.models.PlaceSuggestionsResponse].
@@ -27,8 +27,7 @@ public interface ApiV1AuthGooglePlacesAutocompleteController {
    * the response.
    *
    * @param q 
-   * @param sessionToken Client-generated token grouping an autocomplete session with its details
-   * call for billing.
+   * @param sessionToken Optional client-generated session token.
    * @param lat With lng, biases suggestions toward this point, e.g. where a photo was taken.
    * Ignored alone.
    * @param lng With lat, biases suggestions toward this point. Ignored alone.
@@ -36,7 +35,7 @@ public interface ApiV1AuthGooglePlacesAutocompleteController {
    */
   public suspend fun googlePlacesAutocomplete(
     q: String,
-    sessionToken: String,
+    sessionToken: String?,
     lat: Double?,
     lng: Double?,
     call: TypedApplicationCall<PlaceSuggestionsResponse>,
@@ -47,14 +46,14 @@ public interface ApiV1AuthGooglePlacesAutocompleteController {
      * Mounts all routes for the ApiV1AuthGooglePlacesAutocomplete resource
      *
      * - GET /api/v1/auth/google-places/autocomplete Admin Google Places (New) autocomplete proxy
-     * (accepts admin cookie session or Bearer API token). A blank query returns no suggestions.
+     * used to look up a googlePlaceId (accepts admin cookie session or Bearer API token). A blank
+     * query returns no suggestions.
      */
     public
         fun Route.apiV1AuthGooglePlacesAutocompleteRoutes(controller: ApiV1AuthGooglePlacesAutocompleteController) {
       `get`("/api/v1/auth/google-places/autocomplete") {
         val q = call.request.queryParameters.getTypedOrFail<kotlin.String>("q")
-        val sessionToken =
-            call.request.queryParameters.getTypedOrFail<kotlin.String>("sessionToken")
+        val sessionToken = call.request.queryParameters.getTyped<kotlin.String>("sessionToken")
         val lat = call.request.queryParameters.getTyped<kotlin.Double>("lat")
         val lng = call.request.queryParameters.getTyped<kotlin.Double>("lng")
         controller.googlePlacesAutocomplete(q, sessionToken, lat, lng, TypedApplicationCall(call))

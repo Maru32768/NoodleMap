@@ -13,6 +13,7 @@ import dev.marulabs.noodlemap.db.buildDatabase
 import dev.marulabs.noodlemap.generated.models.AddShopRequest
 import dev.marulabs.noodlemap.generated.models.CategorySlug
 import dev.marulabs.noodlemap.generated.models.UpdateShopRequest
+import dev.marulabs.noodlemap.geocode.GeocodeHandler
 import dev.marulabs.noodlemap.og.OgHandler
 import dev.marulabs.noodlemap.og.R2OgImageStore
 import dev.marulabs.noodlemap.places.PlacesHandler
@@ -114,6 +115,7 @@ fun testApp(
     placesApiKey: String = "",
     // Nothing listens on port 9; tests that reach Google pass a local fake server's URL.
     placesBaseUrl: String = "http://127.0.0.1:9",
+    geocodeBaseUrl: String = "http://127.0.0.1:9",
     ogStore: R2OgImageStore? = null,
     maxPendingBitmapWork: Int = 3,
     ogCoverFailureTtl: Duration = 5.minutes,
@@ -138,6 +140,7 @@ fun testApp(
                 MealRecordHandler(t.db, t.sessions, images),
                 MealRecordImageHandler(t.db, t.sessions, images, bitmapWork, t.config.publicBaseUrl),
                 PlacesHandler(t.sessions, placesApiKey, placesBaseUrl, placesHttp),
+                GeocodeHandler(t.sessions, geocodeBaseUrl, placesHttp),
                 OgHandler(shopHandler, t.config.publicBaseUrl, ogStore, images, bitmapWork, ogCoverFailureTtl),
                 dev.marulabs.noodlemap.backup.BackupHandler(t.sessions, backups),
                 maxPendingJsonBodies,

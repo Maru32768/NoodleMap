@@ -107,9 +107,10 @@ The `admin` project loads that storage state. The `guest` and `guest-mobile`
 projects start signed out. The `api` fixture seeds and reads data through the
 backend HTTP API with the admin cookie.
 
-The E2E backend has no `GOOGLE_PLACES_API_KEY`, so the add form's Google Place
-search shows its "not available" fallback once you type; tests that need results
-stub the backend `/api/v1/auth/google-places/*` endpoints with `page.route`.
+The E2E backend has no `GOOGLE_PLACES_API_KEY`, so the add form's Google Place ID
+search shows its "not available" fallback once you type; tests that need Place ID or
+GSI geocoding results stub `/api/v1/auth/google-places/autocomplete` and
+`/api/v1/auth/geocode` with `page.route`.
 
 ## Writing tests
 

@@ -10,7 +10,9 @@ import {
   CATEGORY_OPTIONS,
   CategorySlug,
 } from "@/features/categories/categories.ts";
+import { AddressGeocodeControl } from "@/features/map/address-geocode-control.tsx";
 import { CategoryIcon } from "@/features/map/category-icon.tsx";
+import type { GeocodeCandidate } from "@/features/map/geocode.ts";
 import { MealRecordEditor } from "@/features/meal-records/meal-record-editor.tsx";
 import { mealRecordInputProps } from "@/features/meal-records/meal-record-input-props.ts";
 import {
@@ -374,6 +376,15 @@ export function ShopEditModal({
   ) => {
     setDraft((d) => ({ ...d, [k]: v }));
     clearErrors(["temporaryClosure"]);
+  };
+
+  const handleGeocodeApply = (candidate: GeocodeCandidate) => {
+    clearErrors(["lat", "lng"]);
+    setDraft((d) => ({
+      ...d,
+      lat: candidate.lat,
+      lng: candidate.lng,
+    }));
   };
 
   const draftTagIds = draft.tagIds;
@@ -755,6 +766,10 @@ export function ShopEditModal({
                   <FormInput
                     value={draft.address}
                     onChange={(v) => set("address", v)}
+                  />
+                  <AddressGeocodeControl
+                    address={draft.address}
+                    onApply={handleGeocodeApply}
                   />
                 </FormField>
                 <FormField

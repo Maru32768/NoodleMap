@@ -36,6 +36,11 @@ test('MCP server exposes shop-only tools, patches closedAt and businessHours, an
       requests.push({ method: init.method, path: parsed.pathname, auth: init.headers.Authorization, body: init.body });
       if (init.method === 'GET' && parsed.pathname === '/api/v1/shops') return Response.json({ shops });
       if (init.method === 'GET' && parsed.pathname === '/api/v1/tags') return Response.json({ tags: TAGS });
+      if (init.method === 'GET' && parsed.pathname === '/api/v1/auth/geocode') {
+        return Response.json({
+          candidates: [{ title: '東京都杉並区和田三丁目60番10号', lat: 35.6975, lng: 139.6602 }],
+        });
+      }
       if (init.method === 'PUT' && parsed.pathname === `/api/v1/auth/shops/${SHOP_ID}`) {
         const body = JSON.parse(init.body);
         shops[0] = { ...shops[0], ...body, tags: TAGS.filter((t) => body.tagIds.includes(t.id)) };
@@ -53,7 +58,12 @@ test('MCP server exposes shop-only tools, patches closedAt and businessHours, an
   try {
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name).sort();
-    assert.deepEqual(names, ['add_shop', 'get_place_details', 'get_shop', 'list_tags', 'patch_shop', 'search_places', 'search_shops']);
+    assert.deepEqual(names, ['add_shop', 'geocode_address', 'get_shop', 'list_tags', 'patch_shop', 'search_places', 'search_shops']);
+
+    const geocodeRes = await client.callTool({ name: 'geocode_address', arguments: { address: '東京都杉並区和田3-60-10' } });
+    assert.equal(geocodeRes.isError, undefined);
+    const geocodeData = JSON.parse(geocodeRes.content[0].text);
+    assert.equal(geocodeData.candidates[0].lat, 35.6975);
 
     const searchRes = await client.callTool({ name: 'search_shops', arguments: { query: '蒼翔' } });
     const searchData = JSON.parse(searchRes.content[0].text);

@@ -1017,3 +1017,38 @@ describe("ShopEditModal long-press copy", () => {
     expect(writeText).not.toHaveBeenCalled();
   });
 });
+
+describe("ShopEditModal geocode", () => {
+  it("updates coordinates from GSI geocode and sends them on save", async () => {
+    const { requests } = await renderEditor(
+      makeShop({ address: "東京都渋谷区道玄坂1-1-1", lat: 35.65, lng: 139.69 }),
+    );
+    server.use(
+      http.get("/api/v1/auth/geocode", () =>
+        HttpResponse.json({
+          candidates: [
+            {
+              title: "東京都渋谷区道玄坂一丁目1番1号",
+              lat: 35.6581,
+              lng: 139.7002,
+            },
+          ],
+        }),
+      ),
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "住所から座標を取得" }),
+    );
+    expect(
+      await screen.findByText(
+        "取得:東京都渋谷区道玄坂一丁目1番1号(出典:国土地理院)",
+      ),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].lat).toBe(35.6581);
+    expect(requests[0].lng).toBe(139.7002);
+  });
+});

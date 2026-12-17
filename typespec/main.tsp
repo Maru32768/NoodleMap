@@ -24,6 +24,7 @@ union ErrorType {
   "internal_error",
   "google_places_not_configured",
   "google_places_failed",
+  "geocode_failed",
   "shop_has_meal_records",
   "meal_record_image_limit_reached",
   "meal_record_image_processing_busy",
@@ -279,6 +280,12 @@ model GooglePlacesFailedErrorBody {
   message?: string;
 }
 
+@doc("The geocoding API request failed or returned an unusable response.")
+model GeocodeFailedErrorBody {
+  type: "geocode_failed";
+  message?: string;
+}
+
 alias ErrorBody =
   RequestBodyTooLargeErrorBody |
   RequestBodyBusyErrorBody |
@@ -301,7 +308,8 @@ alias ErrorBody =
   MealRecordImagesStorageUnconfiguredErrorBody |
   InternalErrorBody |
   GooglePlacesNotConfiguredErrorBody |
-  GooglePlacesFailedErrorBody;
+  GooglePlacesFailedErrorBody |
+  GeocodeFailedErrorBody;
 
 model BadRequestResponse<TError> {
   @statusCode statusCode: 400;
@@ -854,18 +862,16 @@ model PlaceSuggestionsResponse {
   suggestions: PlaceSuggestion[];
 }
 
-model PlaceDetails {
-  placeId: string;
-  name: string;
-
-  @doc("Formatted address without the leading country name and postal code.")
-  address: string;
+model GeocodeCandidate {
+  @doc("Matched address label returned by the GSI address search API.")
+  title: string;
 
   lat: float64;
   lng: float64;
+}
 
-  @doc("True when Google reports the place as permanently closed.")
-  closed: boolean;
+model GeocodeResponse {
+  candidates: GeocodeCandidate[];
 }
 
 @get
@@ -915,7 +921,7 @@ op revokeOtherSessions(): OkEmptyResponse | UnauthorizedResponse<AuthenticationR
 @route("/auth/api-tokens")
 op listApiTokens(): OkResponse<ApiTokensResponse> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
-@doc("Issues a 24-hour admin API token scoped to shop writes and Google Places lookup. Cookie admin session only.")
+@doc("Issues a 24-hour admin API token scoped to shop writes, geocoding, and Google Places Place ID lookup. Cookie admin session only.")
 @post
 @route("/auth/api-tokens")
 op createApiToken(
@@ -1047,16 +1053,16 @@ op deleteMealRecordImage(
   @path imageId: uuid,
 ): NoContentResponse | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
-@doc("Admin Google Places (New) autocomplete proxy (accepts admin cookie session or Bearer API token). A blank query returns no suggestions.")
+@doc("Admin Google Places (New) autocomplete proxy used to look up a googlePlaceId (accepts admin cookie session or Bearer API token). A blank query returns no suggestions.")
 @get
 @route("/auth/google-places/autocomplete")
 op googlePlacesAutocomplete(
   @query q: string,
-  @doc("Client-generated token grouping an autocomplete session with its details call for billing.")
+  @doc("Optional client-generated session token.")
   @maxLength(36)
   @pattern("^[A-Za-z0-9_-]{1,36}$")
   @query
-  sessionToken: string,
+  sessionToken?: string,
   @doc("With lng, biases suggestions toward this point, e.g. where a photo was taken. Ignored alone.")
   @minValue(-90)
   @maxValue(90)
@@ -1069,14 +1075,9 @@ op googlePlacesAutocomplete(
   lng?: float64,
 ): OkResponse<PlaceSuggestionsResponse> | BadRequestResponse<InvalidRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody> | BadGatewayResponse<GooglePlacesFailedErrorBody> | ServiceUnavailableResponse<GooglePlacesNotConfiguredErrorBody>;
 
-@doc("Admin Google Places (New) place details proxy (accepts admin cookie session or Bearer API token).")
+@doc("Admin Japanese address geocoding proxy backed by the GSI address search API (accepts admin cookie session or Bearer API token). A blank query returns no candidates.")
 @get
-@route("/auth/google-places/details")
-op googlePlacesDetails(
-  @query placeId: string,
-  @doc("The token used by the autocomplete session this selection ends.")
-  @maxLength(36)
-  @pattern("^[A-Za-z0-9_-]{1,36}$")
-  @query
-  sessionToken: string,
-): OkResponse<PlaceDetails> | BadRequestResponse<InvalidRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody> | BadGatewayResponse<GooglePlacesFailedErrorBody> | ServiceUnavailableResponse<GooglePlacesNotConfiguredErrorBody>;
+@route("/auth/geocode")
+op geocodeAddress(
+  @query q: string,
+): OkResponse<GeocodeResponse> | BadRequestResponse<InvalidRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody> | BadGatewayResponse<GeocodeFailedErrorBody>;

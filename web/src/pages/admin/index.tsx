@@ -493,10 +493,10 @@ export default function AdminPage() {
                       fontWeight="600"
                       color="nm.ink"
                     >
-                      Googleで検索して追加
+                      フォームから追加
                     </Box>
                     <Box as="span" fontSize="11px" color="nm.inkMuted">
-                      Google Placeから自動入力
+                      住所入力やPlace ID検索で追加
                     </Box>
                   </Box>
                 </Button>

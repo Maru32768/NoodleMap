@@ -237,6 +237,7 @@ const errorTypeRecord: Record<ErrorType, true> = {
   internal_error: true,
   google_places_not_configured: true,
   google_places_failed: true,
+  geocode_failed: true,
   shop_has_meal_records: true,
   meal_record_image_limit_reached: true,
   meal_record_image_processing_busy: true,

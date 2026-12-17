@@ -20,9 +20,9 @@ import dev.marulabs.noodlemap.db.buildDataSource
 import dev.marulabs.noodlemap.db.buildDatabase
 import dev.marulabs.noodlemap.errors.installStatusPages
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthApiTokensController.Companion.apiV1AuthApiTokensRoutes
+import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthGeocodeController.Companion.apiV1AuthGeocodeRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthGoogleController.Companion.apiV1AuthGoogleRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthGooglePlacesAutocompleteController.Companion.apiV1AuthGooglePlacesAutocompleteRoutes
-import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthGooglePlacesDetailsController.Companion.apiV1AuthGooglePlacesDetailsRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthLogoutController.Companion.apiV1AuthLogoutRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMeController.Companion.apiV1AuthMeRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthSessionsController.Companion.apiV1AuthSessionsRoutes
@@ -45,6 +45,7 @@ import dev.marulabs.noodlemap.http.installRequestBodyLimits
 import dev.marulabs.noodlemap.backup.BackupService
 import dev.marulabs.noodlemap.backup.BackupHandler
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthAdminBackupsController.Companion.apiV1AuthAdminBackupsRoutes
+import dev.marulabs.noodlemap.geocode.GeocodeHandler
 import dev.marulabs.noodlemap.jobs.startBackgroundJobs
 import dev.marulabs.noodlemap.og.OgHandler
 import dev.marulabs.noodlemap.og.R2OgImageStore
@@ -83,6 +84,7 @@ fun Application.module(config: Config) {
     val mealRecordHandler = MealRecordHandler(db, sessions, mealRecordImageStore)
     val mealRecordImageHandler = MealRecordImageHandler(db, sessions, mealRecordImageStore, bitmapWork, config.publicBaseUrl)
     val placesHandler = PlacesHandler(sessions, config.googlePlacesApiKey)
+    val geocodeHandler = GeocodeHandler(sessions)
     val ogStore = config.ogR2?.let(::R2OgImageStore)
     ogStore?.let { store -> monitor.subscribe(ApplicationStopped) { store.close() } }
     val ogHandler = OgHandler(shopHandler, config.publicBaseUrl, ogStore, mealRecordImageStore, bitmapWork)
@@ -90,7 +92,7 @@ fun Application.module(config: Config) {
     val backups = BackupService(dataSource, config.backup)
     monitor.subscribe(ApplicationStopped) { backups.close() }
     startBackgroundJobs(sessions, backups)
-    installApp(authHandler, shopHandler, mealRecordHandler, mealRecordImageHandler, placesHandler, ogHandler, BackupHandler(sessions, backups))
+    installApp(authHandler, shopHandler, mealRecordHandler, mealRecordImageHandler, placesHandler, geocodeHandler, ogHandler, BackupHandler(sessions, backups))
 }
 
 /** Installs plugins and routes. Separated from [module] so tests can wire test handlers. */
@@ -100,6 +102,7 @@ fun Application.installApp(
     mealRecordHandler: MealRecordHandler,
     mealRecordImageHandler: MealRecordImageHandler,
     placesHandler: PlacesHandler,
+    geocodeHandler: GeocodeHandler,
     ogHandler: OgHandler,
     backupHandler: BackupHandler,
     maxPendingJsonBodies: Int = 8,
@@ -146,7 +149,7 @@ fun Application.installApp(
         apiV1AuthApiTokensRoutes(authHandler)
 
         apiV1AuthGooglePlacesAutocompleteRoutes(placesHandler)
-        apiV1AuthGooglePlacesDetailsRoutes(placesHandler)
+        apiV1AuthGeocodeRoutes(geocodeHandler)
 
         // Plain routes, not TypeSpec: they answer HTML/PNG/redirects for crawlers, not a JSON API the web client calls.
         ogRoutes(ogHandler)

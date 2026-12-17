@@ -1,6 +1,6 @@
 package dev.marulabs.noodlemap.generated.controllers
 
-import dev.marulabs.noodlemap.generated.models.PlaceDetails
+import dev.marulabs.noodlemap.generated.models.GeocodeResponse
 import io.ktor.http.Headers
 import io.ktor.http.Parameters
 import io.ktor.server.application.call
@@ -15,39 +15,32 @@ import io.ktor.util.reflect.typeInfo
 import kotlin.Any
 import kotlin.String
 
-public interface ApiV1AuthGooglePlacesDetailsController {
+public interface ApiV1AuthGeocodeController {
   /**
-   * Admin Google Places (New) place details proxy (accepts admin cookie session or Bearer API
-   * token).
+   * Admin Japanese address geocoding proxy backed by the GSI address search API (accepts admin
+   * cookie session or Bearer API token). A blank query returns no candidates.
    *
-   * Route is expected to respond with [dev.marulabs.noodlemap.generated.models.PlaceDetails].
+   * Route is expected to respond with [dev.marulabs.noodlemap.generated.models.GeocodeResponse].
    * Use [dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall.respondTyped] to send
    * the response.
    *
-   * @param placeId 
-   * @param sessionToken The token used by the autocomplete session this selection ends.
+   * @param q 
    * @param call Decorated ApplicationCall with additional typed respond methods
    */
-  public suspend fun googlePlacesDetails(
-    placeId: String,
-    sessionToken: String,
-    call: TypedApplicationCall<PlaceDetails>,
-  )
+  public suspend fun geocodeAddress(q: String, call: TypedApplicationCall<GeocodeResponse>)
 
   public companion object {
     /**
-     * Mounts all routes for the ApiV1AuthGooglePlacesDetails resource
+     * Mounts all routes for the ApiV1AuthGeocode resource
      *
-     * - GET /api/v1/auth/google-places/details Admin Google Places (New) place details proxy
-     * (accepts admin cookie session or Bearer API token).
+     * - GET /api/v1/auth/geocode Admin Japanese address geocoding proxy backed by the GSI address
+     * search API (accepts admin cookie session or Bearer API token). A blank query returns no
+     * candidates.
      */
-    public
-        fun Route.apiV1AuthGooglePlacesDetailsRoutes(controller: ApiV1AuthGooglePlacesDetailsController) {
-      `get`("/api/v1/auth/google-places/details") {
-        val placeId = call.request.queryParameters.getTypedOrFail<kotlin.String>("placeId")
-        val sessionToken =
-            call.request.queryParameters.getTypedOrFail<kotlin.String>("sessionToken")
-        controller.googlePlacesDetails(placeId, sessionToken, TypedApplicationCall(call))
+    public fun Route.apiV1AuthGeocodeRoutes(controller: ApiV1AuthGeocodeController) {
+      `get`("/api/v1/auth/geocode") {
+        val q = call.request.queryParameters.getTypedOrFail<kotlin.String>("q")
+        controller.geocodeAddress(q, TypedApplicationCall(call))
       }
     }
 

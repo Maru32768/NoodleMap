@@ -74,7 +74,7 @@ paths:
                 $ref: '#/components/schemas/InternalErrorBody'
     post:
       operationId: createApiToken
-      description: Issues a 24-hour admin API token scoped to shop writes and Google Places lookup. Cookie admin session only.
+      description: Issues a 24-hour admin API token scoped to shop writes, geocoding, and Google Places Place ID lookup. Cookie admin session only.
       parameters: []
       responses:
         '200':
@@ -168,6 +168,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InternalErrorBody'
+  /api/v1/auth/geocode:
+    get:
+      operationId: geocodeAddress
+      description: Admin Japanese address geocoding proxy backed by the GSI address search API (accepts admin cookie session or Bearer API token). A blank query returns no candidates.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+          explode: false
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeocodeResponse'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvalidRequestErrorBody'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
+        '502':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeocodeFailedErrorBody'
   /api/v1/auth/google:
     post:
       operationId: googleAuth
@@ -218,7 +266,7 @@ paths:
   /api/v1/auth/google-places/autocomplete:
     get:
       operationId: googlePlacesAutocomplete
-      description: Admin Google Places (New) autocomplete proxy (accepts admin cookie session or Bearer API token). A blank query returns no suggestions.
+      description: Admin Google Places (New) autocomplete proxy used to look up a googlePlaceId (accepts admin cookie session or Bearer API token). A blank query returns no suggestions.
       parameters:
         - name: q
           in: query
@@ -228,8 +276,8 @@ paths:
           explode: false
         - name: sessionToken
           in: query
-          required: true
-          description: Client-generated token grouping an autocomplete session with its details call for billing.
+          required: false
+          description: Optional client-generated session token.
           schema:
             type: string
             pattern: ^[A-Za-z0-9_-]{1,36}$
@@ -262,69 +310,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlaceSuggestionsResponse'
-        '400':
-          description: The server could not understand the request due to invalid syntax.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InvalidRequestErrorBody'
-        '401':
-          description: Access is unauthorized.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
-        '403':
-          description: Access is forbidden.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PermissionDeniedErrorBody'
-        '500':
-          description: Server error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InternalErrorBody'
-        '502':
-          description: Server error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GooglePlacesFailedErrorBody'
-        '503':
-          description: Service unavailable.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GooglePlacesNotConfiguredErrorBody'
-  /api/v1/auth/google-places/details:
-    get:
-      operationId: googlePlacesDetails
-      description: Admin Google Places (New) place details proxy (accepts admin cookie session or Bearer API token).
-      parameters:
-        - name: placeId
-          in: query
-          required: true
-          schema:
-            type: string
-          explode: false
-        - name: sessionToken
-          in: query
-          required: true
-          description: The token used by the autocomplete session this selection ends.
-          schema:
-            type: string
-            pattern: ^[A-Za-z0-9_-]{1,36}$
-            maxLength: 36
-          explode: false
-      responses:
-        '200':
-          description: The request has succeeded.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PlaceDetails'
         '400':
           description: The server could not understand the request due to invalid syntax.
           content:
@@ -1716,6 +1701,7 @@ components:
         - internal_error
         - google_places_not_configured
         - google_places_failed
+        - geocode_failed
         - shop_has_meal_records
         - meal_record_image_limit_reached
         - meal_record_image_processing_busy
@@ -1729,6 +1715,43 @@ components:
         - too_long
         - duplicate
         - unknown
+    GeocodeCandidate:
+      type: object
+      required:
+        - title
+        - lat
+        - lng
+      properties:
+        title:
+          type: string
+          description: Matched address label returned by the GSI address search API.
+        lat:
+          type: number
+          format: double
+        lng:
+          type: number
+          format: double
+    GeocodeFailedErrorBody:
+      type: object
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          enum:
+            - geocode_failed
+        message:
+          type: string
+      description: The geocoding API request failed or returned an unusable response.
+    GeocodeResponse:
+      type: object
+      required:
+        - candidates
+      properties:
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/GeocodeCandidate'
     GoogleAuthBadRequestErrorBody:
       type: object
       required:
@@ -2127,32 +2150,6 @@ components:
             - permission_denied
         message:
           type: string
-    PlaceDetails:
-      type: object
-      required:
-        - placeId
-        - name
-        - address
-        - lat
-        - lng
-        - closed
-      properties:
-        placeId:
-          type: string
-        name:
-          type: string
-        address:
-          type: string
-          description: Formatted address without the leading country name and postal code.
-        lat:
-          type: number
-          format: double
-        lng:
-          type: number
-          format: double
-        closed:
-          type: boolean
-          description: True when Google reports the place as permanently closed.
     PlaceSuggestion:
       type: object
       required:
