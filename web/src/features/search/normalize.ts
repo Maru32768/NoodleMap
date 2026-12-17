@@ -15,6 +15,23 @@ export interface SearchableShopFields {
   readonly tags: readonly { readonly label: string }[];
 }
 
+const searchFieldsCache = new WeakMap<
+  SearchableShopFields,
+  readonly string[]
+>();
+
+export function getShopSearchFields(
+  shop: SearchableShopFields,
+): readonly string[] {
+  const cached = searchFieldsCache.get(shop);
+  if (cached) {
+    return cached;
+  }
+  const fields = buildShopSearchFields(shop);
+  searchFieldsCache.set(shop, fields);
+  return fields;
+}
+
 export function buildShopSearchFields(
   shop: SearchableShopFields,
 ): readonly string[] {

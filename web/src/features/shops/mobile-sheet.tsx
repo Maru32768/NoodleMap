@@ -2,7 +2,6 @@ import { CategoryBadge } from "@/components/category-badge.tsx";
 import { ShopThumb } from "@/components/shop-thumb.tsx";
 import { CloseButton } from "@/components/ui/close-button.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
-import { ShopMealRecordHistory } from "@/features/meal-records/shop-meal-record-history.tsx";
 import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
 import { stationLabel } from "@/features/search/utils.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
@@ -25,7 +24,9 @@ import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Box } from "@chakra-ui/react";
 import {
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -35,6 +36,12 @@ import {
 } from "react";
 import { Sheet, type SheetRef } from "react-modal-sheet";
 import { Virtuoso } from "react-virtuoso";
+
+const LazyShopMealRecordHistory = lazy(() =>
+  import("@/features/meal-records/shop-meal-record-history.tsx").then((m) => ({
+    default: m.ShopMealRecordHistory,
+  })),
+);
 
 export interface MobileSheetProps {
   /** Kept mounted but hidden behind another page, so it keeps its height. */
@@ -527,7 +534,9 @@ export const MobileSheet = memo(function MobileSheet({
 
                 {shop.eaten && (
                   <Box mt="1rem">
-                    <ShopMealRecordHistory shopId={shop.id} />
+                    <Suspense fallback={null}>
+                      <LazyShopMealRecordHistory shopId={shop.id} />
+                    </Suspense>
                   </Box>
                 )}
 

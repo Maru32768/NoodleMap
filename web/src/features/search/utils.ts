@@ -1,6 +1,6 @@
 import { distanceM } from "@/features/photo-import/matching.ts";
 import {
-  buildShopSearchFields,
+  getShopSearchFields,
   normalizeForSearch,
 } from "@/features/search/normalize.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
@@ -184,7 +184,7 @@ export function createQueryMatcher(query: string): (shop: Shop) => boolean {
     return () => true;
   }
   return (shop) => {
-    const fields = shop.searchFields ?? buildShopSearchFields(shop);
+    const fields = getShopSearchFields(shop);
     return tokens.every((token) =>
       fields.some((field) => field.includes(token)),
     );

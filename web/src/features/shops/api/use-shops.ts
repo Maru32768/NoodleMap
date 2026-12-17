@@ -1,4 +1,3 @@
-import { buildShopSearchFields } from "@/features/search/normalize.ts";
 import type {
   ShopClosureStatus,
   ShopEatenStatus,
@@ -46,11 +45,10 @@ export type Shop = ApiShop & {
   readonly eatenStatus: ShopEatenStatus;
   readonly systemTagSlugs: readonly SystemTagSlug[];
   readonly displaySystemTags: readonly SystemTagDef[];
-  readonly searchFields: readonly string[];
 };
 
-// Attaches the cached parsed dates, status tags, and pre-normalized search
-// fields. Run wherever a raw API shop enters the SWR cache.
+// Attaches the cached parsed dates and status tags. Run wherever a raw API
+// shop enters the SWR cache.
 export function decorateShop(shop: ApiShop, now: Dayjs = dayjs()): Shop {
   const datedShop = {
     ...shop,
@@ -74,7 +72,6 @@ export function decorateShop(shop: ApiShop, now: Dayjs = dayjs()): Shop {
     eatenStatus,
     systemTagSlugs,
     displaySystemTags,
-    searchFields: buildShopSearchFields(shop),
   };
 }
 export type Tag = components["schemas"]["Tag"];

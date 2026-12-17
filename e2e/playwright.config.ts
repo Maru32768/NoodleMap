@@ -61,6 +61,16 @@ export default defineConfig({
       },
       dependencies: ["setup"],
     },
+    ...(process.env.E2E_WEB_DEV === "1"
+      ? [
+          {
+            name: "perf",
+            testMatch: /perf\/.*\.spec\.ts/,
+            use: { ...devices["Desktop Chrome"] },
+            dependencies: ["setup"],
+          },
+        ]
+      : []),
   ],
   webServer: [
     {

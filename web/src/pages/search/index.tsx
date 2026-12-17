@@ -19,9 +19,6 @@ import { restoresSearchCamera } from "@/features/meal-records/record-navigation.
 import { useSearchState } from "@/features/search/use-search-state.ts";
 import { filterShops, sortShops } from "@/features/search/utils.ts";
 import { useShops } from "@/features/shops/api/use-shops.ts";
-import { DetailPanel } from "@/features/shops/detail-panel.tsx";
-import { MobileSheet } from "@/features/shops/mobile-sheet.tsx";
-import { ShopFilters, Sidebar } from "@/features/shops/sidebar.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { SHOP_PARAM } from "@/utils/path.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
@@ -45,6 +42,24 @@ import {
 
 const LazyMap = lazy(() =>
   import("@/features/map/map.tsx").then((m) => ({ default: m.Map })),
+);
+const LazySidebar = lazy(() =>
+  import("@/features/shops/sidebar.tsx").then((m) => ({ default: m.Sidebar })),
+);
+const LazyShopFilters = lazy(() =>
+  import("@/features/shops/sidebar.tsx").then((m) => ({
+    default: m.ShopFilters,
+  })),
+);
+const LazyDetailPanel = lazy(() =>
+  import("@/features/shops/detail-panel.tsx").then((m) => ({
+    default: m.DetailPanel,
+  })),
+);
+const LazyMobileSheet = lazy(() =>
+  import("@/features/shops/mobile-sheet.tsx").then((m) => ({
+    default: m.MobileSheet,
+  })),
 );
 const LazyShopEditModal = lazy(() =>
   import("@/features/shops/shop-edit-modal.tsx").then((m) => ({
@@ -527,16 +542,18 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     >
       {/* Sidebar (desktop) */}
       {isPc && (
-        <Sidebar
-          allShops={shops}
-          sortedShops={sortedShops}
-          query={query}
-          onQueryChange={handleQueryChange}
-          filters={filters}
-          onFilterChange={handleFilterChange}
-          selectedId={selectedId}
-          onSelect={handleSelect}
-        />
+        <Suspense fallback={null}>
+          <LazySidebar
+            allShops={shops}
+            sortedShops={sortedShops}
+            query={query}
+            onQueryChange={handleQueryChange}
+            filters={filters}
+            onFilterChange={handleFilterChange}
+            selectedId={selectedId}
+            onSelect={handleSelect}
+          />
+        </Suspense>
       )}
 
       {/* Map column */}
@@ -564,24 +581,28 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
 
         {/* Desktop detail panel */}
         {isPc && selectedShop && (
-          <DetailPanel
-            shop={selectedShop}
-            onAdminEdit={handleEditOpen}
-            onClose={handleClose}
-          />
+          <Suspense fallback={null}>
+            <LazyDetailPanel
+              shop={selectedShop}
+              onAdminEdit={handleEditOpen}
+              onClose={handleClose}
+            />
+          </Suspense>
         )}
       </Box>
 
       {/* Mobile bottom sheet */}
       {!isPc && (
-        <MobileSheet
-          hidden={!active}
-          shop={selectedShop}
-          sortedShops={sortedShops}
-          onAdminEdit={handleEditOpen}
-          onSelect={handleSelect}
-          onClose={handleClose}
-        />
+        <Suspense fallback={null}>
+          <LazyMobileSheet
+            hidden={!active}
+            shop={selectedShop}
+            sortedShops={sortedShops}
+            onAdminEdit={handleEditOpen}
+            onSelect={handleSelect}
+            onClose={handleClose}
+          />
+        </Suspense>
       )}
 
       {!isPc && (
@@ -599,10 +620,12 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             </DrawerHeader>
             <DrawerCloseTrigger />
             <DrawerBody px="0">
-              <ShopFilters
-                filters={filters}
-                onFilterChange={handleFilterChange}
-              />
+              <Suspense fallback={null}>
+                <LazyShopFilters
+                  filters={filters}
+                  onFilterChange={handleFilterChange}
+                />
+              </Suspense>
             </DrawerBody>
           </DrawerContent>
         </DrawerRoot>

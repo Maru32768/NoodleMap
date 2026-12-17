@@ -3,7 +3,6 @@ import { CloseButton } from "@/components/ui/close-button.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { CategorySlug } from "@/features/categories/categories.ts";
 import { CategoryIcon } from "@/features/map/category-icon.tsx";
-import { ShopMealRecordHistory } from "@/features/meal-records/shop-meal-record-history.tsx";
 import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
 import { stationLabel } from "@/features/search/utils.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
@@ -24,7 +23,13 @@ import {
 import { SystemTagChips, TagChips } from "@/features/shops/tag-chips.tsx";
 import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
 import { Box, Image } from "@chakra-ui/react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useState } from "react";
+
+const LazyShopMealRecordHistory = lazy(() =>
+  import("@/features/meal-records/shop-meal-record-history.tsx").then((m) => ({
+    default: m.ShopMealRecordHistory,
+  })),
+);
 
 // The hero badge shows meal record status only; lifecycle/new are shown as system tag
 // chips in the body.
@@ -362,7 +367,9 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
 
         {shop.eaten && (
           <Box mt="1.375rem">
-            <ShopMealRecordHistory shopId={shop.id} />
+            <Suspense fallback={null}>
+              <LazyShopMealRecordHistory shopId={shop.id} />
+            </Suspense>
           </Box>
         )}
       </Box>

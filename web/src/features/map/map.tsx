@@ -399,6 +399,15 @@ async function loadGlyphImage(svg: string): Promise<HTMLImageElement> {
   return img;
 }
 
+const SHOPS_SOURCE_UPDATE_DEBOUNCE_MS = 150;
+const PIN_IMAGE_BATCH_SIZE = 6;
+
+function yieldToMain(): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, 0);
+  });
+}
+
 let cachedPinImagesPromise: Promise<globalThis.Map<string, ImageData>> | null =
   null;
 
@@ -424,6 +433,7 @@ function getPinImages(): Promise<globalThis.Map<string, ImageData>> {
 
       const { canvas, ctx } = createPinCanvas();
       const images = new globalThis.Map<string, ImageData>();
+      let drawn = 0;
 
       for (const state of ["closed", "eaten", "wish"] as const) {
         for (const catType of ["ramen", "udon"]) {
@@ -444,6 +454,10 @@ function getPinImages(): Promise<globalThis.Map<string, ImageData>> {
                   glyphImage,
                 ),
               );
+              drawn++;
+              if (drawn % PIN_IMAGE_BATCH_SIZE === 0) {
+                await yieldToMain();
+              }
             }
           }
         }
@@ -612,12 +626,12 @@ function createPendingMapHandle(
   };
 }
 
-function addShopLayers(map: MapLibreMap) {
+function addShopLayers(map: MapLibreMap, initialSelectedId: string | null) {
   map.addLayer({
     id: SHOP_SELECTED_LAYER_ID,
     type: "circle",
     source: SHOPS_SOURCE_ID,
-    filter: ["==", ["get", "id"], ""],
+    filter: ["==", ["get", "id"], initialSelectedId ?? ""],
     paint: {
       "circle-color": "rgba(181,74,60,0.18)",
       "circle-radius": 23,
@@ -799,10 +813,10 @@ export const Map = memo(
     const onLocationTrackingModeChangeEvent = (mode: LocationTrackingMode) => {
       handlersRef.current.onLocationTrackingModeChange?.(mode);
     };
-    const geoJsonData = useMemo(() => {
-      return toGeoJson(shops);
-    }, [shops]);
-    const dataRef = useRef(geoJsonData);
+    const shopsRef = useRef(shops);
+    const selectedIdRef = useRef(selectedId);
+    const shopsSourceReadyRef = useRef(false);
+    const appliedShopCountRef = useRef(0);
     const draftGeoJsonData = useMemo(() => {
       return toDraftGeoJson(draftLatLng ?? null);
     }, [draftLatLng]);
@@ -821,7 +835,8 @@ export const Map = memo(
         onMapClick,
         onLocationTrackingModeChange,
       };
-      dataRef.current = geoJsonData;
+      shopsRef.current = shops;
+      selectedIdRef.current = selectedId;
       draftDataRef.current = draftGeoJsonData;
       userLocationDataRef.current = userLocationGeoJsonData;
     });
@@ -998,10 +1013,13 @@ export const Map = memo(
           if (disposed || mapRef.current !== map) {
             return;
           }
+          const initialShops = shopsRef.current;
           map.addSource(SHOPS_SOURCE_ID, {
             type: "geojson",
-            data: dataRef.current,
+            data: toGeoJson(initialShops),
           });
+          shopsSourceReadyRef.current = true;
+          appliedShopCountRef.current = initialShops.length;
           map.addSource(DRAFT_SOURCE_ID, {
             type: "geojson",
             data: draftDataRef.current,
@@ -1010,7 +1028,7 @@ export const Map = memo(
             type: "geojson",
             data: userLocationDataRef.current,
           });
-          addShopLayers(map);
+          addShopLayers(map, selectedIdRef.current);
           addDraftLayer(map);
           addUserLocationLayers(map);
           map.on("click", SHOP_PINS_LAYER_ID, handleShopClick);
@@ -1043,6 +1061,8 @@ export const Map = memo(
         map.remove();
         mapRef.current = null;
         handleRef.current = null;
+        shopsSourceReadyRef.current = false;
+        appliedShopCountRef.current = 0;
       };
     }, []);
 
@@ -1076,11 +1096,25 @@ export const Map = memo(
     }, [coords]);
 
     useEffect(() => {
-      const source = mapRef.current?.getSource(SHOPS_SOURCE_ID);
-      if (source instanceof GeoJSONSource) {
-        source.setData(geoJsonData);
+      if (!shopsSourceReadyRef.current) {
+        return;
       }
-    }, [geoJsonData]);
+      const apply = () => {
+        const source = mapRef.current?.getSource(SHOPS_SOURCE_ID);
+        if (source instanceof GeoJSONSource) {
+          source.setData(toGeoJson(shops));
+          appliedShopCountRef.current = shops.length;
+        }
+      };
+      // Populate pins immediately on first load; coalesce rapid typing/filter
+      // updates so MapLibre's worker does not stall the main thread per keystroke.
+      if (appliedShopCountRef.current === 0 && shops.length > 0) {
+        apply();
+        return;
+      }
+      const timer = window.setTimeout(apply, SHOPS_SOURCE_UPDATE_DEBOUNCE_MS);
+      return () => window.clearTimeout(timer);
+    }, [shops]);
 
     useEffect(() => {
       const source = mapRef.current?.getSource(DRAFT_SOURCE_ID);

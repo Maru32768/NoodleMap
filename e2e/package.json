@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:render-counts": "node -e \"process.env.E2E_WEB_DEV='1'; import('node:child_process').then(({execFileSync}) => execFileSync(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['playwright', 'test', '--project=perf'], { stdio: 'inherit', shell: process.platform === 'win32' }))\"",
     "test:ui": "playwright test --ui",
     "report": "playwright show-report"
   },
