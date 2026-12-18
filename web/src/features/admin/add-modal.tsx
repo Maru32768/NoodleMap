@@ -153,9 +153,6 @@ export function AddModal({
   initialLatLng,
   PlaceFinder = GooglePlaceFinder,
 }: AddModalProps) {
-  const [placeSelection, setPlaceSelection] = useState<PlaceSuggestion | null>(
-    null,
-  );
   const [draft, setDraft] = useState<AddDraft>(() => ({
     name: "",
     address: "",
@@ -212,7 +209,6 @@ export function AddModal({
   );
 
   const handleSelectPlaceId = (res: PlaceSuggestion) => {
-    setPlaceSelection(res);
     clearErrors(["googlePlaceId"]);
     setDraft((d) => ({
       ...d,
@@ -239,6 +235,8 @@ export function AddModal({
   };
 
   const hasInput = (field: AddShopField) =>
+  const placeId = draft.googlePlaceId?.trim();
+
     FIELDS_WITH_INPUT.includes(field) && (field !== "tagIds" || !!tags);
 
   const handleSave = async () => {
@@ -400,7 +398,7 @@ export function AddModal({
             minH={{ md: "0" }}
           >
             {/* Place banner */}
-            {placeSelection ? (
+            {placeId ? (
               <Box
                 display="flex"
                 alignItems="flex-start"
@@ -437,7 +435,7 @@ export function AddModal({
                 </Box>
                 <Box>
                   <Box fontSize="13px" fontWeight={600} color="nm.ink">
-                    Google Place IDを選びました
+                    Google Place IDを設定しました
                   </Box>
                   <Box
                     fontSize="11px"
@@ -445,7 +443,7 @@ export function AddModal({
                     color="nm.inkMuted"
                     mt="2px"
                   >
-                    Place ID:{placeSelection.placeId}
+                    Place ID:{placeId}
                   </Box>
                 </Box>
               </Box>
