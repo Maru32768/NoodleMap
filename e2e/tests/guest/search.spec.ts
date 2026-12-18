@@ -365,13 +365,73 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   expect(hoverResult.qrfCount).toBeLessThanOrEqual(1);
   expect(hoverResult.cursor).toBe("pointer");
 
-  // 4. Clicking the hovered pin opens the desktop detail panel cleanly.
+  // 4. Clicking the hovered pin with a 2 px hand wobble during press still opens
+  // the desktop detail panel (1 px pan onset does not eat <3 px clicks), and
+  // interrupting an animated programmatic move with wheel zoom does not swallow
+  // the next manual drag's saved-view persistence.
   const pinClient = await page.evaluate(() => {
     const map = (window as unknown as Record<string, any>).__pcTestMap;
     const p = map.project([139.700492, 35.6895315]);
     const rect = map.getCanvas().getBoundingClientRect();
     return { x: rect.left + p.x, y: rect.top + p.y - 18 };
   });
-  await page.mouse.click(pinClient.x, pinClient.y);
+  await page.mouse.move(pinClient.x, pinClient.y);
+  await page.mouse.down();
+  await page.mouse.move(pinClient.x + 2, pinClient.y);
+  await page.mouse.up();
   await expect(page).toHaveURL(new RegExp(`\\?shop=${centerShop.id}$`));
+
+  // Trigger a programmatic easeTo via sidebar re-selection after panning away,
+  // interrupt it mid-flight with a wheel notch, and verify the next manual drag saves.
+  await page.evaluate(
+    ({ x, y }) => {
+      const map = (window as unknown as Record<string, any>).__pcTestMap;
+      const el = document.querySelector(".nm-maplibre")!;
+      const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"))!;
+      let fiber = (el as unknown as Record<string, any>)[key];
+      let handle: any = null;
+      while (fiber && !handle) {
+        let hook = fiber.memoizedState;
+        while (hook) {
+          const cur = hook.memoizedState?.current;
+          if (
+            cur &&
+            typeof cur.panTo === "function" &&
+            typeof cur.requestUserLocationTracking === "function"
+          ) {
+            handle = cur;
+            break;
+          }
+          hook = hook.next;
+        }
+        fiber = fiber.return;
+      }
+      handle.panTo([35.695, 139.71], { duration: 450 });
+      map.getCanvasContainer().dispatchEvent(
+        new WheelEvent("wheel", {
+          bubbles: true,
+          cancelable: true,
+          deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+          deltaY: -100,
+          clientX: x,
+          clientY: y,
+        }),
+      );
+    },
+    { x: mapX, y: mapY },
+  );
+  await nextFrames(16);
+
+  const beforePostInterruptDrag = (await readSavedView())!;
+  await page.mouse.move(mapX, mapY);
+  await page.mouse.down();
+  await page.mouse.move(mapX - 60, mapY);
+  await nextFrames(2);
+  await holdForMs(140);
+  await page.mouse.up();
+  await expect
+    .poll(
+      async () => (await readSavedView())?.lng ?? beforePostInterruptDrag.lng,
+    )
+    .toBeGreaterThan(beforePostInterruptDrag.lng + 0.0002);
 });

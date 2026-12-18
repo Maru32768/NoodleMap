@@ -74,16 +74,17 @@ const TRACKPAD_PINCH_MAX_ABS_DELTA_Y = 80;
 const TRACKPAD_PINCH_PIXELS_PER_ZOOM = 100 * Math.LN2;
 const TRACKPAD_PINCH_MAX_STEP_ZOOM_DELTA = 1;
 
-const TRACKPAD_SCROLL_PIXELS_PER_ZOOM = 120;
+const WHEEL_ZOOM_NOTCH_PIXELS = 100;
+const WHEEL_ZOOM_NOTCH_DELTA = 0.45;
+const TRACKPAD_SCROLL_PIXELS_PER_ZOOM =
+  WHEEL_ZOOM_NOTCH_PIXELS / WHEEL_ZOOM_NOTCH_DELTA;
 const DISCRETE_WHEEL_MIN_ABS_PIXELS = 48;
 const HIDPI_WHEEL_MIN_SCALED_PIXELS = 95;
-const HIDPI_WHEEL_NOTCH_QUANTUM = 20;
+const HIDPI_WHEEL_NOTCH_QUANTA = [100, 120] as const;
 const HIDPI_WHEEL_QUANTUM_TOLERANCE = 0.5;
 const WHEEL_LINE_HEIGHT_PX = 40;
 const WHEEL_PAGE_HEIGHT_PX = 320;
 const WHEEL_SHIFT_PRECISION_FACTOR = 0.25;
-const WHEEL_ZOOM_NOTCH_PIXELS = 100;
-const WHEEL_ZOOM_NOTCH_DELTA = 0.45;
 const WHEEL_ZOOM_MAX_STEP_DELTA = 1.2;
 const WHEEL_ZOOM_EASE_TAU_MS = 42;
 const WHEEL_ZOOM_FIRST_FRAME_MIN_DT_MS = 8;
@@ -380,10 +381,10 @@ export type WheelZoomClassification = {
 };
 
 function isNearWheelNotchMultiple(scaledPixels: number): boolean {
-  const nearest =
-    Math.round(scaledPixels / HIDPI_WHEEL_NOTCH_QUANTUM) *
-    HIDPI_WHEEL_NOTCH_QUANTUM;
-  return Math.abs(scaledPixels - nearest) <= HIDPI_WHEEL_QUANTUM_TOLERANCE;
+  return HIDPI_WHEEL_NOTCH_QUANTA.some((quantum) => {
+    const nearest = Math.round(scaledPixels / quantum) * quantum;
+    return Math.abs(scaledPixels - nearest) <= HIDPI_WHEEL_QUANTUM_TOLERANCE;
+  });
 }
 
 export function classifyWheelZoomEvent(
@@ -526,14 +527,16 @@ export function createWheelZoomController({
   const clampZoom = (zoom: number) =>
     Math.min(map.getMaxZoom(), Math.max(map.getMinZoom(), zoom));
 
-  const applyZoomStep = (nextZoom: number): boolean => {
+  const applyZoomStep = (
+    nextZoom: number,
+  ): { moved: boolean; clampedByTransform: boolean } => {
     if (isDisposed()) {
-      return false;
+      return { moved: false, clampedByTransform: true };
     }
     const currentZoom = map.getZoom();
     const clamped = clampZoom(nextZoom);
     if (Math.abs(clamped - currentZoom) < 1e-6) {
-      return false;
+      return { moved: false, clampedByTransform: false };
     }
     const around = aroundLngLat ?? map.getCenter();
     onApplyZoom(() => {
@@ -544,8 +547,13 @@ export function createWheelZoomController({
         animate: false,
       });
     });
-    hasUnsettledZoom = true;
-    return true;
+    const actualZoom = map.getZoom();
+    const moved = Math.abs(actualZoom - currentZoom) >= 1e-6;
+    if (moved) {
+      hasUnsettledZoom = true;
+    }
+    const clampedByTransform = Math.abs(actualZoom - clamped) > 1e-4;
+    return { moved, clampedByTransform };
   };
 
   const clearSettleTimer = () => {
@@ -592,8 +600,14 @@ export function createWheelZoomController({
       const directDelta = pendingDirectDelta;
       pendingDirectDelta = 0;
       const directTarget = clampZoom(currentZoom + directDelta);
-      if (applyZoomStep(directTarget)) {
+      const step = applyZoomStep(directTarget);
+      if (step.moved) {
         currentZoom = map.getZoom();
+      } else if (targetZoom === null && !hasUnsettledZoom) {
+        clearSettleTimer();
+        aroundLngLat = null;
+        lastAroundPoint = null;
+        return;
       }
     }
 
@@ -624,7 +638,13 @@ export function createWheelZoomController({
         return;
       }
 
-      applyZoomStep(candidateZoom);
+      const step = applyZoomStep(candidateZoom);
+      // Stop immediately when projection constraints (such as Mercator's viewport-height
+      // minZoom floor above map.getMinZoom()) clamp zoom short of candidateZoom.
+      if (!step.moved || step.clampedByTransform) {
+        finishInteraction(true);
+        return;
+      }
       rafId = scheduler.requestFrame(stepFrame);
       return;
     }
@@ -737,8 +757,9 @@ export function createWheelZoomController({
       }
 
       targetZoom = nextTarget;
-      // Reset step clock so a new wheel tick always takes an immediate Frame-1 step.
-      lastStepTime = null;
+      if (rafId === null) {
+        lastStepTime = null;
+      }
       ensureFrameScheduled();
       return true;
     },

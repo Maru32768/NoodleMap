@@ -2,6 +2,7 @@ import { createBasemapStyle } from "@/features/map/basemap-style.ts";
 import {
   appendDragInertiaSample,
   appendPinchZoomSample,
+  classifyWheelZoomEvent,
   createDragInertiaSample,
   createPinchZoomSample,
   createWheelZoomController,
@@ -768,17 +769,78 @@ function clearBuiltinInertia(
   });
 }
 
-type MapLibreInternalDragPan = MapLibreMap & {
+type MapLibreInternalMousePan = {
+  _clickTolerance?: number;
+  _lastPoint?: maplibregl.Point;
+  _moved?: boolean;
+  mousedown?: (e: MouseEvent, point: maplibregl.Point) => unknown;
+  mousemoveWindow?: (e: MouseEvent, point: maplibregl.Point) => unknown;
+  mouseup?: (e: MouseEvent) => unknown;
+  reset?: (e?: MouseEvent) => void;
+};
+
+type MapLibreInternalDragPan = {
   dragPan?: {
-    _mousePan?: { _clickTolerance?: number };
+    _mousePan?: MapLibreInternalMousePan;
   };
 };
 
 function configureMousePanTolerance(map: MapLibreMap) {
-  const mousePan = (map as MapLibreInternalDragPan).dragPan?._mousePan;
-  if (mousePan && typeof mousePan._clickTolerance === "number") {
-    mousePan._clickTolerance = MOUSE_PAN_CLICK_TOLERANCE_PX;
+  const mousePan = (map as unknown as MapLibreInternalDragPan).dragPan
+    ?._mousePan;
+  if (!mousePan || typeof mousePan._clickTolerance !== "number") {
+    return;
   }
+  const clickSuppressTolerance = Math.max(
+    mousePan._clickTolerance,
+    MOUSE_PAN_CLICK_TOLERANCE_PX,
+  );
+  mousePan._clickTolerance = MOUSE_PAN_CLICK_TOLERANCE_PX;
+
+  const origMouseDown = mousePan.mousedown;
+  const origMouseMoveWindow = mousePan.mousemoveWindow;
+  const origMouseUp = mousePan.mouseup;
+  const origReset = mousePan.reset;
+  if (
+    typeof origMouseDown !== "function" ||
+    typeof origMouseMoveWindow !== "function" ||
+    typeof origMouseUp !== "function" ||
+    typeof origReset !== "function"
+  ) {
+    return;
+  }
+
+  let startPoint: maplibregl.Point | null = null;
+  let exceededClickTolerance = false;
+
+  // Pan immediately at 1 CSS px, while deferring DragHandler's DOM.suppressClick()
+  // until cursor travel reaches MapLibre's 3 px click tolerance so 1-2 px pin clicks still open.
+  mousePan.mousedown = function (e, point) {
+    const hadActiveStart = Boolean(this._lastPoint);
+    const result = origMouseDown.call(this, e, point);
+    if (!hadActiveStart && this._lastPoint) {
+      startPoint = point;
+      exceededClickTolerance = false;
+    }
+    return result;
+  };
+  mousePan.mousemoveWindow = function (e, point) {
+    if (startPoint && point.dist(startPoint) >= clickSuppressTolerance) {
+      exceededClickTolerance = true;
+    }
+    return origMouseMoveWindow.call(this, e, point);
+  };
+  mousePan.mouseup = function (e) {
+    if (!exceededClickTolerance && e.button === 0) {
+      this._moved = false;
+    }
+    return origMouseUp.call(this, e);
+  };
+  mousePan.reset = function (e) {
+    startPoint = null;
+    exceededClickTolerance = false;
+    return origReset.call(this, e);
+  };
 }
 
 function toCanvasPoint(
@@ -1148,7 +1210,6 @@ export const Map = memo(
       const isMultiTouchLocked = (now: number) =>
         activePointers.size >= 2 ||
         dragGlideStateRef.current.type === "pinching" ||
-        dragGlideStateRef.current.type === "pending-pinch-glide" ||
         map.isZooming() ||
         now - lastMultiTouchTime < DRAG_INERTIA_MULTI_TOUCH_COOLDOWN_MS;
 
@@ -1682,12 +1743,25 @@ export const Map = memo(
           e.originalEvent.clientY,
         );
         lastHoverPoint = new maplibregl.Point(aroundPoint.x, aroundPoint.y);
+        const wasGliding = dragGlideStateRef.current.type === "gliding";
+        if (!wasGliding && map.isEasing()) {
+          if (
+            classifyWheelZoomEvent(
+              e.originalEvent,
+              window.devicePixelRatio || 1,
+            ) === null
+          ) {
+            return;
+          }
+          // Let an interrupted programmatic panTo/flyTo emit its own unsuppressed
+          // moveend before wheelZoom's suppressed easeTo steps run.
+          map.stop();
+        }
         const handled = wheelZoom.handleWheel(e.originalEvent, aroundPoint);
         if (!handled) {
           return;
         }
 
-        const wasGliding = dragGlideStateRef.current.type === "gliding";
         caughtMovingGlide = false;
         caughtTapGestureResetPending = false;
         restoreDoubleClickZoom();

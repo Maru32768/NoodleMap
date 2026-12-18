@@ -472,9 +472,17 @@ describe("trackpad pinch wheel helpers", () => {
 function createWheelTestHarness({
   initialZoom = 13,
   minZoom = 0,
+  effectiveMinZoom,
   maxZoom = 19,
   dpr = 1,
+}: {
+  initialZoom?: number;
+  minZoom?: number;
+  effectiveMinZoom?: number;
+  maxZoom?: number;
+  dpr?: number;
 } = {}) {
+  const zoomFloor = effectiveMinZoom ?? minZoom;
   let zoom = initialZoom;
   let center = { lat: 35, lng: 139 };
   let disposed = false;
@@ -501,10 +509,10 @@ function createWheelTestHarness({
       lat: center.lat - (y - 300) / SCALE,
     }),
     easeTo: (opts) => {
-      zoom = opts.zoom;
+      zoom = Math.max(zoomFloor, Math.min(maxZoom, opts.zoom));
       center = { lng: opts.around[0], lat: opts.around[1] };
       appliedSteps.push({
-        zoom: opts.zoom,
+        zoom,
         around: opts.around,
         suppressed: suppressDepth > 0,
       });
@@ -649,12 +657,34 @@ describe("classifyWheelZoomEvent", () => {
     expect(magic?.mode).toBe("smooth-wheel");
     expect(magic?.zoomDelta).toBeCloseTo(0.45, 3);
 
-    // Smooth 2-finger trackpad scroll on a 2x Retina/HiDPI screen is not inflated by DPR.
+    // Smooth 2-finger trackpad scroll on a 2x Retina/HiDPI screen is not inflated by DPR,
+    // and keeps continuous gain across the 47 px (direct) -> 48 px (smooth-wheel) boundary.
     const smoothPad = classifyWheelZoomEvent(
       { ctrlKey: false, shiftKey: false, deltaMode: 0, deltaY: -12 },
       2,
     );
-    expect(smoothPad).toEqual({ mode: "direct", zoomDelta: 0.1 });
+    expect(smoothPad?.mode).toBe("direct");
+    expect(smoothPad?.zoomDelta).toBeCloseTo(0.054, 6);
+
+    const pad70At2x = classifyWheelZoomEvent(
+      { ctrlKey: false, shiftKey: false, deltaMode: 0, deltaY: -70 },
+      2,
+    );
+    expect(pad70At2x).toEqual({ mode: "smooth-wheel", zoomDelta: 0.315 });
+
+    const direct47 = classifyWheelZoomEvent(
+      { ctrlKey: false, shiftKey: false, deltaMode: 0, deltaY: -47 },
+      1,
+    );
+    const wheel48 = classifyWheelZoomEvent(
+      { ctrlKey: false, shiftKey: false, deltaMode: 0, deltaY: -48 },
+      1,
+    );
+    expect(direct47?.mode).toBe("direct");
+    expect(wheel48?.mode).toBe("smooth-wheel");
+    expect(Math.abs(wheel48!.zoomDelta - direct47!.zoomDelta)).toBeLessThan(
+      0.01,
+    );
 
     // Shift-wheel scales precision to 0.25x.
     const shiftWheel = classifyWheelZoomEvent(
@@ -849,7 +879,62 @@ describe("createWheelZoomController", () => {
     atMax.advanceTimers(TRACKPAD_PINCH_SETTLE_MS + 5);
     expect(atMax.getSettleCount()).toBe(1);
 
-    // 5. Disposed controller refuses input cleanly.
+    // 5. Continuous per-frame wheel events advance by the real frame dt (~32% at 16 ms)
+    // instead of resetting the step clock back to the 8 ms first-frame floor (~17%).
+    const continuous = createWheelTestHarness({ initialZoom: 13 });
+    continuous.controller.handleWheel({
+      ctrlKey: false,
+      shiftKey: false,
+      deltaMode: 0,
+      deltaY: -100,
+    });
+    continuous.stepNextFrame(16);
+    const z1 = continuous.getZoom();
+    continuous.controller.handleWheel({
+      ctrlKey: false,
+      shiftKey: false,
+      deltaMode: 0,
+      deltaY: -100,
+    });
+    const remainingBeforeFrame2 = 13.9 - z1;
+    continuous.stepNextFrame(16);
+    const frame2Progress = (continuous.getZoom() - z1) / remainingBeforeFrame2;
+    expect(frame2Progress).toBeGreaterThan(0.3);
+
+    // 6. When projection constraints (Mercator viewport-height floor) clamp actual zoom
+    // above getMinZoom(), wheel-out stops immediately without an infinite rAF loop.
+    const mercatorFloor = createWheelTestHarness({
+      initialZoom: 0.7,
+      minZoom: -2,
+      effectiveMinZoom: 0.585,
+    });
+    mercatorFloor.controller.handleWheel({
+      ctrlKey: false,
+      shiftKey: false,
+      deltaMode: 0,
+      deltaY: 100,
+    });
+    let floorFrames = 0;
+    while (mercatorFloor.hasPendingFrame() && floorFrames < 10) {
+      mercatorFloor.stepNextFrame(16);
+      floorFrames += 1;
+    }
+    expect(mercatorFloor.hasPendingFrame()).toBe(false);
+    expect(mercatorFloor.getZoom()).toBeCloseTo(0.585, 5);
+    expect(mercatorFloor.getSettleCount()).toBe(1);
+
+    // Already at the effective floor: emits zero moveend and terminates in 1 frame.
+    mercatorFloor.controller.handleWheel({
+      ctrlKey: false,
+      shiftKey: false,
+      deltaMode: 0,
+      deltaY: 100,
+    });
+    mercatorFloor.stepNextFrame(16);
+    expect(mercatorFloor.hasPendingFrame()).toBe(false);
+    expect(mercatorFloor.getSettleCount()).toBe(1);
+
+    // 7. Disposed controller refuses input cleanly.
     atMax.setDisposed(true);
     expect(
       atMax.controller.handleWheel({
