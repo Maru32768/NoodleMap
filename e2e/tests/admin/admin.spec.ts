@@ -373,6 +373,7 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
   await dialog.getByRole("combobox", { name: "Google Place IDを検索" }).fill("麺屋");
   // Google's terms: predictions carry Google Maps attribution and never share the screen with the MapLibre map.
   await expect(dialog.getByText("Google Maps", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Google Maps", { exact: true })).toHaveAttribute("translate", "no");
   await expect(dialog.locator("canvas")).toHaveCount(0);
   // Nor may the admin page's map behind show through the backdrop.
   const backdrop = page.locator('[data-scope="dialog"][data-part="backdrop"]').last();

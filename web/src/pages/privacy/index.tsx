@@ -81,7 +81,7 @@ export default function PrivacyPage() {
             </li>
           </ul>
           <p>
-            ログインしなくても閲覧できます。検索条件と地図の表示位置はブラウザの中にだけ保存します。現在地は地図の表示と店舗までの距離の計算に、ブラウザの中だけで使います。どちらもサーバーへは送りません。
+            ログインしなくても閲覧できます。検索条件と地図の表示位置はブラウザの中に保存します。現在地は地図の表示と店舗までの距離の計算に使い、座標をサーバーへは送りません。ただし地図を表示すると、表示している範囲の地図データを配信元から取得します。
           </p>
         </Section>
 
@@ -116,7 +116,9 @@ export default function PrivacyPage() {
               Googleアカウントでのログイン(ログインページだけ)
             </li>
             <li>GitHub, Inc.(GitHub Pages): 地図の文字と記号の表示</li>
-            <li>Cloudflare, Inc.: 地図データと画像の配信</li>
+            <li>
+              Cloudflare, Inc.: 本サイトへの通信の中継と、地図データと画像の配信
+            </li>
             <li>Render Services, Inc.: 本サイトの配信</li>
           </ul>
           <p>
@@ -154,6 +156,7 @@ export default function PrivacyPage() {
             </ExternalLink>
             から連絡してください。Issueは公開されるため、メールアドレスなどの個人情報は書かないでください。本人確認の方法は返信で案内します。
           </p>
+          <p>運営者の氏名と住所は、求めに応じて遅滞なく回答します。</p>
         </Section>
 
         <Section title="改定">

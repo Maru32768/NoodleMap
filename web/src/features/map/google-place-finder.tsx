@@ -46,7 +46,6 @@ function MenuWithGoogleAttribution(props: MenuProps<PlaceOption, false>) {
   return (
     <selectComponents.Menu {...props}>
       <Box
-        translate="no"
         px="12px"
         py="6px"
         borderBottom="1px solid #e0e0e0"
@@ -58,7 +57,8 @@ function MenuWithGoogleAttribution(props: MenuProps<PlaceOption, false>) {
         whiteSpace="nowrap"
         color="#5e5e5e"
       >
-        Google Maps
+        {/* A plain element: Chakra reads a translate prop as the CSS property. */}
+        <span translate="no">Google Maps</span>
       </Box>
       {props.children}
     </selectComponents.Menu>
