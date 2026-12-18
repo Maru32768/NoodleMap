@@ -1,6 +1,6 @@
 import { BackToMapLink } from "@/features/meal-records/record-navigation.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
-import { Box, Flex, Heading } from "@chakra-ui/react";
+import { Box, Heading } from "@chakra-ui/react";
 import type { ReactNode } from "react";
 
 const ISSUES_URL = "https://github.com/Maru32768/NoodleMap/issues";
@@ -54,12 +54,10 @@ export default function PrivacyPage() {
         color="nm.ink"
         css={{ "& ul": { paddingLeft: "1.5em", listStyle: "disc" } }}
       >
-        <Flex alignItems="center" justifyContent="space-between" gap="12px">
-          <Heading as="h1" fontFamily="display" fontSize="24px" color="nm.ink">
-            プライバシーポリシー
-          </Heading>
-          <BackToMapLink />
-        </Flex>
+        <BackToMapLink />
+        <Heading as="h1" fontFamily="display" fontSize="24px" color="nm.ink">
+          プライバシーポリシー
+        </Heading>
 
         <p>
           NoodleMap(以下｢本サイト｣)は、Maru32768が個人で運営する、ラーメン･うどん店の記録と地図のサイトです。本サイトでの利用者の情報の扱いを、次のとおり定めます。

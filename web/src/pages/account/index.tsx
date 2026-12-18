@@ -73,12 +73,10 @@ export default function AccountPage() {
         flexDirection="column"
         gap="24px"
       >
-        <Flex alignItems="center" justifyContent="space-between" gap="12px">
-          <Heading as="h1" fontFamily="display" fontSize="24px" color="nm.ink">
-            マイページ
-          </Heading>
-          <BackToMapLink />
-        </Flex>
+        <BackToMapLink />
+        <Heading as="h1" fontFamily="display" fontSize="24px" color="nm.ink">
+          マイページ
+        </Heading>
 
         {currentUser.type !== "guest" && (
           <Text color="nm.inkSoft" fontSize="14px">

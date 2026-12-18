@@ -157,7 +157,7 @@ export function BackToMapLink() {
     return null;
   }
   return (
-    <Button asChild variant="outline" size="sm">
+    <Button asChild variant="outline" size="sm" alignSelf="flex-start">
       <Link to={to} state={state}>
         <LuArrowLeft aria-hidden="true" />
         地図に戻る
