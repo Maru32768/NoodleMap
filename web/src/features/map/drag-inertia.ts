@@ -80,6 +80,11 @@ export const DRAG_INERTIA_MULTI_TOUCH_COOLDOWN_MS = 140;
 // movement while 2-finger pan is already active, causing landmarks to slip under the fingers.
 export const TOUCH_PINCH_ZOOM_THRESHOLD = 0.006;
 
+// Tolerate minor fingertip wobble so a genuine 2-finger single tap still zooms out,
+// while muting TapZoomHandler once an intentional pinch (~2.1% spread) or pan begins.
+export const TWO_FINGER_TAP_MUTE_ZOOM_DELTA = 0.03;
+export const TWO_FINGER_TAP_MUTE_PAN_PX = 6;
+
 export const TRACKPAD_PINCH_SETTLE_MS = 120;
 
 // Zero maxSpeed makes MapLibre's built-in HandlerInertia finish synchronously on the

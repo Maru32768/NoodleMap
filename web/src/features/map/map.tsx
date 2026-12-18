@@ -20,6 +20,8 @@ import {
   TOUCH_PINCH_ZOOM_THRESHOLD,
   TRACKPAD_PINCH_SETTLE_MS,
   trackpadPinchWheelZoomDelta,
+  TWO_FINGER_TAP_MUTE_PAN_PX,
+  TWO_FINGER_TAP_MUTE_ZOOM_DELTA,
 } from "@/features/map/drag-inertia.ts";
 import { buildNearestKmMap } from "@/features/map/nearest-km.ts";
 import { initializeMapLibreRuntime } from "@/features/map/pmtiles-protocol.ts";
@@ -738,6 +740,35 @@ function addUserLocationLayers(map: MapLibreMap) {
   });
 }
 
+type MapLibreInternalInertia = MapLibreMap & {
+  handlers?: { _inertia?: { clear?: () => void } };
+  _stop?: (allowGestures?: boolean) => void;
+};
+
+function clearBuiltinInertia(
+  map: MapLibreMap,
+  preserveActiveGestures: boolean,
+) {
+  if (!preserveActiveGestures) {
+    if (!map.isMoving() && !map.isEasing()) {
+      map.stop();
+    }
+    return;
+  }
+  // Clearing _inertia directly keeps TouchPanHandler active when one finger lifts
+  // after a symmetric pinch and the remaining finger continues panning.
+  const internalMap = map as MapLibreInternalInertia;
+  if (typeof internalMap.handlers?._inertia?.clear === "function") {
+    internalMap.handlers._inertia.clear();
+    return;
+  }
+  queueMicrotask(() => {
+    if (map.isEasing()) {
+      internalMap._stop?.(true);
+    }
+  });
+}
+
 function toCanvasPoint(
   canvas: HTMLCanvasElement,
   clientX: number,
@@ -956,12 +987,6 @@ export const Map = memo(
 
       let disposed = false;
       const isMapDisposed = () => disposed || mapRef.current !== map;
-
-      const clearBuiltinInertiaIfIdle = () => {
-        if (!map.isMoving() && !map.isEasing()) {
-          map.stop();
-        }
-      };
 
       const flushPendingTrackpadPinch = () => {
         const zoomDelta = trackpadPinchPendingZoomDelta;
@@ -1235,14 +1260,14 @@ export const Map = memo(
             initialTwoPointerDistance > 0 &&
             distance > 0 &&
             Math.abs(Math.log2(distance / initialTwoPointerDistance)) >=
-              TOUCH_PINCH_ZOOM_THRESHOLD;
+              TWO_FINGER_TAP_MUTE_ZOOM_DELTA;
           const midpoint = getActivePointersMidpoint(activePointers);
           const hasPanned =
             Boolean(midpoint && initialTwoPointerMidpoint) &&
             Math.hypot(
               midpoint!.x - initialTwoPointerMidpoint!.x,
               midpoint!.y - initialTwoPointerMidpoint!.y,
-            ) >= 4;
+            ) >= TWO_FINGER_TAP_MUTE_PAN_PX;
           if (hasPinched || hasPanned) {
             muteDoubleClickZoom();
           }
@@ -1264,6 +1289,7 @@ export const Map = memo(
           pinchDownSample = null;
           caughtMovingGlide = false;
           caughtTapGestureResetPending = false;
+          clearBuiltinInertia(map, activePointers.size > 0);
           if (
             dragGlideStateRef.current.type === "dragging" ||
             dragGlideStateRef.current.type === "pinching" ||
@@ -1302,14 +1328,16 @@ export const Map = memo(
         caughtTapGestureResetPending = false;
         // Reset MapLibre's TapDragZoomHandler and TapZoomHandler so an immediate
         // re-swipe after a catch tap pans instead of turning into 1-finger zoom.
-        clearBuiltinInertiaIfIdle();
+        if (!map.isMoving() && !map.isEasing()) {
+          map.stop();
+        }
       };
 
       const handleWindowBlur = (e: FocusEvent) => {
         if (e.target !== window) {
           return;
         }
-        cancelTrackpadPinch(false);
+        cancelTrackpadPinch(true);
         if (activePointers.size >= 2) {
           lastMultiTouchTime = performance.now();
         }
@@ -1353,13 +1381,7 @@ export const Map = memo(
       const handleDragStart = (e: { originalEvent?: Event }) => {
         caughtMovingGlide = false;
         caughtTapGestureResetPending = false;
-        if (
-          activePointers.size >= 2 ||
-          hasTwoMapTouches(canvasContainer, e.originalEvent)
-        ) {
-          // Suppress TapZoomHandler's 2-finger tap zoom-out once a 2-finger gesture moves.
-          muteDoubleClickZoom();
-        } else {
+        if (activePointers.size === 1) {
           restoreDoubleClickZoom();
         }
         resetPointer();
@@ -1417,14 +1439,21 @@ export const Map = memo(
         const endEventType = e.originalEvent?.type;
         const isCancelled =
           endEventType === "touchcancel" || endEventType === "pointercancel";
+        if (isCancelled) {
+          clearBuiltinInertia(map, activePointers.size > 0);
+          if (
+            dragGlideState.type === "dragging" ||
+            dragGlideState.type === "pending-pinch-glide"
+          ) {
+            dragGlideStateRef.current = { type: "idle" };
+          }
+          return;
+        }
+
         const now = resolveInputTimestamp(e.originalEvent, performance.now());
 
         if (dragGlideState.type === "pending-pinch-glide") {
-          clearBuiltinInertiaIfIdle();
-          if (isCancelled) {
-            dragGlideStateRef.current = { type: "idle" };
-            return;
-          }
+          clearBuiltinInertia(map, activePointers.size > 0);
           dragGlideStateRef.current = {
             type: "pending-pinch-glide",
             samples: dragGlideState.samples,
@@ -1437,14 +1466,8 @@ export const Map = memo(
           return;
         }
 
-        if (isCancelled) {
-          clearBuiltinInertiaIfIdle();
-          dragGlideStateRef.current = { type: "idle" };
-          return;
-        }
-
         if (isMultiTouchLocked(now) || dragGlideState.samples.length < 2) {
-          clearBuiltinInertiaIfIdle();
+          clearBuiltinInertia(map, activePointers.size > 0);
           dragGlideStateRef.current = { type: "idle" };
           return;
         }
@@ -1465,10 +1488,6 @@ export const Map = memo(
         }
         caughtMovingGlide = false;
         caughtTapGestureResetPending = false;
-        // MapLibre evaluates TapZoomHandler before TouchZoomHandler and never resets it
-        // during a small (< 30 px/finger, < 500 ms) pinch, which would otherwise trigger
-        // a -1 zoom-out animation on touchend.
-        muteDoubleClickZoom();
         resetPointer();
         setLocationTrackingMode("off");
         const now = resolveInputTimestamp(e.originalEvent, performance.now());
@@ -1476,19 +1495,29 @@ export const Map = memo(
         const anchor = pinchDownSample;
         pinchDownSample = null;
         pointerDownSample = null;
+        const samples = startPinchZoomSamples(
+          map,
+          anchor,
+          resolvePinchMidpoint(
+            canvas,
+            canvasContainer,
+            e.originalEvent,
+            activePointers,
+          ),
+          now,
+        );
+        // Only mute while fingers are still on screen; a single-frame pinch whose
+        // touchend already ran must not leave doubleClickZoom disabled for the next tap.
+        if (
+          activePointers.size >= 2 &&
+          Math.abs(samples.at(-1)!.zoom - samples[0].zoom) >=
+            TWO_FINGER_TAP_MUTE_ZOOM_DELTA
+        ) {
+          muteDoubleClickZoom();
+        }
         dragGlideStateRef.current = {
           type: "pinching",
-          samples: startPinchZoomSamples(
-            map,
-            anchor,
-            resolvePinchMidpoint(
-              canvas,
-              canvasContainer,
-              e.originalEvent,
-              activePointers,
-            ),
-            now,
-          ),
+          samples,
         };
       };
 
@@ -1511,37 +1540,55 @@ export const Map = memo(
         }
         const now = resolveInputTimestamp(e.originalEvent, performance.now());
         lastMultiTouchTime = now;
+        const samples = appendPinchZoomSample(
+          map,
+          dragGlideState.samples,
+          resolvePinchMidpoint(
+            canvas,
+            canvasContainer,
+            e.originalEvent,
+            activePointers,
+          ),
+          now,
+        );
+        if (
+          activePointers.size >= 2 &&
+          Math.abs(samples.at(-1)!.zoom - samples[0].zoom) >=
+            TWO_FINGER_TAP_MUTE_ZOOM_DELTA
+        ) {
+          muteDoubleClickZoom();
+        }
         dragGlideStateRef.current = {
           type: "pinching",
-          samples: appendPinchZoomSample(
-            map,
-            dragGlideState.samples,
-            resolvePinchMidpoint(
-              canvas,
-              canvasContainer,
-              e.originalEvent,
-              activePointers,
-            ),
-            now,
-          ),
+          samples,
         };
       };
 
       const handleZoomEnd = (e: { originalEvent?: Event }) => {
+        const endEventType = e.originalEvent?.type;
+        if (
+          endEventType === "touchcancel" ||
+          endEventType === "pointercancel"
+        ) {
+          clearBuiltinInertia(map, activePointers.size > 0);
+          if (
+            dragGlideStateRef.current.type === "pinching" ||
+            dragGlideStateRef.current.type === "pending-pinch-glide"
+          ) {
+            dragGlideStateRef.current = { type: "idle" };
+          }
+          return;
+        }
+
         const dragGlideState = dragGlideStateRef.current;
         if (dragGlideState.type !== "pinching") {
           return;
         }
 
-        const endEventType = e.originalEvent?.type;
         // Clear MapLibre's built-in zoom HandlerInertia buffer before _fireEvents
         // runs _inertia._onMoveEnd, avoiding double inertia and stationary-hold overshoot.
-        clearBuiltinInertiaIfIdle();
-        if (
-          endEventType === "touchcancel" ||
-          endEventType === "pointercancel" ||
-          dragGlideState.samples.length < 2
-        ) {
+        clearBuiltinInertia(map, activePointers.size > 0);
+        if (dragGlideState.samples.length < 2) {
           dragGlideStateRef.current = { type: "idle" };
           return;
         }

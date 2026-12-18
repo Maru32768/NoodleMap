@@ -652,10 +652,11 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
     .poll(async () => (await readSavedView())?.zoom ?? 0, { timeout: 5000 })
     .toBeGreaterThan(afterFinePinch.zoom + 1.25);
   const afterFlickPinchOut = (await readSavedView())!;
+  const fullPinchOutDelta = afterFlickPinchOut.zoom - afterFinePinch.zoom;
   expect(afterFlickPinchOut.lng).toBeGreaterThan(afterFinePinch.lng + 0.002);
 
   // 3. Brisk 0.5x pinch-in (260 px -> 130 px, -1.0 direct zoom) caught mid-glide
-  // by tapping on the pin band stops zooming without opening a shop.
+  // by tapping on the pin band stops zooming early without opening a shop.
   const pinBandY = pinHitY + 8;
   await Promise.all([
     cdp.send("Input.dispatchTouchEvent", {
@@ -697,17 +698,66 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
   ]);
 
   await expect
-    .poll(async () => afterFlickPinchOut.zoom - ((await readSavedView())?.zoom ?? afterFlickPinchOut.zoom))
+    .poll(
+      async () =>
+        afterFlickPinchOut.zoom -
+        ((await readSavedView())?.zoom ?? afterFlickPinchOut.zoom),
+    )
     .toBeGreaterThan(1.03);
   const afterCaughtPinchIn = (await readSavedView())!;
-  expect(afterFlickPinchOut.zoom - afterCaughtPinchIn.zoom).toBeLessThan(2.35);
+  expect(afterFlickPinchOut.zoom - afterCaughtPinchIn.zoom).toBeLessThan(
+    fullPinchOutDelta * 0.85,
+  );
   await expect(page).toHaveURL(/\/search$/);
+
+  // 4. Symmetric pinch followed by lifting only one finger preserves TouchPanHandler
+  // so the remaining finger can immediately continue panning the map.
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: centerX - 70, y: pinBandY, id: 1 },
+      { x: centerX + 70, y: pinBandY, id: 2 },
+    ],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: centerX - 85, y: pinBandY, id: 1 },
+      { x: centerX + 85, y: pinBandY, id: 2 },
+    ],
+  });
+  await nextFrames(1);
+  // Lift finger 2, keep finger 1 down, and pan 90 px Westward (moving finger right).
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [{ x: centerX + 85, y: pinBandY, id: 2 }],
+  });
+  await nextFrames(1);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: centerX + 5, y: pinBandY, id: 1 }],
+  });
+  await nextFrames(1);
+  await holdForMs(150);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+
+  await expect
+    .poll(
+      async () =>
+        afterCaughtPinchIn.lng -
+        ((await readSavedView())?.lng ?? afterCaughtPinchIn.lng),
+    )
+    .toBeGreaterThan(0.004);
+  const afterRemainingFingerPan = (await readSavedView())!;
 
   const screenshotPath = testInfo.outputPath("mobile-map-pinch.png");
   await page.screenshot({ path: screenshotPath });
   await cdp.detach();
 
-  // 4. Brisk trackpad pinch (ctrlKey pixel-mode wheel events, |deltaY| >= 4) scales
+  // 5. Brisk trackpad pinch (ctrlKey pixel-mode wheel events, |deltaY| >= 4) scales
   // 1:1 (+1.0 zoom for cumulative deltaY = -100 * ln 2) without mouse-wheel throttling.
   await page.evaluate(
     ({ x, y }) => {
@@ -732,9 +782,9 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
 
   await expect
     .poll(async () => (await readSavedView())?.zoom ?? 0)
-    .toBeGreaterThan(afterCaughtPinchIn.zoom + 0.9);
+    .toBeGreaterThan(afterRemainingFingerPan.zoom + 0.9);
   expect((await readSavedView())!.zoom).toBeCloseTo(
-    afterCaughtPinchIn.zoom + 1,
+    afterRemainingFingerPan.zoom + 1,
     1,
   );
 });
