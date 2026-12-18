@@ -229,7 +229,11 @@ describe("AddModal", () => {
         if (q === "東京都新宿区新宿3-1-1") {
           return HttpResponse.json({
             candidates: [
-              { title: "東京都新宿区新宿三丁目1番1号", lat: 35.69, lng: 139.705 },
+              {
+                title: "東京都新宿区新宿三丁目1番1号",
+                lat: 35.69,
+                lng: 139.705,
+              },
               { title: "東京都新宿区新宿三丁目1番", lat: 35.691, lng: 139.706 },
             ],
           });
@@ -248,7 +252,7 @@ describe("AddModal", () => {
 
     expect(
       await screen.findByText(
-        "取得:東京都新宿区新宿三丁目1番1号(出典:国土地理院)",
+        "取得:東京都新宿区新宿三丁目1番1号(CSISシンプルジオコーディング実験を利用)",
       ),
     ).toBeInTheDocument();
     expect(inputLabelled("緯度")).toHaveValue(35.69);

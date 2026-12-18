@@ -383,7 +383,7 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
   await dialog.getByRole("button", { name: "住所から座標を取得" }).click();
   await expect(dialog.locator('label:has-text("緯度") + input')).toHaveValue("35.6812");
   await expect(dialog.locator('label:has-text("経度") + input')).toHaveValue("139.7671");
-  await expect(dialog.getByText("取得:東京都千代田区丸の内一丁目(出典:国土地理院)")).toBeVisible();
+  await expect(dialog.getByText("取得:東京都千代田区丸の内一丁目(CSISシンプルジオコーディング実験を利用)")).toBeVisible();
 });
 
 test("dropping a pin on the map opens the add form", async ({ page }) => {

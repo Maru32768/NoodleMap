@@ -1042,7 +1042,7 @@ describe("ShopEditModal geocode", () => {
     );
     expect(
       await screen.findByText(
-        "取得:東京都渋谷区道玄坂一丁目1番1号(出典:国土地理院)",
+        "取得:東京都渋谷区道玄坂一丁目1番1号(CSISシンプルジオコーディング実験を利用)",
       ),
     ).toBeInTheDocument();
 

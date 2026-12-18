@@ -1,9 +1,6 @@
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import {
-  fetchGeocode,
-  type GeocodeCandidate,
-} from "@/features/map/geocode.ts";
+import { fetchGeocode, type GeocodeCandidate } from "@/features/map/geocode.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { Box } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
@@ -99,7 +96,7 @@ export function AddressGeocodeControl({
         </LoadableButton>
         {selected && (
           <Box fontSize="11px" color="nm.inkMuted">
-            取得:{selected.title}(出典:国土地理院)
+            取得:{selected.title}(CSISシンプルジオコーディング実験を利用)
           </Box>
         )}
         {activeResult && activeResult.candidates.length === 0 && (

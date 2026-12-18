@@ -6,7 +6,7 @@ const PMTILES_PROTOCOL_PREFIX = "pmtiles://";
 const PROTOMAPS_ASSETS_BASE = "https://protomaps.github.io/basemaps-assets";
 const PMTILES_MAX_ZOOM = 15;
 const MAP_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> | <a href="https://protomaps.com">Protomaps</a> | 位置情報:<a href="https://www.gsi.go.jp/">国土地理院</a>';
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> | <a href="https://protomaps.com">Protomaps</a> | 店舗の位置:<a href="https://geocode.csis.u-tokyo.ac.jp/">CSISシンプルジオコーディング実験(街区レベル位置参照情報)</a>による(<a href="https://maps.gsi.go.jp/">国土地理院</a>の住所検索を利用)';
 const EXCLUDED_LAYER_ID_PATTERNS = [
   /^address_/u,
   /^buildings/u,
