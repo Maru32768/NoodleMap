@@ -338,6 +338,7 @@ test("add form falls back to manual entry when Google Places is not configured",
   await page.getByRole("button", { name: "店舗追加" }).click();
   await page.getByRole("button", { name: /フォームから追加/ }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
+  await dialog.getByRole("radio", { name: "Google Place ID検索" }).click();
   await dialog.getByRole("combobox", { name: "Google Place IDを検索" }).fill("ラーメン");
 
   await expect(
@@ -366,8 +367,13 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
   await page.getByRole("button", { name: /フォームから追加/ }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
 
+  await dialog.getByRole("radio", { name: "Google Place ID検索" }).click();
   await dialog.getByRole("combobox", { name: "Google Place IDを検索" }).fill("麺屋");
+  // Google's terms: predictions carry Google Maps attribution and never share the screen with the MapLibre map.
+  await expect(dialog.getByText("Google Maps", { exact: true })).toBeVisible();
+  await expect(dialog.locator("canvas")).toHaveCount(0);
   await dialog.getByText("麺屋テスト 東京都千代田区").click();
+  await expect(dialog.locator("canvas")).toHaveCount(1);
 
   await expect(dialog.locator('label:has-text("Google Place ID") + input')).toHaveValue("e2e-place");
   // Place ID search must not overwrite shop name or coordinates.

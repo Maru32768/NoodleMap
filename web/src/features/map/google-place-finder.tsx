@@ -1,3 +1,4 @@
+import { SegmentedPicker } from "@/components/segmented-picker.tsx";
 import { Map, MapHandle } from "@/features/map/map.tsx";
 import { DEFAULT_MAP_VIEW } from "@/features/search/search-state-storage.ts";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
@@ -13,6 +14,7 @@ import {
 import { toastApiError } from "@/utils/toast.ts";
 import { Box, VStack } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
+import { components as selectComponents, type MenuProps } from "react-select";
 import Select from "react-select/base";
 import { useDebouncedCallback } from "use-debounce";
 
@@ -22,6 +24,45 @@ const AUTOCOMPLETE = "/api/v1/auth/google-places/autocomplete";
 
 const NO_SHOPS: Shop[] = [];
 const noop = () => {};
+
+// Google Maps Platform terms forbid showing Places content with or near a
+// non-Google map, so the search and the MapLibre map never share the pane.
+type View = "map" | "search";
+const VIEW_OPTIONS = [
+  { id: "map", label: "地図" },
+  { id: "search", label: "Google Place ID検索" },
+] as const;
+
+interface PlaceOption {
+  label: string;
+  value: string;
+  suggestion: PlaceSuggestion;
+}
+
+// Autocomplete shown without a Google map must carry this text inside the list's container.
+// https://developers.google.com/maps/documentation/places/web-service/place-autocomplete
+function MenuWithGoogleAttribution(props: MenuProps<PlaceOption, false>) {
+  return (
+    <selectComponents.Menu {...props}>
+      {props.children}
+      <Box
+        translate="no"
+        px="12px"
+        py="6px"
+        borderTop="1px solid #e0e0e0"
+        textAlign="right"
+        fontFamily="Roboto, sans-serif"
+        fontSize="12px"
+        fontWeight={400}
+        letterSpacing="normal"
+        whiteSpace="nowrap"
+        color="#5e5e5e"
+      >
+        Google Maps
+      </Box>
+    </selectComponents.Menu>
+  );
+}
 
 function fetchSuggestions(q: string, near?: { lat: number; lng: number }) {
   return withApiResult<
@@ -72,6 +113,7 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
   const [notConfigured, setNotConfigured] = useState(false);
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string>();
+  const [view, setView] = useState<View>("map");
 
   const validPin = isValidLatLng(pin) ? pin : null;
   const pinLat = validPin?.lat;
@@ -82,7 +124,7 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
     }
   }, [pinLat, pinLng]);
 
-  const options = suggestions.map((x) => ({
+  const options: PlaceOption[] = suggestions.map((x) => ({
     label: x.secondaryText ? `${x.mainText} ${x.secondaryText}` : x.mainText,
     value: x.placeId,
     suggestion: x,
@@ -115,24 +157,36 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
 
   return (
     <VStack alignItems="stretch" boxSize="full" gap="0">
-      {notConfigured ? (
+      <Box px="12px" py="8px">
+        <SegmentedPicker
+          label="表示の切り替え"
+          variant="segment"
+          options={VIEW_OPTIONS}
+          value={view}
+          onChange={setView}
+        />
+      </Box>
+      {view === "search" && notConfigured && (
         <Box p="16px" fontSize="12px" color="nm.inkMuted">
-          Google Place
-          ID検索を利用できません。Place IDはフォームに直接入力できます。
+          Google Place ID検索を利用できません。Place
+          IDはフォームに直接入力できます。
         </Box>
-      ) : (
+      )}
+      {view === "search" && !notConfigured && (
         <Select
           aria-label="Google Place IDを検索"
           isLoading={isLoading}
           options={options}
+          components={{ Menu: MenuWithGoogleAttribution }}
           // Google already matched these; react-select's text filter would hide valid hits.
           filterOption={null}
-          value={selectedOption}
+          value={selectedOption ?? null}
           onChange={(x) => {
             setSelectedPlaceId(x?.value);
             if (x) {
               querySuggestions.cancel();
               onSelect(x.suggestion);
+              setView("map");
             }
           }}
           inputValue={inputText}
@@ -153,25 +207,27 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
           }}
         />
       )}
-      <Box flex="1" minH="200px">
-        <Map
-          ref={mapRef}
-          initialCenter={
-            validPin
-              ? [validPin.lat, validPin.lng]
-              : isValidLatLng(near)
-                ? [near.lat, near.lng]
-                : DEFAULT_MAP_VIEW.center
-          }
-          initialZoom={16}
-          shops={NO_SHOPS}
-          selectedId={null}
-          onSelect={noop}
-          onMoveEnd={noop}
-          onMapClick={onMapClick}
-          draftLatLng={validPin}
-        />
-      </Box>
+      {view === "map" && (
+        <Box flex="1" minH="200px">
+          <Map
+            ref={mapRef}
+            initialCenter={
+              validPin
+                ? [validPin.lat, validPin.lng]
+                : isValidLatLng(near)
+                  ? [near.lat, near.lng]
+                  : DEFAULT_MAP_VIEW.center
+            }
+            initialZoom={16}
+            shops={NO_SHOPS}
+            selectedId={null}
+            onSelect={noop}
+            onMoveEnd={noop}
+            onMapClick={onMapClick}
+            draftLatLng={validPin}
+          />
+        </Box>
+      )}
     </VStack>
   );
 }

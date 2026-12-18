@@ -90,6 +90,7 @@ test("adds the unregistered shop of a photo where it was taken, then imports the
   );
   // The search is biased to the photo; with no Places key the backend answers 503 and the form stays manual.
   const autocomplete = page.waitForRequest("**/api/v1/auth/google-places/autocomplete?*");
+  await add.getByRole("radio", { name: "Google Place ID検索" }).click();
   await add.getByRole("combobox", { name: "Google Place IDを検索" }).fill("ラーメン");
   const params = new URL((await autocomplete).url()).searchParams;
   atPhoto(params.get("lat"), params.get("lng"));

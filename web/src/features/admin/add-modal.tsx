@@ -435,7 +435,7 @@ export function AddModal({
                 </Box>
                 <Box>
                   <Box fontSize="13px" fontWeight={600} color="nm.ink">
-                    {placeSelection.mainText}
+                    Google Place IDを選びました
                   </Box>
                   <Box
                     fontSize="11px"
@@ -488,7 +488,8 @@ export function AddModal({
                     住所から座標を取得、または右の地図をクリック
                   </Box>
                   <Box fontSize="11px" color="nm.inkFaint" mt="2px">
-                    Google Place IDは右の検索欄から選んで入力できます
+                    Google Place IDは右の｢Google Place
+                    ID検索｣から選んで入力できます
                   </Box>
                 </Box>
               </Box>
