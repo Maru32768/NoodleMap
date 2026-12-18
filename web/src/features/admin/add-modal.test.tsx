@@ -216,6 +216,21 @@ describe("AddModal", () => {
     expect(screen.getByText("形式が正しくありません")).toBeInTheDocument();
   });
 
+  it("keeps the Place ID banner in step with the field after a hand edit", async () => {
+    await renderAddModal(() => HttpResponse.json(makeShop()));
+
+    await userEvent.click(screen.getByRole("button", { name: "場所を選ぶ" }));
+    expect(screen.getByText("Place ID:picked-place")).toBeInTheDocument();
+
+    const placeIdInput = inputLabelled("Google Place ID");
+    await userEvent.clear(placeIdInput);
+    await userEvent.paste("ChIJ-typed");
+    expect(screen.getByText("Place ID:ChIJ-typed")).toBeInTheDocument();
+
+    await userEvent.clear(placeIdInput);
+    expect(screen.queryByText("Google Place IDを設定しました")).toBeNull();
+  });
+
   it("geocodes the address via GSI, lets the admin switch candidates, and clears coordinate errors", async () => {
     await renderAddModal(
       fieldErrorResponse([
