@@ -446,31 +446,19 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
     touchPoints: [],
   });
 
-  await expect
-    .poll(async () => afterFlickLng - ((await readSavedLng()) ?? afterFlickLng))
-    .toBeGreaterThan(heldDelta * 1.05);
-  const afterCatchView = (await readSavedView())!;
-  const caughtDelta = afterFlickLng - afterCatchView.lng;
-  expect(caughtDelta).toBeLessThan(fullFlickDelta * 0.85);
-  await expect(page).toHaveURL(/\/search$/);
-
-  const screenshotPath = testInfo.outputPath("mobile-map-swipe.png");
-  await page.screenshot({ path: screenshotPath });
-
-  // 4. Immediate vertical drag from the exact catch point pans (and returns to the pin band)
-  // instead of triggering MapLibre's 1-finger TapDragZoom, and a stationary tap then opens the pin.
+  // 4. Immediate vertical drag (< 500 ms, same point) pans instead of triggering
+  // MapLibre's 1-finger TapDragZoom, shifting the pin strip down by 60 px.
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [{ x: centerX, y: pinHitY, id: 1 }],
   });
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchMove",
-    touchPoints: [{ x: centerX, y: pinHitY + 60, id: 1 }],
+    touchPoints: [{ x: centerX, y: pinHitY + 30, id: 1 }],
   });
-  await nextFrames(1);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchMove",
-    touchPoints: [{ x: centerX, y: pinHitY, id: 1 }],
+    touchPoints: [{ x: centerX, y: pinHitY + 60, id: 1 }],
   });
   await nextFrames(1);
   await holdForMs(150);
@@ -478,18 +466,30 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
     type: "touchEnd",
     touchPoints: [],
   });
-  await nextFrames(1);
-  expect((await readSavedView())!.zoom).toBeCloseTo(13, 3);
 
+  await expect
+    .poll(async () => (await readSavedView())?.lat ?? 0)
+    .toBeGreaterThan(35.691);
+  const afterCatchView = (await readSavedView())!;
+  expect(afterCatchView.zoom).toBeCloseTo(13, 3);
+  const caughtDelta = afterFlickLng - afterCatchView.lng;
+  expect(caughtDelta).toBeGreaterThan(heldDelta * 1.05);
+  expect(caughtDelta).toBeLessThan(fullFlickDelta * 0.85);
+  await expect(page).toHaveURL(/\/search$/);
+
+  const screenshotPath = testInfo.outputPath("mobile-map-swipe.png");
+  await page.screenshot({ path: screenshotPath });
+
+  // 5. Stationary tap on the shifted pin strip opens the shop under the finger.
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
-    touchPoints: [{ x: centerX, y: pinHitY, id: 1 }],
+    touchPoints: [{ x: centerX, y: pinHitY + 60, id: 1 }],
   });
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [],
   });
-  await cdp.detach();
 
   await expect(page).toHaveURL(/\?shop=/);
+  await cdp.detach();
 });

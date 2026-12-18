@@ -1125,7 +1125,10 @@ export const Map = memo(
         }
       };
 
-      const handleWindowBlur = () => {
+      const handleWindowBlur = (e: FocusEvent) => {
+        if (e.target !== window) {
+          return;
+        }
         if (activePointers.size >= 2) {
           lastMultiTouchEndTime = performance.now();
         }
