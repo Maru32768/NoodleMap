@@ -136,6 +136,7 @@ const EMPTY_SUGGESTIONS: readonly MenuSuggestion[] = [];
 interface AutoFilledFields {
   price?: string;
   isLimited?: boolean;
+  manualLimited?: boolean;
 }
 
 /**
@@ -252,11 +253,12 @@ export function MenuItemsEditor({
     const suggestedPrice = suggestion.price?.toString() ?? "";
     if (targetRowIndex !== -1) {
       const row = rows[targetRowIndex];
-      const blank = isBlankRow(row, false);
       const prevAuto = autoFilled[row.rowId];
       const useAutoPrice =
         row.price.trim() === "" || prevAuto?.price === row.price;
-      const useAutoLimited = blank || prevAuto?.isLimited === row.isLimited;
+      const useAutoLimited =
+        !prevAuto?.manualLimited &&
+        (!row.isLimited || prevAuto?.isLimited === row.isLimited);
       const nextPrice = useAutoPrice ? suggestedPrice : row.price;
       const nextLimited = useAutoLimited ? suggestion.isLimited : row.isLimited;
       setAutoFilled((prev) => ({
@@ -264,6 +266,7 @@ export function MenuItemsEditor({
         [row.rowId]: {
           price: useAutoPrice ? nextPrice : undefined,
           isLimited: useAutoLimited ? nextLimited : undefined,
+          manualLimited: prevAuto?.manualLimited,
         },
       }));
       update(
@@ -379,15 +382,14 @@ export function MenuItemsEditor({
               alignSelf="center"
               checked={row.isLimited}
               onCheckedChange={(e) => {
-                if (autoFilled[row.rowId]?.isLimited !== undefined) {
-                  setAutoFilled((prev) => ({
-                    ...prev,
-                    [row.rowId]: {
-                      ...prev[row.rowId],
-                      isLimited: undefined,
-                    },
-                  }));
-                }
+                setAutoFilled((prev) => ({
+                  ...prev,
+                  [row.rowId]: {
+                    ...prev[row.rowId],
+                    isLimited: undefined,
+                    manualLimited: true,
+                  },
+                }));
                 update(i, { ...row, isLimited: e.checked });
               }}
               size="sm"
@@ -446,7 +448,12 @@ export function MenuItemsEditor({
         <Button
           {...rowButtonProps}
           disabled={rows.length >= MENU_ITEMS_MAX}
-          onClick={() => onChange([...rows, newMenuItemRow()])}
+          onClick={() => {
+            const created = newMenuItemRow();
+            setFilterRowId(null);
+            setActiveRowId(created.rowId);
+            onChange([...rows, created]);
+          }}
         >
           ＋ メニューを追加
         </Button>

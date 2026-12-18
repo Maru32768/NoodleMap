@@ -137,6 +137,47 @@ describe("MenuItemsEditor suggestions", () => {
     );
   });
 
+  it("sets isLimited when filtering and picking a limited suggestion, and fills the newly added row after clicking add", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<Harness />);
+    const tray = screen.getByRole("group", { name: "過去のメニュー候補" });
+    const row1 = screen.getByRole("group", { name: "メニュー 1" });
+
+    await user.type(
+      within(row1).getByRole("textbox", { name: "メニュー名" }),
+      "冷",
+    );
+    await user.click(
+      within(tray).getByRole("button", { name: /冷やし煮干し/ }),
+    );
+    expect(
+      within(row1).getByRole("textbox", { name: "メニュー名" }),
+    ).toHaveValue("冷やし煮干し");
+    expect(within(row1).getByRole("spinbutton", { name: "価格" })).toHaveValue(
+      1100,
+    );
+    expect(within(row1).getByRole("checkbox", { name: "限定" })).toBeChecked();
+
+    // Typing in Row 1 then clicking ＋ メニューを追加 must fill Row 2 instead of overwriting Row 1.
+    await user.type(
+      within(row1).getByRole("textbox", { name: "メニュー名" }),
+      "そば",
+    );
+    await user.click(screen.getByRole("button", { name: "＋ メニューを追加" }));
+    await user.click(within(tray).getByRole("button", { name: /味玉/ }));
+
+    expect(
+      within(row1).getByRole("textbox", { name: "メニュー名" }),
+    ).toHaveValue("冷やし煮干しそば");
+    const row2 = screen.getByRole("group", { name: "メニュー 2" });
+    expect(
+      within(row2).getByRole("textbox", { name: "メニュー名" }),
+    ).toHaveValue("味玉");
+    expect(within(row2).getByRole("spinbutton", { name: "価格" })).toHaveValue(
+      150,
+    );
+  });
+
   it("disables adding via chips once 10 non-blank rows are present and hides the tray when there are no suggestions", () => {
     const tenRows = Array.from({ length: 10 }, (_, i) =>
       newMenuItemRow({ name: `品${i + 1}`, isLimited: false }),

@@ -74,10 +74,13 @@ export function VenueInput({
   >;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
   const [open, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const [highlightedVenueId, setHighlightedVenueId] = useState<string | null>(
+    null,
+  );
 
   const preferredSet = useMemo(
     () => new Set(preferredVenueNames ?? []),
@@ -120,9 +123,15 @@ export function VenueInput({
 
   const canOpen = !readOnly && !disabled && orderedVenues.length > 0;
   const panelOpen = open && canOpen;
+  const highlightedIndex =
+    highlightedVenueId !== null
+      ? visible.findIndex((venue) => venue.id === highlightedVenueId)
+      : -1;
 
   // Close on outside pointerdown instead of relying on blur's relatedTarget:
   // on iOS Safari tapping a button leaves relatedTarget null before click fires.
+  // Also intercept Escape on window capture so Zag's document-capture dialog
+  // dismiss listener does not close or prompt discard while the tray is open.
   useEffect(() => {
     if (!panelOpen) {
       return;
@@ -133,11 +142,27 @@ export function VenueInput({
         !containerRef.current?.contains(event.target)
       ) {
         setOpen(false);
-        setHighlightedIndex(-1);
+        setHighlightedVenueId(null);
       }
     };
+    const handleWindowKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      setOpen(false);
+      setHighlightedVenueId(null);
+    };
     document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleWindowKeyDown, { capture: true });
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleWindowKeyDown, {
+        capture: true,
+      });
+    };
   }, [panelOpen]);
 
   const handleContainerBlur = (event: FocusEvent<HTMLDivElement>) => {
@@ -146,7 +171,7 @@ export function VenueInput({
       !containerRef.current?.contains(event.relatedTarget)
     ) {
       setOpen(false);
-      setHighlightedIndex(-1);
+      setHighlightedVenueId(null);
     }
   };
 
@@ -154,20 +179,21 @@ export function VenueInput({
     onChange(name);
     setOpen(false);
     setShowAll(false);
-    setHighlightedIndex(-1);
+    setHighlightedVenueId(null);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (!canOpen) {
+    if (!canOpen || event.nativeEvent.isComposing) {
       return;
     }
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (!panelOpen) {
         setOpen(true);
-        setHighlightedIndex(visible.length > 0 ? 0 : -1);
+        setHighlightedVenueId(visible[0]?.id ?? null);
       } else if (visible.length > 0) {
-        setHighlightedIndex((prev) => (prev + 1) % visible.length);
+        const nextIndex = (highlightedIndex + 1) % visible.length;
+        setHighlightedVenueId(visible[nextIndex].id);
       }
       return;
     }
@@ -176,9 +202,9 @@ export function VenueInput({
         return;
       }
       event.preventDefault();
-      setHighlightedIndex((prev) =>
-        prev <= 0 ? visible.length - 1 : prev - 1,
-      );
+      const nextIndex =
+        highlightedIndex <= 0 ? visible.length - 1 : highlightedIndex - 1;
+      setHighlightedVenueId(visible[nextIndex].id);
       return;
     }
     if (
@@ -191,23 +217,18 @@ export function VenueInput({
       selectVenue(visible[highlightedIndex].name);
       return;
     }
-    if (event.key === "Escape" && panelOpen) {
-      event.preventDefault();
-      event.stopPropagation();
-      setOpen(false);
-      setHighlightedIndex(-1);
-    }
   };
 
   const activeOptionId =
     panelOpen && highlightedIndex >= 0 && highlightedIndex < visible.length
-      ? `${listboxId}-opt-${highlightedIndex}`
+      ? `${listboxId}-opt-${visible[highlightedIndex].id}`
       : undefined;
 
   return (
     <Box ref={containerRef} w="100%" onBlur={handleContainerBlur}>
       <Box display="flex" alignItems="center" gap="6px">
         <Input
+          ref={inputRef}
           {...mealRecordInputProps}
           {...inputStyleProps}
           flex="1"
@@ -235,7 +256,7 @@ export function VenueInput({
             if (canOpen) {
               setOpen(true);
             }
-            setHighlightedIndex(-1);
+            setHighlightedVenueId(null);
           }}
           onKeyDown={handleKeyDown}
         />
@@ -246,7 +267,8 @@ export function VenueInput({
             aria-label="催事・出店先をクリア"
             onClick={() => {
               onChange("");
-              setHighlightedIndex(-1);
+              setHighlightedVenueId(null);
+              inputRef.current?.focus();
             }}
           >
             ×
@@ -262,10 +284,10 @@ export function VenueInput({
             color={panelOpen ? "nm.ink" : "nm.inkMuted"}
             onClick={() => {
               setOpen((prev) => !prev);
-              setHighlightedIndex(-1);
+              setHighlightedVenueId(null);
             }}
           >
-            {panelOpen ? "閉じる" : "候補"}
+            候補
           </Button>
         )}
       </Box>
@@ -286,123 +308,129 @@ export function VenueInput({
                 : "一致する出店先はありません(新しい出店先として登録されます)"}
           </Box>
           {visible.length > 0 && (
-            <Box
-              id={listboxId}
-              role="listbox"
-              aria-label="催事・出店先の候補"
-              display="flex"
-              flexWrap="wrap"
-              gap="6px"
-            >
-              {visible.map((venue, index) => {
-                const selected = query !== "" && venue.name === query;
-                const highlighted = index === highlightedIndex;
-                const isShopVenue = preferredSet.has(venue.name);
-                return (
-                  <Button
-                    key={venue.id}
-                    id={`${listboxId}-opt-${index}`}
-                    type="button"
-                    role="option"
-                    aria-selected={selected || highlighted}
-                    variant="plain"
-                    px="10px"
-                    py="6px"
-                    h="auto"
-                    minH="34px"
-                    minW="0"
-                    maxW="100%"
-                    display="inline-flex"
-                    alignItems="center"
-                    justifyContent="flex-start"
-                    flexWrap="wrap"
-                    gap="6px"
-                    fontSize="12px"
-                    fontWeight={selected ? 600 : 400}
-                    lineHeight="1.3"
-                    whiteSpace="normal"
-                    textAlign="left"
-                    color="nm.ink"
-                    bg={selected || highlighted ? "nm.bgSoft" : "nm.bg"}
-                    border="1px solid"
-                    borderColor={
-                      highlighted
-                        ? "nm.shu"
-                        : selected
-                          ? "nm.shuSoft"
-                          : "nm.line"
-                    }
-                    rounded="nmMd"
-                    _hover={{ borderColor: "nm.ink", bg: "nm.bgSoft" }}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => selectVenue(venue.name)}
-                  >
-                    <Box as="span" minW="0" overflowWrap="anywhere">
-                      {venue.name}
-                    </Box>
-                    {isShopVenue && (
-                      <Box
-                        as="span"
-                        flexShrink={0}
-                        px="5px"
-                        py="1px"
-                        bg="nm.paper"
-                        color="nm.inkMuted"
-                        borderRadius="nmSm"
-                        fontSize="10px"
-                        fontWeight={600}
-                      >
-                        この店舗
+            <>
+              <Box
+                id={listboxId}
+                role="listbox"
+                aria-label="催事・出店先の候補"
+                display="flex"
+                flexWrap="wrap"
+                gap="6px"
+              >
+                {visible.map((venue, index) => {
+                  const selected = query !== "" && venue.name === query;
+                  const highlighted = index === highlightedIndex;
+                  const isShopVenue = preferredSet.has(venue.name);
+                  return (
+                    <Button
+                      key={venue.id}
+                      id={`${listboxId}-opt-${venue.id}`}
+                      type="button"
+                      role="option"
+                      aria-selected={selected || highlighted}
+                      variant="plain"
+                      px="10px"
+                      py="6px"
+                      h="auto"
+                      minH="34px"
+                      minW="0"
+                      maxW="100%"
+                      display="inline-flex"
+                      alignItems="center"
+                      justifyContent="flex-start"
+                      flexWrap="wrap"
+                      gap="6px"
+                      fontSize="12px"
+                      fontWeight={selected ? 600 : 400}
+                      lineHeight="1.3"
+                      whiteSpace="normal"
+                      textAlign="left"
+                      color="nm.ink"
+                      bg={selected || highlighted ? "nm.bgSoft" : "nm.bg"}
+                      border="1px solid"
+                      borderColor={
+                        highlighted
+                          ? "nm.shu"
+                          : selected
+                            ? "nm.shuSoft"
+                            : "nm.line"
+                      }
+                      rounded="nmMd"
+                      _hover={{ borderColor: "nm.ink", bg: "nm.bgSoft" }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => selectVenue(venue.name)}
+                    >
+                      <Box as="span" minW="0" overflowWrap="anywhere">
+                        {venue.name}
                       </Box>
-                    )}
-                  </Button>
-                );
-              })}
-              {hiddenCount > 0 && (
-                <Button
-                  type="button"
-                  variant="plain"
-                  px="10px"
-                  py="6px"
-                  h="auto"
-                  minH="34px"
-                  minW="auto"
-                  fontSize="12px"
-                  color="nm.inkMuted"
-                  border="1px dashed"
-                  borderColor="nm.lineStrong"
-                  rounded="nmMd"
-                  _hover={{ borderColor: "nm.ink", color: "nm.ink" }}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => setShowAll(true)}
-                >
-                  他{hiddenCount}件を表示
-                </Button>
+                      {isShopVenue && (
+                        <Box
+                          as="span"
+                          flexShrink={0}
+                          px="5px"
+                          py="1px"
+                          bg="nm.paper"
+                          color="nm.inkMuted"
+                          borderRadius="nmSm"
+                          fontSize="10px"
+                          fontWeight={600}
+                        >
+                          この店舗
+                        </Box>
+                      )}
+                    </Button>
+                  );
+                })}
+              </Box>
+              {(hiddenCount > 0 ||
+                (query === "" &&
+                  showAll &&
+                  filtered.length > INITIAL_VISIBLE_VENUES)) && (
+                <Box mt="6px">
+                  {hiddenCount > 0 ? (
+                    <Button
+                      type="button"
+                      variant="plain"
+                      px="10px"
+                      py="6px"
+                      h="auto"
+                      minH="34px"
+                      minW="auto"
+                      fontSize="12px"
+                      color="nm.inkMuted"
+                      border="1px dashed"
+                      borderColor="nm.lineStrong"
+                      rounded="nmMd"
+                      _hover={{ borderColor: "nm.ink", color: "nm.ink" }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setShowAll(true)}
+                    >
+                      他{hiddenCount}件を表示
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="plain"
+                      px="10px"
+                      py="6px"
+                      h="auto"
+                      minH="34px"
+                      minW="auto"
+                      fontSize="12px"
+                      color="nm.inkMuted"
+                      border="1px dashed"
+                      borderColor="nm.lineStrong"
+                      rounded="nmMd"
+                      _hover={{ borderColor: "nm.ink", color: "nm.ink" }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setShowAll(false)}
+                    >
+                      折りたたむ
+                    </Button>
+                  )}
+                </Box>
               )}
-              {query === "" &&
-                showAll &&
-                filtered.length > INITIAL_VISIBLE_VENUES && (
-                  <Button
-                    type="button"
-                    variant="plain"
-                    px="10px"
-                    py="6px"
-                    h="auto"
-                    minH="34px"
-                    minW="auto"
-                    fontSize="12px"
-                    color="nm.inkMuted"
-                    border="1px dashed"
-                    borderColor="nm.lineStrong"
-                    rounded="nmMd"
-                    _hover={{ borderColor: "nm.ink", color: "nm.ink" }}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => setShowAll(false)}
-                  >
-                    折りたたむ
-                  </Button>
-                )}
-            </Box>
+            </>
           )}
         </Box>
       )}

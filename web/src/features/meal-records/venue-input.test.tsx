@@ -55,9 +55,13 @@ describe("VenueInput", () => {
       name: "催事・出店先の候補",
     });
     expect(within(listbox).getAllByRole("option")).toHaveLength(8);
-    await user.click(
-      within(listbox).getByRole("button", { name: "他2件を表示" }),
-    );
+    expect(
+      within(listbox).queryByRole("button", { name: "他2件を表示" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "候補", expanded: true }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "他2件を表示" }));
     expect(within(listbox).getAllByRole("option")).toHaveLength(10);
 
     await user.click(
@@ -70,6 +74,7 @@ describe("VenueInput", () => {
       screen.getByRole("button", { name: "催事・出店先をクリア" }),
     );
     expect(input).toHaveValue("");
+    expect(document.activeElement).toBe(input);
   });
 
   it("filters kana-insensitively, prioritizes shop venues, and shows a note for brand new names", async () => {
@@ -100,27 +105,35 @@ describe("VenueInput", () => {
     ).toBeInTheDocument();
   });
 
-  it("supports keyboard selection and stops Escape from propagating while open", async () => {
+  it("supports keyboard selection, pins highlight across async reorder, and intercepts Escape before document capture", async () => {
     const user = userEvent.setup();
-    const onParentKeyDown = vi.fn();
-    renderWithProviders(
-      <div onKeyDown={onParentKeyDown}>
-        <Harness />
-      </div>,
-    );
-    const input = screen.getByRole("combobox", { name: "催事・出店先" });
-    await user.click(input);
-    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    const onDocumentCaptureKeyDown = vi.fn();
+    document.addEventListener("keydown", onDocumentCaptureKeyDown, {
+      capture: true,
+    });
+    try {
+      const { rerender } = renderWithProviders(<Harness />);
+      const input = screen.getByRole("combobox", { name: "催事・出店先" });
+      await user.click(input);
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
 
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
-    expect(onParentKeyDown.mock.calls.some(([e]) => e.key === "Escape")).toBe(
-      false,
-    );
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(
+        onDocumentCaptureKeyDown.mock.calls.some(([e]) => e.key === "Escape"),
+      ).toBe(false);
 
-    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
-    expect(input).toHaveValue("新宿地下ラーメン");
-    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      // Highlight the first option, then reorder options asynchronously.
+      await user.keyboard("{ArrowDown}");
+      rerender(<Harness preferredVenueNames={["催事会場9"]} />);
+      await user.keyboard("{Enter}");
+      expect(input).toHaveValue("ラーメンWalkerキッチン");
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    } finally {
+      document.removeEventListener("keydown", onDocumentCaptureKeyDown, {
+        capture: true,
+      });
+    }
   });
 
   it("stays open when blur has null relatedTarget (iOS Safari button tap) and closes on outside pointerdown", async () => {
