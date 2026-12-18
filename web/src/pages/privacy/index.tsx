@@ -1,3 +1,4 @@
+import { UnderlineLink } from "@/components/underline-link.tsx";
 import { BackToMapLink } from "@/features/meal-records/record-navigation.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { Box, Heading } from "@chakra-ui/react";
@@ -24,11 +25,9 @@ function ExternalLink({
   children: ReactNode;
 }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer">
-      <Box as="span" textDecoration="underline">
-        {children}
-      </Box>
-    </a>
+    <UnderlineLink to={href} target="_blank" rel="noreferrer">
+      {children}
+    </UnderlineLink>
   );
 }
 

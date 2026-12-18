@@ -1,6 +1,7 @@
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { Loading } from "@/components/loading.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
+import { UnderlineLink } from "@/components/underline-link.tsx";
 import { ApiTokensSection } from "@/features/auth/api-tokens-section.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { AuthSession, useSessions } from "@/features/auth/use-sessions.ts";
@@ -11,7 +12,6 @@ import { PRIVACY_PATH, SEARCH_PATH } from "@/utils/path.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { Box, Flex, Heading, Text } from "@chakra-ui/react";
 import dayjs from "dayjs";
-import { Link } from "react-router";
 
 function formatTime(iso: string) {
   return dayjs(iso).format("YYYY/MM/DD HH:mm");
@@ -194,11 +194,7 @@ export default function AccountPage() {
         {currentUser.type === "admin" && <ApiTokensSection />}
 
         <Box fontSize="12px" color="nm.inkMuted">
-          <Link to={PRIVACY_PATH}>
-            <Box as="span" textDecoration="underline">
-              プライバシーポリシー
-            </Box>
-          </Link>
+          <UnderlineLink to={PRIVACY_PATH}>プライバシーポリシー</UnderlineLink>
         </Box>
       </Box>
     </Box>

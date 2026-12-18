@@ -1,10 +1,11 @@
+import { UnderlineLink } from "@/components/underline-link.tsx";
 import { useAuth } from "@/features/auth/use-auth.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { PRIVACY_PATH, SEARCH_PATH } from "@/utils/path.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { Box, Flex, VStack } from "@chakra-ui/react";
 import { useEffect, useRef } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 
 declare global {
   interface Window {
@@ -162,11 +163,7 @@ export default function LoginPage() {
         <Box ref={buttonRef} minHeight="44px" />
         <Box fontSize="12px" color="gray.600">
           ログインで保存する情報と使い道は
-          <Link to={PRIVACY_PATH}>
-            <Box as="span" textDecoration="underline">
-              プライバシーポリシー
-            </Box>
-          </Link>
+          <UnderlineLink to={PRIVACY_PATH}>プライバシーポリシー</UnderlineLink>
           に書いています
         </Box>
       </VStack>
