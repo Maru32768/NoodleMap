@@ -11,6 +11,7 @@ import {
   GooglePlaceFinder,
   type PlaceSuggestion,
 } from "@/features/map/google-place-finder.tsx";
+import { isValidLatLng } from "@/features/map/lat-lng.ts";
 import {
   AddShopCommand,
   Shop,
@@ -234,9 +235,9 @@ export function AddModal({
     }));
   };
 
-  const hasInput = (field: AddShopField) =>
   const placeId = draft.googlePlaceId?.trim();
 
+  const hasInput = (field: AddShopField) =>
     FIELDS_WITH_INPUT.includes(field) && (field !== "tagIds" || !!tags);
 
   const handleSave = async () => {
@@ -695,14 +696,7 @@ export function AddModal({
               <PlaceFinder
                 onSelect={handleSelectPlaceId}
                 pin={
-                  Number.isFinite(draft.lat) &&
-                  Number.isFinite(draft.lng) &&
-                  draft.lat >= -90 &&
-                  draft.lat <= 90 &&
-                  draft.lng >= -180 &&
-                  draft.lng <= 180 &&
-                  draft.lat !== 0 &&
-                  draft.lng !== 0
+                  isValidLatLng(draft) && draft.lat !== 0 && draft.lng !== 0
                     ? { lat: draft.lat, lng: draft.lng }
                     : null
                 }

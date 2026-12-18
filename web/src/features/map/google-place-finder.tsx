@@ -1,4 +1,5 @@
 import { SegmentedPicker } from "@/components/segmented-picker.tsx";
+import { isValidLatLng } from "@/features/map/lat-lng.ts";
 import { Map, MapHandle } from "@/features/map/map.tsx";
 import { DEFAULT_MAP_VIEW } from "@/features/search/search-state-storage.ts";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
@@ -88,20 +89,6 @@ interface Props {
   onMapClick?: (latlng: { lat: number; lng: number }) => void;
   /** Where to center the map and bias the Place ID search, e.g. where a photo was taken. */
   near?: { lat: number; lng: number };
-}
-
-function isValidLatLng(
-  point: { lat: number; lng: number } | null | undefined,
-): point is { lat: number; lng: number } {
-  return (
-    !!point &&
-    Number.isFinite(point.lat) &&
-    Number.isFinite(point.lng) &&
-    point.lat >= -90 &&
-    point.lat <= 90 &&
-    point.lng >= -180 &&
-    point.lng <= 180
-  );
 }
 
 export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
