@@ -120,4 +120,21 @@ class SharedRecordsApiTest {
         client.deleteWithSession("/api/v1/auth/meal-records/${record.id}", admin).status shouldBe HttpStatusCode.NoContent
         client.deleteWithSession("/api/v1/auth/shops/${shop.id}", admin).status shouldBe HttpStatusCode.NoContent
     }
+
+    @Test
+    fun `venues are listed most recently visited first with undated last`() = testApp { t ->
+        val admin = t.adminToken()
+        suspend fun addAt(venueName: String, eatenOn: String?) = client.postJson(
+            "/api/v1/auth/meal-records",
+            encode(MealRecordInput(shopIds = emptyList(), eatenOn = eatenOn, venueName = venueName)),
+            admin,
+        ).body<MealRecord>().venue!!
+
+        val undated = addAt("あいう催事", null)
+        val older = addAt("かきく催事", "2025-01-10")
+        val newest = addAt("さしす催事", "2026-05-01")
+        addAt(older.name, "2026-06-01")
+
+        client.get("/api/v1/venues").body<VenuesResponse>().venues.map { it.id } shouldBe listOf(older.id, newest.id, undated.id)
+    }
 }

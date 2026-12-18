@@ -3,6 +3,10 @@ import { Button } from "@/components/ui/button.tsx";
 import type { MenuItemInput } from "@/features/meal-records/api/use-meal-records.ts";
 import { mealRecordInputProps } from "@/features/meal-records/meal-record-input-props.ts";
 import { formatPrice } from "@/features/meal-records/meal-record-list.tsx";
+import {
+  filterSuggestionsByQuery,
+  type MenuSuggestion,
+} from "@/features/meal-records/menu-suggestions.ts";
 import type { FieldErrorType } from "@/features/shops/shop-field-errors.ts";
 import {
   MENU_ITEM_NAME_MAX_LENGTH,
@@ -11,7 +15,7 @@ import {
   menuItemFieldErrorMessage,
 } from "@/utils/toast.ts";
 import { Box, Input, Switch } from "@chakra-ui/react";
-import { RefCallback, useEffect, useRef } from "react";
+import { RefCallback, useEffect, useRef, useState } from "react";
 
 /** One 食べたメニュー as typed; the price stays a string so a cleared input stays blank. */
 export interface MenuItemRow {
@@ -126,14 +130,26 @@ const rowButtonProps = {
 
 type MoveDirection = "up" | "down";
 
+const INITIAL_VISIBLE_SUGGESTIONS = 8;
+const EMPTY_SUGGESTIONS: readonly MenuSuggestion[] = [];
+
+interface AutoFilledFields {
+  price?: string;
+  isLimited?: boolean;
+  manualLimited?: boolean;
+}
+
 /**
  * Edits a meal record's 食べたメニュー: rows of name, 限定 and price that can be
  * added (up to 10), removed and reordered, with their total below.
+ * When `suggestions` are provided from the shop's past meal records, renders an
+ * inline tap-to-pick chip tray that also live-filters while typing a menu name.
  */
 export function MenuItemsEditor({
   rows,
   errors,
   listError,
+  suggestions = EMPTY_SUGGESTIONS,
   onChange,
   priceRef,
 }: {
@@ -141,6 +157,7 @@ export function MenuItemsEditor({
   errors: Readonly<Record<number, MenuItemErrors>>;
   // A server error on the list as a whole.
   listError?: string;
+  suggestions?: readonly MenuSuggestion[];
   // `field` is the part of the row that changed, so its error can be cleared.
   onChange: (
     rows: MenuItemRow[],
@@ -154,6 +171,13 @@ export function MenuItemsEditor({
   const pendingFocus = useRef<{ rowId: number; dir: MoveDirection } | null>(
     null,
   );
+  const [autoFilled, setAutoFilled] = useState<
+    Record<number, AutoFilledFields>
+  >({});
+  const [activeRowId, setActiveRowId] = useState<number | null>(null);
+  const [filterRowId, setFilterRowId] = useState<number | null>(null);
+  const [showAllSuggestions, setShowAllSuggestions] = useState(false);
+
   // Keep focus on the moved row; at the top/bottom its pressed arrow is
   // disabled, so fall back to the other one.
   useEffect(() => {
@@ -174,6 +198,18 @@ export function MenuItemsEditor({
     (same && !same.disabled ? same : other)?.focus();
   });
 
+  const filterRow =
+    filterRowId !== null
+      ? rows.find((r) => r.rowId === filterRowId)
+      : undefined;
+  const query = filterRow?.name.trim() ?? "";
+  const filteredSuggestions = filterSuggestionsByQuery(
+    suggestions,
+    (s) => s.name,
+    query,
+  );
+  const addedNames = new Set(rows.map((r) => r.name.trim()).filter(Boolean));
+
   const update = (i: number, row: MenuItemRow, field?: keyof MenuItemErrors) =>
     onChange(
       rows.map((r, j) => (j === i ? row : r)),
@@ -187,6 +223,83 @@ export function MenuItemsEditor({
     onChange(next);
   };
   const total = menuItemsTotal(rows);
+
+  const capped = query === "" && !showAllSuggestions;
+  const visibleSuggestions = capped
+    ? filteredSuggestions.slice(0, INITIAL_VISIBLE_SUGGESTIONS)
+    : filteredSuggestions;
+  const hiddenSuggestionCount =
+    filteredSuggestions.length - visibleSuggestions.length;
+
+  const targetRowIndex = (() => {
+    if (filterRowId !== null) {
+      const idx = rows.findIndex((r) => r.rowId === filterRowId);
+      if (idx !== -1) {
+        return idx;
+      }
+    }
+    if (activeRowId !== null) {
+      const idx = rows.findIndex((r) => r.rowId === activeRowId);
+      if (idx !== -1 && isBlankRow(rows[idx], false)) {
+        return idx;
+      }
+    }
+    return rows.findIndex((r) => isBlankRow(r, false));
+  })();
+  const canPickSuggestion =
+    targetRowIndex !== -1 || rows.length < MENU_ITEMS_MAX;
+
+  const pickSuggestion = (suggestion: MenuSuggestion) => {
+    const suggestedPrice = suggestion.price?.toString() ?? "";
+    if (targetRowIndex !== -1) {
+      const row = rows[targetRowIndex];
+      const prevAuto = autoFilled[row.rowId];
+      const useAutoPrice =
+        row.price.trim() === "" || prevAuto?.price === row.price;
+      const useAutoLimited =
+        !prevAuto?.manualLimited &&
+        (!row.isLimited || prevAuto?.isLimited === row.isLimited);
+      const nextPrice = useAutoPrice ? suggestedPrice : row.price;
+      const nextLimited = useAutoLimited ? suggestion.isLimited : row.isLimited;
+      setAutoFilled((prev) => ({
+        ...prev,
+        [row.rowId]: {
+          price: useAutoPrice ? nextPrice : undefined,
+          isLimited: useAutoLimited ? nextLimited : undefined,
+          manualLimited: prevAuto?.manualLimited,
+        },
+      }));
+      update(
+        targetRowIndex,
+        {
+          ...row,
+          name: suggestion.name,
+          price: nextPrice,
+          isLimited: nextLimited,
+        },
+        "name",
+      );
+      setFilterRowId(null);
+      return;
+    }
+    if (rows.length >= MENU_ITEMS_MAX) {
+      return;
+    }
+    const created = newMenuItemRow({
+      name: suggestion.name,
+      price: suggestion.price,
+      isLimited: suggestion.isLimited,
+    });
+    setAutoFilled((prev) => ({
+      ...prev,
+      [created.rowId]: {
+        price: created.price,
+        isLimited: created.isLimited,
+      },
+    }));
+    onChange([...rows, created]);
+    setFilterRowId(null);
+  };
 
   return (
     <Box ref={listRef} display="flex" flexDirection="column" gap="8px">
@@ -216,9 +329,19 @@ export function MenuItemsEditor({
                   placeholder="メニュー名"
                   maxLength={MENU_ITEM_NAME_MAX_LENGTH}
                   value={row.name}
-                  onChange={(e) =>
-                    update(i, { ...row, name: e.target.value }, "name")
-                  }
+                  onFocus={() => {
+                    setActiveRowId(row.rowId);
+                    if (filterRowId !== row.rowId) {
+                      setFilterRowId(null);
+                    }
+                  }}
+                  onChange={(e) => {
+                    setActiveRowId(row.rowId);
+                    setFilterRowId(
+                      e.target.value.trim() === "" ? null : row.rowId,
+                    );
+                    update(i, { ...row, name: e.target.value }, "name");
+                  }}
                 />
               </FormField>
             </Box>
@@ -240,18 +363,35 @@ export function MenuItemsEditor({
                   data-price-row={row.rowId}
                   ref={priceRef}
                   value={row.price}
-                  onChange={(e) =>
-                    update(i, { ...row, price: e.target.value }, "price")
-                  }
+                  onChange={(e) => {
+                    if (autoFilled[row.rowId]?.price !== undefined) {
+                      setAutoFilled((prev) => ({
+                        ...prev,
+                        [row.rowId]: {
+                          ...prev[row.rowId],
+                          price: undefined,
+                        },
+                      }));
+                    }
+                    update(i, { ...row, price: e.target.value }, "price");
+                  }}
                 />
               </FormField>
             </Box>
             <Switch.Root
               alignSelf="center"
               checked={row.isLimited}
-              onCheckedChange={(e) =>
-                update(i, { ...row, isLimited: e.checked })
-              }
+              onCheckedChange={(e) => {
+                setAutoFilled((prev) => ({
+                  ...prev,
+                  [row.rowId]: {
+                    ...prev[row.rowId],
+                    isLimited: undefined,
+                    manualLimited: true,
+                  },
+                }));
+                update(i, { ...row, isLimited: e.checked });
+              }}
               size="sm"
             >
               <Switch.HiddenInput />
@@ -280,7 +420,22 @@ export function MenuItemsEditor({
               <Button
                 {...rowButtonProps}
                 aria-label="メニューを削除"
-                onClick={() => onChange(rows.filter((_, j) => j !== i))}
+                onClick={() => {
+                  if (row.rowId in autoFilled) {
+                    setAutoFilled((prev) => {
+                      const next = { ...prev };
+                      delete next[row.rowId];
+                      return next;
+                    });
+                  }
+                  if (activeRowId === row.rowId) {
+                    setActiveRowId(null);
+                  }
+                  if (filterRowId === row.rowId) {
+                    setFilterRowId(null);
+                  }
+                  onChange(rows.filter((_, j) => j !== i));
+                }}
               >
                 削除
               </Button>
@@ -293,7 +448,12 @@ export function MenuItemsEditor({
         <Button
           {...rowButtonProps}
           disabled={rows.length >= MENU_ITEMS_MAX}
-          onClick={() => onChange([...rows, newMenuItemRow()])}
+          onClick={() => {
+            const created = newMenuItemRow();
+            setFilterRowId(null);
+            setActiveRowId(created.rowId);
+            onChange([...rows, created]);
+          }}
         >
           ＋ メニューを追加
         </Button>
@@ -306,6 +466,174 @@ export function MenuItemsEditor({
           </Box>
         )}
       </Box>
+      {suggestions.length > 0 && (
+        <Box
+          role="group"
+          aria-label="過去のメニュー候補"
+          p="8px"
+          bg="nm.paper"
+          border="1px solid"
+          borderColor="nm.line"
+          borderRadius="nmMd"
+        >
+          <Box
+            display="flex"
+            alignItems="center"
+            justifyContent="space-between"
+            gap="8px"
+            mb="6px"
+          >
+            <Box fontSize="11px" color="nm.inkMuted">
+              {query === ""
+                ? "過去のメニュー(タップで入力)"
+                : visibleSuggestions.length > 0
+                  ? `｢${query}｣に一致する過去メニュー`
+                  : `｢${query}｣に一致する過去メニューはありません`}
+            </Box>
+            {query !== "" && (
+              <Button
+                type="button"
+                variant="plain"
+                px="6px"
+                py="2px"
+                h="auto"
+                minH="auto"
+                minW="auto"
+                fontSize="11px"
+                color="nm.inkMuted"
+                _hover={{ color: "nm.ink" }}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setFilterRowId(null)}
+              >
+                すべて表示
+              </Button>
+            )}
+          </Box>
+          {visibleSuggestions.length > 0 && (
+            <Box display="flex" flexWrap="wrap" gap="6px">
+              {visibleSuggestions.map((suggestion) => {
+                const added = addedNames.has(suggestion.name);
+                return (
+                  <Button
+                    key={suggestion.name}
+                    type="button"
+                    variant="plain"
+                    disabled={!canPickSuggestion}
+                    px="10px"
+                    py="6px"
+                    h="auto"
+                    minH="34px"
+                    minW="0"
+                    maxW="100%"
+                    fontSize="12px"
+                    fontWeight={added ? 600 : 400}
+                    lineHeight="1.3"
+                    whiteSpace="normal"
+                    textAlign="left"
+                    color="nm.ink"
+                    bg={added ? "nm.bgSoft" : "nm.bg"}
+                    border="1px solid"
+                    borderColor={added ? "nm.shuSoft" : "nm.line"}
+                    rounded="nmMd"
+                    display="inline-flex"
+                    alignItems="center"
+                    justifyContent="flex-start"
+                    flexWrap="wrap"
+                    gap="6px"
+                    _hover={{ borderColor: "nm.ink", bg: "nm.bgSoft" }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => pickSuggestion(suggestion)}
+                  >
+                    {added && (
+                      <Box
+                        as="span"
+                        aria-hidden="true"
+                        color="nm.shu"
+                        fontSize="11px"
+                      >
+                        ✓
+                      </Box>
+                    )}
+                    <Box as="span" minW="0" overflowWrap="anywhere">
+                      {suggestion.name}
+                    </Box>
+                    {suggestion.isLimited && (
+                      <Box
+                        as="span"
+                        flexShrink={0}
+                        px="5px"
+                        py="1px"
+                        bg="nm.shu"
+                        color="white"
+                        borderRadius="nmSm"
+                        fontSize="10px"
+                        fontWeight={600}
+                      >
+                        限定
+                      </Box>
+                    )}
+                    {suggestion.price !== undefined && (
+                      <Box
+                        as="span"
+                        flexShrink={0}
+                        fontFamily="mono"
+                        fontSize="11px"
+                        color="nm.inkMuted"
+                      >
+                        {formatPrice(suggestion.price)}
+                      </Box>
+                    )}
+                  </Button>
+                );
+              })}
+              {hiddenSuggestionCount > 0 && (
+                <Button
+                  type="button"
+                  variant="plain"
+                  px="10px"
+                  py="6px"
+                  h="auto"
+                  minH="34px"
+                  minW="auto"
+                  fontSize="12px"
+                  color="nm.inkMuted"
+                  border="1px dashed"
+                  borderColor="nm.lineStrong"
+                  rounded="nmMd"
+                  _hover={{ borderColor: "nm.ink", color: "nm.ink" }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setShowAllSuggestions(true)}
+                >
+                  他{hiddenSuggestionCount}件を表示
+                </Button>
+              )}
+              {query === "" &&
+                showAllSuggestions &&
+                filteredSuggestions.length > INITIAL_VISIBLE_SUGGESTIONS && (
+                  <Button
+                    type="button"
+                    variant="plain"
+                    px="10px"
+                    py="6px"
+                    h="auto"
+                    minH="34px"
+                    minW="auto"
+                    fontSize="12px"
+                    color="nm.inkMuted"
+                    border="1px dashed"
+                    borderColor="nm.lineStrong"
+                    rounded="nmMd"
+                    _hover={{ borderColor: "nm.ink", color: "nm.ink" }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setShowAllSuggestions(false)}
+                  >
+                    折りたたむ
+                  </Button>
+                )}
+            </Box>
+          )}
+        </Box>
+      )}
     </Box>
   );
 }

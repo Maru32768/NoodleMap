@@ -4,7 +4,7 @@ import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
 import { apiOk } from "@/utils/request.ts";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -64,6 +64,9 @@ describe("record associations", () => {
     server.use(
       http.get("/api/v1/shops", () => HttpResponse.json({ shops: [a, b] })),
       http.get("/api/v1/venues", () => HttpResponse.json({ venues: [] })),
+      http.get("/api/v1/shops/:id/meal-records", () =>
+        HttpResponse.json({ mealRecords: [] }),
+      ),
     );
     const save = vi.fn(async () => null);
     renderWithProviders(
@@ -93,6 +96,9 @@ describe("record associations", () => {
     server.use(
       http.get("/api/v1/shops", () => HttpResponse.json({ shops: [a] })),
       http.get("/api/v1/venues", () => HttpResponse.json({ venues: [] })),
+      http.get("/api/v1/shops/:id/meal-records", () =>
+        HttpResponse.json({ mealRecords: [] }),
+      ),
     );
     const save = vi.fn(async () => null);
     renderWithProviders(
@@ -119,6 +125,102 @@ describe("record associations", () => {
       expect.objectContaining({
         shopIds: [],
         venueName: "日本ご当地ラーメン総選挙",
+      }),
+      undefined,
+    );
+  });
+
+  it("suggests past menus from the selected shops and surfaces their past venues first", async () => {
+    const user = userEvent.setup();
+    const a = makeShop({ name: "青葉", mealRecordCount: 2 });
+    const b = makeShop({ name: "蔦", mealRecordCount: 1 });
+    const sharedCollab: MealRecord = {
+      id: "shared",
+      eatenOn: "2026-05-01",
+      shops: [a, b],
+      venue: { id: "v2", name: "ラーメンWalkerキッチン" },
+      menuItems: [{ name: "コラボ限定そば", isLimited: true, price: 1500 }],
+      images: [],
+    };
+    const aRecord: MealRecord = {
+      id: "r-a",
+      eatenOn: "2026-06-01",
+      shops: [a],
+      menuItems: [
+        { name: "特製中華そば", isLimited: false, price: 1200 },
+        { name: "味玉", isLimited: false, price: 150 },
+      ],
+      images: [],
+    };
+    const bRecord: MealRecord = {
+      id: "r-b",
+      eatenOn: "2026-04-01",
+      shops: [b],
+      menuItems: [{ name: "醤油Soba", isLimited: false, price: 1300 }],
+      images: [],
+    };
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [a, b] })),
+      http.get("/api/v1/venues", () =>
+        HttpResponse.json({
+          venues: [
+            { id: "v1", name: "新宿地下ラーメン" },
+            { id: "v2", name: "ラーメンWalkerキッチン" },
+          ],
+        }),
+      ),
+      http.get(`/api/v1/shops/${a.id}/meal-records`, () =>
+        HttpResponse.json({ mealRecords: [aRecord, sharedCollab] }),
+      ),
+      http.get(`/api/v1/shops/${b.id}/meal-records`, () =>
+        HttpResponse.json({ mealRecords: [sharedCollab, bRecord] }),
+      ),
+    );
+    const save = vi.fn(async () => null);
+    renderWithProviders(
+      <MealRecordForm
+        scope={{ kind: "shop", shopId: a.id }}
+        onSave={save}
+        onSaved={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    const tray = await screen.findByRole("group", {
+      name: "過去のメニュー候補",
+    });
+    await user.click(
+      within(tray).getByRole("button", { name: /特製中華そば/ }),
+    );
+    await user.click(within(tray).getByRole("button", { name: /味玉/ }));
+
+    // Adding a second shop merges its past menus too.
+    const select = screen.getByLabelText("提供した店舗");
+    await waitFor(() => expect(select).toBeEnabled());
+    await user.type(select, "蔦");
+    await user.click(screen.getByRole("option", { name: "蔦" }));
+    expect(
+      await within(tray).findByRole("button", { name: /醤油Soba/ }),
+    ).toBeInTheDocument();
+
+    // Tapping 候補 surfaces the shop's past venue first and selects it in one tap.
+    await user.click(screen.getByRole("button", { name: "候補" }));
+    const listbox = screen.getByRole("listbox", {
+      name: "催事・出店先の候補",
+    });
+    const options = within(listbox).getAllByRole("option");
+    expect(options[0]).toHaveTextContent("ラーメンWalkerキッチン");
+    await user.click(options[0]);
+
+    await user.click(screen.getByRole("button", { name: "食べた記録を保存" }));
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shopIds: [a.id, b.id],
+        venueName: "ラーメンWalkerキッチン",
+        menuItems: [
+          { name: "特製中華そば", isLimited: false, price: 1200 },
+          { name: "味玉", isLimited: false, price: 150 },
+        ],
       }),
       undefined,
     );

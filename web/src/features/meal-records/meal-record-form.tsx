@@ -23,6 +23,12 @@ import {
   toMenuItemInputs,
   validateMenuItems,
 } from "@/features/meal-records/menu-items-editor.tsx";
+import {
+  buildMenuSuggestions,
+  buildPreferredVenueNames,
+  useShopRecordsForSuggestions,
+} from "@/features/meal-records/menu-suggestions.ts";
+import { VenueInput } from "@/features/meal-records/venue-input.tsx";
 import { Shop, useShops } from "@/features/shops/api/use-shops.ts";
 import { MiniHearts } from "@/features/shops/rating-hearts.tsx";
 import {
@@ -46,7 +52,7 @@ import {
 } from "@/utils/toast.ts";
 import { Box, chakra, Input, Textarea } from "@chakra-ui/react";
 import { isEqual } from "es-toolkit";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Select from "react-select";
 
 // Strings as typed, so a cleared number input stays blank instead of becoming 0.
@@ -277,6 +283,15 @@ export function MealRecordForm({
       : toDraft(mealRecord, scope),
   );
   const [draft, setDraft] = useState<MealRecordDraft>(initialDraft);
+  const shopRecords = useShopRecordsForSuggestions(draft.shopIds, shops);
+  const menuSuggestions = useMemo(
+    () => buildMenuSuggestions(shopRecords, mealRecord?.id),
+    [shopRecords, mealRecord?.id],
+  );
+  const preferredVenueNames = useMemo(
+    () => buildPreferredVenueNames(shopRecords, mealRecord?.id),
+    [shopRecords, mealRecord?.id],
+  );
   const imageDraft = useMealRecordImageDraft(mealRecord?.images ?? []);
   const [saving, setSaving] = useState(false);
   // The record a save left behind when some of its images failed.
@@ -609,38 +624,35 @@ export function MealRecordForm({
             rows={draft.menuItems}
             errors={menuItemErrors}
             listError={menuItemsError}
+            suggestions={menuSuggestions}
             onChange={setMenuItems}
             priceRef={priceRef}
           />
         </Box>
-        <FormField
-          label={<FieldLabel>催事・出店先</FieldLabel>}
-          error={errorOf("venueName")}
-        >
-          <Input
-            {...inputProps}
-            aria-label="催事・出店先"
-            maxLength={100}
-            list="mealRecord-venue-names"
-            // The photos' venue keys an imported meal record without a shop.
-            readOnly={importDraft?.shopIds.length === 0}
-            value={draft.venueName}
-            onChange={(e) => set("venueName", e.target.value)}
-          />
-          <datalist id="mealRecord-venue-names">
-            {venues.data?.map((venue) => (
-              <option key={venue.id} value={venue.name} />
-            ))}
-          </datalist>
-          {!!venues.error && (
-            <Box role="alert" fontSize="12px">
-              出店先の候補を読み込めませんでした。名前の入力と保存はできます。
-              <LoadableButton size="xs" onClick={() => venues.mutate()}>
-                再試行
-              </LoadableButton>
-            </Box>
-          )}
-        </FormField>
+        <Box gridColumn={{ md: "span 2" }}>
+          <FormField
+            label={<FieldLabel>催事・出店先</FieldLabel>}
+            error={errorOf("venueName")}
+          >
+            <VenueInput
+              value={draft.venueName}
+              onChange={(value) => set("venueName", value)}
+              venues={venues.data}
+              preferredVenueNames={preferredVenueNames}
+              // The photos' venue keys an imported meal record without a shop.
+              readOnly={importDraft?.shopIds.length === 0}
+              disabled={saving}
+            />
+            {!!venues.error && (
+              <Box role="alert" fontSize="12px">
+                出店先の候補を読み込めませんでした。名前の入力と保存はできます。
+                <LoadableButton size="xs" onClick={() => venues.mutate()}>
+                  再試行
+                </LoadableButton>
+              </Box>
+            )}
+          </FormField>
+        </Box>
         <Box gridColumn={{ md: "span 2" }}>
           <FormField
             label={<FieldLabel>メモ（公開）</FieldLabel>}
