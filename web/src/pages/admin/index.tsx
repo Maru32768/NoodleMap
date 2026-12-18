@@ -26,11 +26,11 @@ import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
 import type { WishLevel } from "@/features/shops/status.ts";
 import { SITE_TITLE, useDocumentTitle } from "@/utils/document-title.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
+import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { useUserGeolocation } from "@/utils/use-user-geolocation.ts";
 import { Box, Input, Span } from "@chakra-ui/react";
 import {
   memo,
-  startTransition,
   useCallback,
   useDeferredValue,
   useMemo,
@@ -85,12 +85,10 @@ const AdminSearchBox = memo(function AdminSearchBox({
   onKeywordChange: (keyword: string) => void;
   placement: "header" | "mobile";
 }) {
-  const [localKeyword, setLocalKeyword] = useState(keyword);
-  const [prevKeyword, setPrevKeyword] = useState(keyword);
-  if (prevKeyword !== keyword) {
-    setLocalKeyword(keyword);
-    setPrevKeyword(keyword);
-  }
+  const [localKeyword, handleLocalKeywordChange] = useTransitionInput(
+    keyword,
+    onKeywordChange,
+  );
 
   const input = (
     <Box position="relative">
@@ -109,13 +107,7 @@ const AdminSearchBox = memo(function AdminSearchBox({
       <Input
         placeholder="店名・読み・住所・タグで絞り込み..."
         value={localKeyword}
-        onChange={(e) => {
-          const next = e.target.value;
-          setLocalKeyword(next);
-          startTransition(() => {
-            onKeywordChange(next);
-          });
-        }}
+        onChange={(e) => handleLocalKeywordChange(e.target.value)}
         w="100%"
         pl="36px"
         pr="14px"

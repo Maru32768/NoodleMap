@@ -2,7 +2,7 @@ import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import {
   VENUES_PATH,
   VENUE_MEAL_RECORDS_PATH,
-  mealRecordsKey,
+  mealRecordsCacheScope,
 } from "@/features/meal-records/api/use-meal-records.ts";
 import { apiClient, throwApiError, withApiError } from "@/utils/request.ts";
 import { useId } from "react";
@@ -23,11 +23,9 @@ export function useVenues() {
 export function useVenueMealRecords(venueId: string) {
   const user = useCurrentUser();
   const owner = useId();
-  const authPending = user.type === "guest" && !!user.authPending;
+  const scope = mealRecordsCacheScope(user, owner);
   return useSWR(
-    authPending
-      ? null
-      : [VENUE_MEAL_RECORDS_PATH, ...mealRecordsKey(venueId, user, owner).slice(1)],
+    scope === null ? null : ([VENUE_MEAL_RECORDS_PATH, venueId, scope] as const),
     () =>
       withApiError(VENUE_MEAL_RECORDS_PATH, async () => {
         const res = await apiClient.GET(

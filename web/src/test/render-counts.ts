@@ -1,39 +1,13 @@
 import { expect } from "vitest";
+import {
+  type DevToolsHookLike,
+  initFiberProbeCore,
+  type RenderReport,
+} from "./fiber-probe-core.ts";
 
-export interface RenderReport {
-  commits: number;
-  counts: Record<string, number>;
-  byKey: Record<string, Record<string, number>>;
-  error: string | null;
-}
+export type { DevToolsHookLike, RenderReport };
 
-interface FiberLike {
-  tag: number;
-  flags: number;
-  key: string | null;
-  type: unknown;
-  stateNode?: unknown;
-  child: FiberLike | null;
-  sibling: FiberLike | null;
-  alternate: FiberLike | null;
-}
-
-export interface DevToolsHookLike {
-  supportsFiber?: boolean;
-  inject?: (internals: unknown) => number;
-  onCommitFiberRoot?: (
-    id: unknown,
-    root: { current: FiberLike },
-    ...rest: unknown[]
-  ) => unknown;
-  onCommitFiberUnmount?: (id: unknown, fiber: FiberLike) => unknown;
-}
-
-interface RenderProbeState {
-  commits: number;
-  counts: Record<string, number>;
-  byKey: Record<string, Record<string, number>>;
-  error: string | null;
+interface RenderProbeState extends RenderReport {
   mountedVerified: Record<string, boolean>;
 }
 
@@ -44,31 +18,7 @@ declare global {
   }
 }
 
-function fiberNameOf(fiber: FiberLike): string | null {
-  const t = fiber.type as
-    | {
-        displayName?: string;
-        name?: string;
-        type?: { displayName?: string; name?: string };
-        render?: { displayName?: string; name?: string };
-      }
-    | ((...args: unknown[]) => unknown)
-    | null
-    | undefined;
-  if (typeof t === "function") {
-    return (
-      (t as { displayName?: string; name?: string }).displayName ||
-      t.name ||
-      null
-    );
-  }
-  if (t && typeof t === "object") {
-    const inner = t.type || t.render;
-    return t.displayName || inner?.displayName || inner?.name || null;
-  }
-  return null;
-}
-
+const fiberCore = initFiberProbeCore();
 let activeProbe: RenderProbeState | null = null;
 let hookInstalled = false;
 
@@ -91,41 +41,10 @@ export function ensureReactDevToolsHook(): void {
   window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = hook;
 
   const prev = hook.onCommitFiberRoot;
-  const visit = (fiber: FiberLike, state: RenderProbeState) => {
-    const alt = fiber.alternate;
-    const tag = fiber.tag;
-    // FunctionComponent (0), ClassComponent (1), ForwardRef (11), MemoComponent (14), SimpleMemoComponent (15); PerformedWork = 1.
-    if (
-      (tag === 0 || tag === 1 || tag === 11 || tag === 14 || tag === 15) &&
-      (fiber.flags & 1) !== 0
-    ) {
-      const name = fiberNameOf(fiber) ?? "?";
-      state.counts[name] = (state.counts[name] ?? 0) + 1;
-      if (fiber.key !== null) {
-        let map = state.byKey[name];
-        if (!map) {
-          map = {};
-          state.byKey[name] = map;
-        }
-        map[fiber.key] = (map[fiber.key] ?? 0) + 1;
-      }
-    }
-    if (alt === null || fiber.child !== alt.child) {
-      for (let c = fiber.child; c; c = c.sibling) {
-        visit(c, state);
-      }
-    }
-  };
-
   hook.onCommitFiberRoot = function (id, root, ...rest) {
     const state = activeProbe;
     if (state) {
-      state.commits++;
-      try {
-        visit(root.current, state);
-      } catch (e) {
-        state.error = String(e);
-      }
+      fiberCore.recordCommit(root.current, state);
     }
     return prev?.call(this, id, root, ...rest);
   };
@@ -160,32 +79,7 @@ export function uninstallRenderProbe(): void {
 export function mountedComponents(
   container: HTMLElement,
 ): Record<string, number> {
-  const host = container as HTMLElement & Record<string, unknown>;
-  const key = Object.keys(host).find((k) => k.startsWith("__reactContainer$"));
-  if (!key) {
-    throw new Error("React container fiber key not found on container");
-  }
-  const rawRoot = host[key] as FiberLike;
-  // __reactContainer$ points at the initial HostRoot fiber; FiberRoot.current tracks the latest committed tree.
-  const rootFiber =
-    (rawRoot.stateNode as { current?: FiberLike } | null | undefined)
-      ?.current ?? rawRoot;
-  const present: Record<string, number> = {};
-  const stack: FiberLike[] = [rootFiber];
-  while (stack.length > 0) {
-    const fiber = stack.pop()!;
-    const tag = fiber.tag;
-    if (tag === 0 || tag === 1 || tag === 11 || tag === 14 || tag === 15) {
-      const name = fiberNameOf(fiber);
-      if (name) {
-        present[name] = (present[name] ?? 0) + 1;
-      }
-    }
-    for (let c = fiber.child; c; c = c.sibling) {
-      stack.push(c);
-    }
-  }
-  return present;
+  return fiberCore.collectMounted(container);
 }
 
 /** Guards against silent 0-render passes caused by renaming a component. */

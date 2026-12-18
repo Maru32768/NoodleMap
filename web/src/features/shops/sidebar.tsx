@@ -26,10 +26,11 @@ import {
   SystemTagChips,
   TagChips,
 } from "@/features/shops/tag-chips.tsx";
+import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { Box, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
 import { isEqual } from "es-toolkit";
-import { memo, startTransition, useCallback, useState } from "react";
+import { memo, useCallback } from "react";
 import { LuX } from "react-icons/lu";
 import { Virtuoso } from "react-virtuoso";
 
@@ -703,12 +704,10 @@ const SidebarSearchInput = memo(function SidebarSearchInput({
   query: string;
   onQueryChange: (q: string) => void;
 }) {
-  const [localQuery, setLocalQuery] = useState(query);
-  const [prevQuery, setPrevQuery] = useState(query);
-  if (prevQuery !== query) {
-    setLocalQuery(query);
-    setPrevQuery(query);
-  }
+  const [localQuery, handleLocalQueryChange] = useTransitionInput(
+    query,
+    onQueryChange,
+  );
 
   return (
     <Box px="1.25rem" pt="0.5rem" pb="0.75rem">
@@ -753,13 +752,7 @@ const SidebarSearchInput = memo(function SidebarSearchInput({
           _placeholder={{ color: "nm.inkFaint" }}
           placeholder="店名・読み・エリア・タグで検索..."
           value={localQuery}
-          onChange={(e) => {
-            const next = e.target.value;
-            setLocalQuery(next);
-            startTransition(() => {
-              onQueryChange(next);
-            });
-          }}
+          onChange={(e) => handleLocalQueryChange(e.target.value)}
         />
         {localQuery && (
           <Button
@@ -780,12 +773,7 @@ const SidebarSearchInput = memo(function SidebarSearchInput({
             placeItems="center"
             opacity={0.7}
             _hover={{ opacity: 1 }}
-            onClick={() => {
-              setLocalQuery("");
-              startTransition(() => {
-                onQueryChange("");
-              });
-            }}
+            onClick={() => handleLocalQueryChange("")}
           >
             <LuX style={{ width: 12, height: 12 }} />
           </Button>

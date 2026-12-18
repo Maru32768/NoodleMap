@@ -37,20 +37,34 @@ const MEAL_RECORDS_PATH = "/api/v1/shops/{id}/meal-records";
  * When /auth/me failed the viewer is unknown (the cookie may still be the
  * admin's), so `unknownOwner` keeps that cache entry private to one hook.
  */
-export const mealRecordsKey = (
-  shopId: string,
+/**
+ * Cache scope for meal-record endpoints whose payload varies by auth role.
+ * Returns `null` while auth is pending so SWR defers fetching until known.
+ */
+export function mealRecordsCacheScope(
   user: CurrentUser,
   unknownOwner = "unknown",
-) =>
-  [
-    MEAL_RECORDS_PATH,
-    shopId,
-    user.type !== "guest"
-      ? user.id
-      : user.authFailed || user.authPending
-        ? `unknown:${unknownOwner}`
-        : "guest",
-  ] as const;
+): string | null {
+  if (user.type !== "guest") {
+    return user.id;
+  }
+  if (user.authPending) {
+    return null;
+  }
+  return user.authFailed ? `unknown:${unknownOwner}` : "guest";
+}
+
+export const mealRecordsKey = (
+  shopId: string | null,
+  user: CurrentUser,
+  unknownOwner = "unknown",
+) => {
+  if (!shopId) {
+    return null;
+  }
+  const scope = mealRecordsCacheScope(user, unknownOwner);
+  return scope === null ? null : ([MEAL_RECORDS_PATH, shopId, scope] as const);
+};
 
 // Every cached meal records entry of the shop, whoever it was fetched for.
 export const VENUES_PATH = "/api/v1/venues";
@@ -69,11 +83,9 @@ const isRecordKey = (key: unknown) =>
 export function useAllMealRecords() {
   const user = useCurrentUser();
   const owner = useId();
-  const authPending = user.type === "guest" && !!user.authPending;
+  const scope = mealRecordsCacheScope(user, owner);
   return useSWR(
-    authPending
-      ? null
-      : [ALL_MEAL_RECORDS_PATH, mealRecordsKey("", user, owner)[2]],
+    scope === null ? null : ([ALL_MEAL_RECORDS_PATH, scope] as const),
     () =>
       withApiError(ALL_MEAL_RECORDS_PATH, async () => {
         const res = await apiClient.GET(ALL_MEAL_RECORDS_PATH);
@@ -182,12 +194,8 @@ function createMealRecordsReturn<TActions extends Record<string, unknown>>(
 export function useMealRecords(shopId: string | null) {
   const currentUser = useCurrentUser();
   const hookId = useId();
-  const authPending =
-    currentUser.type === "guest" && !!currentUser.authPending;
   const resp = useSWR(
-    shopId && !authPending
-      ? mealRecordsKey(shopId, currentUser, hookId)
-      : null,
+    mealRecordsKey(shopId, currentUser, hookId),
     ([, id]) => fetchMealRecords(id),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );

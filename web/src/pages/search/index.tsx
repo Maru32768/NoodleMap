@@ -23,13 +23,13 @@ import { useShops } from "@/features/shops/api/use-shops.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { SHOP_PARAM } from "@/utils/path.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
+import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { Box, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
 import {
   lazy,
   memo,
   SetStateAction,
-  startTransition,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -82,12 +82,10 @@ const MobileSearchBar = memo(function MobileSearchBar({
   onQueryChange: (q: string) => void;
   onFilterClick: () => void;
 }) {
-  const [localQuery, setLocalQuery] = useState(query);
-  const [prevQuery, setPrevQuery] = useState(query);
-  if (prevQuery !== query) {
-    setLocalQuery(query);
-    setPrevQuery(query);
-  }
+  const [localQuery, handleLocalQueryChange] = useTransitionInput(
+    query,
+    onQueryChange,
+  );
 
   return (
     <Box
@@ -130,13 +128,7 @@ const MobileSearchBar = memo(function MobileSearchBar({
         fontSize="14px"
         placeholder="店名・読み・エリア・タグで検索..."
         value={localQuery}
-        onChange={(e) => {
-          const next = e.target.value;
-          setLocalQuery(next);
-          startTransition(() => {
-            onQueryChange(next);
-          });
-        }}
+        onChange={(e) => handleLocalQueryChange(e.target.value)}
       />
       {localQuery && (
         <Button
@@ -152,12 +144,7 @@ const MobileSearchBar = memo(function MobileSearchBar({
           placeItems="center"
           // Keeps the keyboard up: the input keeps focus.
           onPointerDown={(e) => e.preventDefault()}
-          onClick={() => {
-            setLocalQuery("");
-            startTransition(() => {
-              onQueryChange("");
-            });
-          }}
+          onClick={() => handleLocalQueryChange("")}
           aria-label="検索語をクリア"
         >
           <LuX style={{ width: 18, height: 18 }} />
