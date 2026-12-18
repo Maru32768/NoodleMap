@@ -11,6 +11,7 @@ import {
   ADMIN_PATH,
   LOGIN_PATH,
   MEAL_RECORDS_PATH,
+  PRIVACY_PATH,
   SEARCH_PATH,
 } from "@/utils/path.ts";
 import { AbsoluteCenter, Box } from "@chakra-ui/react";
@@ -95,6 +96,7 @@ function App() {
         >
           <Route path="/venues/:venueId" element={<LazyVenuePage />} />
           <Route path={MEAL_RECORDS_PATH} element={<LazyMealRecordsPage />} />
+          <Route path={PRIVACY_PATH} element={<LazyPrivacyPage />} />
           <Route
             path={`${ADMIN_PATH}/*`}
             element={
@@ -146,6 +148,7 @@ function keepsSearchAlive(pathname: string) {
   return (
     pathname === MEAL_RECORDS_PATH ||
     pathname === ACCOUNT_PATH ||
+    pathname === PRIVACY_PATH ||
     pathname.startsWith("/venues/")
   );
 }
@@ -156,5 +159,6 @@ const LazyLoginPage = React.lazy(() => import("./pages/login"));
 const LazyAccountPage = React.lazy(() => import("./pages/account"));
 const LazyVenuePage = React.lazy(() => import("./pages/venue"));
 const LazyMealRecordsPage = React.lazy(() => import("./pages/meal-records"));
+const LazyPrivacyPage = React.lazy(() => import("./pages/privacy"));
 
 export default App;

@@ -7,10 +7,11 @@ import { AuthSession, useSessions } from "@/features/auth/use-sessions.ts";
 import { describeUserAgent } from "@/features/auth/user-agent.ts";
 import { BackToMapLink } from "@/features/meal-records/record-navigation.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
-import { SEARCH_PATH } from "@/utils/path.ts";
+import { PRIVACY_PATH, SEARCH_PATH } from "@/utils/path.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { Box, Flex, Heading, Text } from "@chakra-ui/react";
 import dayjs from "dayjs";
+import { Link } from "react-router";
 
 function formatTime(iso: string) {
   return dayjs(iso).format("YYYY/MM/DD HH:mm");
@@ -193,6 +194,14 @@ export default function AccountPage() {
         </Box>
 
         {currentUser.type === "admin" && <ApiTokensSection />}
+
+        <Box fontSize="12px" color="nm.inkMuted">
+          <Link to={PRIVACY_PATH}>
+            <Box as="span" textDecoration="underline">
+              プライバシーポリシー
+            </Box>
+          </Link>
+        </Box>
       </Box>
     </Box>
   );

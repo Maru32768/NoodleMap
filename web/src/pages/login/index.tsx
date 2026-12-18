@@ -1,10 +1,10 @@
 import { useAuth } from "@/features/auth/use-auth.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
-import { SEARCH_PATH } from "@/utils/path.ts";
+import { PRIVACY_PATH, SEARCH_PATH } from "@/utils/path.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { Box, Flex, VStack } from "@chakra-ui/react";
 import { useEffect, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
 declare global {
   interface Window {
@@ -160,6 +160,15 @@ export default function LoginPage() {
         borderRadius="md"
       >
         <Box ref={buttonRef} minHeight="44px" />
+        <Box fontSize="12px" color="gray.600">
+          ログインで保存する情報と使い道は
+          <Link to={PRIVACY_PATH}>
+            <Box as="span" textDecoration="underline">
+              プライバシーポリシー
+            </Box>
+          </Link>
+          に書いています
+        </Box>
       </VStack>
     </Flex>
   );
