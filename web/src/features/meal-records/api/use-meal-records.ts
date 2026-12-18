@@ -30,7 +30,7 @@ type DeleteMealRecordErrorBody = ApiErrorBodyFor<
   "delete"
 >;
 
-const MEAL_RECORDS_PATH = "/api/v1/shops/{id}/meal-records";
+export const MEAL_RECORDS_PATH = "/api/v1/shops/{id}/meal-records";
 
 /**
  * Keyed by user so privateNote fetched as the admin never outlives a logout.

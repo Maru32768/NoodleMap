@@ -90,8 +90,12 @@ test("collaboration records share photos and a reusable venue and can be detache
   await dialog.getByRole("button", { name: "食べた記録", exact: true }).click();
   await dialog.getByRole("button", { name: "食べた記録を追加" }).click();
   form = dialog.getByRole("group", { name: "食べた記録を追加", exact: true });
-  await expect(form.locator(`datalist option[value="${venueName}"]`)).toHaveCount(1);
-  await form.getByLabel("催事・出店先", { exact: true }).fill(venueName);
+  await form.getByRole("button", { name: "候補", exact: true }).click();
+  await form
+    .getByRole("listbox", { name: "催事・出店先の候補" })
+    .getByRole("option", { name: new RegExp(venueName) })
+    .click();
+  await expect(form.getByLabel("催事・出店先", { exact: true })).toHaveValue(venueName);
   await form.getByRole("textbox", { name: "メニュー名" }).fill("B 単独そば");
   await form.getByRole("button", { name: "食べた記録を保存" }).click();
   await expect(dialog.getByRole("list", { name: "食べた記録" }).locator(":scope > li")).toHaveCount(2);
@@ -435,4 +439,83 @@ test("admin sets 絶対行きたい and a guest sees it", async ({ page, api, as
       guestPage.getByText("絶対行きたい", { exact: true }).filter({ visible: true }).and(outsideWishFilter),
     ).toHaveCount(2);
   });
+});
+
+test("admin taps past menu and venue suggestions on a mobile viewport", async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const id = uid();
+  const shop = await api.createShop({ name: `${id} 候補テスト店` });
+  const shopVenue = `${id} ラーメンWalkerキッチン`;
+  const otherVenue = `${id} 新宿地下ラーメン`;
+
+  for (const data of [
+    {
+      shopIds: [shop.id],
+      eatenOn: "2026-01-10",
+      venueName: shopVenue,
+      menuItems: [
+        { name: "特製中華そば", isLimited: false, price: 1200 },
+        { name: "味玉", isLimited: false, price: 150 },
+      ],
+    },
+    {
+      shopIds: [shop.id],
+      eatenOn: "2026-02-15",
+      menuItems: [
+        { name: "特製中華そば", isLimited: false, price: 1250 },
+        { name: "冬限定味噌そば", isLimited: true, price: 1100 },
+      ],
+    },
+    {
+      shopIds: [],
+      eatenOn: "2026-03-01",
+      venueName: otherVenue,
+      menuItems: [{ name: "催事ラーメン", isLimited: true, price: 1000 }],
+    },
+  ]) {
+    const res = await page.request.post("/api/v1/auth/meal-records", { data });
+    expect(res.ok()).toBe(true);
+  }
+
+  await page.goto("/meal-records");
+  await page.getByRole("button", { name: "食べた記録を追加", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const form = dialog.getByRole("group", { name: "食べた記録を追加", exact: true });
+  await form.getByRole("combobox", { name: "提供した店舗" }).fill(shop.name);
+  await page.getByRole("option", { name: shop.name, exact: true }).click();
+
+  const tray = form.getByRole("group", { name: "過去のメニュー候補" });
+  await expect(tray.getByRole("button", { name: /特製中華そば.*¥1,250/ })).toBeVisible();
+  await tray.getByRole("button", { name: /特製中華そば/ }).click();
+  await tray.getByRole("button", { name: /味玉/ }).click();
+
+  await form.getByRole("button", { name: "候補", exact: true }).click();
+  const venueListbox = form.getByRole("listbox", { name: "催事・出店先の候補" });
+  const venueOptions = venueListbox.getByRole("option");
+  await expect(venueOptions.first()).toContainText(shopVenue);
+  await page.screenshot({ path: "test-results/mobile-meal-record-suggestions.png" });
+
+  // Every suggestion chip must stay within its container on a 390px phone screen.
+  const listboxBox = (await venueListbox.boundingBox())!;
+  for (const option of await venueOptions.all()) {
+    const box = (await option.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(listboxBox.x + listboxBox.width + 1);
+  }
+  const trayBox = (await tray.boundingBox())!;
+  for (const chip of await tray.getByRole("button").all()) {
+    const box = (await chip.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(trayBox.x + trayBox.width + 1);
+  }
+
+  await venueOptions.first().click();
+  await expect(form.getByLabel("催事・出店先", { exact: true })).toHaveValue(shopVenue);
+  await form.getByRole("button", { name: "食べた記録を保存" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const saved = (await api.listMealRecords(shop.id))[0];
+  expect(saved.venue?.name).toBe(shopVenue);
+  expect(saved.menuItems).toEqual([
+    { name: "特製中華そば", isLimited: false, price: 1250 },
+    { name: "味玉", isLimited: false, price: 150 },
+  ]);
 });

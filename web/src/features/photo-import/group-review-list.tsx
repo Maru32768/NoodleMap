@@ -6,6 +6,7 @@ import { AddModal } from "@/features/admin/add-modal.tsx";
 import { useVenues } from "@/features/meal-records/api/use-venues.ts";
 import type { IsoDate } from "@/features/meal-records/eaten-date.ts";
 import { MealRecordForm } from "@/features/meal-records/meal-record-form.tsx";
+import { VenueInput } from "@/features/meal-records/venue-input.tsx";
 import type { PhotoGroup } from "@/features/photo-import/grouping.ts";
 import {
   MealRecordDetails,
@@ -25,7 +26,7 @@ import type { Shop } from "@/features/shops/api/use-shops.ts";
 import { MEAL_RECORD_IMAGES_MAX } from "@/utils/toast.ts";
 import { Box, Image, Input } from "@chakra-ui/react";
 import { omit } from "es-toolkit";
-import { ComponentProps, useId, useState } from "react";
+import { ComponentProps, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 
 type Filter = RowTab | "all";
@@ -556,35 +557,32 @@ function VenueNameInput({
 }) {
   const [name, setName] = useState(initial);
   const venues = useVenues();
-  const listId = useId();
   return (
-    <Box display="flex" gap="6px" maxW="420px">
-      <Input
-        autoFocus
-        aria-label="催事・出店先"
-        placeholder="例: 日本ご当地ラーメン総選挙"
-        maxLength={100}
-        list={listId}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        size="sm"
-        bg="nm.bg"
-        borderColor="nm.line"
-        rounded="nmMd"
-        fontSize="13px"
-      />
-      <datalist id={listId}>
-        {venues.data?.map((venue) => (
-          <option key={venue.id} value={venue.name} />
-        ))}
-      </datalist>
-      <LoadableButton
-        {...smallButton}
-        disabled={name.trim() === ""}
-        onClick={() => onPick(name)}
-      >
-        この出店先にする
-      </LoadableButton>
+    <Box display="grid" gap="6px" maxW="460px">
+      <Box display="flex" alignItems="flex-start" gap="6px">
+        <Box flex="1" minW="0">
+          <VenueInput
+            autoFocus
+            placeholder="例: 日本ご当地ラーメン総選挙"
+            value={name}
+            onChange={setName}
+            venues={venues.data}
+            inputStyleProps={{
+              size: "sm",
+              bg: "nm.bg",
+            }}
+          />
+        </Box>
+        <LoadableButton
+          {...smallButton}
+          minH="34px"
+          flexShrink={0}
+          disabled={name.trim() === ""}
+          onClick={() => onPick(name)}
+        >
+          この出店先にする
+        </LoadableButton>
+      </Box>
     </Box>
   );
 }
