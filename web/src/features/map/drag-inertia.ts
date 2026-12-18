@@ -1,53 +1,122 @@
-import { DragPanOptions, Map as MapLibreMap } from "maplibre-gl";
+import { DragPanOptions, Map as MapLibreMap, Point } from "maplibre-gl";
 
 export type DragInertiaSample = {
   center: { lat: number; lng: number };
   time: number;
+  zoom?: number;
+};
+
+export type DragGlideMotion = {
+  startTime: number;
+  duration: number;
+  distancePx: number;
+  initialSpeedPxPerMs: number;
+  alpha: number;
 };
 
 export type DragGlideState =
   | { type: "idle" }
   | { type: "dragging"; samples: DragInertiaSample[] }
-  | { type: "pending-glide"; samples: DragInertiaSample[] }
-  | { type: "gliding" }
+  | {
+      type: "pending-glide";
+      samples: DragInertiaSample[];
+      releaseTime: number;
+    }
+  | { type: "gliding"; motion: DragGlideMotion }
   | { type: "interrupted-glide" };
 
-const DRAG_INERTIA_SAMPLE_WINDOW_MS = 140;
-const DRAG_INERTIA_MIN_PIXEL_DISTANCE = 26;
-const DRAG_INERTIA_MIN_PIXEL_SPEED = 0.85;
-const DRAG_INERTIA_EXTRA_PIXEL_FACTOR = 330;
-const DRAG_INERTIA_MAX_EXTRA_PIXELS = 420;
+const DRAG_INERTIA_SAMPLE_WINDOW_MS = 100;
+const DRAG_INERTIA_VELOCITY_TAU_MS = 24;
+const DRAG_INERTIA_MIN_EFFECTIVE_DT_MS = 8;
+const DRAG_INERTIA_MAX_INITIAL_ANCHOR_AGE_MS = 32;
+const DRAG_INERTIA_FULL_SPEED_IDLE_MS = 68;
+const DRAG_INERTIA_MAX_IDLE_MS = 115;
 
-export const INTERRUPTED_GLIDE_MOVEEND_DELAY_MS = 220;
+const DRAG_INERTIA_MIN_PIXEL_DISTANCE = 14;
+const DRAG_INERTIA_MIN_PIXEL_SPEED = 0.18;
+const DRAG_INERTIA_MAX_PIXEL_SPEED = 4.8;
+
+const DRAG_INERTIA_FRICTION_TAU_MS = 240;
+const DRAG_INERTIA_STOP_SPEED = 0.05;
+
+const CATCH_GLIDE_MIN_REMAINING_PIXELS = 10;
+const CATCH_GLIDE_MIN_SPEED = 0.12;
+
+export const DRAG_INERTIA_MULTI_TOUCH_COOLDOWN_MS = 140;
+
+// Zero maxSpeed makes MapLibre's built-in HandlerInertia finish synchronously on the
+// release frame instead of scheduling a 1-frame dummy ease before moveend.
 export const DRAG_PAN_INERTIA_OPTIONS: DragPanOptions = {
-  linearity: 0.01,
-  maxSpeed: 1,
-  deceleration: 10000,
-  easing: easeOutCubic,
+  linearity: 1,
+  maxSpeed: 0,
+  deceleration: 1,
 };
 
-function clamp(n: number, min: number, max: number) {
-  return Math.max(min, Math.min(max, n));
+function hasZoomChanged(a: number | undefined, b: number | undefined) {
+  return a !== undefined && b !== undefined && Math.abs(a - b) > 1e-4;
 }
 
-function easeOutCubic(t: number) {
-  return 1 - Math.pow(1 - t, 3);
+function isSameCenter(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
+) {
+  return a.lat === b.lat && a.lng === b.lng;
+}
+
+export function createDragInertiaSample(
+  map: MapLibreMap,
+  now = performance.now(),
+): DragInertiaSample {
+  const center = map.getCenter();
+  const sample: DragInertiaSample = {
+    center: { lat: center.lat, lng: center.lng },
+    time: now,
+  };
+  if (typeof map.getZoom === "function") {
+    sample.zoom = map.getZoom();
+  }
+  return sample;
+}
+
+export function startDragInertiaSamples(
+  map: MapLibreMap,
+  anchorSample: DragInertiaSample | null,
+  now = performance.now(),
+): DragInertiaSample[] {
+  const current = createDragInertiaSample(map, now);
+  if (
+    !anchorSample ||
+    hasZoomChanged(anchorSample.zoom, current.zoom) ||
+    isSameCenter(anchorSample.center, current.center)
+  ) {
+    return [current];
+  }
+
+  const clampedAnchorTime = Math.min(
+    Math.max(anchorSample.time, now - DRAG_INERTIA_MAX_INITIAL_ANCHOR_AGE_MS),
+    now - DRAG_INERTIA_MIN_EFFECTIVE_DT_MS,
+  );
+
+  return [{ ...anchorSample, time: clampedAnchorTime }, current];
 }
 
 export function appendDragInertiaSample(
   map: MapLibreMap,
   samples: DragInertiaSample[],
-) {
-  const center = map.getCenter();
-  const now = performance.now();
-  const nextSamples = [
-    ...samples,
-    {
-      center: { lat: center.lat, lng: center.lng },
-      time: now,
-    },
-  ];
+  now = performance.now(),
+): DragInertiaSample[] {
+  const current = createDragInertiaSample(map, now);
+  const last = samples.at(-1);
+  if (last) {
+    if (hasZoomChanged(last.zoom, current.zoom)) {
+      return [current];
+    }
+    if (isSameCenter(last.center, current.center)) {
+      return samples;
+    }
+  }
 
+  const nextSamples = [...samples, current];
   return nextSamples.filter((sample, i) => {
     return (
       i >= nextSamples.length - 2 ||
@@ -56,43 +125,158 @@ export function appendDragInertiaSample(
   });
 }
 
-export function glideAfterDrag(map: MapLibreMap, samples: DragInertiaSample[]) {
-  if (samples.length < 2) {
+export function createExponentialDecayEasing(alpha: number) {
+  const epsilon = Math.exp(-alpha);
+  const denom = 1 - epsilon - alpha * epsilon;
+  return (t: number) => {
+    if (t <= 0) {
+      return 0;
+    }
+    if (t >= 1) {
+      return 1;
+    }
+    return (1 - Math.exp(-alpha * t) - alpha * epsilon * t) / denom;
+  };
+}
+
+export function isActivelyGliding(
+  motion: DragGlideMotion,
+  now = performance.now(),
+): boolean {
+  const elapsed = now - motion.startTime;
+  if (elapsed >= motion.duration) {
     return false;
   }
-
-  const from = samples[0];
-  const to = samples.at(-1)!;
-  const elapsedMs = Math.max(to.time - from.time, 1);
-  const fromPoint = map.project([from.center.lng, from.center.lat]);
-  const toPoint = map.project([to.center.lng, to.center.lat]);
-  const pixelDistance = fromPoint.dist(toPoint);
-  const pixelSpeed = pixelDistance / elapsedMs;
-
-  if (
-    pixelDistance < DRAG_INERTIA_MIN_PIXEL_DISTANCE ||
-    pixelSpeed < DRAG_INERTIA_MIN_PIXEL_SPEED
-  ) {
-    return false;
+  if (elapsed <= 0) {
+    return (
+      motion.distancePx > CATCH_GLIDE_MIN_REMAINING_PIXELS ||
+      motion.initialSpeedPxPerMs > CATCH_GLIDE_MIN_SPEED
+    );
   }
 
-  const extraPixels = clamp(
-    (pixelSpeed - DRAG_INERTIA_MIN_PIXEL_SPEED) *
-      DRAG_INERTIA_EXTRA_PIXEL_FACTOR,
-    0,
-    DRAG_INERTIA_MAX_EXTRA_PIXELS,
+  const t = elapsed / motion.duration;
+  const progress = createExponentialDecayEasing(motion.alpha)(t);
+  const remainingPx = motion.distancePx * (1 - progress);
+  const epsilon = Math.exp(-motion.alpha);
+  const currentSpeed =
+    (motion.initialSpeedPxPerMs * (Math.exp(-motion.alpha * t) - epsilon)) /
+    (1 - epsilon);
+
+  return (
+    remainingPx > CATCH_GLIDE_MIN_REMAINING_PIXELS ||
+    currentSpeed > CATCH_GLIDE_MIN_SPEED
   );
-  const targetPoint = toPoint.add(
-    toPoint.sub(fromPoint).unit().mult(extraPixels),
+}
+
+export function resolveInputTimestamp(
+  originalEvent: Event | undefined,
+  fallbackNow = performance.now(),
+): number {
+  const ts = originalEvent?.timeStamp;
+  if (
+    typeof ts === "number" &&
+    ts > 0 &&
+    ts <= fallbackNow + 50 &&
+    fallbackNow - ts < 5_000
+  ) {
+    return ts;
+  }
+  return fallbackNow;
+}
+
+export function glideAfterDrag(
+  map: MapLibreMap,
+  samples: DragInertiaSample[],
+  releaseTime?: number,
+  glideStartTime?: number,
+): DragGlideMotion | null {
+  if (samples.length < 2) {
+    return null;
+  }
+
+  const lastSample = samples.at(-1)!;
+  const effectiveReleaseTime = releaseTime ?? lastSample.time;
+  const idleMs = Math.max(0, effectiveReleaseTime - lastSample.time);
+  if (idleMs >= DRAG_INERTIA_MAX_IDLE_MS) {
+    return null;
+  }
+
+  const idleFactor =
+    idleMs <= DRAG_INERTIA_FULL_SPEED_IDLE_MS
+      ? 1
+      : 1 -
+        (idleMs - DRAG_INERTIA_FULL_SPEED_IDLE_MS) /
+          (DRAG_INERTIA_MAX_IDLE_MS - DRAG_INERTIA_FULL_SPEED_IDLE_MS);
+
+  const points = samples.map((s) => map.project([s.center.lng, s.center.lat]));
+  const firstPoint = points[0];
+  const lastPoint = points.at(-1)!;
+  if (firstPoint.dist(lastPoint) < DRAG_INERTIA_MIN_PIXEL_DISTANCE) {
+    return null;
+  }
+
+  let weightedDx = 0;
+  let weightedDy = 0;
+  let weightedDt = 0;
+  let totalDt = 0;
+
+  for (let i = 1; i < samples.length; i++) {
+    const dt = samples[i].time - samples[i - 1].time;
+    if (dt <= 0) {
+      continue;
+    }
+    const midTime = (samples[i - 1].time + samples[i].time) * 0.5;
+    const age = Math.max(0, lastSample.time - midTime);
+    const weight = Math.exp(-age / DRAG_INERTIA_VELOCITY_TAU_MS);
+    const delta = points[i].sub(points[i - 1]);
+    weightedDx += delta.x * weight;
+    weightedDy += delta.y * weight;
+    weightedDt += dt * weight;
+    totalDt += dt;
+  }
+
+  if (weightedDt <= 0 || totalDt <= 0) {
+    return null;
+  }
+
+  const dtScale = Math.min(1, totalDt / DRAG_INERTIA_MIN_EFFECTIVE_DT_MS);
+  const velocityScale = (idleFactor * dtScale) / weightedDt;
+  const vx = weightedDx * velocityScale;
+  const vy = weightedDy * velocityScale;
+  const rawSpeed = Math.hypot(vx, vy);
+  if (rawSpeed < DRAG_INERTIA_MIN_PIXEL_SPEED) {
+    return null;
+  }
+
+  const speed = Math.min(rawSpeed, DRAG_INERTIA_MAX_PIXEL_SPEED);
+  const dirX = vx / rawSpeed;
+  const dirY = vy / rawSpeed;
+
+  const alpha = Math.log(1 + speed / DRAG_INERTIA_STOP_SPEED);
+  const epsilon = Math.exp(-alpha);
+  const denom = 1 - epsilon - alpha * epsilon;
+  const duration = DRAG_INERTIA_FRICTION_TAU_MS * alpha;
+  const distancePx =
+    (speed * DRAG_INERTIA_FRICTION_TAU_MS * denom) / (1 - epsilon);
+
+  const targetPoint = new Point(
+    lastPoint.x + dirX * distancePx,
+    lastPoint.y + dirY * distancePx,
   );
   const targetCenter = map.unproject(targetPoint);
 
   map.easeTo({
     center: [targetCenter.lng, targetCenter.lat],
-    duration: clamp(220 + extraPixels * 0.8, 240, 620),
-    easing: easeOutCubic,
+    duration,
+    easing: createExponentialDecayEasing(alpha),
     essential: true,
   });
 
-  return true;
+  return {
+    startTime: glideStartTime ?? effectiveReleaseTime,
+    duration,
+    distancePx,
+    initialSpeedPxPerMs: speed,
+    alpha,
+  };
 }

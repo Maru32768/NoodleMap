@@ -1,10 +1,15 @@
 import { createBasemapStyle } from "@/features/map/basemap-style.ts";
 import {
   appendDragInertiaSample,
+  createDragInertiaSample,
+  DRAG_INERTIA_MULTI_TOUCH_COOLDOWN_MS,
   DRAG_PAN_INERTIA_OPTIONS,
   DragGlideState,
+  DragInertiaSample,
   glideAfterDrag,
-  INTERRUPTED_GLIDE_MOVEEND_DELAY_MS,
+  isActivelyGliding,
+  resolveInputTimestamp,
+  startDragInertiaSamples,
 } from "@/features/map/drag-inertia.ts";
 import { buildNearestKmMap } from "@/features/map/nearest-km.ts";
 import { initializeMapLibreRuntime } from "@/features/map/pmtiles-protocol.ts";
@@ -498,8 +503,10 @@ function createMapHandle(
   pendingProgrammaticMoveEndsRef: React.RefObject<number>,
   userLocationRef: React.RefObject<UserLocation | null>,
   setLocationTrackingMode: Dispatch<SetStateAction<LocationTrackingMode>>,
+  beforeProgrammaticMove: () => void,
 ): MapHandle {
   const startProgrammaticMove = () => {
+    beforeProgrammaticMove();
     pendingProgrammaticMoveEndsRef.current += 1;
   };
 
@@ -562,6 +569,7 @@ function createMapHandle(
 }
 
 function createPendingMapHandle(
+  handleRef: React.RefObject<MapHandle | null>,
   mapRef: React.RefObject<MapLibreMap | null>,
   fallbackCenterRef: React.RefObject<[number, number]>,
   pendingProgrammaticMoveEndsRef: React.RefObject<number>,
@@ -570,6 +578,9 @@ function createPendingMapHandle(
 ): MapHandle {
   return {
     getCenter: () => {
+      if (handleRef.current) {
+        return handleRef.current.getCenter();
+      }
       const map = mapRef.current;
       if (map) {
         const center = map.getCenter();
@@ -579,19 +590,34 @@ function createPendingMapHandle(
       const center = fallbackCenterRef.current;
       return { lat: center[0], lng: center[1] };
     },
-    getZoom: () => mapRef.current?.getZoom() ?? 13,
+    getZoom: () =>
+      handleRef.current?.getZoom() ?? mapRef.current?.getZoom() ?? 13,
     flyTo: (center) => {
+      if (handleRef.current) {
+        handleRef.current.flyTo(center);
+        return;
+      }
+      if (!mapRef.current) {
+        return;
+      }
       pendingProgrammaticMoveEndsRef.current += 1;
-      mapRef.current?.flyTo({ center: toLngLat(center), essential: true });
+      mapRef.current.flyTo({ center: toLngLat(center), essential: true });
     },
     panTo: (center, options) => {
+      if (handleRef.current) {
+        handleRef.current.panTo(center, options);
+        return;
+      }
+      if (!mapRef.current) {
+        return;
+      }
       pendingProgrammaticMoveEndsRef.current += 1;
       if (options?.animate === false) {
-        mapRef.current?.jumpTo({ center: toLngLat(center) });
+        mapRef.current.jumpTo({ center: toLngLat(center) });
         return;
       }
 
-      mapRef.current?.easeTo({
+      mapRef.current.easeTo({
         center: toLngLat(center),
         duration: options?.duration ?? DEFAULT_PAN_DURATION_MS,
         easing: (t) => 1 - Math.pow(1 - t, 3),
@@ -599,14 +625,21 @@ function createPendingMapHandle(
       });
     },
     syncToUserLocation: (location, options) => {
+      if (handleRef.current) {
+        handleRef.current.syncToUserLocation(location, options);
+        return;
+      }
+      if (!mapRef.current) {
+        return;
+      }
       pendingProgrammaticMoveEndsRef.current += 1;
       const center = toLngLat([location.lat, location.lng]);
       if (options?.animate === false) {
-        mapRef.current?.jumpTo({ center });
+        mapRef.current.jumpTo({ center });
         return;
       }
 
-      mapRef.current?.easeTo({
+      mapRef.current.easeTo({
         center,
         duration: options?.duration ?? DEFAULT_PAN_DURATION_MS,
         easing: (t) => 1 - Math.pow(1 - t, 3),
@@ -614,6 +647,9 @@ function createPendingMapHandle(
       });
     },
     requestUserLocationTracking: () => {
+      if (handleRef.current) {
+        return handleRef.current.requestUserLocationTracking();
+      }
       const location = userLocationRef.current;
       const map = mapRef.current;
       if (!location || !map) {
@@ -789,7 +825,6 @@ export const Map = memo(
     const initialCenterRef = useRef(initialCenter);
     const initialZoomRef = useRef(initialZoom);
     const dragGlideStateRef = useRef<DragGlideState>({ type: "idle" });
-    const interruptedGlideMoveEndTimerRef = useRef<number | null>(null);
     const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
     const userLocationRef = useRef<UserLocation | null>(null);
     const [locationTrackingMode, setLocationTrackingMode] =
@@ -854,6 +889,7 @@ export const Map = memo(
       }
       if (!pendingHandleRef.current) {
         pendingHandleRef.current = createPendingMapHandle(
+          handleRef,
           mapRef,
           initialCenterRef,
           pendingProgrammaticMoveEndsRef,
@@ -878,6 +914,8 @@ export const Map = memo(
         maxZoom: 19,
         dragPan: DRAG_PAN_INERTIA_OPTIONS,
         dragRotate: false,
+        touchPitch: false,
+        pitchWithRotate: false,
         refreshExpiredTiles: false,
         attributionControl: false,
         maxTileCacheSize: 1024,
@@ -888,40 +926,71 @@ export const Map = memo(
       map.dragPan.enable(DRAG_PAN_INERTIA_OPTIONS);
       map.touchZoomRotate.disableRotation();
       mapRef.current = map;
+
+      const activePointers = new Set<number>();
+      let pointerDownSample: DragInertiaSample | null = null;
+      let lastMultiTouchEndTime = -Infinity;
+      let caughtMovingGlide = false;
+      let lastCaughtClickTime = -Infinity;
+      let mutedDoubleClickZoom = false;
+      let suppressMoveEnd = false;
+
+      const muteDoubleClickZoomForCatch = () => {
+        if (!mutedDoubleClickZoom && map.doubleClickZoom.isEnabled()) {
+          mutedDoubleClickZoom = true;
+          map.doubleClickZoom.disable();
+        }
+      };
+
+      const restoreDoubleClickZoom = () => {
+        if (mutedDoubleClickZoom) {
+          mutedDoubleClickZoom = false;
+          map.doubleClickZoom.enable();
+        }
+      };
+
+      const cancelUserGlideBeforeProgrammaticMove = () => {
+        const wasGliding = dragGlideStateRef.current.type === "gliding";
+        dragGlideStateRef.current = { type: "idle" };
+        pointerDownSample = null;
+        caughtMovingGlide = false;
+        restoreDoubleClickZoom();
+        if (wasGliding && map.isEasing()) {
+          suppressMoveEnd = true;
+          map.stop();
+          suppressMoveEnd = false;
+        }
+      };
+
       handleRef.current = createMapHandle(
         map,
         pendingProgrammaticMoveEndsRef,
         userLocationRef,
         setLocationTrackingMode,
+        cancelUserGlideBeforeProgrammaticMove,
       );
 
-      const clearInterruptedGlideMoveEndTimer = () => {
-        if (interruptedGlideMoveEndTimerRef.current === null) {
+      const isMultiTouchLocked = (now: number) =>
+        activePointers.size >= 2 ||
+        map.isZooming() ||
+        now - lastMultiTouchEndTime < DRAG_INERTIA_MULTI_TOUCH_COOLDOWN_MS;
+
+      const settleInterruptedGlide = () => {
+        if (
+          !handleRef.current ||
+          dragGlideStateRef.current.type !== "interrupted-glide" ||
+          map.isMoving()
+        ) {
           return;
         }
 
-        window.clearTimeout(interruptedGlideMoveEndTimerRef.current);
-        interruptedGlideMoveEndTimerRef.current = null;
-      };
-
-      const scheduleInterruptedGlideMoveEnd = () => {
-        clearInterruptedGlideMoveEndTimer();
-        interruptedGlideMoveEndTimerRef.current = window.setTimeout(() => {
-          interruptedGlideMoveEndTimerRef.current = null;
-          if (
-            !handleRef.current ||
-            dragGlideStateRef.current.type !== "interrupted-glide"
-          ) {
-            return;
-          }
-
-          dragGlideStateRef.current = { type: "idle" };
-          onMoveEndEvent(handleRef.current, "user");
-        }, INTERRUPTED_GLIDE_MOVEEND_DELAY_MS);
+        dragGlideStateRef.current = { type: "idle" };
+        setLocationTrackingMode("off");
+        onMoveEndEvent(handleRef.current, "user");
       };
 
       const handleMoveEnd = () => {
-        if (!handleRef.current) {
+        if (!handleRef.current || suppressMoveEnd) {
           return;
         }
 
@@ -933,20 +1002,25 @@ export const Map = memo(
 
         const dragGlideState = dragGlideStateRef.current;
         if (dragGlideState.type === "pending-glide") {
-          const startedGlide = glideAfterDrag(map, dragGlideState.samples);
-          if (startedGlide) {
-            dragGlideStateRef.current = { type: "gliding" };
+          const motion = glideAfterDrag(
+            map,
+            dragGlideState.samples,
+            dragGlideState.releaseTime,
+            performance.now(),
+          );
+          if (motion) {
+            dragGlideStateRef.current = { type: "gliding", motion };
             return;
           }
 
           dragGlideStateRef.current = { type: "idle" };
-        }
-
-        if (dragGlideState.type === "gliding") {
+        } else if (dragGlideState.type === "gliding") {
           dragGlideStateRef.current = { type: "idle" };
         } else if (dragGlideState.type === "interrupted-glide") {
-          scheduleInterruptedGlideMoveEnd();
-          return;
+          if (activePointers.size > 0) {
+            return;
+          }
+          dragGlideStateRef.current = { type: "idle" };
         }
 
         setLocationTrackingMode("off");
@@ -977,39 +1051,142 @@ export const Map = memo(
       const resetPointer = () => {
         map.getCanvas().style.cursor = "";
       };
-      const handlePointerDown = () => {
-        clearInterruptedGlideMoveEndTimer();
+
+      const handlePointerDown = (e: PointerEvent) => {
+        if (e.pointerType === "mouse" && e.button !== 0) {
+          return;
+        }
+        caughtMovingGlide = false;
+        const perfNow = performance.now();
+        const inputNow = resolveInputTimestamp(e, perfNow);
+        activePointers.add(e.pointerId);
+
+        if (activePointers.size >= 2) {
+          lastMultiTouchEndTime = inputNow;
+          pointerDownSample = null;
+          if (dragGlideStateRef.current.type === "dragging") {
+            dragGlideStateRef.current = { type: "dragging", samples: [] };
+          }
+        }
+
         if (dragGlideStateRef.current.type === "gliding") {
+          caughtMovingGlide = isActivelyGliding(
+            dragGlideStateRef.current.motion,
+            perfNow,
+          );
+          if (caughtMovingGlide) {
+            muteDoubleClickZoomForCatch();
+          }
           dragGlideStateRef.current = { type: "interrupted-glide" };
+          map.stop();
+        }
+
+        if (activePointers.size === 1) {
+          pointerDownSample = createDragInertiaSample(map, inputNow);
         }
       };
-      const handleDragStart = () => {
-        clearInterruptedGlideMoveEndTimer();
-        dragGlideStateRef.current = {
-          type: "dragging",
-          samples: appendDragInertiaSample(map, []),
-        };
+
+      const handlePointerFinish = (e: PointerEvent) => {
+        if (!activePointers.has(e.pointerId)) {
+          return;
+        }
+        const hadMultiTouch = activePointers.size >= 2;
+        activePointers.delete(e.pointerId);
+        if (hadMultiTouch) {
+          lastMultiTouchEndTime = resolveInputTimestamp(e, performance.now());
+        }
+        if (activePointers.size === 0) {
+          restoreDoubleClickZoom();
+          settleInterruptedGlide();
+        }
       };
-      const handleDrag = () => {
-        const dragGlideState = dragGlideStateRef.current;
-        if (dragGlideState.type !== "dragging") {
+
+      const handleWindowBlur = () => {
+        if (activePointers.size >= 2) {
+          lastMultiTouchEndTime = performance.now();
+        }
+        activePointers.clear();
+        pointerDownSample = null;
+        caughtMovingGlide = false;
+        restoreDoubleClickZoom();
+        settleInterruptedGlide();
+      };
+
+      const handleCaptureClick = (e: MouseEvent) => {
+        if (!caughtMovingGlide) {
+          return;
+        }
+        caughtMovingGlide = false;
+        lastCaughtClickTime = performance.now();
+        e.preventDefault();
+        e.stopPropagation();
+      };
+
+      const handleCaptureDblClick = (e: MouseEvent) => {
+        if (performance.now() - lastCaughtClickTime >= 500) {
+          return;
+        }
+        lastCaughtClickTime = -Infinity;
+        e.preventDefault();
+        e.stopPropagation();
+      };
+
+      const handleDragStart = (e: { originalEvent?: Event }) => {
+        caughtMovingGlide = false;
+        restoreDoubleClickZoom();
+        resetPointer();
+        setLocationTrackingMode("off");
+        const now = resolveInputTimestamp(e.originalEvent, performance.now());
+        const anchor = pointerDownSample;
+        pointerDownSample = null;
+
+        if (isMultiTouchLocked(now)) {
+          dragGlideStateRef.current = { type: "dragging", samples: [] };
           return;
         }
 
         dragGlideStateRef.current = {
           type: "dragging",
-          samples: appendDragInertiaSample(map, dragGlideState.samples),
+          samples: startDragInertiaSamples(map, anchor, now),
         };
       };
-      const handleDragEnd = () => {
+
+      const handleDrag = (e: { originalEvent?: Event }) => {
         const dragGlideState = dragGlideStateRef.current;
         if (dragGlideState.type !== "dragging") {
+          return;
+        }
+
+        const now = resolveInputTimestamp(e.originalEvent, performance.now());
+        if (isMultiTouchLocked(now)) {
+          if (dragGlideState.samples.length > 0) {
+            dragGlideStateRef.current = { type: "dragging", samples: [] };
+          }
+          return;
+        }
+
+        dragGlideStateRef.current = {
+          type: "dragging",
+          samples: appendDragInertiaSample(map, dragGlideState.samples, now),
+        };
+      };
+
+      const handleDragEnd = (e: { originalEvent?: Event }) => {
+        const dragGlideState = dragGlideStateRef.current;
+        if (dragGlideState.type !== "dragging") {
+          return;
+        }
+
+        const now = resolveInputTimestamp(e.originalEvent, performance.now());
+        if (isMultiTouchLocked(now) || dragGlideState.samples.length < 2) {
+          dragGlideStateRef.current = { type: "idle" };
           return;
         }
 
         dragGlideStateRef.current = {
           type: "pending-glide",
-          samples: appendDragInertiaSample(map, dragGlideState.samples),
+          samples: dragGlideState.samples,
+          releaseTime: now,
         };
       };
 
@@ -1049,18 +1226,29 @@ export const Map = memo(
           });
       });
 
+      const canvas = map.getCanvas();
+      const canvasContainer = map.getCanvasContainer();
+
       map.on("moveend", handleMoveEnd);
       map.on("click", handleMapClick);
       map.on("dragstart", handleDragStart);
       map.on("drag", handleDrag);
       map.on("dragend", handleDragEnd);
-      map.getCanvas().addEventListener("pointerdown", handlePointerDown, {
+      canvas.addEventListener("pointerdown", handlePointerDown, {
         passive: true,
       });
+      canvasContainer.addEventListener("click", handleCaptureClick, true);
+      canvasContainer.addEventListener("dblclick", handleCaptureDblClick, true);
+      window.addEventListener("pointerup", handlePointerFinish, {
+        passive: true,
+      });
+      window.addEventListener("pointercancel", handlePointerFinish, {
+        passive: true,
+      });
+      window.addEventListener("blur", handleWindowBlur);
 
       return () => {
         disposed = true;
-        clearInterruptedGlideMoveEndTimer();
         map.off("click", SHOP_PINS_LAYER_ID, handleShopClick);
         map.off("mouseenter", SHOP_PINS_LAYER_ID, setPointer);
         map.off("mouseleave", SHOP_PINS_LAYER_ID, resetPointer);
@@ -1069,7 +1257,16 @@ export const Map = memo(
         map.off("dragstart", handleDragStart);
         map.off("drag", handleDrag);
         map.off("dragend", handleDragEnd);
-        map.getCanvas().removeEventListener("pointerdown", handlePointerDown);
+        canvas.removeEventListener("pointerdown", handlePointerDown);
+        canvasContainer.removeEventListener("click", handleCaptureClick, true);
+        canvasContainer.removeEventListener(
+          "dblclick",
+          handleCaptureDblClick,
+          true,
+        );
+        window.removeEventListener("pointerup", handlePointerFinish);
+        window.removeEventListener("pointercancel", handlePointerFinish);
+        window.removeEventListener("blur", handleWindowBlur);
         map.remove();
         mapRef.current = null;
         handleRef.current = null;

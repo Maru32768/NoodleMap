@@ -252,17 +252,27 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
   }
 });
 
-test("a shop opened from a 食べた記録 album tile lifts the sheet to its peek", async ({ page, api }) => {
+test("a shop opened from a 食べた記録 album tile lifts the sheet to its peek", async ({
+  page,
+  api,
+}) => {
   const shop = await api.createShop({ name: `${uid()} アルバムの店` });
   // Dated tomorrow, the latest day the server takes, so it leads the newest-first album
   // even after other tests saved records dated today.
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
   await api.addMealRecord({ shopIds: [shop.id], eatenOn: tomorrow });
 
   await page.goto("/search");
-  await expect(page.getByText(/件 \/ SHOPS$/).filter({ visible: true })).toBeVisible();
+  await expect(
+    page.getByText(/件 \/ SHOPS$/).filter({ visible: true }),
+  ).toBeVisible();
   // The sheet stays mounted, hidden, while the album is shown.
-  await page.getByRole("navigation", { name: "メインメニュー" }).getByRole("link", { name: "食べた記録" }).click();
+  await page
+    .getByRole("navigation", { name: "メインメニュー" })
+    .getByRole("link", { name: "食べた記録" })
+    .click();
   await page.getByRole("button", { name: shop.name, exact: true }).click();
   await page.getByRole("link", { name: shop.name, exact: true }).click();
 
@@ -270,16 +280,26 @@ test("a shop opened from a 食べた記録 album tile lifts the sheet to its pee
   // Collapsed shows 56px over the 56px footer; the peek is about 190px.
   const sheet = page.locator(".react-modal-sheet-container");
   await expect
-    .poll(async () => page.viewportSize()!.height - ((await sheet.boundingBox())?.y ?? page.viewportSize()!.height))
+    .poll(
+      async () =>
+        page.viewportSize()!.height -
+        ((await sheet.boundingBox())?.y ?? page.viewportSize()!.height),
+    )
     .toBeGreaterThan(150);
 });
 
-test("guest long-presses a shop name in the mobile sheet to copy it", async ({ page, context, api }) => {
+test("guest long-presses a shop name in the mobile sheet to copy it", async ({
+  page,
+  context,
+  api,
+}) => {
   const shop = await api.createShop({ name: `${uid()} モバイルコピー店` });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 
   await page.goto(`/search?shop=${shop.id}`);
-  const heading = page.locator(".react-modal-sheet-container").getByRole("heading", { name: shop.name });
+  const heading = page
+    .locator(".react-modal-sheet-container")
+    .getByRole("heading", { name: shop.name });
   await expect(heading).toBeVisible();
   const box = await heading.boundingBox();
   expect(box).not.toBeNull();
@@ -288,11 +308,196 @@ test("guest long-presses a shop name in the mobile sheet to copy it", async ({ p
 
   // Real touch pointer events: copy defers until touchEnd (pointerup) for iOS Safari user activation.
   const cdp = await context.newCDPSession(page);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y }],
+  });
   await page.waitForTimeout(550);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
   await cdp.detach();
 
   await expect(page.getByText("店名をコピーしました")).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shop.name);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    shop.name,
+  );
+});
+
+test("map swipe glides with Google Maps-like inertia, stops on hold, and catches mid-glide without accidental pin selection", async ({
+  page,
+  context,
+  api,
+}, testInfo) => {
+  const id = uid();
+  // Overlapping horizontal strip of 38px-wide pins (~32.6px apart at zoom 13) so any
+  // tap along the center latitude within [0..1450px] East lands directly on a shop pin.
+  for (let i = 0; i < 45; i++) {
+    await api.createShop({
+      name: `${id} 慣性テスト店${i}`,
+      lat: 35.6895315,
+      lng: 139.7005 + i * 0.0028,
+    });
+  }
+
+  await page.goto("/search");
+  const input = page
+    .getByPlaceholder("店名・読み・エリア・タグで検索...")
+    .filter({ visible: true });
+  await input.fill(id);
+  await expect(
+    page.getByText(/^45\s*件 \/ SHOPS$/).filter({ visible: true }),
+  ).toBeVisible();
+
+  const canvas = page.locator(".maplibregl-canvas");
+  await expect(canvas).toBeVisible();
+
+  const readSavedLng = () =>
+    page.evaluate(() => {
+      const raw = localStorage.getItem("noodle-map:search-state:v1");
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as {
+        mapView?: { center?: [number, number] };
+      };
+      return parsed.mapView?.center?.[1] ?? null;
+    });
+
+  const nextFrames = (count = 1) =>
+    page.evaluate(
+      (n) =>
+        new Promise<void>((resolve) => {
+          let left = n;
+          const step = () => {
+            left -= 1;
+            if (left <= 0) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        }),
+      count,
+    );
+
+  const holdForMs = (ms: number) =>
+    page.evaluate(
+      (durationMs) =>
+        new Promise<void>((resolve) => {
+          const start = performance.now();
+          const tick = () => {
+            if (performance.now() - start >= durationMs) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+      ms,
+    );
+
+  const paceWallClockMs = (ms: number) =>
+    page.evaluate(
+      (durationMs) =>
+        new Promise<void>((resolve) => {
+          window.setTimeout(resolve, durationMs);
+        }),
+      ms,
+    );
+
+  // Wait for pins to finish decoding and rendering on the WebGL canvas.
+  await nextFrames(6);
+
+  const viewport = page.viewportSize()!;
+  const centerX = Math.round(viewport.width / 2);
+  const pinHitY = Math.round(viewport.height / 2) - 18;
+  const swipeY = Math.round(viewport.height / 2) - 90;
+
+  const cdp = await context.newCDPSession(page);
+  const swipeHorizontal = async (
+    fromX: number,
+    toX: number,
+    holdBeforeReleaseMs: number,
+  ) => {
+    const steps = 2;
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: fromX, y: swipeY, id: 1 }],
+    });
+    for (let i = 1; i <= steps; i++) {
+      const x = Math.round(fromX + ((toX - fromX) * i) / steps);
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y: swipeY, id: 1 }],
+      });
+    }
+    if (holdBeforeReleaseMs > 0) {
+      await nextFrames(1);
+      await holdForMs(holdBeforeReleaseMs);
+    }
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+  };
+
+  const startLng = 139.700492;
+
+  // 1. Drag 240 px left + stationary hold (>= 115 ms) stops dead with zero glide.
+  await swipeHorizontal(330, 90, 150);
+  await expect
+    .poll(async () => ((await readSavedLng()) ?? startLng) - startLng)
+    .toBeGreaterThan(0.015);
+  const afterHoldLng = (await readSavedLng())!;
+  const heldDelta = afterHoldLng - startLng;
+
+  // 2. Same 240 px swipe released in motion coasts smoothly far past the 1:1 drag distance.
+  await swipeHorizontal(330, 90, 0);
+  await expect
+    .poll(async () => ((await readSavedLng()) ?? 0) - afterHoldLng, {
+      timeout: 5000,
+    })
+    .toBeGreaterThan(heldDelta * 1.8);
+  const afterFlickLng = (await readSavedLng())!;
+  const fullFlickDelta = afterFlickLng - afterHoldLng;
+
+  // 3. Flick back Westward into the middle of the pin strip and tap on top of the pins
+  // mid-glide: catches and stops early without opening a shop, then a second tap selects it.
+  await swipeHorizontal(90, 330, 0);
+  await nextFrames(1);
+  await paceWallClockMs(100);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: centerX, y: pinHitY, id: 1 }],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+
+  await expect
+    .poll(async () => afterFlickLng - ((await readSavedLng()) ?? afterFlickLng))
+    .toBeGreaterThan(heldDelta * 1.1);
+  const afterCatchLng = (await readSavedLng())!;
+  const caughtDelta = afterFlickLng - afterCatchLng;
+  expect(caughtDelta).toBeLessThan(fullFlickDelta * 0.85);
+  await expect(page).toHaveURL(/\/search$/);
+
+  const screenshotPath = testInfo.outputPath("mobile-map-swipe.png");
+  await page.screenshot({ path: screenshotPath });
+
+  // Second tap on the exact same stopped coordinates selects the shop pin under the finger.
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: centerX, y: pinHitY, id: 1 }],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await cdp.detach();
+
+  await expect(page).toHaveURL(/\?shop=/);
 });
