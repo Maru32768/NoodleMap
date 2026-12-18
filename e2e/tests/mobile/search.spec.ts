@@ -493,3 +493,248 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
   await expect(page).toHaveURL(/\?shop=/);
   await cdp.detach();
 });
+
+test("map pinch-in and pinch-out track fine spread changes, coast smoothly around the focal point, catch mid-zoom, and scale 1:1 on trackpad pinch", async ({
+  page,
+  context,
+  api,
+}, testInfo) => {
+  const id = uid();
+  for (let i = 0; i < 15; i++) {
+    await api.createShop({
+      name: `${id} ピンチテスト店${i}`,
+      lat: 35.6895315,
+      lng: 139.69 + i * 0.002,
+    });
+  }
+
+  await page.goto("/search");
+  const input = page
+    .getByPlaceholder("店名・読み・エリア・タグで検索...")
+    .filter({ visible: true });
+  await input.fill(id);
+  await expect(
+    page.getByText(/^15\s*件 \/ SHOPS$/).filter({ visible: true }),
+  ).toBeVisible();
+
+  const canvas = page.locator(".maplibregl-canvas");
+  await expect(canvas).toBeVisible();
+
+  const readSavedView = () =>
+    page.evaluate(() => {
+      const raw = localStorage.getItem("noodle-map:search-state:v1");
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as {
+        mapView?: { center?: [number, number]; zoom?: number };
+      };
+      const center = parsed.mapView?.center;
+      const zoom = parsed.mapView?.zoom;
+      if (!center || typeof zoom !== "number") return null;
+      return { lat: center[0], lng: center[1], zoom };
+    });
+
+  const nextFrames = (count = 1) =>
+    page.evaluate(
+      (n) =>
+        new Promise<void>((resolve) => {
+          let left = n;
+          const step = () => {
+            left -= 1;
+            if (left <= 0) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        }),
+      count,
+    );
+
+  const holdForMs = (ms: number) =>
+    page.evaluate(
+      (durationMs) =>
+        new Promise<void>((resolve) => {
+          const start = performance.now();
+          const tick = () => {
+            if (performance.now() - start >= durationMs) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+      ms,
+    );
+
+  await nextFrames(6);
+
+  const viewport = page.viewportSize()!;
+  const centerX = Math.round(viewport.width / 2);
+  const pinHitY = Math.round(viewport.height / 2) - 18;
+  const cdp = await context.newCDPSession(page);
+
+  // 1. Fine 5% pinch-out (160 px -> 168 px, below MapLibre's default 7.2% dead-zone)
+  // with slight common downward drift and a stationary hold zooms ~0.07 levels cleanly
+  // without being hijacked into 3D pitch or overshooting on release.
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: centerX - 80, y: pinHitY, id: 1 },
+      { x: centerX + 80, y: pinHitY, id: 2 },
+    ],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: centerX - 82, y: pinHitY + 4, id: 1 },
+      { x: centerX + 82, y: pinHitY + 4, id: 2 },
+    ],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: centerX - 84, y: pinHitY + 8, id: 1 },
+      { x: centerX + 84, y: pinHitY + 8, id: 2 },
+    ],
+  });
+  await nextFrames(1);
+  await holdForMs(150);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+
+  await expect
+    .poll(async () => (await readSavedView())?.zoom ?? 13)
+    .toBeGreaterThan(13.04);
+  const afterFinePinch = (await readSavedView())!;
+  expect(afterFinePinch.zoom).toBeLessThan(13.11);
+
+  // 2. Brisk 2x pinch-out (120 px -> 240 px, +1.0 direct zoom) around an East-of-center
+  // focal point with a staggered two-finger lift coasts smoothly past +1.0 zoom.
+  // Pipeline CDP touch dispatches so software WebGL renders do not insert >115 ms holds.
+  const focalX = centerX + 60;
+  await Promise.all([
+    cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [
+        { x: focalX - 60, y: pinHitY, id: 1 },
+        { x: focalX + 60, y: pinHitY, id: 2 },
+      ],
+    }),
+    cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        { x: focalX - 90, y: pinHitY, id: 1 },
+        { x: focalX + 90, y: pinHitY, id: 2 },
+      ],
+    }),
+    cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        { x: focalX - 120, y: pinHitY, id: 1 },
+        { x: focalX + 120, y: pinHitY, id: 2 },
+      ],
+    }),
+    cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [{ x: focalX + 120, y: pinHitY, id: 2 }],
+    }),
+    cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    }),
+  ]);
+
+  await expect
+    .poll(async () => (await readSavedView())?.zoom ?? 0, { timeout: 5000 })
+    .toBeGreaterThan(afterFinePinch.zoom + 1.25);
+  const afterFlickPinchOut = (await readSavedView())!;
+  expect(afterFlickPinchOut.lng).toBeGreaterThan(afterFinePinch.lng + 0.002);
+
+  // 3. Brisk 0.5x pinch-in (260 px -> 130 px, -1.0 direct zoom) caught mid-glide
+  // by tapping on the pin band stops zooming without opening a shop.
+  const pinBandY = pinHitY + 8;
+  await Promise.all([
+    cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [
+        { x: centerX - 130, y: pinBandY, id: 1 },
+        { x: centerX + 130, y: pinBandY, id: 2 },
+      ],
+    }),
+    cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        { x: centerX - 95, y: pinBandY, id: 1 },
+        { x: centerX + 95, y: pinBandY, id: 2 },
+      ],
+    }),
+    cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        { x: centerX - 65, y: pinBandY, id: 1 },
+        { x: centerX + 65, y: pinBandY, id: 2 },
+      ],
+    }),
+    cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    }),
+  ]);
+  await nextFrames(2);
+  await Promise.all([
+    cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: centerX, y: pinBandY, id: 1 }],
+    }),
+    cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    }),
+  ]);
+
+  await expect
+    .poll(async () => afterFlickPinchOut.zoom - ((await readSavedView())?.zoom ?? afterFlickPinchOut.zoom))
+    .toBeGreaterThan(1.03);
+  const afterCaughtPinchIn = (await readSavedView())!;
+  expect(afterFlickPinchOut.zoom - afterCaughtPinchIn.zoom).toBeLessThan(2.35);
+  await expect(page).toHaveURL(/\/search$/);
+
+  const screenshotPath = testInfo.outputPath("mobile-map-pinch.png");
+  await page.screenshot({ path: screenshotPath });
+  await cdp.detach();
+
+  // 4. Brisk trackpad pinch (ctrlKey pixel-mode wheel events, |deltaY| >= 4) scales
+  // 1:1 (+1.0 zoom for cumulative deltaY = -100 * ln 2) without mouse-wheel throttling.
+  await page.evaluate(
+    ({ x, y }) => {
+      const target = document.querySelector(".maplibregl-canvas")!;
+      const stepDeltaY = (-100 * Math.LN2) / 4;
+      for (let i = 0; i < 4; i++) {
+        target.dispatchEvent(
+          new WheelEvent("wheel", {
+            bubbles: true,
+            cancelable: true,
+            ctrlKey: true,
+            deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+            deltaY: stepDeltaY,
+            clientX: x,
+            clientY: y,
+          }),
+        );
+      }
+    },
+    { x: centerX, y: pinBandY },
+  );
+
+  await expect
+    .poll(async () => (await readSavedView())?.zoom ?? 0)
+    .toBeGreaterThan(afterCaughtPinchIn.zoom + 0.9);
+  expect((await readSavedView())!.zoom).toBeCloseTo(
+    afterCaughtPinchIn.zoom + 1,
+    1,
+  );
+});

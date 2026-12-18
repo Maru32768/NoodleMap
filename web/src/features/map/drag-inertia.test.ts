@@ -1,10 +1,17 @@
 import {
   appendDragInertiaSample,
+  appendPinchZoomSample,
   DragInertiaSample,
   glideAfterDrag,
+  glideAfterPinch,
   isActivelyGliding,
+  isTrackpadPinchWheelEvent,
+  PinchZoomSample,
   resolveInputTimestamp,
+  ScreenPoint,
   startDragInertiaSamples,
+  startPinchZoomSamples,
+  trackpadPinchWheelZoomDelta,
 } from "@/features/map/drag-inertia.ts";
 import { EaseToOptions, Map as MapLibreMap, Point } from "maplibre-gl";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -12,20 +19,41 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // A flat 1 px per 0.001 degree projection stands in for the real map.
 const SCALE = 1000;
 
-function fakeMap(center = { lat: 35, lng: 139 }, zoom = 13) {
+function fakeMap(
+  center = { lat: 35, lng: 139 },
+  zoom = 13,
+  { minZoom = 0, maxZoom = 19 } = {},
+) {
   const easeTo = vi.fn<(options: EaseToOptions) => MapLibreMap>();
   const map = {
     getCenter: () => center,
     getZoom: () => zoom,
+    getMinZoom: () => minZoom,
+    getMaxZoom: () => maxZoom,
     project: ([lng, lat]: [number, number]) =>
       new Point(lng * SCALE, lat * SCALE),
-    unproject: (point: Point) => ({
-      lng: point.x / SCALE,
-      lat: point.y / SCALE,
-    }),
+    unproject: (point: Point | [number, number]) => {
+      const [x, y] = Array.isArray(point) ? point : [point.x, point.y];
+      return {
+        lng: x / SCALE,
+        lat: y / SCALE,
+      };
+    },
     easeTo,
   } as unknown as MapLibreMap;
   return { map, easeTo };
+}
+
+function pinchSample(
+  zoom: number,
+  time: number,
+  aroundPoint?: ScreenPoint,
+): PinchZoomSample {
+  return {
+    zoom,
+    time,
+    ...(aroundPoint ? { aroundPoint } : {}),
+  };
 }
 
 function sample(
@@ -263,5 +291,176 @@ describe("resolveInputTimestamp", () => {
       resolveInputTimestamp({ timeStamp: 1_700_000_000_000 } as Event, 1000),
     ).toBe(1000);
     expect(resolveInputTimestamp(undefined, 1000)).toBe(1000);
+  });
+});
+
+describe("pinch zoom sampling and glideAfterPinch", () => {
+  it("seeds pinch samples with the 2-finger anchor and clamps pre-pinch dwell", () => {
+    const { map } = fakeMap({ lat: 35, lng: 139 }, 13.4);
+    const anchor = pinchSample(13.0, 100, { x: 180, y: 320 });
+
+    expect(startPinchZoomSamples(map, anchor, { x: 190, y: 330 }, 250)).toEqual(
+      [
+        pinchSample(13.0, 218, { x: 180, y: 320 }),
+        pinchSample(13.4, 250, { x: 190, y: 330 }),
+      ],
+    );
+
+    const { map: unzoomedMap } = fakeMap({ lat: 35, lng: 139 }, 13.0);
+    expect(
+      startPinchZoomSamples(unzoomedMap, anchor, { x: 190, y: 330 }, 116),
+    ).toEqual([pinchSample(13.0, 116, { x: 190, y: 330 })]);
+  });
+
+  it("keeps recent pinch samples, deduplicates unchanged zoom, and preserves focal point", () => {
+    const { map } = fakeMap({ lat: 35, lng: 139 }, 14.0);
+    const samples = appendPinchZoomSample(
+      map,
+      [
+        pinchSample(13.0, 100, { x: 200, y: 400 }),
+        pinchSample(13.4, 150, { x: 204, y: 402 }),
+        pinchSample(13.8, 220, { x: 208, y: 404 }),
+      ],
+      undefined,
+      250,
+    );
+
+    expect(samples).toEqual([
+      pinchSample(13.4, 150, { x: 204, y: 402 }),
+      pinchSample(13.8, 220, { x: 208, y: 404 }),
+      pinchSample(14.0, 250, { x: 208, y: 404 }),
+    ]);
+    expect(appendPinchZoomSample(map, samples, undefined, 255)).toBe(samples);
+  });
+
+  it("does not glide on tiny, slow, or stationary-held pinches", () => {
+    const { map, easeTo } = fakeMap({ lat: 35, lng: 139 }, 13.02);
+    expect(
+      glideAfterPinch(map, [pinchSample(13.0, 0), pinchSample(13.02, 16)]),
+    ).toBeNull();
+
+    const { map: slowMap } = fakeMap({ lat: 35, lng: 139 }, 13.5);
+    expect(
+      glideAfterPinch(slowMap, [pinchSample(13.0, 0), pinchSample(13.5, 900)]),
+    ).toBeNull();
+
+    const { map: heldMap } = fakeMap({ lat: 35, lng: 139 }, 14.0);
+    expect(
+      glideAfterPinch(
+        heldMap,
+        [pinchSample(13.0, 0), pinchSample(14.0, 120)],
+        245,
+      ),
+    ).toBeNull();
+    expect(easeTo).not.toHaveBeenCalled();
+  });
+
+  it("coasts smoothly around the pinch focal point with velocity continuity for both pinch-out and pinch-in", () => {
+    // Pinch-out (zoom in): +0.4 zoom over 100 ms = +0.004 zoom/ms (4.0 zoom/s).
+    const { map: zoomInMap, easeTo: zoomInEase } = fakeMap(
+      { lat: 35, lng: 139 },
+      13.4,
+    );
+    const focal = { x: 139_250, y: 35_120 };
+    const inMotion = glideAfterPinch(
+      zoomInMap,
+      [pinchSample(13.0, 0, focal), pinchSample(13.4, 100, focal)],
+      100,
+    );
+
+    expect(inMotion).not.toBeNull();
+    const [inOpts] = zoomInEase.mock.calls[0];
+    expect(inOpts.zoom).toBeGreaterThan(13.85);
+    expect(inOpts.zoom).toBeLessThan(14.3);
+    expect(inOpts.around).toEqual([139.25, 35.12]);
+    expect(inOpts.essential).toBe(true);
+
+    const dt = 1e-5;
+    const initialSlope = inOpts.easing!(dt) / dt;
+    const initialZoomRate =
+      (((inOpts.zoom as number) - 13.4) / inOpts.duration!) * initialSlope;
+    expect(initialZoomRate).toBeCloseTo(0.004, 4);
+    expect((1 - inOpts.easing!(1 - dt)) / dt).toBeLessThan(1e-3);
+    expect(isActivelyGliding(inMotion!, 120)).toBe(true);
+    expect(isActivelyGliding(inMotion!, 100 + inMotion!.duration - 15)).toBe(
+      false,
+    );
+
+    // Pinch-in (zoom out): -0.4 zoom over 100 ms = -0.004 zoom/ms.
+    const { map: zoomOutMap, easeTo: zoomOutEase } = fakeMap(
+      { lat: 35, lng: 139 },
+      12.6,
+    );
+    const outMotion = glideAfterPinch(
+      zoomOutMap,
+      [pinchSample(13.0, 0, focal), pinchSample(12.6, 100, focal)],
+      100,
+    );
+    expect(outMotion).not.toBeNull();
+    const [outOpts] = zoomOutEase.mock.calls[0];
+    expect(outOpts.zoom).toBeLessThan(12.15);
+    expect(outOpts.around).toEqual([139.25, 35.12]);
+  });
+
+  it("clamps target zoom and shortens duration proportionally near zoom bounds", () => {
+    const { map, easeTo } = fakeMap({ lat: 35, lng: 139 }, 18.85, {
+      minZoom: 0,
+      maxZoom: 19,
+    });
+    const motion = glideAfterPinch(
+      map,
+      [pinchSample(18.25, 0), pinchSample(18.85, 100)],
+      100,
+    );
+
+    expect(motion).not.toBeNull();
+    const [opts] = easeTo.mock.calls[0];
+    expect(opts.zoom).toBe(19);
+    expect(opts.duration).toBeLessThan(200);
+
+    const { map: cappedMap, easeTo: cappedEase } = fakeMap(
+      { lat: 35, lng: 139 },
+      19,
+      { minZoom: 0, maxZoom: 19 },
+    );
+    expect(
+      glideAfterPinch(cappedMap, [pinchSample(18.4, 0), pinchSample(19, 100)]),
+    ).toBeNull();
+    expect(cappedEase).not.toHaveBeenCalled();
+  });
+});
+
+describe("trackpad pinch wheel helpers", () => {
+  it("distinguishes pixel-mode trackpad pinches from mouse wheel and line-mode events", () => {
+    expect(
+      isTrackpadPinchWheelEvent({ ctrlKey: true, deltaMode: 0, deltaY: -2.5 }),
+    ).toBe(true);
+    expect(
+      isTrackpadPinchWheelEvent({ ctrlKey: true, deltaMode: 0, deltaY: -16 }),
+    ).toBe(true);
+    expect(
+      isTrackpadPinchWheelEvent({ ctrlKey: false, deltaMode: 0, deltaY: -8 }),
+    ).toBe(false);
+    expect(
+      isTrackpadPinchWheelEvent({ ctrlKey: true, deltaMode: 1, deltaY: -3 }),
+    ).toBe(false);
+    expect(
+      isTrackpadPinchWheelEvent({
+        ctrlKey: true,
+        deltaMode: 0,
+        deltaY: -4.000244140625 * 3,
+      }),
+    ).toBe(false);
+    expect(
+      isTrackpadPinchWheelEvent({ ctrlKey: true, deltaMode: 0, deltaY: -100 }),
+    ).toBe(false);
+  });
+
+  it("maps -100 * ln(scale) trackpad pinch deltaY to 1:1 logarithmic zoom delta", () => {
+    // Doubling pinch scale produces cumulative deltaY = -100 * ln(2) -> +1.0 zoom level.
+    expect(trackpadPinchWheelZoomDelta(-100 * Math.LN2)).toBeCloseTo(1, 6);
+    expect(trackpadPinchWheelZoomDelta(100 * Math.LN2)).toBeCloseTo(-1, 6);
+    expect(trackpadPinchWheelZoomDelta(-500)).toBe(1);
+    expect(trackpadPinchWheelZoomDelta(0)).toBe(0);
   });
 });

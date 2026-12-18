@@ -1,9 +1,20 @@
 import { DragPanOptions, Map as MapLibreMap, Point } from "maplibre-gl";
 
+export type ScreenPoint = {
+  x: number;
+  y: number;
+};
+
 export type DragInertiaSample = {
   center: { lat: number; lng: number };
   time: number;
   zoom: number;
+};
+
+export type PinchZoomSample = {
+  zoom: number;
+  time: number;
+  aroundPoint?: ScreenPoint;
 };
 
 export type DragGlideMotion = {
@@ -20,6 +31,12 @@ export type DragGlideState =
   | {
       type: "pending-glide";
       samples: DragInertiaSample[];
+      releaseTime: number;
+    }
+  | { type: "pinching"; samples: PinchZoomSample[] }
+  | {
+      type: "pending-pinch-glide";
+      samples: PinchZoomSample[];
       releaseTime: number;
     }
   | { type: "gliding"; motion: DragGlideMotion }
@@ -39,10 +56,31 @@ const DRAG_INERTIA_MAX_PIXEL_SPEED = 4.8;
 const DRAG_INERTIA_FRICTION_TAU_MS = 240;
 const DRAG_INERTIA_STOP_SPEED = 0.05;
 
+const PINCH_INERTIA_MIN_ZOOM_DELTA = 0.04;
+const PINCH_INERTIA_MIN_ZOOM_SPEED = 0.00075;
+const PINCH_INERTIA_MAX_ZOOM_SPEED = 0.0095;
+const PINCH_INERTIA_FRICTION_TAU_MS = 180;
+const PINCH_INERTIA_STOP_ZOOM_SPEED = 0.00022;
+const PINCH_INERTIA_MIN_CLAMPED_ZOOM_DELTA = 0.01;
+// Apparent radial pixel motion at a ~160 px pinch radius (160 * ln 2 ≈ 111 px/zoom),
+// mapping zoom glides onto the shared active-glide catch threshold.
+const PINCH_GLIDE_EQUIVALENT_PX_PER_ZOOM = 111;
+
 const CATCH_GLIDE_MIN_REMAINING_PIXELS = 10;
 const CATCH_GLIDE_MIN_SPEED = 0.12;
 
+const WHEEL_ZOOM_MAGIC_DELTA = 4.000244140625;
+const TRACKPAD_PINCH_MAX_ABS_DELTA_Y = 80;
+const TRACKPAD_PINCH_PIXELS_PER_ZOOM = 100 * Math.LN2;
+const TRACKPAD_PINCH_MAX_STEP_ZOOM_DELTA = 1;
+
 export const DRAG_INERTIA_MULTI_TOUCH_COOLDOWN_MS = 140;
+
+// MapLibre's default 0.1 zoom threshold (~7.2% finger spread) swallows initial pinch
+// movement while 2-finger pan is already active, causing landmarks to slip under the fingers.
+export const TOUCH_PINCH_ZOOM_THRESHOLD = 0.006;
+
+export const TRACKPAD_PINCH_SETTLE_MS = 120;
 
 // Zero maxSpeed makes MapLibre's built-in HandlerInertia finish synchronously on the
 // release frame instead of scheduling a 1-frame dummy ease before moveend.
@@ -61,6 +99,44 @@ function isSameCenter(
   b: { lat: number; lng: number },
 ) {
   return a.lat === b.lat && a.lng === b.lng;
+}
+
+function clampAnchorTime(anchorTime: number, now: number) {
+  return Math.min(
+    Math.max(anchorTime, now - DRAG_INERTIA_MAX_INITIAL_ANCHOR_AGE_MS),
+    now - DRAG_INERTIA_MIN_EFFECTIVE_DT_MS,
+  );
+}
+
+function trimSampleWindow<T extends { time: number }>(
+  samples: T[],
+  now: number,
+): T[] {
+  return samples.filter((sample, i) => {
+    return (
+      i >= samples.length - 2 ||
+      now - sample.time <= DRAG_INERTIA_SAMPLE_WINDOW_MS
+    );
+  });
+}
+
+function computeIdleFactor(
+  lastSampleTime: number,
+  releaseTime: number | undefined,
+): { effectiveReleaseTime: number; idleFactor: number } | null {
+  const effectiveReleaseTime = releaseTime ?? lastSampleTime;
+  const idleMs = Math.max(0, effectiveReleaseTime - lastSampleTime);
+  if (idleMs >= DRAG_INERTIA_MAX_IDLE_MS) {
+    return null;
+  }
+
+  const idleFactor =
+    idleMs <= DRAG_INERTIA_FULL_SPEED_IDLE_MS
+      ? 1
+      : 1 -
+        (idleMs - DRAG_INERTIA_FULL_SPEED_IDLE_MS) /
+          (DRAG_INERTIA_MAX_IDLE_MS - DRAG_INERTIA_FULL_SPEED_IDLE_MS);
+  return { effectiveReleaseTime, idleFactor };
 }
 
 export function createDragInertiaSample(
@@ -89,12 +165,10 @@ export function startDragInertiaSamples(
     return [current];
   }
 
-  const clampedAnchorTime = Math.min(
-    Math.max(anchorSample.time, now - DRAG_INERTIA_MAX_INITIAL_ANCHOR_AGE_MS),
-    now - DRAG_INERTIA_MIN_EFFECTIVE_DT_MS,
-  );
-
-  return [{ ...anchorSample, time: clampedAnchorTime }, current];
+  return [
+    { ...anchorSample, time: clampAnchorTime(anchorSample.time, now) },
+    current,
+  ];
 }
 
 export function appendDragInertiaSample(
@@ -113,13 +187,63 @@ export function appendDragInertiaSample(
     }
   }
 
-  const nextSamples = [...samples, current];
-  return nextSamples.filter((sample, i) => {
-    return (
-      i >= nextSamples.length - 2 ||
-      now - sample.time <= DRAG_INERTIA_SAMPLE_WINDOW_MS
-    );
-  });
+  return trimSampleWindow([...samples, current], now);
+}
+
+export function createPinchZoomSample(
+  map: MapLibreMap,
+  aroundPoint?: ScreenPoint,
+  now = performance.now(),
+): PinchZoomSample {
+  return {
+    zoom: map.getZoom(),
+    time: now,
+    ...(aroundPoint ? { aroundPoint } : {}),
+  };
+}
+
+export function startPinchZoomSamples(
+  map: MapLibreMap,
+  anchorSample: PinchZoomSample | null,
+  aroundPoint?: ScreenPoint,
+  now = performance.now(),
+): PinchZoomSample[] {
+  const current = createPinchZoomSample(
+    map,
+    aroundPoint ?? anchorSample?.aroundPoint,
+    now,
+  );
+  if (!anchorSample || !hasZoomChanged(anchorSample.zoom, current.zoom)) {
+    return [current];
+  }
+
+  return [
+    {
+      ...anchorSample,
+      aroundPoint: anchorSample.aroundPoint ?? aroundPoint,
+      time: clampAnchorTime(anchorSample.time, now),
+    },
+    current,
+  ];
+}
+
+export function appendPinchZoomSample(
+  map: MapLibreMap,
+  samples: PinchZoomSample[],
+  aroundPoint?: ScreenPoint,
+  now = performance.now(),
+): PinchZoomSample[] {
+  const last = samples.at(-1);
+  const resolvedAroundPoint = aroundPoint ?? last?.aroundPoint;
+  const current = createPinchZoomSample(map, resolvedAroundPoint, now);
+  if (last && !hasZoomChanged(last.zoom, current.zoom)) {
+    if (aroundPoint && !last.aroundPoint) {
+      return [...samples.slice(0, -1), { ...last, aroundPoint }];
+    }
+    return samples;
+  }
+
+  return trimSampleWindow([...samples, current], now);
 }
 
 function getDecayTerms(alpha: number) {
@@ -195,6 +319,30 @@ export function resolveInputTimestamp(
   return fallbackNow;
 }
 
+export function isTrackpadPinchWheelEvent(
+  event: Pick<WheelEvent, "ctrlKey" | "deltaMode" | "deltaY">,
+): boolean {
+  const { ctrlKey, deltaMode, deltaY } = event;
+  if (!ctrlKey || deltaMode !== 0 || !Number.isFinite(deltaY) || deltaY === 0) {
+    return false;
+  }
+  if (Math.abs(deltaY) >= TRACKPAD_PINCH_MAX_ABS_DELTA_Y) {
+    return false;
+  }
+  return deltaY % WHEEL_ZOOM_MAGIC_DELTA !== 0;
+}
+
+export function trackpadPinchWheelZoomDelta(deltaY: number): number {
+  if (!Number.isFinite(deltaY) || deltaY === 0) {
+    return 0;
+  }
+  const raw = -deltaY / TRACKPAD_PINCH_PIXELS_PER_ZOOM;
+  return Math.max(
+    -TRACKPAD_PINCH_MAX_STEP_ZOOM_DELTA,
+    Math.min(TRACKPAD_PINCH_MAX_STEP_ZOOM_DELTA, raw),
+  );
+}
+
 export function glideAfterDrag(
   map: MapLibreMap,
   samples: DragInertiaSample[],
@@ -206,18 +354,10 @@ export function glideAfterDrag(
   }
 
   const lastSample = samples.at(-1)!;
-  const effectiveReleaseTime = releaseTime ?? lastSample.time;
-  const idleMs = Math.max(0, effectiveReleaseTime - lastSample.time);
-  if (idleMs >= DRAG_INERTIA_MAX_IDLE_MS) {
+  const idle = computeIdleFactor(lastSample.time, releaseTime);
+  if (!idle) {
     return null;
   }
-
-  const idleFactor =
-    idleMs <= DRAG_INERTIA_FULL_SPEED_IDLE_MS
-      ? 1
-      : 1 -
-        (idleMs - DRAG_INERTIA_FULL_SPEED_IDLE_MS) /
-          (DRAG_INERTIA_MAX_IDLE_MS - DRAG_INERTIA_FULL_SPEED_IDLE_MS);
 
   const points = samples.map((s) => map.project([s.center.lng, s.center.lat]));
   const firstPoint = points[0];
@@ -251,7 +391,7 @@ export function glideAfterDrag(
   }
 
   const dtScale = Math.min(1, totalDt / DRAG_INERTIA_MIN_EFFECTIVE_DT_MS);
-  const velocityScale = (idleFactor * dtScale) / weightedDt;
+  const velocityScale = (idle.idleFactor * dtScale) / weightedDt;
   const vx = weightedDx * velocityScale;
   const vy = weightedDy * velocityScale;
   const rawSpeed = Math.hypot(vx, vy);
@@ -283,10 +423,106 @@ export function glideAfterDrag(
   });
 
   return {
-    startTime: glideStartTime ?? effectiveReleaseTime,
+    startTime: glideStartTime ?? idle.effectiveReleaseTime,
     duration,
     distancePx,
     initialSpeedPxPerMs: speed,
+    alpha,
+  };
+}
+
+export function glideAfterPinch(
+  map: MapLibreMap,
+  samples: PinchZoomSample[],
+  releaseTime?: number,
+  glideStartTime?: number,
+): DragGlideMotion | null {
+  if (samples.length < 2) {
+    return null;
+  }
+
+  const firstSample = samples[0];
+  const lastSample = samples.at(-1)!;
+  if (
+    Math.abs(lastSample.zoom - firstSample.zoom) < PINCH_INERTIA_MIN_ZOOM_DELTA
+  ) {
+    return null;
+  }
+
+  const idle = computeIdleFactor(lastSample.time, releaseTime);
+  if (!idle) {
+    return null;
+  }
+
+  let weightedDz = 0;
+  let weightedDt = 0;
+  let totalDt = 0;
+
+  for (let i = 1; i < samples.length; i++) {
+    const dt = samples[i].time - samples[i - 1].time;
+    if (dt <= 0) {
+      continue;
+    }
+    const midTime = (samples[i - 1].time + samples[i].time) * 0.5;
+    const age = Math.max(0, lastSample.time - midTime);
+    const weight = Math.exp(-age / DRAG_INERTIA_VELOCITY_TAU_MS);
+    weightedDz += (samples[i].zoom - samples[i - 1].zoom) * weight;
+    weightedDt += dt * weight;
+    totalDt += dt;
+  }
+
+  if (weightedDt <= 0 || totalDt <= 0) {
+    return null;
+  }
+
+  const dtScale = Math.min(1, totalDt / DRAG_INERTIA_MIN_EFFECTIVE_DT_MS);
+  const rawZoomVelocity = (weightedDz * idle.idleFactor * dtScale) / weightedDt;
+  const rawZoomSpeed = Math.abs(rawZoomVelocity);
+  if (rawZoomSpeed < PINCH_INERTIA_MIN_ZOOM_SPEED) {
+    return null;
+  }
+
+  const zoomSpeed = Math.min(rawZoomSpeed, PINCH_INERTIA_MAX_ZOOM_SPEED);
+  const direction = Math.sign(rawZoomVelocity);
+  const alpha = Math.log(1 + zoomSpeed / PINCH_INERTIA_STOP_ZOOM_SPEED);
+  const { epsilon, denom } = getDecayTerms(alpha);
+  const fullDuration = PINCH_INERTIA_FRICTION_TAU_MS * alpha;
+  const fullZoomDistance =
+    (zoomSpeed * PINCH_INERTIA_FRICTION_TAU_MS * denom) / (1 - epsilon);
+
+  const currentZoom = map.getZoom();
+  const targetZoom = Math.min(
+    map.getMaxZoom(),
+    Math.max(map.getMinZoom(), currentZoom + direction * fullZoomDistance),
+  );
+  const actualZoomDelta = targetZoom - currentZoom;
+  const actualZoomDistance = Math.abs(actualZoomDelta);
+  if (
+    actualZoomDistance < PINCH_INERTIA_MIN_CLAMPED_ZOOM_DELTA ||
+    Math.sign(actualZoomDelta) !== direction
+  ) {
+    return null;
+  }
+
+  const clampRatio = Math.min(1, actualZoomDistance / fullZoomDistance);
+  const duration = fullDuration * clampRatio;
+  const around = lastSample.aroundPoint
+    ? map.unproject([lastSample.aroundPoint.x, lastSample.aroundPoint.y])
+    : map.getCenter();
+
+  map.easeTo({
+    zoom: targetZoom,
+    around: [around.lng, around.lat],
+    duration,
+    easing: createExponentialDecayEasing(alpha),
+    essential: true,
+  });
+
+  return {
+    startTime: glideStartTime ?? idle.effectiveReleaseTime,
+    duration,
+    distancePx: actualZoomDistance * PINCH_GLIDE_EQUIVALENT_PX_PER_ZOOM,
+    initialSpeedPxPerMs: zoomSpeed * PINCH_GLIDE_EQUIVALENT_PX_PER_ZOOM,
     alpha,
   };
 }
