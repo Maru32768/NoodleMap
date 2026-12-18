@@ -30,6 +30,7 @@ interface Props
   closeOnEscapeOrOutside?: boolean;
   footer?: ReactNode;
   bodyProps?: ComponentProps<typeof DialogBody>;
+  backdropProps?: ComponentProps<typeof DialogBackdrop>;
   contentProps?: Omit<ComponentProps<typeof DialogContent>, "children">;
   icon?: ReactNode;
   iconBg?: string;
@@ -68,6 +69,7 @@ export function ModalDialog({
   maxWidth,
   width,
   bodyProps,
+  backdropProps,
   contentProps,
   icon,
   iconBg = "nm.shu",
@@ -105,7 +107,11 @@ export function ModalDialog({
         onOpenChange(x.open);
       }}
     >
-      <DialogBackdrop bg="rgba(26, 22, 20, 0.45)" backdropFilter="blur(4px)" />
+      <DialogBackdrop
+        bg="rgba(26, 22, 20, 0.45)"
+        backdropFilter="blur(4px)"
+        {...backdropProps}
+      />
       <DialogContent
         ref={contentRef}
         width={width ?? "70vw"}

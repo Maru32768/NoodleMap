@@ -355,13 +355,15 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
       json: { suggestions: [{ placeId: "e2e-place", mainText: "麺屋テスト", secondaryText: "東京都千代田区" }] },
     }),
   );
-  await page.route("**/api/v1/auth/geocode?*", (route) =>
-    route.fulfill({
+  const geocodeQueries: (string | null)[] = [];
+  await page.route("**/api/v1/auth/geocode?*", (route) => {
+    geocodeQueries.push(new URL(route.request().url()).searchParams.get("q"));
+    return route.fulfill({
       json: {
         candidates: [{ title: "東京都千代田区丸の内一丁目", lat: 35.6812, lng: 139.7671 }],
       },
-    }),
-  );
+    });
+  });
   await openAdmin(page);
   await page.getByRole("button", { name: "店舗追加" }).click();
   await page.getByRole("button", { name: /フォームから追加/ }).click();
@@ -372,6 +374,9 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
   // Google's terms: predictions carry Google Maps attribution and never share the screen with the MapLibre map.
   await expect(dialog.getByText("Google Maps", { exact: true })).toBeVisible();
   await expect(dialog.locator("canvas")).toHaveCount(0);
+  // Nor may the admin page's map behind show through the backdrop.
+  const backdrop = page.locator('[data-scope="dialog"][data-part="backdrop"]').last();
+  expect(await backdrop.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(244, 237, 224)");
   await dialog.getByText("麺屋テスト 東京都千代田区").click();
   await expect(dialog.locator("canvas")).toHaveCount(1);
 
@@ -384,6 +389,8 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
   await expect(dialog.locator('label:has-text("緯度") + input')).toHaveValue("35.6812");
   await expect(dialog.locator('label:has-text("経度") + input')).toHaveValue("139.7671");
   await expect(dialog.getByText("取得:東京都千代田区丸の内一丁目(CSISシンプルジオコーディング実験を利用)")).toBeVisible();
+  // Google's address for the picked place must never be geocoded: only the typed address is.
+  expect(geocodeQueries).toEqual(["東京都千代田区丸の内1"]);
 });
 
 test("dropping a pin on the map opens the add form", async ({ page }) => {

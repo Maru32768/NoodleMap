@@ -96,7 +96,15 @@ export function AddressGeocodeControl({
         </LoadableButton>
         {selected && (
           <Box fontSize="11px" color="nm.inkMuted">
-            取得:{selected.title}(CSISシンプルジオコーディング実験を利用)
+            取得:{selected.title}(
+            <a
+              href="https://geocode.csis.u-tokyo.ac.jp/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              CSISシンプルジオコーディング実験を利用
+            </a>
+            )
           </Box>
         )}
         {activeResult && activeResult.candidates.length === 0 && (

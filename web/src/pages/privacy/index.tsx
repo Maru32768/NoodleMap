@@ -36,7 +36,8 @@ export default function PrivacyPage() {
   useDocumentTitle("プライバシーポリシー");
   return (
     <Box
-      minH="100vh"
+      h="100%"
+      overflowY="auto"
       bg="nm.bg"
       px="16px"
       pt="32px"
@@ -80,7 +81,7 @@ export default function PrivacyPage() {
             </li>
           </ul>
           <p>
-            ログインしなくても閲覧できます。検索条件と地図の表示位置はブラウザの中にだけ保存し、現在地は地図の表示にだけ使います。どちらもサーバーへは送りません。
+            ログインしなくても閲覧できます。検索条件と地図の表示位置はブラウザの中にだけ保存します。現在地は地図の表示と店舗までの距離の計算に、ブラウザの中だけで使います。どちらもサーバーへは送りません。
           </p>
         </Section>
 
@@ -118,9 +119,13 @@ export default function PrivacyPage() {
             <li>Cloudflare, Inc.: 地図データと画像の配信</li>
             <li>Render Services, Inc.: 本サイトの配信</li>
           </ul>
+          <p>
+            管理者向けの機能では、入力した店名や住所と、写真の撮影地点を、サーバーからGoogle
+            LLC(Google Place ID検索)と国土地理院(住所から座標の取得)へ送ります。
+          </p>
         </Section>
 
-        <Section title="Google Mapsについて">
+        <Section title="利用条件">
           <p>
             本サイトは、店舗をGoogleマップで開くリンクと、店舗のGoogle Place
             IDを調べる管理者向けの機能で、Google

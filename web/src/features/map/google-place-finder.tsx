@@ -39,17 +39,17 @@ interface PlaceOption {
   suggestion: PlaceSuggestion;
 }
 
-// Autocomplete shown without a Google map must carry this text inside the list's container.
+// Autocomplete shown without a Google map must carry this text inside the list's container,
+// above the list so a short pane cannot clip it.
 // https://developers.google.com/maps/documentation/places/web-service/place-autocomplete
 function MenuWithGoogleAttribution(props: MenuProps<PlaceOption, false>) {
   return (
     <selectComponents.Menu {...props}>
-      {props.children}
       <Box
         translate="no"
         px="12px"
         py="6px"
-        borderTop="1px solid #e0e0e0"
+        borderBottom="1px solid #e0e0e0"
         textAlign="right"
         fontFamily="Roboto, sans-serif"
         fontSize="12px"
@@ -60,6 +60,7 @@ function MenuWithGoogleAttribution(props: MenuProps<PlaceOption, false>) {
       >
         Google Maps
       </Box>
+      {props.children}
     </selectComponents.Menu>
   );
 }
@@ -112,7 +113,6 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
   const [isLoading, setIsLoading] = useState(false);
   const [notConfigured, setNotConfigured] = useState(false);
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
-  const [selectedPlaceId, setSelectedPlaceId] = useState<string>();
   const [view, setView] = useState<View>("map");
 
   const validPin = isValidLatLng(pin) ? pin : null;
@@ -129,7 +129,6 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
     value: x.placeId,
     suggestion: x,
   }));
-  const selectedOption = options.find((x) => x.value === selectedPlaceId);
 
   const handleError = (error: ApiError) => {
     if (error.type === "google_places_not_configured") {
@@ -180,11 +179,15 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
           components={{ Menu: MenuWithGoogleAttribution }}
           // Google already matched these; react-select's text filter would hide valid hits.
           filterOption={null}
-          value={selectedOption ?? null}
+          // The picked place lives on only as its Place ID: a kept value would show Google content outside the menu's attribution.
+          value={null}
           onChange={(x) => {
-            setSelectedPlaceId(x?.value);
             if (x) {
               querySuggestions.cancel();
+              latestQueryRef.current += 1;
+              setSuggestions([]);
+              setInputText("");
+              setIsLoading(false);
               onSelect(x.suggestion);
               setView("map");
             }

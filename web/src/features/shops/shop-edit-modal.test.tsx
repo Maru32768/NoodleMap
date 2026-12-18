@@ -1041,10 +1041,13 @@ describe("ShopEditModal geocode", () => {
       screen.getByRole("button", { name: "住所から座標を取得" }),
     );
     expect(
-      await screen.findByText(
-        "取得:東京都渋谷区道玄坂一丁目1番1号(CSISシンプルジオコーディング実験を利用)",
-      ),
+      await screen.findByText(/^取得:東京都渋谷区道玄坂一丁目1番1号\(/),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: "CSISシンプルジオコーディング実験を利用",
+      }),
+    ).toHaveAttribute("href", "https://geocode.csis.u-tokyo.ac.jp/");
 
     await userEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(requests).toHaveLength(1));

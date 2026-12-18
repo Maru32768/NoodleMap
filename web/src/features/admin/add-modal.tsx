@@ -300,6 +300,8 @@ export function AddModal({
       width="100%"
       maxWidth="1040px"
       height={{ md: "90vh" }}
+      // Google Place ID predictions must not show near a non-Google map, such as the admin page's map behind.
+      backdropProps={{ bg: "nm.bg", backdropFilter: "none" }}
       title="新しい店舗を追加"
       subtitle="ADD NEW SHOP"
       icon={

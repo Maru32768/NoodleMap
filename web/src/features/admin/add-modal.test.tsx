@@ -251,10 +251,13 @@ describe("AddModal", () => {
     );
 
     expect(
-      await screen.findByText(
-        "取得:東京都新宿区新宿三丁目1番1号(CSISシンプルジオコーディング実験を利用)",
-      ),
+      await screen.findByText(/^取得:東京都新宿区新宿三丁目1番1号\(/),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: "CSISシンプルジオコーディング実験を利用",
+      }),
+    ).toHaveAttribute("href", "https://geocode.csis.u-tokyo.ac.jp/");
     expect(inputLabelled("緯度")).toHaveValue(35.69);
     expect(inputLabelled("経度")).toHaveValue(139.705);
     expect(screen.queryByText("範囲外の値です")).toBeNull();
