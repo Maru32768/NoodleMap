@@ -3,7 +3,7 @@ import { DragPanOptions, Map as MapLibreMap, Point } from "maplibre-gl";
 export type DragInertiaSample = {
   center: { lat: number; lng: number };
   time: number;
-  zoom?: number;
+  zoom: number;
 };
 
 export type DragGlideMotion = {
@@ -52,8 +52,8 @@ export const DRAG_PAN_INERTIA_OPTIONS: DragPanOptions = {
   deceleration: 1,
 };
 
-function hasZoomChanged(a: number | undefined, b: number | undefined) {
-  return a !== undefined && b !== undefined && Math.abs(a - b) > 1e-4;
+function hasZoomChanged(a: number, b: number) {
+  return Math.abs(a - b) > 1e-4;
 }
 
 function isSameCenter(
@@ -68,14 +68,11 @@ export function createDragInertiaSample(
   now = performance.now(),
 ): DragInertiaSample {
   const center = map.getCenter();
-  const sample: DragInertiaSample = {
+  return {
     center: { lat: center.lat, lng: center.lng },
     time: now,
+    zoom: map.getZoom(),
   };
-  if (typeof map.getZoom === "function") {
-    sample.zoom = map.getZoom();
-  }
-  return sample;
 }
 
 export function startDragInertiaSamples(
@@ -125,18 +122,31 @@ export function appendDragInertiaSample(
   });
 }
 
-export function createExponentialDecayEasing(alpha: number) {
+function getDecayTerms(alpha: number) {
   const epsilon = Math.exp(-alpha);
-  const denom = 1 - epsilon - alpha * epsilon;
-  return (t: number) => {
-    if (t <= 0) {
-      return 0;
-    }
-    if (t >= 1) {
-      return 1;
-    }
-    return (1 - Math.exp(-alpha * t) - alpha * epsilon * t) / denom;
+  return {
+    epsilon,
+    denom: 1 - epsilon - alpha * epsilon,
   };
+}
+
+function evaluateDecayProgress(
+  alpha: number,
+  t: number,
+  { epsilon, denom } = getDecayTerms(alpha),
+) {
+  if (t <= 0) {
+    return 0;
+  }
+  if (t >= 1) {
+    return 1;
+  }
+  return (1 - Math.exp(-alpha * t) - alpha * epsilon * t) / denom;
+}
+
+function createExponentialDecayEasing(alpha: number) {
+  const terms = getDecayTerms(alpha);
+  return (t: number) => evaluateDecayProgress(alpha, t, terms);
 }
 
 export function isActivelyGliding(
@@ -154,13 +164,14 @@ export function isActivelyGliding(
     );
   }
 
+  const terms = getDecayTerms(motion.alpha);
   const t = elapsed / motion.duration;
-  const progress = createExponentialDecayEasing(motion.alpha)(t);
+  const progress = evaluateDecayProgress(motion.alpha, t, terms);
   const remainingPx = motion.distancePx * (1 - progress);
-  const epsilon = Math.exp(-motion.alpha);
   const currentSpeed =
-    (motion.initialSpeedPxPerMs * (Math.exp(-motion.alpha * t) - epsilon)) /
-    (1 - epsilon);
+    (motion.initialSpeedPxPerMs *
+      (Math.exp(-motion.alpha * t) - terms.epsilon)) /
+    (1 - terms.epsilon);
 
   return (
     remainingPx > CATCH_GLIDE_MIN_REMAINING_PIXELS ||
@@ -253,8 +264,7 @@ export function glideAfterDrag(
   const dirY = vy / rawSpeed;
 
   const alpha = Math.log(1 + speed / DRAG_INERTIA_STOP_SPEED);
-  const epsilon = Math.exp(-alpha);
-  const denom = 1 - epsilon - alpha * epsilon;
+  const { epsilon, denom } = getDecayTerms(alpha);
   const duration = DRAG_INERTIA_FRICTION_TAU_MS * alpha;
   const distancePx =
     (speed * DRAG_INERTIA_FRICTION_TAU_MS * denom) / (1 - epsilon);

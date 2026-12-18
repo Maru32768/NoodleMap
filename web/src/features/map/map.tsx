@@ -570,102 +570,29 @@ function createMapHandle(
 
 function createPendingMapHandle(
   handleRef: React.RefObject<MapHandle | null>,
-  mapRef: React.RefObject<MapLibreMap | null>,
   fallbackCenterRef: React.RefObject<[number, number]>,
-  pendingProgrammaticMoveEndsRef: React.RefObject<number>,
-  userLocationRef: React.RefObject<UserLocation | null>,
-  setLocationTrackingMode: Dispatch<SetStateAction<LocationTrackingMode>>,
+  fallbackZoomRef: React.RefObject<number>,
 ): MapHandle {
   return {
     getCenter: () => {
       if (handleRef.current) {
         return handleRef.current.getCenter();
       }
-      const map = mapRef.current;
-      if (map) {
-        const center = map.getCenter();
-        return { lat: center.lat, lng: center.lng };
-      }
-
       const center = fallbackCenterRef.current;
       return { lat: center[0], lng: center[1] };
     },
-    getZoom: () =>
-      handleRef.current?.getZoom() ?? mapRef.current?.getZoom() ?? 13,
+    getZoom: () => handleRef.current?.getZoom() ?? fallbackZoomRef.current,
     flyTo: (center) => {
-      if (handleRef.current) {
-        handleRef.current.flyTo(center);
-        return;
-      }
-      if (!mapRef.current) {
-        return;
-      }
-      pendingProgrammaticMoveEndsRef.current += 1;
-      mapRef.current.flyTo({ center: toLngLat(center), essential: true });
+      handleRef.current?.flyTo(center);
     },
     panTo: (center, options) => {
-      if (handleRef.current) {
-        handleRef.current.panTo(center, options);
-        return;
-      }
-      if (!mapRef.current) {
-        return;
-      }
-      pendingProgrammaticMoveEndsRef.current += 1;
-      if (options?.animate === false) {
-        mapRef.current.jumpTo({ center: toLngLat(center) });
-        return;
-      }
-
-      mapRef.current.easeTo({
-        center: toLngLat(center),
-        duration: options?.duration ?? DEFAULT_PAN_DURATION_MS,
-        easing: (t) => 1 - Math.pow(1 - t, 3),
-        essential: true,
-      });
+      handleRef.current?.panTo(center, options);
     },
     syncToUserLocation: (location, options) => {
-      if (handleRef.current) {
-        handleRef.current.syncToUserLocation(location, options);
-        return;
-      }
-      if (!mapRef.current) {
-        return;
-      }
-      pendingProgrammaticMoveEndsRef.current += 1;
-      const center = toLngLat([location.lat, location.lng]);
-      if (options?.animate === false) {
-        mapRef.current.jumpTo({ center });
-        return;
-      }
-
-      mapRef.current.easeTo({
-        center,
-        duration: options?.duration ?? DEFAULT_PAN_DURATION_MS,
-        easing: (t) => 1 - Math.pow(1 - t, 3),
-        essential: true,
-      });
+      handleRef.current?.syncToUserLocation(location, options);
     },
-    requestUserLocationTracking: () => {
-      if (handleRef.current) {
-        return handleRef.current.requestUserLocationTracking();
-      }
-      const location = userLocationRef.current;
-      const map = mapRef.current;
-      if (!location || !map) {
-        return false;
-      }
-
-      setLocationTrackingMode("follow");
-      pendingProgrammaticMoveEndsRef.current += 1;
-      map.easeTo({
-        center: toLngLat([location.lat, location.lng]),
-        duration: DEFAULT_PAN_DURATION_MS,
-        easing: (t) => 1 - Math.pow(1 - t, 3),
-        essential: true,
-      });
-      return true;
-    },
+    requestUserLocationTracking: () =>
+      handleRef.current?.requestUserLocationTracking() ?? false,
   };
 }
 
@@ -890,11 +817,8 @@ export const Map = memo(
       if (!pendingHandleRef.current) {
         pendingHandleRef.current = createPendingMapHandle(
           handleRef,
-          mapRef,
           initialCenterRef,
-          pendingProgrammaticMoveEndsRef,
-          userLocationRef,
-          setLocationTrackingMode,
+          initialZoomRef,
         );
       }
       return pendingHandleRef.current;
@@ -929,7 +853,7 @@ export const Map = memo(
 
       const activePointers = new Set<number>();
       let pointerDownSample: DragInertiaSample | null = null;
-      let lastMultiTouchEndTime = -Infinity;
+      let lastMultiTouchTime = -Infinity;
       let caughtMovingGlide = false;
       let caughtTapGestureResetPending = false;
       let lastCaughtClickTime = -Infinity;
@@ -975,7 +899,7 @@ export const Map = memo(
       const isMultiTouchLocked = (now: number) =>
         activePointers.size >= 2 ||
         map.isZooming() ||
-        now - lastMultiTouchEndTime < DRAG_INERTIA_MULTI_TOUCH_COOLDOWN_MS;
+        now - lastMultiTouchTime < DRAG_INERTIA_MULTI_TOUCH_COOLDOWN_MS;
 
       const settleInterruptedGlide = () => {
         if (
@@ -1065,7 +989,7 @@ export const Map = memo(
         activePointers.add(e.pointerId);
 
         if (activePointers.size >= 2) {
-          lastMultiTouchEndTime = inputNow;
+          lastMultiTouchTime = inputNow;
           pointerDownSample = null;
           if (dragGlideStateRef.current.type === "dragging") {
             dragGlideStateRef.current = { type: "dragging", samples: [] };
@@ -1097,7 +1021,7 @@ export const Map = memo(
         const hadMultiTouch = activePointers.size >= 2;
         activePointers.delete(e.pointerId);
         if (hadMultiTouch) {
-          lastMultiTouchEndTime = resolveInputTimestamp(e, performance.now());
+          lastMultiTouchTime = resolveInputTimestamp(e, performance.now());
         }
         if (e.type === "pointercancel") {
           pointerDownSample = null;
@@ -1130,7 +1054,7 @@ export const Map = memo(
           return;
         }
         if (activePointers.size >= 2) {
-          lastMultiTouchEndTime = performance.now();
+          lastMultiTouchTime = performance.now();
         }
         activePointers.clear();
         pointerDownSample = null;

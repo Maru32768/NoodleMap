@@ -12,10 +12,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // A flat 1 px per 0.001 degree projection stands in for the real map.
 const SCALE = 1000;
 
-function fakeMap(center = { lat: 35, lng: 139 }, zoom?: number) {
+function fakeMap(center = { lat: 35, lng: 139 }, zoom = 13) {
   const easeTo = vi.fn<(options: EaseToOptions) => MapLibreMap>();
-  const base: Record<string, unknown> = {
+  const map = {
     getCenter: () => center,
+    getZoom: () => zoom,
     project: ([lng, lat]: [number, number]) =>
       new Point(lng * SCALE, lat * SCALE),
     unproject: (point: Point) => ({
@@ -23,15 +24,17 @@ function fakeMap(center = { lat: 35, lng: 139 }, zoom?: number) {
       lat: point.y / SCALE,
     }),
     easeTo,
-  };
-  if (zoom !== undefined) {
-    base.getZoom = () => zoom;
-  }
-  return { map: base as unknown as MapLibreMap, easeTo };
+  } as unknown as MapLibreMap;
+  return { map, easeTo };
 }
 
-function sample(lng: number, time: number, lat = 35): DragInertiaSample {
-  return { center: { lat, lng }, time };
+function sample(
+  lng: number,
+  time: number,
+  lat = 35,
+  zoom = 13,
+): DragInertiaSample {
+  return { center: { lat, lng }, time, zoom };
 }
 
 afterEach(() => {
@@ -82,10 +85,7 @@ describe("appendDragInertiaSample", () => {
       sample(139.2, 900),
     ]);
 
-    expect(samples).toEqual([
-      sample(139.2, 900),
-      { center: { lat: 35, lng: 139.3 }, time: 1000 },
-    ]);
+    expect(samples).toEqual([sample(139.2, 900), sample(139.3, 1000)]);
   });
 
   it("keeps an old sample when it is one of the last two", () => {
