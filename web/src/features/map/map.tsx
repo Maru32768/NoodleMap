@@ -907,15 +907,15 @@ export const Map = memo(
 
       initializeMapLibreRuntime();
 
+      const container = containerRef.current;
+
       const map = new maplibregl.Map({
-        container: containerRef.current,
+        container,
         center: toLngLat(initialCenterRef.current),
         zoom: initialZoomRef.current,
         maxZoom: 19,
         dragPan: DRAG_PAN_INERTIA_OPTIONS,
         dragRotate: false,
-        touchPitch: false,
-        pitchWithRotate: false,
         refreshExpiredTiles: false,
         attributionControl: false,
         maxTileCacheSize: 1024,
@@ -931,6 +931,7 @@ export const Map = memo(
       let pointerDownSample: DragInertiaSample | null = null;
       let lastMultiTouchEndTime = -Infinity;
       let caughtMovingGlide = false;
+      let caughtTapGestureResetPending = false;
       let lastCaughtClickTime = -Infinity;
       let mutedDoubleClickZoom = false;
       let suppressMoveEnd = false;
@@ -954,6 +955,7 @@ export const Map = memo(
         dragGlideStateRef.current = { type: "idle" };
         pointerDownSample = null;
         caughtMovingGlide = false;
+        caughtTapGestureResetPending = false;
         restoreDoubleClickZoom();
         if (wasGliding && map.isEasing()) {
           suppressMoveEnd = true;
@@ -1057,6 +1059,7 @@ export const Map = memo(
           return;
         }
         caughtMovingGlide = false;
+        caughtTapGestureResetPending = false;
         const perfNow = performance.now();
         const inputNow = resolveInputTimestamp(e, perfNow);
         activePointers.add(e.pointerId);
@@ -1075,6 +1078,7 @@ export const Map = memo(
             perfNow,
           );
           if (caughtMovingGlide) {
+            caughtTapGestureResetPending = activePointers.size === 1;
             muteDoubleClickZoomForCatch();
           }
           dragGlideStateRef.current = { type: "interrupted-glide" };
@@ -1095,9 +1099,29 @@ export const Map = memo(
         if (hadMultiTouch) {
           lastMultiTouchEndTime = resolveInputTimestamp(e, performance.now());
         }
+        if (e.type === "pointercancel") {
+          pointerDownSample = null;
+          caughtMovingGlide = false;
+          caughtTapGestureResetPending = false;
+          if (dragGlideStateRef.current.type === "dragging") {
+            dragGlideStateRef.current = { type: "idle" };
+          }
+        }
         if (activePointers.size === 0) {
           restoreDoubleClickZoom();
           settleInterruptedGlide();
+        }
+      };
+
+      const handleContainerTouchEnd = (e: TouchEvent) => {
+        if (!caughtTapGestureResetPending || e.touches.length > 0) {
+          return;
+        }
+        caughtTapGestureResetPending = false;
+        // Reset MapLibre's TapDragZoomHandler and TapZoomHandler so an immediate
+        // re-swipe after a catch tap pans instead of turning into 1-finger zoom.
+        if (!map.isMoving() && !map.isEasing()) {
+          map.stop();
         }
       };
 
@@ -1108,7 +1132,15 @@ export const Map = memo(
         activePointers.clear();
         pointerDownSample = null;
         caughtMovingGlide = false;
+        caughtTapGestureResetPending = false;
         restoreDoubleClickZoom();
+        if (
+          dragGlideStateRef.current.type === "dragging" ||
+          dragGlideStateRef.current.type === "pending-glide"
+        ) {
+          dragGlideStateRef.current = { type: "idle" };
+          return;
+        }
         settleInterruptedGlide();
       };
 
@@ -1133,6 +1165,7 @@ export const Map = memo(
 
       const handleDragStart = (e: { originalEvent?: Event }) => {
         caughtMovingGlide = false;
+        caughtTapGestureResetPending = false;
         restoreDoubleClickZoom();
         resetPointer();
         setLocationTrackingMode("off");
@@ -1174,6 +1207,15 @@ export const Map = memo(
       const handleDragEnd = (e: { originalEvent?: Event }) => {
         const dragGlideState = dragGlideStateRef.current;
         if (dragGlideState.type !== "dragging") {
+          return;
+        }
+
+        const endEventType = e.originalEvent?.type;
+        if (
+          endEventType === "touchcancel" ||
+          endEventType === "pointercancel"
+        ) {
+          dragGlideStateRef.current = { type: "idle" };
           return;
         }
 
@@ -1237,6 +1279,9 @@ export const Map = memo(
       canvas.addEventListener("pointerdown", handlePointerDown, {
         passive: true,
       });
+      container.addEventListener("touchend", handleContainerTouchEnd, {
+        passive: true,
+      });
       canvasContainer.addEventListener("click", handleCaptureClick, true);
       canvasContainer.addEventListener("dblclick", handleCaptureDblClick, true);
       window.addEventListener("pointerup", handlePointerFinish, {
@@ -1245,7 +1290,9 @@ export const Map = memo(
       window.addEventListener("pointercancel", handlePointerFinish, {
         passive: true,
       });
-      window.addEventListener("blur", handleWindowBlur);
+      // Capture phase runs before MapLibre's bubble-phase window blur listener,
+      // which reuses the last move event on dragend and would otherwise trigger inertia.
+      window.addEventListener("blur", handleWindowBlur, true);
 
       return () => {
         disposed = true;
@@ -1258,6 +1305,7 @@ export const Map = memo(
         map.off("drag", handleDrag);
         map.off("dragend", handleDragEnd);
         canvas.removeEventListener("pointerdown", handlePointerDown);
+        container.removeEventListener("touchend", handleContainerTouchEnd);
         canvasContainer.removeEventListener("click", handleCaptureClick, true);
         canvasContainer.removeEventListener(
           "dblclick",
@@ -1266,7 +1314,7 @@ export const Map = memo(
         );
         window.removeEventListener("pointerup", handlePointerFinish);
         window.removeEventListener("pointercancel", handlePointerFinish);
-        window.removeEventListener("blur", handleWindowBlur);
+        window.removeEventListener("blur", handleWindowBlur, true);
         map.remove();
         mapRef.current = null;
         handleRef.current = null;

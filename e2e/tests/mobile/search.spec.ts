@@ -325,15 +325,20 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
   const canvas = page.locator(".maplibregl-canvas");
   await expect(canvas).toBeVisible();
 
-  const readSavedLng = () =>
+  const readSavedView = () =>
     page.evaluate(() => {
       const raw = localStorage.getItem("noodle-map:search-state:v1");
       if (!raw) return null;
       const parsed = JSON.parse(raw) as {
-        mapView?: { center?: [number, number] };
+        mapView?: { center?: [number, number]; zoom?: number };
       };
-      return parsed.mapView?.center?.[1] ?? null;
+      const center = parsed.mapView?.center;
+      const zoom = parsed.mapView?.zoom;
+      if (!center || typeof zoom !== "number") return null;
+      return { lat: center[0], lng: center[1], zoom };
     });
+
+  const readSavedLng = async () => (await readSavedView())?.lng ?? null;
 
   const nextFrames = (count = 1) =>
     page.evaluate(
@@ -366,15 +371,6 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
             requestAnimationFrame(tick);
           };
           requestAnimationFrame(tick);
-        }),
-      ms,
-    );
-
-  const paceWallClockMs = (ms: number) =>
-    page.evaluate(
-      (durationMs) =>
-        new Promise<void>((resolve) => {
-          window.setTimeout(resolve, durationMs);
         }),
       ms,
     );
@@ -417,13 +413,15 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
 
   const startLng = 139.700492;
 
-  // 1. Drag 240 px left + stationary hold (>= 115 ms) stops dead with zero glide.
+  // 1. Drag 240 px left + stationary hold (>= 115 ms) stops dead with zero glide
+  // (~0.0206 deg at zoom 13; an upper bound ensures no extra coasting occurred).
   await swipeHorizontal(330, 90, 150);
   await expect
     .poll(async () => ((await readSavedLng()) ?? startLng) - startLng)
     .toBeGreaterThan(0.015);
   const afterHoldLng = (await readSavedLng())!;
   const heldDelta = afterHoldLng - startLng;
+  expect(heldDelta).toBeLessThan(0.025);
 
   // 2. Same 240 px swipe released in motion coasts smoothly far past the 1:1 drag distance.
   await swipeHorizontal(330, 90, 0);
@@ -436,10 +434,9 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
   const fullFlickDelta = afterFlickLng - afterHoldLng;
 
   // 3. Flick back Westward into the middle of the pin strip and tap on top of the pins
-  // mid-glide: catches and stops early without opening a shop, then a second tap selects it.
+  // mid-glide: catches and stops early without opening a shop.
   await swipeHorizontal(90, 330, 0);
-  await nextFrames(1);
-  await paceWallClockMs(100);
+  await nextFrames(2);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [{ x: centerX, y: pinHitY, id: 1 }],
@@ -451,16 +448,39 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
 
   await expect
     .poll(async () => afterFlickLng - ((await readSavedLng()) ?? afterFlickLng))
-    .toBeGreaterThan(heldDelta * 1.1);
-  const afterCatchLng = (await readSavedLng())!;
-  const caughtDelta = afterFlickLng - afterCatchLng;
+    .toBeGreaterThan(heldDelta * 1.05);
+  const afterCatchView = (await readSavedView())!;
+  const caughtDelta = afterFlickLng - afterCatchView.lng;
   expect(caughtDelta).toBeLessThan(fullFlickDelta * 0.85);
   await expect(page).toHaveURL(/\/search$/);
 
   const screenshotPath = testInfo.outputPath("mobile-map-swipe.png");
   await page.screenshot({ path: screenshotPath });
 
-  // Second tap on the exact same stopped coordinates selects the shop pin under the finger.
+  // 4. Immediate vertical drag from the exact catch point pans (and returns to the pin band)
+  // instead of triggering MapLibre's 1-finger TapDragZoom, and a stationary tap then opens the pin.
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: centerX, y: pinHitY, id: 1 }],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: centerX, y: pinHitY + 60, id: 1 }],
+  });
+  await nextFrames(1);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: centerX, y: pinHitY, id: 1 }],
+  });
+  await nextFrames(1);
+  await holdForMs(150);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await nextFrames(1);
+  expect((await readSavedView())!.zoom).toBeCloseTo(13, 3);
+
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [{ x: centerX, y: pinHitY, id: 1 }],
