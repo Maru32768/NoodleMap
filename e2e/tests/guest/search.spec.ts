@@ -160,3 +160,216 @@ test("guest copies a shop's share URL", async ({ page, api, baseURL }) => {
     await page.evaluate(() => (window as unknown as { copied: string }).copied),
   ).toBe(`${baseURL}/search?shop=${shop.id}`);
 });
+
+test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2px mouse drags, coalesces hover hit-tests, and opens pins on click", async ({
+  page,
+  api,
+}) => {
+  const id = uid();
+  const centerShop = await api.createShop({
+    name: `${id} PC操作テスト店`,
+    lat: 35.6895315,
+    lng: 139.700492,
+  });
+
+  await page.goto("/search");
+  const sidebar = page.getByRole("complementary");
+  await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
+  await expect(sidebar.getByText(/^1\s*件 \/ SHOPS/)).toBeVisible();
+
+  const canvas = page.locator(".maplibregl-canvas");
+  await expect(canvas).toBeVisible();
+
+  const readSavedView = () =>
+    page.evaluate(() => {
+      const raw = localStorage.getItem("noodle-map:search-state:v1");
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as {
+        mapView?: { center?: [number, number]; zoom?: number };
+      };
+      const center = parsed.mapView?.center;
+      const zoom = parsed.mapView?.zoom;
+      if (!center || typeof zoom !== "number") return null;
+      return { lat: center[0], lng: center[1], zoom };
+    });
+
+  const nextFrames = (count = 1) =>
+    page.evaluate(
+      (n) =>
+        new Promise<void>((resolve) => {
+          let left = n;
+          const step = () => {
+            left -= 1;
+            if (left <= 0) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        }),
+      count,
+    );
+
+  const holdForMs = (durationMs: number) =>
+    page.evaluate(
+      (ms) =>
+        new Promise<void>((resolve) => {
+          const start = performance.now();
+          const tick = () => {
+            if (performance.now() - start >= ms) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+      durationMs,
+    );
+
+  await nextFrames(6);
+
+  const box = (await canvas.boundingBox())!;
+  const mapX = Math.round(box.x + box.width * 0.65);
+  const mapY = Math.round(box.y + box.height * 0.5);
+
+  // 1. Mouse wheel notch zooms on the very next animation frame (without MapLibre's
+  // 40 ms classification freeze) around an East-of-center cursor focal point.
+  const firstFrameZoomDelta = await page.evaluate(
+    async ({ x, y }) => {
+      const el = document.querySelector(".nm-maplibre")!;
+      const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"))!;
+      let fiber = (el as unknown as Record<string, any>)[key];
+      let map: any = null;
+      while (fiber && !map) {
+        let hook = fiber.memoizedState;
+        while (hook) {
+          const cur = hook.memoizedState?.current;
+          if (
+            cur &&
+            typeof cur.getZoom === "function" &&
+            typeof cur.project === "function"
+          ) {
+            map = cur;
+            break;
+          }
+          hook = hook.next;
+        }
+        fiber = fiber.return;
+      }
+      (window as unknown as Record<string, any>).__pcTestMap = map;
+
+      const z0 = map.getZoom() as number;
+      map.getCanvasContainer().dispatchEvent(
+        new WheelEvent("wheel", {
+          bubbles: true,
+          cancelable: true,
+          deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+          deltaY: -100,
+          clientX: x,
+          clientY: y,
+        }),
+      );
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      return (map.getZoom() as number) - z0;
+    },
+    { x: mapX, y: mapY },
+  );
+  expect(firstFrameZoomDelta).toBeGreaterThan(0.05);
+
+  await expect
+    .poll(async () => (await readSavedView())?.zoom ?? 13)
+    .toBeGreaterThan(13.38);
+  const afterWheelIn = (await readSavedView())!;
+  expect(afterWheelIn.zoom).toBeLessThan(13.55);
+  expect(afterWheelIn.lng).toBeGreaterThan(139.701);
+
+  // 2. Immediately after wheel zoom, a brisk mouse flick coasts with inertia
+  // (not locked out by MapLibre ScrollZoomHandler's 440 ms zooming state), and
+  // a fine 2 px mouse drag tracks immediately without a 3 px touch dead-zone.
+  await page.mouse.move(mapX, mapY);
+  await page.mouse.down();
+  for (let i = 1; i <= 5; i++) {
+    await page.mouse.move(mapX - i * 24, mapY);
+    await nextFrames(1);
+  }
+  const releaseLng = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __pcTestMap: { getCenter: () => { lng: number } };
+        }
+      ).__pcTestMap.getCenter().lng,
+  );
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await readSavedView())?.lng ?? releaseLng)
+    .toBeGreaterThan(releaseLng + 0.0005);
+
+  const beforeFineDragLng = await page.evaluate(
+    () =>
+      (window as unknown as Record<string, any>).__pcTestMap.getCenter()
+        .lng as number,
+  );
+  await page.mouse.move(mapX, mapY);
+  await page.mouse.down();
+  await page.mouse.move(mapX - 2, mapY);
+  await nextFrames(2);
+  const duringFineDragShiftPx = await page.evaluate((startLng) => {
+    const map = (window as unknown as Record<string, any>).__pcTestMap;
+    const currentLat = map.getCenter().lat;
+    return (
+      map.project([startLng, currentLat]).x -
+      map.project([map.getCenter().lng, currentLat]).x
+    );
+  }, beforeFineDragLng);
+  expect(duringFineDragShiftPx).toBeLessThan(-1.5);
+  await holdForMs(140);
+  await page.mouse.up();
+
+  // 3. Burst of 6 raw mousemove events within one animation frame runs at most
+  // 1 queryRenderedFeatures hover check instead of 2 per event (12 total).
+  const hoverResult = await page.evaluate(async () => {
+    const map = (window as unknown as Record<string, any>).__pcTestMap;
+    const pinScreen = map.project([139.700492, 35.6895315]);
+    const rect = map.getCanvas().getBoundingClientRect();
+    let qrfCount = 0;
+    const origQrf = map.queryRenderedFeatures.bind(map);
+    map.queryRenderedFeatures = (...args: unknown[]) => {
+      qrfCount += 1;
+      return origQrf(...args);
+    };
+    try {
+      const container = map.getCanvasContainer();
+      for (let i = 0; i < 6; i++) {
+        container.dispatchEvent(
+          new MouseEvent("mousemove", {
+            bubbles: true,
+            clientX: rect.left + pinScreen.x + (i < 5 ? 40 - i * 8 : 0),
+            clientY: rect.top + pinScreen.y - 18,
+          }),
+        );
+      }
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      return {
+        qrfCount,
+        cursor: map.getCanvas().style.cursor as string,
+      };
+    } finally {
+      map.queryRenderedFeatures = origQrf;
+    }
+  });
+  expect(hoverResult.qrfCount).toBeLessThanOrEqual(1);
+  expect(hoverResult.cursor).toBe("pointer");
+
+  // 4. Clicking the hovered pin opens the desktop detail panel cleanly.
+  const pinClient = await page.evaluate(() => {
+    const map = (window as unknown as Record<string, any>).__pcTestMap;
+    const p = map.project([139.700492, 35.6895315]);
+    const rect = map.getCanvas().getBoundingClientRect();
+    return { x: rect.left + p.x, y: rect.top + p.y - 18 };
+  });
+  await page.mouse.click(pinClient.x, pinClient.y);
+  await expect(page).toHaveURL(new RegExp(`\\?shop=${centerShop.id}$`));
+});

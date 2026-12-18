@@ -4,6 +4,7 @@ import {
   appendPinchZoomSample,
   createDragInertiaSample,
   createPinchZoomSample,
+  createWheelZoomController,
   DRAG_INERTIA_MULTI_TOUCH_COOLDOWN_MS,
   DRAG_PAN_INERTIA_OPTIONS,
   DragGlideState,
@@ -11,15 +12,13 @@ import {
   glideAfterDrag,
   glideAfterPinch,
   isActivelyGliding,
-  isTrackpadPinchWheelEvent,
+  MOUSE_PAN_CLICK_TOLERANCE_PX,
   PinchZoomSample,
   resolveInputTimestamp,
   ScreenPoint,
   startDragInertiaSamples,
   startPinchZoomSamples,
   TOUCH_PINCH_ZOOM_THRESHOLD,
-  TRACKPAD_PINCH_SETTLE_MS,
-  trackpadPinchWheelZoomDelta,
   TWO_FINGER_TAP_MUTE_PAN_PX,
   TWO_FINGER_TAP_MUTE_ZOOM_DELTA,
 } from "@/features/map/drag-inertia.ts";
@@ -769,6 +768,19 @@ function clearBuiltinInertia(
   });
 }
 
+type MapLibreInternalDragPan = MapLibreMap & {
+  dragPan?: {
+    _mousePan?: { _clickTolerance?: number };
+  };
+};
+
+function configureMousePanTolerance(map: MapLibreMap) {
+  const mousePan = (map as MapLibreInternalDragPan).dragPan?._mousePan;
+  if (mousePan && typeof mousePan._clickTolerance === "number") {
+    mousePan._clickTolerance = MOUSE_PAN_CLICK_TOLERANCE_PX;
+  }
+}
+
 function toCanvasPoint(
   canvas: HTMLCanvasElement,
   clientX: number,
@@ -949,6 +961,7 @@ export const Map = memo(
         center: toLngLat(initialCenterRef.current),
         zoom: initialZoomRef.current,
         maxZoom: 19,
+        scrollZoom: false,
         dragPan: DRAG_PAN_INERTIA_OPTIONS,
         dragRotate: false,
         touchPitch: false,
@@ -961,6 +974,7 @@ export const Map = memo(
       });
 
       map.dragPan.enable(DRAG_PAN_INERTIA_OPTIONS);
+      configureMousePanTolerance(map);
       map.touchZoomRotate.disableRotation();
       map.touchZoomRotate.setZoomThreshold(TOUCH_PINCH_ZOOM_THRESHOLD);
       map.touchPitch.disable();
@@ -980,62 +994,117 @@ export const Map = memo(
       let lastCaughtClickTime = -Infinity;
       let mutedDoubleClickZoom = false;
       let suppressMoveEnd = false;
-      let trackpadPinchPendingZoomDelta = 0;
-      let trackpadPinchAroundPoint: ScreenPoint | null = null;
-      let trackpadPinchRafId: number | null = null;
-      let trackpadPinchEndTimer: number | null = null;
+      let isHoveringPin = false;
+      let lastHoverPoint: maplibregl.Point | null = null;
+      let pendingHoverPoint: maplibregl.Point | null = null;
+      let hoverCursorRafId: number | null = null;
+      let refreshHoverCursorOnSettle: (() => void) | null = null;
 
       let disposed = false;
       const isMapDisposed = () => disposed || mapRef.current !== map;
 
-      const flushPendingTrackpadPinch = () => {
-        const zoomDelta = trackpadPinchPendingZoomDelta;
-        trackpadPinchPendingZoomDelta = 0;
-        if (isMapDisposed() || zoomDelta === 0) {
+      const setPinHoverCursor = (hovering: boolean) => {
+        if (isHoveringPin === hovering) {
           return;
         }
-        const currentZoom = map.getZoom();
-        const targetZoom = Math.min(
-          map.getMaxZoom(),
-          Math.max(map.getMinZoom(), currentZoom + zoomDelta),
-        );
-        if (Math.abs(targetZoom - currentZoom) < 1e-6) {
-          return;
-        }
-        const around = trackpadPinchAroundPoint
-          ? map.unproject([
-              trackpadPinchAroundPoint.x,
-              trackpadPinchAroundPoint.y,
-            ])
-          : map.getCenter();
-        suppressMoveEnd = true;
-        map.easeTo({
-          zoom: targetZoom,
-          around: [around.lng, around.lat],
-          duration: 0,
-          animate: false,
-        });
-        suppressMoveEnd = false;
+        isHoveringPin = hovering;
+        canvas.style.cursor = hovering ? "pointer" : "";
       };
 
-      const cancelTrackpadPinch = (flushMoveEnd: boolean) => {
-        if (trackpadPinchRafId !== null) {
-          window.cancelAnimationFrame(trackpadPinchRafId);
-          trackpadPinchRafId = null;
+      const cancelPendingHoverCursorCheck = () => {
+        if (hoverCursorRafId !== null) {
+          window.cancelAnimationFrame(hoverCursorRafId);
+          hoverCursorRafId = null;
         }
-        if (flushMoveEnd) {
-          flushPendingTrackpadPinch();
-        } else {
-          trackpadPinchPendingZoomDelta = 0;
-        }
-        trackpadPinchAroundPoint = null;
-        if (trackpadPinchEndTimer !== null) {
-          window.clearTimeout(trackpadPinchEndTimer);
-          trackpadPinchEndTimer = null;
-          if (flushMoveEnd && !isMapDisposed() && handleRef.current) {
+        pendingHoverPoint = null;
+      };
+
+      const resetPointer = () => {
+        cancelPendingHoverCursorCheck();
+        setPinHoverCursor(false);
+      };
+
+      const wheelZoom = createWheelZoomController({
+        map,
+        isDisposed: isMapDisposed,
+        onApplyZoom: (apply) => {
+          suppressMoveEnd = true;
+          apply();
+          suppressMoveEnd = false;
+        },
+        onSettleMoveEnd: () => {
+          if (isMapDisposed()) {
+            return;
+          }
+          if (handleRef.current) {
             onMoveEndEvent(handleRef.current, "user");
           }
+          refreshHoverCursorOnSettle?.();
+        },
+        scheduler: {
+          now: () => performance.now(),
+          getDevicePixelRatio: () => window.devicePixelRatio || 1,
+          requestFrame: (cb) => window.requestAnimationFrame(cb),
+          cancelFrame: (id) => window.cancelAnimationFrame(id),
+          setTimer: (cb, delayMs) => window.setTimeout(cb, delayMs),
+          clearTimer: (id) => window.clearTimeout(id),
+        },
+      });
+
+      const scheduleHoverCursorCheck = (point: maplibregl.Point) => {
+        if (
+          isMapDisposed() ||
+          !shopsSourceReadyRef.current ||
+          activePointers.size > 0 ||
+          wheelZoom.isActive() ||
+          dragGlideStateRef.current.type !== "idle" ||
+          map.isMoving() ||
+          map.isEasing()
+        ) {
+          return;
         }
+        pendingHoverPoint = point;
+        if (hoverCursorRafId !== null) {
+          return;
+        }
+        hoverCursorRafId = window.requestAnimationFrame(() => {
+          hoverCursorRafId = null;
+          const queryPoint = pendingHoverPoint;
+          pendingHoverPoint = null;
+          if (
+            !queryPoint ||
+            isMapDisposed() ||
+            !shopsSourceReadyRef.current ||
+            activePointers.size > 0 ||
+            wheelZoom.isActive() ||
+            dragGlideStateRef.current.type !== "idle" ||
+            map.isMoving() ||
+            map.isEasing() ||
+            !map.getLayer(SHOP_PINS_LAYER_ID)
+          ) {
+            return;
+          }
+          const features = map.queryRenderedFeatures(queryPoint, {
+            layers: [SHOP_PINS_LAYER_ID],
+          });
+          setPinHoverCursor(features.length > 0);
+        });
+      };
+
+      refreshHoverCursorOnSettle = () => {
+        if (lastHoverPoint) {
+          scheduleHoverCursorCheck(lastHoverPoint);
+        }
+      };
+
+      const handleMapMouseMove = (e: maplibregl.MapMouseEvent) => {
+        lastHoverPoint = e.point;
+        scheduleHoverCursorCheck(e.point);
+      };
+
+      const handleMapMouseOut = () => {
+        lastHoverPoint = null;
+        resetPointer();
       };
 
       const muteDoubleClickZoom = () => {
@@ -1053,7 +1122,7 @@ export const Map = memo(
       };
 
       const cancelUserGlideBeforeProgrammaticMove = () => {
-        cancelTrackpadPinch(false);
+        wheelZoom.cancel(false);
         const wasGliding = dragGlideStateRef.current.type === "gliding";
         dragGlideStateRef.current = { type: "idle" };
         pointerDownSample = null;
@@ -1078,6 +1147,8 @@ export const Map = memo(
 
       const isMultiTouchLocked = (now: number) =>
         activePointers.size >= 2 ||
+        dragGlideStateRef.current.type === "pinching" ||
+        dragGlideStateRef.current.type === "pending-pinch-glide" ||
         map.isZooming() ||
         now - lastMultiTouchTime < DRAG_INERTIA_MULTI_TOUCH_COOLDOWN_MS;
 
@@ -1163,6 +1234,7 @@ export const Map = memo(
 
         setLocationTrackingMode("off");
         onMoveEndEvent(handleRef.current, "user");
+        refreshHoverCursorOnSettle?.();
       };
 
       const handleShopClick = (e: maplibregl.MapLayerMouseEvent) => {
@@ -1183,18 +1255,11 @@ export const Map = memo(
         onMapClickEvent({ lat: e.lngLat.lat, lng: e.lngLat.lng });
       };
 
-      const setPointer = () => {
-        canvas.style.cursor = "pointer";
-      };
-      const resetPointer = () => {
-        canvas.style.cursor = "";
-      };
-
       const handlePointerDown = (e: PointerEvent) => {
         if (e.pointerType === "mouse" && e.button !== 0) {
           return;
         }
-        cancelTrackpadPinch(true);
+        wheelZoom.cancel(true);
         caughtMovingGlide = false;
         caughtTapGestureResetPending = false;
         const perfNow = performance.now();
@@ -1247,6 +1312,9 @@ export const Map = memo(
 
       const handlePointerMove = (e: PointerEvent) => {
         if (!activePointers.has(e.pointerId)) {
+          return;
+        }
+        if (e.pointerType === "mouse" && activePointers.size < 2) {
           return;
         }
         activePointers.set(
@@ -1337,7 +1405,7 @@ export const Map = memo(
         if (e.target !== window) {
           return;
         }
-        cancelTrackpadPinch(true);
+        wheelZoom.cancel(true);
         if (activePointers.size >= 2) {
           lastMultiTouchTime = performance.now();
         }
@@ -1384,6 +1452,7 @@ export const Map = memo(
         if (activePointers.size === 1) {
           restoreDoubleClickZoom();
         }
+        lastHoverPoint = null;
         resetPointer();
         setLocationTrackingMode("off");
         if (dragGlideStateRef.current.type === "pinching") {
@@ -1488,6 +1557,7 @@ export const Map = memo(
         }
         caughtMovingGlide = false;
         caughtTapGestureResetPending = false;
+        lastHoverPoint = null;
         resetPointer();
         setLocationTrackingMode("off");
         const now = resolveInputTimestamp(e.originalEvent, performance.now());
@@ -1602,50 +1672,42 @@ export const Map = memo(
       };
 
       const handleWheel = (e: maplibregl.MapWheelEvent) => {
-        if (
-          activePointers.size > 0 ||
-          !isTrackpadPinchWheelEvent(e.originalEvent)
-        ) {
+        e.originalEvent.preventDefault();
+        if (activePointers.size > 0) {
           return;
         }
-        e.preventDefault();
-        e.originalEvent.preventDefault();
+        const aroundPoint = toCanvasPoint(
+          canvas,
+          e.originalEvent.clientX,
+          e.originalEvent.clientY,
+        );
+        lastHoverPoint = new maplibregl.Point(aroundPoint.x, aroundPoint.y);
+        const handled = wheelZoom.handleWheel(e.originalEvent, aroundPoint);
+        if (!handled) {
+          return;
+        }
 
-        if (dragGlideStateRef.current.type === "gliding" && map.isEasing()) {
+        const wasGliding = dragGlideStateRef.current.type === "gliding";
+        caughtMovingGlide = false;
+        caughtTapGestureResetPending = false;
+        restoreDoubleClickZoom();
+        if (wasGliding && map.isEasing()) {
           suppressMoveEnd = true;
           map.stop();
           suppressMoveEnd = false;
         }
         dragGlideStateRef.current = { type: "idle" };
         setLocationTrackingMode("off");
-
-        trackpadPinchAroundPoint = toCanvasPoint(
-          canvas,
-          e.originalEvent.clientX,
-          e.originalEvent.clientY,
-        );
-        trackpadPinchPendingZoomDelta += trackpadPinchWheelZoomDelta(
-          e.originalEvent.deltaY,
-        );
-
-        if (trackpadPinchRafId === null) {
-          trackpadPinchRafId = window.requestAnimationFrame(() => {
-            trackpadPinchRafId = null;
-            flushPendingTrackpadPinch();
-          });
+        if (wheelZoom.isActive() || wasGliding) {
+          resetPointer();
         }
-
-        if (trackpadPinchEndTimer !== null) {
-          window.clearTimeout(trackpadPinchEndTimer);
-        }
-        trackpadPinchEndTimer = window.setTimeout(() => {
-          trackpadPinchEndTimer = null;
-          trackpadPinchAroundPoint = null;
-          if (isMapDisposed() || !handleRef.current) {
-            return;
+        if (wasGliding) {
+          if (wheelZoom.isActive()) {
+            wheelZoom.markUnsettledMove();
+          } else if (handleRef.current) {
+            onMoveEndEvent(handleRef.current, "user");
           }
-          onMoveEndEvent(handleRef.current, "user");
-        }, TRACKPAD_PINCH_SETTLE_MS);
+        }
       };
 
       map.on("load", () => {
@@ -1673,8 +1735,7 @@ export const Map = memo(
             addDraftLayer(map);
             addUserLocationLayers(map);
             map.on("click", SHOP_PINS_LAYER_ID, handleShopClick);
-            map.on("mouseenter", SHOP_PINS_LAYER_ID, setPointer);
-            map.on("mouseleave", SHOP_PINS_LAYER_ID, resetPointer);
+            refreshHoverCursorOnSettle?.();
           })
           .catch(() => {
             // Pin glyph failed to decode or map was torn down mid-initialization.
@@ -1683,6 +1744,8 @@ export const Map = memo(
 
       map.on("moveend", handleMoveEnd);
       map.on("click", handleMapClick);
+      map.on("mousemove", handleMapMouseMove);
+      map.on("mouseout", handleMapMouseOut);
       map.on("dragstart", handleDragStart);
       map.on("drag", handleDrag);
       map.on("dragend", handleDragEnd);
@@ -1713,10 +1776,11 @@ export const Map = memo(
 
       return () => {
         disposed = true;
-        cancelTrackpadPinch(false);
+        wheelZoom.cancel(false);
+        cancelPendingHoverCursorCheck();
         map.off("click", SHOP_PINS_LAYER_ID, handleShopClick);
-        map.off("mouseenter", SHOP_PINS_LAYER_ID, setPointer);
-        map.off("mouseleave", SHOP_PINS_LAYER_ID, resetPointer);
+        map.off("mousemove", handleMapMouseMove);
+        map.off("mouseout", handleMapMouseOut);
         map.off("moveend", handleMoveEnd);
         map.off("click", handleMapClick);
         map.off("dragstart", handleDragStart);

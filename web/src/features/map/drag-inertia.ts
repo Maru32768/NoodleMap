@@ -74,7 +74,28 @@ const TRACKPAD_PINCH_MAX_ABS_DELTA_Y = 80;
 const TRACKPAD_PINCH_PIXELS_PER_ZOOM = 100 * Math.LN2;
 const TRACKPAD_PINCH_MAX_STEP_ZOOM_DELTA = 1;
 
+const TRACKPAD_SCROLL_PIXELS_PER_ZOOM = 120;
+const DISCRETE_WHEEL_MIN_ABS_PIXELS = 48;
+const HIDPI_WHEEL_MIN_SCALED_PIXELS = 95;
+const HIDPI_WHEEL_NOTCH_QUANTUM = 20;
+const HIDPI_WHEEL_QUANTUM_TOLERANCE = 0.5;
+const WHEEL_LINE_HEIGHT_PX = 40;
+const WHEEL_PAGE_HEIGHT_PX = 320;
+const WHEEL_SHIFT_PRECISION_FACTOR = 0.25;
+const WHEEL_ZOOM_NOTCH_PIXELS = 100;
+const WHEEL_ZOOM_NOTCH_DELTA = 0.45;
+const WHEEL_ZOOM_MAX_STEP_DELTA = 1.2;
+const WHEEL_ZOOM_EASE_TAU_MS = 42;
+const WHEEL_ZOOM_FIRST_FRAME_MIN_DT_MS = 8;
+const WHEEL_ZOOM_MIN_DT_MS = 4;
+const WHEEL_ZOOM_MAX_DT_MS = 50;
+const WHEEL_ZOOM_SNAP_EPSILON = 0.0015;
+
 export const DRAG_INERTIA_MULTI_TOUCH_COOLDOWN_MS = 140;
+
+// Start mouse pan at 1 CSS px instead of sharing touch's 3 CSS px tolerance,
+// avoiding a multi-frame dead-zone jump at mouse drag onset while leaving touchPan at 3 px.
+export const MOUSE_PAN_CLICK_TOLERANCE_PX = 1;
 
 // MapLibre's default 0.1 zoom threshold (~7.2% finger spread) swallows initial pinch
 // movement while 2-finger pan is already active, causing landmarks to slip under the fingers.
@@ -346,6 +367,409 @@ export function trackpadPinchWheelZoomDelta(deltaY: number): number {
     -TRACKPAD_PINCH_MAX_STEP_ZOOM_DELTA,
     Math.min(TRACKPAD_PINCH_MAX_STEP_ZOOM_DELTA, raw),
   );
+}
+
+export type WheelZoomInputEvent = Pick<
+  WheelEvent,
+  "ctrlKey" | "shiftKey" | "deltaMode" | "deltaY"
+>;
+
+export type WheelZoomClassification = {
+  mode: "direct" | "smooth-wheel";
+  zoomDelta: number;
+};
+
+function isNearWheelNotchMultiple(scaledPixels: number): boolean {
+  const nearest =
+    Math.round(scaledPixels / HIDPI_WHEEL_NOTCH_QUANTUM) *
+    HIDPI_WHEEL_NOTCH_QUANTUM;
+  return Math.abs(scaledPixels - nearest) <= HIDPI_WHEEL_QUANTUM_TOLERANCE;
+}
+
+export function classifyWheelZoomEvent(
+  event: WheelZoomInputEvent,
+  devicePixelRatio = 1,
+): WheelZoomClassification | null {
+  const { deltaMode, deltaY, shiftKey } = event;
+  if (!Number.isFinite(deltaY) || deltaY === 0) {
+    return null;
+  }
+
+  if (isTrackpadPinchWheelEvent(event)) {
+    return {
+      mode: "direct",
+      zoomDelta: trackpadPinchWheelZoomDelta(deltaY),
+    };
+  }
+
+  const dpr =
+    Number.isFinite(devicePixelRatio) && devicePixelRatio > 1
+      ? devicePixelRatio
+      : 1;
+
+  let normalizedPx: number;
+  let isDiscreteWheel: boolean;
+
+  if (deltaMode === 1) {
+    normalizedPx = deltaY * WHEEL_LINE_HEIGHT_PX;
+    isDiscreteWheel = true;
+  } else if (deltaMode === 2) {
+    normalizedPx = deltaY * WHEEL_PAGE_HEIGHT_PX;
+    isDiscreteWheel = true;
+  } else if (deltaY % WHEEL_ZOOM_MAGIC_DELTA === 0) {
+    normalizedPx = deltaY;
+    isDiscreteWheel = true;
+  } else {
+    const absY = Math.abs(deltaY);
+    const scaledAbsY = absY * dpr;
+    if (
+      dpr > 1 &&
+      absY < WHEEL_ZOOM_NOTCH_PIXELS &&
+      scaledAbsY >= HIDPI_WHEEL_MIN_SCALED_PIXELS &&
+      isNearWheelNotchMultiple(scaledAbsY)
+    ) {
+      // Windows Chromium divides physical 100/120 px mouse-wheel notches by devicePixelRatio.
+      normalizedPx = deltaY * dpr;
+      isDiscreteWheel = true;
+    } else if (absY >= DISCRETE_WHEEL_MIN_ABS_PIXELS) {
+      normalizedPx = deltaY;
+      isDiscreteWheel = true;
+    } else {
+      normalizedPx = deltaY;
+      isDiscreteWheel = false;
+    }
+  }
+
+  const effectivePx = shiftKey
+    ? normalizedPx * WHEEL_SHIFT_PRECISION_FACTOR
+    : normalizedPx;
+
+  if (!isDiscreteWheel) {
+    const directDelta = Math.max(
+      -TRACKPAD_PINCH_MAX_STEP_ZOOM_DELTA,
+      Math.min(
+        TRACKPAD_PINCH_MAX_STEP_ZOOM_DELTA,
+        -effectivePx / TRACKPAD_SCROLL_PIXELS_PER_ZOOM,
+      ),
+    );
+    return directDelta === 0
+      ? null
+      : { mode: "direct", zoomDelta: directDelta };
+  }
+
+  const rawWheelDelta =
+    (-effectivePx / WHEEL_ZOOM_NOTCH_PIXELS) * WHEEL_ZOOM_NOTCH_DELTA;
+  const wheelDelta = Math.max(
+    -WHEEL_ZOOM_MAX_STEP_DELTA,
+    Math.min(WHEEL_ZOOM_MAX_STEP_DELTA, rawWheelDelta),
+  );
+  return wheelDelta === 0
+    ? null
+    : { mode: "smooth-wheel", zoomDelta: wheelDelta };
+}
+
+export type WheelZoomMapPort = {
+  getZoom: () => number;
+  getMinZoom: () => number;
+  getMaxZoom: () => number;
+  getCenter: () => { lng: number; lat: number };
+  unproject: (point: [number, number]) => { lng: number; lat: number };
+  easeTo: (options: {
+    zoom: number;
+    around: [number, number];
+    duration: number;
+    animate: boolean;
+  }) => unknown;
+};
+
+export type WheelZoomScheduler = {
+  now: () => number;
+  getDevicePixelRatio: () => number;
+  requestFrame: (cb: (frameTime: number) => void) => number;
+  cancelFrame: (id: number) => void;
+  setTimer: (cb: () => void, delayMs: number) => number;
+  clearTimer: (id: number) => void;
+};
+
+export type WheelZoomController = {
+  handleWheel: (
+    event: WheelZoomInputEvent,
+    aroundPoint?: ScreenPoint,
+  ) => boolean;
+  markUnsettledMove: () => void;
+  cancel: (flushMoveEnd: boolean) => void;
+  isActive: () => boolean;
+};
+
+export function createWheelZoomController({
+  map,
+  isDisposed,
+  onApplyZoom,
+  onSettleMoveEnd,
+  scheduler,
+}: {
+  map: WheelZoomMapPort;
+  isDisposed: () => boolean;
+  onApplyZoom: (apply: () => void) => void;
+  onSettleMoveEnd: () => void;
+  scheduler: WheelZoomScheduler;
+}): WheelZoomController {
+  let pendingDirectDelta = 0;
+  let targetZoom: number | null = null;
+  let aroundLngLat: { lng: number; lat: number } | null = null;
+  let lastAroundPoint: ScreenPoint | null = null;
+  let lastStepTime: number | null = null;
+  let rafId: number | null = null;
+  let settleTimerId: number | null = null;
+  let hasUnsettledZoom = false;
+
+  const clampZoom = (zoom: number) =>
+    Math.min(map.getMaxZoom(), Math.max(map.getMinZoom(), zoom));
+
+  const applyZoomStep = (nextZoom: number): boolean => {
+    if (isDisposed()) {
+      return false;
+    }
+    const currentZoom = map.getZoom();
+    const clamped = clampZoom(nextZoom);
+    if (Math.abs(clamped - currentZoom) < 1e-6) {
+      return false;
+    }
+    const around = aroundLngLat ?? map.getCenter();
+    onApplyZoom(() => {
+      map.easeTo({
+        zoom: clamped,
+        around: [around.lng, around.lat],
+        duration: 0,
+        animate: false,
+      });
+    });
+    hasUnsettledZoom = true;
+    return true;
+  };
+
+  const clearSettleTimer = () => {
+    if (settleTimerId !== null) {
+      scheduler.clearTimer(settleTimerId);
+      settleTimerId = null;
+    }
+  };
+
+  const finishInteraction = (emitMoveEnd: boolean) => {
+    clearSettleTimer();
+    targetZoom = null;
+    lastStepTime = null;
+    aroundLngLat = null;
+    lastAroundPoint = null;
+    const shouldEmit = emitMoveEnd && hasUnsettledZoom && !isDisposed();
+    hasUnsettledZoom = false;
+    if (shouldEmit) {
+      onSettleMoveEnd();
+    }
+  };
+
+  const armDirectSettleTimer = () => {
+    clearSettleTimer();
+    settleTimerId = scheduler.setTimer(() => {
+      settleTimerId = null;
+      if (targetZoom === null && pendingDirectDelta === 0) {
+        finishInteraction(true);
+      }
+    }, TRACKPAD_PINCH_SETTLE_MS);
+  };
+
+  const stepFrame = (frameTime: number) => {
+    rafId = null;
+    if (isDisposed()) {
+      pendingDirectDelta = 0;
+      finishInteraction(false);
+      return;
+    }
+
+    let currentZoom = map.getZoom();
+
+    if (pendingDirectDelta !== 0) {
+      const directDelta = pendingDirectDelta;
+      pendingDirectDelta = 0;
+      const directTarget = clampZoom(currentZoom + directDelta);
+      if (applyZoomStep(directTarget)) {
+        currentZoom = map.getZoom();
+      }
+    }
+
+    if (targetZoom !== null) {
+      const remaining = targetZoom - currentZoom;
+      if (Math.abs(remaining) <= WHEEL_ZOOM_SNAP_EPSILON) {
+        applyZoomStep(targetZoom);
+        finishInteraction(true);
+        return;
+      }
+
+      const rawDt =
+        lastStepTime === null ? 0 : Math.max(0, frameTime - lastStepTime);
+      const effectiveDt =
+        lastStepTime === null
+          ? Math.max(rawDt, WHEEL_ZOOM_FIRST_FRAME_MIN_DT_MS)
+          : Math.min(
+              WHEEL_ZOOM_MAX_DT_MS,
+              Math.max(WHEEL_ZOOM_MIN_DT_MS, rawDt),
+            );
+      lastStepTime = frameTime;
+
+      const progress = 1 - Math.exp(-effectiveDt / WHEEL_ZOOM_EASE_TAU_MS);
+      const candidateZoom = currentZoom + remaining * progress;
+      if (Math.abs(targetZoom - candidateZoom) <= WHEEL_ZOOM_SNAP_EPSILON) {
+        applyZoomStep(targetZoom);
+        finishInteraction(true);
+        return;
+      }
+
+      applyZoomStep(candidateZoom);
+      rafId = scheduler.requestFrame(stepFrame);
+      return;
+    }
+
+    if (settleTimerId === null && hasUnsettledZoom) {
+      finishInteraction(true);
+    } else if (!hasUnsettledZoom && settleTimerId === null) {
+      aroundLngLat = null;
+      lastAroundPoint = null;
+    }
+  };
+
+  const ensureFrameScheduled = () => {
+    if (rafId === null) {
+      rafId = scheduler.requestFrame(stepFrame);
+    }
+  };
+
+  const updateAroundAnchor = (aroundPoint?: ScreenPoint) => {
+    if (!aroundPoint) {
+      if (!aroundLngLat) {
+        aroundLngLat = map.getCenter();
+      }
+      return;
+    }
+    if (
+      !lastAroundPoint ||
+      !aroundLngLat ||
+      Math.hypot(
+        aroundPoint.x - lastAroundPoint.x,
+        aroundPoint.y - lastAroundPoint.y,
+      ) > 0.5
+    ) {
+      lastAroundPoint = aroundPoint;
+      aroundLngLat = map.unproject([aroundPoint.x, aroundPoint.y]);
+    }
+  };
+
+  return {
+    handleWheel: (event, aroundPoint) => {
+      if (isDisposed()) {
+        return false;
+      }
+      const classified = classifyWheelZoomEvent(
+        event,
+        scheduler.getDevicePixelRatio(),
+      );
+      if (!classified) {
+        return false;
+      }
+
+      updateAroundAnchor(aroundPoint);
+
+      if (classified.mode === "direct") {
+        const currentZoom = map.getZoom();
+        const nextPendingDirect =
+          clampZoom(currentZoom + pendingDirectDelta + classified.zoomDelta) -
+          currentZoom;
+        pendingDirectDelta =
+          Math.abs(nextPendingDirect) < 1e-6 ? 0 : nextPendingDirect;
+        if (targetZoom !== null) {
+          targetZoom = clampZoom(targetZoom + classified.zoomDelta);
+        }
+        if (pendingDirectDelta === 0 && targetZoom === null) {
+          if (rafId !== null) {
+            scheduler.cancelFrame(rafId);
+            rafId = null;
+          }
+          if (hasUnsettledZoom) {
+            armDirectSettleTimer();
+          } else {
+            clearSettleTimer();
+            aroundLngLat = null;
+            lastAroundPoint = null;
+          }
+          return true;
+        }
+        armDirectSettleTimer();
+        ensureFrameScheduled();
+        return true;
+      }
+
+      clearSettleTimer();
+      const currentZoom = clampZoom(map.getZoom() + pendingDirectDelta);
+      const isReversing =
+        targetZoom !== null &&
+        Math.abs(targetZoom - currentZoom) > WHEEL_ZOOM_SNAP_EPSILON &&
+        Math.sign(classified.zoomDelta) !== Math.sign(targetZoom - currentZoom);
+      const baseZoom =
+        targetZoom === null || isReversing ? currentZoom : targetZoom;
+      const nextTarget = clampZoom(baseZoom + classified.zoomDelta);
+
+      if (
+        Math.abs(nextTarget - currentZoom) < 1e-6 &&
+        pendingDirectDelta === 0
+      ) {
+        if (rafId !== null) {
+          scheduler.cancelFrame(rafId);
+          rafId = null;
+        }
+        targetZoom = null;
+        lastStepTime = null;
+        if (hasUnsettledZoom) {
+          armDirectSettleTimer();
+        } else {
+          aroundLngLat = null;
+          lastAroundPoint = null;
+        }
+        return true;
+      }
+
+      targetZoom = nextTarget;
+      // Reset step clock so a new wheel tick always takes an immediate Frame-1 step.
+      lastStepTime = null;
+      ensureFrameScheduled();
+      return true;
+    },
+
+    markUnsettledMove: () => {
+      if (!isDisposed()) {
+        hasUnsettledZoom = true;
+      }
+    },
+
+    cancel: (flushMoveEnd) => {
+      if (rafId !== null) {
+        scheduler.cancelFrame(rafId);
+        rafId = null;
+      }
+      if (flushMoveEnd && pendingDirectDelta !== 0 && !isDisposed()) {
+        const directDelta = pendingDirectDelta;
+        pendingDirectDelta = 0;
+        applyZoomStep(map.getZoom() + directDelta);
+      } else {
+        pendingDirectDelta = 0;
+      }
+      finishInteraction(flushMoveEnd);
+    },
+
+    isActive: () =>
+      rafId !== null ||
+      settleTimerId !== null ||
+      targetZoom !== null ||
+      pendingDirectDelta !== 0,
+  };
 }
 
 export function glideAfterDrag(

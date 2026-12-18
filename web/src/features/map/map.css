@@ -1,4 +1,5 @@
 .nm-maplibre {
+  contain: layout style paint;
   height: 100%;
   width: 100%;
 }

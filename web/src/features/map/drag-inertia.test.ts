@@ -1,6 +1,8 @@
 import {
   appendDragInertiaSample,
   appendPinchZoomSample,
+  classifyWheelZoomEvent,
+  createWheelZoomController,
   DragInertiaSample,
   glideAfterDrag,
   glideAfterPinch,
@@ -11,7 +13,9 @@ import {
   ScreenPoint,
   startDragInertiaSamples,
   startPinchZoomSamples,
+  TRACKPAD_PINCH_SETTLE_MS,
   trackpadPinchWheelZoomDelta,
+  WheelZoomMapPort,
 } from "@/features/map/drag-inertia.ts";
 import { EaseToOptions, Map as MapLibreMap, Point } from "maplibre-gl";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -462,5 +466,398 @@ describe("trackpad pinch wheel helpers", () => {
     expect(trackpadPinchWheelZoomDelta(100 * Math.LN2)).toBeCloseTo(-1, 6);
     expect(trackpadPinchWheelZoomDelta(-500)).toBe(1);
     expect(trackpadPinchWheelZoomDelta(0)).toBe(0);
+  });
+});
+
+function createWheelTestHarness({
+  initialZoom = 13,
+  minZoom = 0,
+  maxZoom = 19,
+  dpr = 1,
+} = {}) {
+  let zoom = initialZoom;
+  let center = { lat: 35, lng: 139 };
+  let disposed = false;
+  let nowMs = 100;
+  let nextId = 1;
+  let suppressDepth = 0;
+
+  const frames = new Map<number, (frameTime: number) => void>();
+  const timers = new Map<number, { dueAt: number; cb: () => void }>();
+  const appliedSteps: Array<{
+    zoom: number;
+    around: [number, number];
+    suppressed: boolean;
+  }> = [];
+  let settleCount = 0;
+
+  const mapPort: WheelZoomMapPort = {
+    getZoom: () => zoom,
+    getMinZoom: () => minZoom,
+    getMaxZoom: () => maxZoom,
+    getCenter: () => center,
+    unproject: ([x, y]) => ({
+      lng: center.lng + (x - 400) / SCALE,
+      lat: center.lat - (y - 300) / SCALE,
+    }),
+    easeTo: (opts) => {
+      zoom = opts.zoom;
+      center = { lng: opts.around[0], lat: opts.around[1] };
+      appliedSteps.push({
+        zoom: opts.zoom,
+        around: opts.around,
+        suppressed: suppressDepth > 0,
+      });
+    },
+  };
+
+  const controller = createWheelZoomController({
+    map: mapPort,
+    isDisposed: () => disposed,
+    onApplyZoom: (apply) => {
+      suppressDepth += 1;
+      try {
+        apply();
+      } finally {
+        suppressDepth -= 1;
+      }
+    },
+    onSettleMoveEnd: () => {
+      settleCount += 1;
+    },
+    scheduler: {
+      now: () => nowMs,
+      getDevicePixelRatio: () => dpr,
+      requestFrame: (cb) => {
+        const id = nextId++;
+        frames.set(id, cb);
+        return id;
+      },
+      cancelFrame: (id) => {
+        frames.delete(id);
+      },
+      setTimer: (cb, delayMs) => {
+        const id = nextId++;
+        timers.set(id, { dueAt: nowMs + delayMs, cb });
+        return id;
+      },
+      clearTimer: (id) => {
+        timers.delete(id);
+      },
+    },
+  });
+
+  const stepNextFrame = (dtMs = 16) => {
+    nowMs += dtMs;
+    const pending = Array.from(frames.entries());
+    frames.clear();
+    for (const [, cb] of pending) {
+      cb(nowMs);
+    }
+  };
+
+  const advanceTimers = (dtMs: number) => {
+    nowMs += dtMs;
+    for (const [id, timer] of Array.from(timers.entries())) {
+      if (timer.dueAt <= nowMs) {
+        timers.delete(id);
+        timer.cb();
+      }
+    }
+  };
+
+  return {
+    controller,
+    getZoom: () => zoom,
+    getSettleCount: () => settleCount,
+    appliedSteps,
+    hasPendingFrame: () => frames.size > 0,
+    hasPendingTimer: () => timers.size > 0,
+    setDisposed: (next: boolean) => {
+      disposed = next;
+    },
+    stepNextFrame,
+    advanceTimers,
+  };
+}
+
+describe("classifyWheelZoomEvent", () => {
+  it("normalizes Windows HiDPI mouse-wheel notches across 100%-200% display scaling", () => {
+    const dpr100 = classifyWheelZoomEvent(
+      { ctrlKey: false, shiftKey: false, deltaMode: 0, deltaY: -100 },
+      1,
+    );
+    const dpr125 = classifyWheelZoomEvent(
+      { ctrlKey: false, shiftKey: false, deltaMode: 0, deltaY: -80 },
+      1.25,
+    );
+    const dpr150 = classifyWheelZoomEvent(
+      {
+        ctrlKey: false,
+        shiftKey: false,
+        deltaMode: 0,
+        deltaY: -100 / 1.5,
+      },
+      1.5,
+    );
+    const dpr200 = classifyWheelZoomEvent(
+      { ctrlKey: false, shiftKey: false, deltaMode: 0, deltaY: -50 },
+      2,
+    );
+
+    expect(dpr100).toEqual({ mode: "smooth-wheel", zoomDelta: 0.45 });
+    expect(dpr125?.mode).toBe("smooth-wheel");
+    expect(dpr125?.zoomDelta).toBeCloseTo(0.45, 6);
+    expect(dpr150?.mode).toBe("smooth-wheel");
+    expect(dpr150?.zoomDelta).toBeCloseTo(0.45, 6);
+    expect(dpr200?.mode).toBe("smooth-wheel");
+    expect(dpr200?.zoomDelta).toBeCloseTo(0.45, 6);
+
+    // 120 px OS wheel quantum scaled at 150% DPI (-80 CSS px -> -120 physical px).
+    const notch120At150 = classifyWheelZoomEvent(
+      { ctrlKey: false, shiftKey: false, deltaMode: 0, deltaY: -80 },
+      1.5,
+    );
+    expect(notch120At150?.mode).toBe("smooth-wheel");
+    expect(notch120At150?.zoomDelta).toBeCloseTo(0.54, 6);
+  });
+
+  it("classifies line/page/magic wheel modes as smooth-wheel and small pixel deltas as direct trackpad", () => {
+    expect(
+      classifyWheelZoomEvent(
+        { ctrlKey: false, shiftKey: false, deltaMode: 1, deltaY: -3 },
+        1.5,
+      ),
+    ).toEqual({ mode: "smooth-wheel", zoomDelta: 0.54 });
+
+    expect(
+      classifyWheelZoomEvent(
+        { ctrlKey: false, shiftKey: false, deltaMode: 2, deltaY: 1 },
+        1,
+      ),
+    ).toEqual({ mode: "smooth-wheel", zoomDelta: -1.2 });
+
+    const magic = classifyWheelZoomEvent(
+      {
+        ctrlKey: false,
+        shiftKey: false,
+        deltaMode: 0,
+        deltaY: -4.000244140625 * 25,
+      },
+      1,
+    );
+    expect(magic?.mode).toBe("smooth-wheel");
+    expect(magic?.zoomDelta).toBeCloseTo(0.45, 3);
+
+    // Smooth 2-finger trackpad scroll on a 2x Retina/HiDPI screen is not inflated by DPR.
+    const smoothPad = classifyWheelZoomEvent(
+      { ctrlKey: false, shiftKey: false, deltaMode: 0, deltaY: -12 },
+      2,
+    );
+    expect(smoothPad).toEqual({ mode: "direct", zoomDelta: 0.1 });
+
+    // Shift-wheel scales precision to 0.25x.
+    const shiftWheel = classifyWheelZoomEvent(
+      { ctrlKey: false, shiftKey: true, deltaMode: 0, deltaY: -100 },
+      1,
+    );
+    expect(shiftWheel?.mode).toBe("smooth-wheel");
+    expect(shiftWheel?.zoomDelta).toBeCloseTo(0.1125, 6);
+
+    expect(
+      classifyWheelZoomEvent(
+        { ctrlKey: false, shiftKey: false, deltaMode: 0, deltaY: 0 },
+        1,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("createWheelZoomController", () => {
+  it("steps zoom on the very first animation frame (even at 0 ms dt) and emits moveend once on settle", () => {
+    const h = createWheelTestHarness({ initialZoom: 13, dpr: 1.5 });
+
+    const handled = h.controller.handleWheel(
+      { ctrlKey: false, shiftKey: false, deltaMode: 0, deltaY: -100 / 1.5 },
+      { x: 600, y: 250 },
+    );
+    expect(handled).toBe(true);
+    expect(h.controller.isActive()).toBe(true);
+
+    // Frame 1 arriving in the same millisecond still advances >= 17% of the notch.
+    h.stepNextFrame(0);
+    expect(h.getZoom() - 13).toBeGreaterThan(0.075);
+    expect(h.appliedSteps[0]?.suppressed).toBe(true);
+    expect(h.appliedSteps[0]?.around).toEqual([139.2, 35.05]);
+    expect(h.getSettleCount()).toBe(0);
+
+    let guard = 0;
+    while (h.hasPendingFrame() && guard < 40) {
+      h.stepNextFrame(16);
+      guard += 1;
+    }
+
+    expect(h.getZoom()).toBeCloseTo(13.45, 5);
+    expect(h.controller.isActive()).toBe(false);
+    expect(h.getSettleCount()).toBe(1);
+    // Repeated frames keep the exact same unprojected anchor coordinate when cursor stays still.
+    for (const step of h.appliedSteps) {
+      expect(step.around).toEqual([139.2, 35.05]);
+    }
+  });
+
+  it("accumulates rapid same-direction notches and reverses immediately from current zoom on opposite-direction wheel", () => {
+    const h = createWheelTestHarness({ initialZoom: 13 });
+
+    h.controller.handleWheel({
+      ctrlKey: false,
+      shiftKey: false,
+      deltaMode: 0,
+      deltaY: -100,
+    });
+    h.stepNextFrame(16);
+    h.controller.handleWheel({
+      ctrlKey: false,
+      shiftKey: false,
+      deltaMode: 0,
+      deltaY: -100,
+    });
+    h.stepNextFrame(16);
+    const midZoom = h.getZoom();
+    expect(midZoom).toBeGreaterThan(13.15);
+    expect(midZoom).toBeLessThan(13.7);
+
+    // Reverse wheel mid-ease: target anchors from current midZoom rather than 13.90.
+    h.controller.handleWheel({
+      ctrlKey: false,
+      shiftKey: false,
+      deltaMode: 0,
+      deltaY: 100,
+    });
+    h.stepNextFrame(8);
+    expect(h.getZoom()).toBeLessThan(midZoom);
+
+    let guard = 0;
+    while (h.hasPendingFrame() && guard < 40) {
+      h.stepNextFrame(16);
+      guard += 1;
+    }
+    expect(h.getZoom()).toBeCloseTo(midZoom - 0.45, 5);
+    expect(h.getSettleCount()).toBe(1);
+  });
+
+  it("coalesces multiple direct trackpad events into one frame and settles once after idle timeout", () => {
+    const h = createWheelTestHarness({ initialZoom: 13 });
+
+    h.controller.handleWheel(
+      { ctrlKey: true, shiftKey: false, deltaMode: 0, deltaY: -10 },
+      { x: 450, y: 300 },
+    );
+    h.controller.handleWheel(
+      { ctrlKey: true, shiftKey: false, deltaMode: 0, deltaY: -10 },
+      { x: 450, y: 300 },
+    );
+    expect(h.appliedSteps).toHaveLength(0);
+
+    h.stepNextFrame(8);
+    expect(h.appliedSteps).toHaveLength(1);
+    expect(h.getZoom()).toBeGreaterThan(13.25);
+    expect(h.getSettleCount()).toBe(0);
+    expect(h.hasPendingTimer()).toBe(true);
+
+    h.advanceTimers(TRACKPAD_PINCH_SETTLE_MS - 20);
+    expect(h.getSettleCount()).toBe(0);
+    h.advanceTimers(25);
+    expect(h.getSettleCount()).toBe(1);
+    expect(h.controller.isActive()).toBe(false);
+  });
+
+  it("handles mid-gesture cancel(true/false), zoom-bound clamping, and glide-interruption moveend guarantees", () => {
+    // 1. cancel(true) mid-wheel-ease freezes at current mid-ease zoom and emits moveend once.
+    const midEase = createWheelTestHarness({ initialZoom: 13 });
+    midEase.controller.handleWheel({
+      ctrlKey: false,
+      shiftKey: false,
+      deltaMode: 0,
+      deltaY: -100,
+    });
+    midEase.stepNextFrame(16);
+    const frozenZoom = midEase.getZoom();
+    expect(frozenZoom).toBeGreaterThan(13.07);
+    expect(frozenZoom).toBeLessThan(13.4);
+    midEase.controller.cancel(true);
+    expect(midEase.getZoom()).toBe(frozenZoom);
+    expect(midEase.getSettleCount()).toBe(1);
+    expect(midEase.controller.isActive()).toBe(false);
+
+    // 2. cancel(true) before rAF flushes pending direct trackpad delta and emits moveend once.
+    const pendingDirect = createWheelTestHarness({ initialZoom: 13 });
+    pendingDirect.controller.handleWheel({
+      ctrlKey: true,
+      shiftKey: false,
+      deltaMode: 0,
+      deltaY: -15,
+    });
+    pendingDirect.controller.cancel(true);
+    expect(pendingDirect.getZoom()).toBeGreaterThan(13.2);
+    expect(pendingDirect.getSettleCount()).toBe(1);
+
+    // 3. cancel(false) discards pending work without emitting moveend (for programmatic moves / unmount).
+    const programmatic = createWheelTestHarness({ initialZoom: 13 });
+    programmatic.controller.handleWheel({
+      ctrlKey: false,
+      shiftKey: false,
+      deltaMode: 0,
+      deltaY: -100,
+    });
+    programmatic.stepNextFrame(16);
+    programmatic.controller.cancel(false);
+    expect(programmatic.getSettleCount()).toBe(0);
+
+    // 4. Wheel against maxZoom emits zero moveend and schedules no idle timer when already clamped,
+    // and pulling back in the same frame immediately zooms out without sticky overflow.
+    const atMax = createWheelTestHarness({ initialZoom: 19, maxZoom: 19 });
+    expect(
+      atMax.controller.handleWheel({
+        ctrlKey: false,
+        shiftKey: false,
+        deltaMode: 0,
+        deltaY: -100,
+      }),
+    ).toBe(true);
+    expect(atMax.controller.isActive()).toBe(false);
+    expect(atMax.getSettleCount()).toBe(0);
+
+    expect(
+      atMax.controller.handleWheel({
+        ctrlKey: true,
+        shiftKey: false,
+        deltaMode: 0,
+        deltaY: -20,
+      }),
+    ).toBe(true);
+    expect(atMax.controller.isActive()).toBe(false);
+    atMax.controller.handleWheel({
+      ctrlKey: true,
+      shiftKey: false,
+      deltaMode: 0,
+      deltaY: 12,
+    });
+    atMax.stepNextFrame(8);
+    expect(atMax.getZoom()).toBeLessThan(19);
+    atMax.controller.markUnsettledMove();
+    atMax.advanceTimers(TRACKPAD_PINCH_SETTLE_MS + 5);
+    expect(atMax.getSettleCount()).toBe(1);
+
+    // 5. Disposed controller refuses input cleanly.
+    atMax.setDisposed(true);
+    expect(
+      atMax.controller.handleWheel({
+        ctrlKey: false,
+        shiftKey: false,
+        deltaMode: 0,
+        deltaY: -100,
+      }),
+    ).toBe(false);
   });
 });
