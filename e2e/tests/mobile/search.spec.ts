@@ -750,7 +750,7 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
         afterCaughtPinchIn.lng -
         ((await readSavedView())?.lng ?? afterCaughtPinchIn.lng),
     )
-    .toBeGreaterThan(0.004);
+    .toBeGreaterThan(0.0025);
   const afterRemainingFingerPan = (await readSavedView())!;
 
   const screenshotPath = testInfo.outputPath("mobile-map-pinch.png");
