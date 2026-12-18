@@ -1539,11 +1539,17 @@ export const Map = memo(
         const dragGlideState = dragGlideStateRef.current;
         const now = resolveInputTimestamp(e.originalEvent, performance.now());
         if (dragGlideState.type === "pending-pinch-glide") {
-          if (!isMultiTouchLocked(now) && activePointers.size === 1) {
-            dragGlideStateRef.current = {
-              type: "dragging",
-              samples: [createDragInertiaSample(map, now)],
-            };
+          if (activePointers.size === 1) {
+            if (isMultiTouchLocked(now)) {
+              pointerDownSample = createDragInertiaSample(map, now);
+            } else {
+              const anchor = pointerDownSample;
+              pointerDownSample = null;
+              dragGlideStateRef.current = {
+                type: "dragging",
+                samples: startDragInertiaSamples(map, anchor, now),
+              };
+            }
           }
           return;
         }
@@ -1725,6 +1731,9 @@ export const Map = memo(
         }
 
         const now = resolveInputTimestamp(e.originalEvent, performance.now());
+        if (activePointers.size === 1) {
+          pointerDownSample = createDragInertiaSample(map, now);
+        }
         dragGlideStateRef.current = {
           type: "pending-pinch-glide",
           samples: dragGlideState.samples,

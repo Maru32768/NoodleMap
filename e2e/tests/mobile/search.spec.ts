@@ -780,76 +780,61 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
     )
     .toBeGreaterThan(0.0025);
   const afterRemainingFingerPan = (await readSavedView())!;
+  const heldRemainingFingerDeltaLng =
+    afterCaughtPinchIn.lng - afterRemainingFingerPan.lng;
 
-  // 4b. Pinch followed by lifting one finger, panning past the 140 ms multi-touch
-  // cooldown, and flicking the remaining finger resumes 1-finger pan inertia.
+  // 4b. Pinch followed by lifting one finger, waiting past the 140 ms multi-touch
+  // cooldown, and flicking the remaining finger 80 px coasts significantly farther
+  // than Step 4's held 80 px pan (resuming 1-finger drag inertia).
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [
-      { x: centerX - 80, y: pinBandY, id: 1 },
-      { x: centerX + 80, y: pinBandY, id: 2 },
+      { x: centerX - 70, y: pinBandY, id: 1 },
+      { x: centerX + 70, y: pinBandY, id: 2 },
     ],
   });
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchMove",
     touchPoints: [
-      { x: centerX - 96, y: pinBandY + 10, id: 1 },
-      { x: centerX + 96, y: pinBandY + 10, id: 2 },
+      { x: centerX - 85, y: pinBandY, id: 1 },
+      { x: centerX + 85, y: pinBandY, id: 2 },
+    ],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: centerX - 70, y: pinBandY, id: 1 },
+      { x: centerX + 70, y: pinBandY, id: 2 },
     ],
   });
   await nextFrames(1);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
-    touchPoints: [{ x: centerX + 96, y: pinBandY + 10, id: 2 }],
+    touchPoints: [{ x: centerX + 70, y: pinBandY, id: 2 }],
   });
+  await nextFrames(1);
   await holdForMs(160);
   await Promise.all([
     cdp.send("Input.dispatchTouchEvent", {
       type: "touchMove",
-      touchPoints: [{ x: centerX - 60, y: pinBandY + 10, id: 1 }],
+      touchPoints: [{ x: centerX - 30, y: pinBandY, id: 1 }],
     }),
     cdp.send("Input.dispatchTouchEvent", {
       type: "touchMove",
-      touchPoints: [{ x: centerX - 10, y: pinBandY + 10, id: 1 }],
+      touchPoints: [{ x: centerX + 10, y: pinBandY, id: 1 }],
     }),
     cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: centerX + 45, y: pinBandY + 10, id: 1 }],
+      type: "touchEnd",
+      touchPoints: [],
     }),
   ]);
-  await nextFrames(1);
-  const postPinchFlickReleaseLng = await page.evaluate(() => {
-    const el = document.querySelector(".nm-maplibre")!;
-    const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"))!;
-    let fiber = (el as unknown as Record<string, any>)[key];
-    while (fiber) {
-      let hook = fiber.memoizedState;
-      while (hook) {
-        const cur = hook.memoizedState?.current;
-        if (
-          cur &&
-          typeof cur.getCenter === "function" &&
-          typeof cur.project === "function"
-        ) {
-          return cur.getCenter().lng as number;
-        }
-        hook = hook.next;
-      }
-      fiber = fiber.return;
-    }
-    throw new Error("MapLibre map not found");
-  });
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
   await expect
     .poll(
       async () =>
-        postPinchFlickReleaseLng -
-        ((await readSavedView())?.lng ?? postPinchFlickReleaseLng),
+        afterRemainingFingerPan.lng -
+        ((await readSavedView())?.lng ?? afterRemainingFingerPan.lng),
     )
-    .toBeGreaterThan(0.0004);
+    .toBeGreaterThan(heldRemainingFingerDeltaLng * 1.35);
   const afterPostPinchPanGlide = (await readSavedView())!;
   expect(afterPostPinchPanGlide.lng).toBeLessThan(afterRemainingFingerPan.lng);
 
