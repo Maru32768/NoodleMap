@@ -288,10 +288,11 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   // 2. Immediately after wheel zoom, a brisk mouse flick coasts with inertia
   // (not locked out by MapLibre ScrollZoomHandler's 440 ms zooming state), and
   // a fine 2 px mouse drag tracks immediately without a 3 px touch dead-zone.
-  await page.mouse.move(mapX, mapY);
+  const flickStartX = Math.round(box.x + box.width * 0.45);
+  await page.mouse.move(flickStartX, mapY);
   await page.mouse.down();
   for (let i = 1; i <= 5; i++) {
-    await page.mouse.move(mapX - i * 24, mapY);
+    await page.mouse.move(flickStartX + i * 20, mapY);
     await nextFrames(1);
   }
   const releaseLng = await page.evaluate(
@@ -305,7 +306,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   await page.mouse.up();
   await expect
     .poll(async () => (await readSavedView())?.lng ?? releaseLng)
-    .toBeGreaterThan(releaseLng + 0.0005);
+    .toBeLessThan(releaseLng - 0.0005);
 
   const beforeFineDragLng = await page.evaluate(
     () =>
@@ -327,6 +328,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   expect(duringFineDragShiftPx).toBeLessThan(-1.5);
   await holdForMs(140);
   await page.mouse.up();
+  await nextFrames(3);
 
   // 3. Burst of 6 raw mousemove events within one animation frame runs at most
   // 1 queryRenderedFeatures hover check instead of 2 per event (12 total).
