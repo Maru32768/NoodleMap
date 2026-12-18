@@ -6,10 +6,7 @@ import { toaster } from "@/components/ui/toaster.tsx";
 import { useRevealFirstError } from "@/components/use-reveal-first-error.ts";
 import { CATEGORY_OPTIONS } from "@/features/categories/categories.ts";
 import { AddressGeocodeControl } from "@/features/map/address-geocode-control.tsx";
-import {
-  fetchGeocode,
-  type GeocodeCandidate,
-} from "@/features/map/geocode.ts";
+import type { GeocodeCandidate } from "@/features/map/geocode.ts";
 import {
   GooglePlaceFinder,
   type PlaceSuggestion,
@@ -49,7 +46,7 @@ import {
   toastShopFieldErrors,
 } from "@/utils/toast.ts";
 import { Box, Input } from "@chakra-ui/react";
-import { ComponentType, useCallback, useEffect, useRef, useState } from "react";
+import { ComponentType, useCallback, useState } from "react";
 
 type AddDraft = Omit<AddShopCommand, "businessHours" | "links"> & {
   businessHours?: BusinessHours;
@@ -159,19 +156,6 @@ export function AddModal({
   const [placeSelection, setPlaceSelection] = useState<PlaceSuggestion | null>(
     null,
   );
-  const [placeGeocode, setPlaceGeocode] = useState<
-    | { status: "idle" }
-    | { status: "loading" }
-    | { status: "matched"; title: string }
-    | { status: "empty" }
-  >({ status: "idle" });
-  const placeGeocodeSeqRef = useRef(0);
-  useEffect(
-    () => () => {
-      placeGeocodeSeqRef.current += 1;
-    },
-    [],
-  );
   const [draft, setDraft] = useState<AddDraft>(() => ({
     name: "",
     address: "",
@@ -205,10 +189,6 @@ export function AddModal({
 
   // Editing a field clears its server-side error.
   const set = <K extends keyof AddDraft>(k: K, v: AddDraft[K]) => {
-    if (k === "lat" || k === "lng") {
-      placeGeocodeSeqRef.current += 1;
-      setPlaceGeocode({ status: "idle" });
-    }
     setDraft((d) => ({ ...d, [k]: v }));
     clearErrors([k]);
   };
@@ -238,41 +218,9 @@ export function AddModal({
       ...d,
       googlePlaceId: res.placeId,
     }));
-
-    const seq = ++placeGeocodeSeqRef.current;
-    const query = res.secondaryText?.trim();
-    if (!query) {
-      setPlaceGeocode({ status: "idle" });
-      return;
-    }
-    setPlaceGeocode({ status: "loading" });
-    void fetchGeocode(query).then((geoRes) => {
-      if (seq !== placeGeocodeSeqRef.current) {
-        return;
-      }
-      if (!geoRes.ok) {
-        setPlaceGeocode({ status: "idle" });
-        toastApiError(geoRes.error);
-        return;
-      }
-      const first = geoRes.data[0];
-      if (!first) {
-        setPlaceGeocode({ status: "empty" });
-        return;
-      }
-      clearErrors(["lat", "lng"]);
-      setDraft((d) => ({
-        ...d,
-        lat: first.lat,
-        lng: first.lng,
-      }));
-      setPlaceGeocode({ status: "matched", title: first.title });
-    });
   };
 
   const handleGeocodeApply = (candidate: GeocodeCandidate) => {
-    placeGeocodeSeqRef.current += 1;
-    setPlaceGeocode({ status: "idle" });
     clearErrors(["lat", "lng"]);
     setDraft((d) => ({
       ...d,
@@ -282,8 +230,6 @@ export function AddModal({
   };
 
   const handleMapClick = (latlng: { lat: number; lng: number }) => {
-    placeGeocodeSeqRef.current += 1;
-    setPlaceGeocode({ status: "idle" });
     clearErrors(["lat", "lng"]);
     setDraft((d) => ({
       ...d,
@@ -499,21 +445,6 @@ export function AddModal({
                   >
                     Place ID:{placeSelection.placeId}
                   </Box>
-                  {placeGeocode.status === "loading" && (
-                    <Box fontSize="11px" color="nm.inkMuted" mt="2px">
-                      候補の住所から座標を取得中...
-                    </Box>
-                  )}
-                  {placeGeocode.status === "matched" && (
-                    <Box fontSize="11px" color="nm.inkMuted" mt="2px">
-                      取得:{placeGeocode.title}(出典:国土地理院)
-                    </Box>
-                  )}
-                  {placeGeocode.status === "empty" && (
-                    <Box fontSize="11px" color="nm.shuDeep" mt="2px">
-                      候補の住所から座標を取得できませんでした。住所から取得するか、右の地図をクリックしてください。
-                    </Box>
-                  )}
                 </Box>
               </Box>
             ) : (

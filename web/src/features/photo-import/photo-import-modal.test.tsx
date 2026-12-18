@@ -466,7 +466,6 @@ describe("PhotoImportModal", () => {
     server.use(
       http.get("/api/v1/shops", () => HttpResponse.json({ shops: SHOPS })),
       http.get("/api/v1/tags", () => HttpResponse.json({ tags: [] })),
-      http.get("/api/v1/auth/geocode", () => HttpResponse.json({ candidates: [] })),
       http.post("/api/v1/auth/shops", async ({ request }) => {
         const body = (await request.json()) as (typeof added)[number];
         added.push(body);
