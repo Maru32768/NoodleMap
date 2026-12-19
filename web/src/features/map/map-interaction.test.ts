@@ -1,0 +1,317 @@
+import { EaseToOptions, Evented, Map as MapLibreMap, Point } from "maplibre-gl";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { createMapHandle } from "./map-handle.ts";
+import { createMapInteractionController } from "./map-interaction.ts";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function setup() {
+  const container = document.createElement("div");
+  const canvasContainer = document.createElement("div");
+  const canvas = document.createElement("canvas");
+  container.append(canvasContainer);
+  canvasContainer.append(canvas);
+  const events = new Evented();
+  const view = { lng: 0, zoom: 10, easing: false };
+  const stop = vi.fn(() => {
+    if (view.easing) {
+      view.easing = false;
+      events.fire("moveend");
+    }
+  });
+  const jumpTo = vi.fn(() => events.fire("moveend"));
+  const easeTo = vi.fn((options: EaseToOptions) => {
+    if (options.duration === 0) {
+      view.zoom = options.zoom!;
+      events.fire("moveend");
+    } else {
+      view.easing = true;
+    }
+  });
+  const doubleClickZoom = {
+    isEnabled: () => true,
+    disable: vi.fn(),
+    enable: vi.fn(),
+  };
+  const query = vi.fn(() => [{}]);
+  const clear = vi.fn();
+  const map = Object.assign(events, {
+    getCanvas: () => canvas,
+    getCanvasContainer: () => canvasContainer,
+    getZoom: () => view.zoom,
+    getMinZoom: () => 0,
+    getMaxZoom: () => 19,
+    getCenter: () => ({ lat: 0, lng: view.lng }),
+    project: ([x, y]: [number, number]) => new Point(x, y),
+    unproject: (p: Point | [number, number]) =>
+      Array.isArray(p) ? { lng: p[0], lat: p[1] } : { lng: p.x, lat: p.y },
+    getLayer: () => ({}),
+    queryRenderedFeatures: query,
+    isZooming: () => false,
+    isMoving: () => view.easing,
+    isEasing: () => view.easing,
+    doubleClickZoom,
+    handlers: { _inertia: { clear } },
+    stop,
+    easeTo,
+    jumpTo,
+  }) as unknown as MapLibreMap;
+  const onMoveEnd = vi.fn();
+  const stopTracking = vi.fn();
+  const controller = createMapInteractionController({
+    map,
+    isMapDisposed: () => false,
+    isSourceReady: () => true,
+    onMoveEnd,
+    stopTracking,
+  });
+  const detach = controller.attach({
+    container,
+    handleMapClick: vi.fn(),
+    handleShopClick: vi.fn(),
+  });
+  onTestFinished(detach);
+  const handle = createMapHandle(
+    map,
+    { current: null },
+    vi.fn(),
+    controller.beginProgrammaticMove,
+  );
+  const pointer = (type: string, id = 1) => {
+    const target = type === "pointerdown" ? canvas : window;
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId: id,
+        pointerType: "touch",
+        clientX: id * 20,
+        clientY: 10,
+      }),
+    );
+  };
+  const drag = (distance: number) => {
+    pointer("pointerdown");
+    events.fire("dragstart");
+    vi.advanceTimersByTime(16);
+    view.lng = distance;
+    events.fire("drag");
+    pointer("pointerup");
+    events.fire("dragend");
+    events.fire("moveend");
+  };
+  const pinch = () => {
+    pointer("pointerdown");
+    pointer("pointerdown", 2);
+    vi.advanceTimersByTime(16);
+    view.zoom = 10.4;
+    events.fire("zoomstart");
+    pointer("pointerup", 2);
+    events.fire("zoomend");
+    events.fire("moveend");
+  };
+  return {
+    view,
+    events,
+    stop,
+    jumpTo,
+    easeTo,
+    doubleClickZoom,
+    clear,
+    query,
+    onMoveEnd,
+    stopTracking,
+    canvas,
+    container,
+    pointer,
+    drag,
+    pinch,
+    handle,
+    controller,
+  };
+}
+
+it("waits for a fast drag glide to finish before emitting a single user move", () => {
+  const { drag, easeTo, events, onMoveEnd, view } = setup();
+  drag(50);
+  expect(easeTo).toHaveBeenCalledOnce();
+  expect(easeTo.mock.calls[0][0]).toMatchObject({
+    center: [expect.any(Number), 0],
+  });
+  expect(onMoveEnd).not.toHaveBeenCalled();
+  view.easing = false;
+  events.fire("moveend");
+  expect(onMoveEnd.mock.calls).toEqual([["user"]]);
+});
+
+it("settles a slow drag immediately", () => {
+  const { drag, easeTo, onMoveEnd } = setup();
+  drag(2);
+  expect(easeTo).not.toHaveBeenCalled();
+  expect(onMoveEnd.mock.calls).toEqual([["user"]]);
+});
+
+it.each([499, 500])(
+  "catches a glide and suppresses double click only below 500 ms (%i ms)",
+  (delay) => {
+    const {
+      drag,
+      pointer,
+      canvas,
+      container,
+      stop,
+      onMoveEnd,
+      doubleClickZoom,
+    } = setup();
+    drag(60);
+    pointer("pointerdown");
+    expect(stop).toHaveBeenCalledOnce();
+    expect(onMoveEnd).not.toHaveBeenCalled();
+    expect(doubleClickZoom.disable).toHaveBeenCalledOnce();
+    pointer("pointerup");
+    container.dispatchEvent(
+      Object.assign(new Event("touchend"), { touches: [] }),
+    );
+    expect(doubleClickZoom.enable).toHaveBeenCalledOnce();
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(onMoveEnd.mock.calls).toEqual([["user"]]);
+    const click = (type: string) =>
+      canvas.dispatchEvent(
+        new MouseEvent(type, { bubbles: true, cancelable: true }),
+      );
+    expect(click("click")).toBe(false);
+    vi.advanceTimersByTime(delay);
+    expect(click("dblclick")).toBe(delay === 500);
+    expect(click("click")).toBe(true);
+    expect(click("dblclick")).toBe(true);
+  },
+);
+it("waits until both fingers lift to start a pinch glide around their midpoint", () => {
+  const { pinch, pointer, clear, stop, easeTo } = setup();
+  pinch();
+  expect(clear).toHaveBeenCalledOnce();
+  expect(stop).not.toHaveBeenCalled();
+  expect(easeTo).not.toHaveBeenCalled();
+  pointer("pointerup");
+  expect(easeTo).toHaveBeenCalledOnce();
+  expect(easeTo.mock.calls[0][0].zoom).toBeGreaterThan(10.4);
+  expect(easeTo.mock.calls[0][0].around).toEqual([30, 10]);
+});
+
+it.each([139, 140])(
+  "re-seeds the remaining finger during cooldown and resumes pan inertia at 140 ms (%i ms)",
+  (elapsed) => {
+    const { pinch, events, pointer, view, easeTo } = setup();
+    pinch();
+    vi.advanceTimersByTime(125);
+    view.lng = 100;
+    events.fire("drag");
+    vi.advanceTimersByTime(elapsed - 125);
+    view.lng = 60;
+    events.fire("drag");
+    pointer("pointerup");
+    events.fire("dragend");
+    events.fire("moveend");
+    if (elapsed < 140) {
+      expect(easeTo).not.toHaveBeenCalled();
+    } else {
+      expect(easeTo).toHaveBeenCalledOnce();
+      const { center, zoom } = easeTo.mock.calls[0][0];
+      expect(zoom).toBeUndefined();
+      expect((center as number[])[0]).toBeLessThan(60);
+    }
+  },
+);
+it("cancels pending pinch inertia on pointercancel", () => {
+  const { pinch, pointer, events, easeTo, doubleClickZoom } = setup();
+  pinch();
+  pointer("pointercancel");
+  events.fire("moveend");
+  expect(doubleClickZoom.enable).toHaveBeenCalledOnce();
+  expect(easeTo).not.toHaveBeenCalled();
+});
+
+it("suppresses the glide stop before counting a synchronous programmatic jump", () => {
+  const { drag, handle, jumpTo, stop, events, onMoveEnd, controller } = setup();
+  drag(60);
+  handle.panTo([35, 139], { animate: false });
+  expect(stop).toHaveBeenCalledBefore(jumpTo);
+  expect(jumpTo).toHaveBeenCalledWith({ center: [139, 35] });
+  expect(onMoveEnd.mock.calls).toEqual([["programmatic"]]);
+  controller.beginProgrammaticMove();
+  controller.beginProgrammaticMove();
+  events.fire("moveend").fire("moveend").fire("moveend");
+  expect(onMoveEnd.mock.calls).toEqual([
+    ["programmatic"],
+    ["programmatic"],
+    ["programmatic"],
+    ["user"],
+  ]);
+});
+
+it("clears drag samples before the window blur listener can replay dragend", () => {
+  window.addEventListener(
+    "blur",
+    () => events.fire("dragend").fire("moveend"),
+    { once: true },
+  );
+  const { pointer, events, view, easeTo, onMoveEnd } = setup();
+  pointer("pointerdown");
+  events.fire("dragstart");
+  vi.advanceTimersByTime(16);
+  view.lng = 50;
+  events.fire("drag");
+  // Vitest exposes a proxy for jsdom's Window, so a native blur target fails the identity check.
+  const blur = new FocusEvent("blur");
+  Object.defineProperty(blur, "target", { value: window });
+  window.dispatchEvent(blur);
+  expect(easeTo).not.toHaveBeenCalled();
+  expect(onMoveEnd.mock.calls).toEqual([["user"]]);
+});
+
+it("blocks wheel zoom during touch and coalesces synchronous wheel moves after release", () => {
+  const { pointer, events, easeTo, onMoveEnd } = setup();
+  const wheel = () => {
+    const originalEvent = new WheelEvent("wheel", {
+      deltaY: -10,
+      cancelable: true,
+    });
+    events.fire("wheel", { originalEvent });
+    expect(originalEvent.defaultPrevented).toBe(true);
+  };
+  pointer("pointerdown");
+  wheel();
+  vi.advanceTimersByTime(200);
+  expect(easeTo).not.toHaveBeenCalled();
+  pointer("pointerup");
+  wheel();
+  wheel();
+  vi.advanceTimersByTime(20);
+  expect(easeTo).toHaveBeenCalledOnce();
+  expect(onMoveEnd).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(100);
+  expect(onMoveEnd.mock.calls).toEqual([["user"]]);
+});
+
+it("queries only the latest hover point per frame and rechecks busy state at paint", () => {
+  const { events, canvas, query, pointer } = setup();
+  const point = new Point(12, 34);
+  events
+    .fire("mousemove", { point: new Point(0, 0) })
+    .fire("mousemove", { point });
+  expect(query).not.toHaveBeenCalled();
+  vi.advanceTimersToNextFrame();
+  expect(query).toHaveBeenCalledOnce();
+  expect(query).toHaveBeenCalledWith(point, { layers: ["shop-pins"] });
+  expect(canvas.style.cursor).toBe("pointer");
+  events.fire("mousemove", { point });
+  pointer("pointerdown");
+  vi.advanceTimersToNextFrame();
+  expect(query).toHaveBeenCalledOnce();
+  events.fire("mouseout");
+  expect(canvas.style.cursor).toBe("");
+});
