@@ -1,0 +1,85 @@
+import type { MapSelectDetails } from "@/features/map/map.tsx";
+import type { Shop } from "@/features/shops/api/use-shops.ts";
+import type { MapCenter } from "./search-state-storage.ts";
+
+export type SelectionCameraState = {
+  handledLocationKey: string | null;
+  appliedSelectedId: string | null;
+  pending: { id: string; details: MapSelectDetails } | null;
+};
+
+type SelectionCameraInput = {
+  active: boolean;
+  selectedId: string | null;
+  shopsLoaded: boolean;
+  selectedShop: Shop | undefined;
+  mapReady: boolean;
+  locationKey: string;
+  restoreCamera: boolean;
+};
+
+type CameraDecision =
+  | { action: "none" | "clear"; state: SelectionCameraState }
+  | {
+      action: "pan";
+      state: SelectionCameraState;
+      center: MapCenter;
+      animate: boolean;
+    };
+
+export function decideSelectionCamera(
+  state: SelectionCameraState,
+  {
+    active,
+    selectedId,
+    shopsLoaded,
+    selectedShop,
+    mapReady,
+    locationKey,
+    restoreCamera,
+  }: SelectionCameraInput,
+): CameraDecision {
+  if (!active) {
+    return { action: "none", state };
+  }
+  if (!selectedId) {
+    return { action: "none", state: { ...state, appliedSelectedId: null } };
+  }
+  if (!shopsLoaded) {
+    return { action: "none", state };
+  }
+  if (!selectedShop) {
+    return { action: "clear", state };
+  }
+  if (!mapReady) {
+    return { action: "none", state };
+  }
+  if (state.handledLocationKey === locationKey) {
+    return { action: "none", state };
+  }
+  // Returning from another page preserves the camera only for an already applied selection.
+  if (restoreCamera && state.appliedSelectedId === selectedId) {
+    return {
+      action: "none",
+      state: { ...state, handledLocationKey: locationKey },
+    };
+  }
+
+  const { pending } = state;
+  const center: MapCenter =
+    pending?.id === selectedId &&
+    pending.details.source === "map" &&
+    pending.details.latlng
+      ? pending.details.latlng
+      : [selectedShop.lat, selectedShop.lng];
+  return {
+    action: "pan",
+    state: {
+      handledLocationKey: locationKey,
+      appliedSelectedId: selectedId,
+      pending: null,
+    },
+    center,
+    animate: pending !== null || state.handledLocationKey !== null,
+  };
+}
