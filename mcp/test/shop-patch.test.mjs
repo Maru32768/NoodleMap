@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildAddShopPayload, buildPatchShopPayload, filterShops, normalizeLinks, normalizeNameKana } from '../src/shop-patch.mjs';
+import { buildAddShopPayload, buildPatchShopPayload, filterShops, normalizeLinks, normalizeNameKana, patchShop } from '../src/shop-patch.mjs';
 
 const tags = [
   { id: 't-tonkotsu', slug: 'tonkotsu-ramen', label: '豚骨', category: 'ramen' },
@@ -148,6 +148,73 @@ test('patch_shop moves a shop by address, coordinates, and place id together, an
   assert.throws(() => buildPatchShopPayload(baseShop, { lat: 35, lng: 139 }, tags), /overwrite existing coordinates/);
   assert.throws(() => buildPatchShopPayload(baseShop, { googlePlaceId: 'place-2' }, tags), /overwrite existing googlePlaceId/);
   assert.throws(() => buildPatchShopPayload(baseShop, { lat: 35, allowOverwrite: true }, tags), /lat and lng together/);
+});
+
+test('omitted, null and equivalent fields do not send unchanged optional values or trigger a PUT', async () => {
+  const shop = {
+    ...baseShop, openedAt: '2020-02-01', nameKana: 'そら', temporaryClosure: { startsOn: '2026-01-10' },
+    businessHours: { kind: 'irregular', days: [] },
+  };
+  let puts = 0;
+  const api = {
+    listShops: async () => [shop],
+    listTags: async () => tags,
+    updateShop: async () => { puts++; },
+  };
+  for (const patch of [
+    {},
+    { nameKana: 'ソラ', googlePlaceId: ' place-1 ', publicNote: ' 既存メモ ', openedAt: shop.openedAt, closedAt: shop.closedAt },
+    { businessHours: { kind: 'irregular' }, temporaryClosure: shop.temporaryClosure, replaceLinks: shop.links },
+    { addTagSlugs: [tags[0].slug], addLinks: shop.links, lat: shop.lat, lng: shop.lng },
+  ]) {
+    const { payload, changes } = buildPatchShopPayload(shop, patch, tags);
+    assert.deepEqual(changes, []);
+    assert.deepEqual(payload, {
+      name: shop.name, address: shop.address, category: shop.category, lat: shop.lat, lng: shop.lng,
+      tagIds: [tags[0].id], openedAt: shop.openedAt, closedAt: shop.closedAt,
+    });
+    const result = await patchShop(api, { shopId: shop.id, ...patch });
+    assert.deepEqual(result, { shopId: shop.id, updated: false, changes: [] });
+  }
+  assert.equal(puts, 0);
+  const empty = { nameKana: null, temporaryClosure: null, businessHours: null, openedAt: null };
+  assert.deepEqual(buildPatchShopPayload(baseShop, empty, tags), buildPatchShopPayload(baseShop, {}, tags));
+});
+
+test('clears require permission and use each PUT field’s clearing representation in a mixed patch', () => {
+  const shop = {
+    ...baseShop, openedAt: '2020-02-01', nameKana: 'そら', temporaryClosure: { startsOn: '2026-01-10' },
+    businessHours: { kind: 'irregular', days: [] },
+  };
+  const clears = { nameKana: null, googlePlaceId: null, openedAt: null, closedAt: null, temporaryClosure: null, businessHours: null, publicNote: null };
+  for (const field of Object.keys(clears)) {
+    assert.throws(() => buildPatchShopPayload(shop, { [field]: null }, tags), {
+      message: `Refusing to clear existing ${field} without allowOverwrite=true`,
+    });
+  }
+  const patch = { ...clears, replaceTagSlugs: [], replaceLinks: [], allowOverwrite: true };
+  const { payload, changes } = buildPatchShopPayload(shop, patch, tags);
+  assert.deepEqual(changes.map(({ field, after }) => [field, after]), [
+    ...Object.keys(clears).map((field) => [field, null]), ['tags', []], ['links', []],
+  ]);
+  assert.deepEqual(payload, {
+    name: shop.name, address: shop.address, category: shop.category, lat: shop.lat, lng: shop.lng,
+    nameKana: '', googlePlaceId: '', publicNote: '', temporaryClosure: {}, businessHours: {}, tagIds: [], links: [],
+  });
+});
+
+test('only closedAt, temporaryClosure and businessHours can replace existing scalar or structured values by default', () => {
+  const shop = { ...baseShop, temporaryClosure: { startsOn: '2026-01-10' }, businessHours: { kind: 'irregular', days: [] } };
+  const replacements = {
+    closedAt: '2026-09-01', temporaryClosure: { startsOn: '2026-02-01' },
+    businessHours: { kind: 'irregular', days: [], note: '不定休' },
+  };
+  const { changes, payload } = buildPatchShopPayload(shop, replacements, tags);
+  assert.deepEqual(changes, Object.entries(replacements).map(([field, after]) => ({ field, before: shop[field], after })));
+  for (const [field, value] of Object.entries(replacements)) assert.deepEqual(payload[field], value);
+  assert.throws(() => buildPatchShopPayload(shop, { name: '新店', nameKana: 'invalid', lat: 35 }, tags), {
+    message: 'Refusing to overwrite existing name without allowOverwrite=true',
+  });
 });
 
 test('buildAddShopPayload validates category tags and date ordering', () => {

@@ -107,7 +107,7 @@ const weekOf = ({ kind, days }) => JSON.stringify([kind, days]);
 export function holdReplacements({ patches, held }, catalog, today) {
   const kept = [];
   const heldNow = [...held];
-  for (const { patch, name, changes } of previewPatches(catalog, patches.map((p) => ({ ...p, allowOverwrite: true })))) {
+  for (const { patch, name, changes } of previewPatches(catalog, patches, { inspectReplacements: true })) {
     const { allowOverwrite: _, ...rest } = patch;
     for (const { field, before, after } of changes) {
       if (!(field in FIELD_OF_CHANGE) || before === null) continue;

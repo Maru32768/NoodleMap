@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { patchShop } from '../../../mcp/src/shop-patch.mjs';
 import { batchOf } from '../export-batch.mjs';
 import { previewPatches, writePatches } from './apply.mjs';
 import { envWithoutSecrets } from './child-env.mjs';
@@ -155,6 +156,57 @@ test('a preview refuses to replace a value without allowOverwrite', () => {
   const catalog = { shops: [shop(A)], tags: [] };
   assert.match(previewPatches(catalog, [{ shopId: A, name: '新' }])[0].error, /allowOverwrite/);
   assert.equal(previewPatches(catalog, [{ shopId: A, name: '新', allowOverwrite: true }])[0].changes[0].after, '新');
+});
+
+test('preview and execution report identical ordered changes from the same catalog', async () => {
+  const catalog = { shops: [shop(A, { openedAt: '2021-01-01', closedAt: '2026-12-10' })], tags: [] };
+  const patch = { shopId: A, nameKana: 'メンヤ', closedAt: '2026-11-11', businessHours: open('10:00', TODAY) };
+  const [preview] = previewPatches(catalog, [patch]);
+  const writes = [];
+  const result = await patchShop({
+    listShops: async () => catalog.shops,
+    listTags: async () => catalog.tags,
+    updateShop: async (id, payload) => writes.push({ id, payload }),
+  }, patch);
+  assert.equal(preview.error, null);
+  assert.deepEqual(result.changes, preview.changes);
+  assert.deepEqual(preview.changes.map((change) => change.field), ['nameKana', 'closedAt', 'businessHours']);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].payload.openedAt, '2021-01-01');
+  assert.equal(writes[0].payload.nameKana, 'めんや');
+});
+
+test('inspecting replacements keeps overwrite permission out of a later write against fresh values', async () => {
+  const patch = Object.freeze({ shopId: A, nameKana: 'めんや', openedAt: '2021-01-01' });
+  const catalog = { shops: [shop(A, { nameKana: 'めん' })], tags: [] };
+  const [preview] = previewPatches(catalog, [patch], { inspectReplacements: true });
+  assert.equal(preview.patch, patch);
+  assert.deepEqual(preview.changes.map((c) => c.field), ['nameKana', 'openedAt']);
+  assert.match(previewPatches(catalog, [{ ...patch, inspectReplacements: true }])[0].error, /allowOverwrite/);
+  const { patches, held } = holdReplacements({ patches: [patch], held: [] }, catalog, TODAY);
+  assert.deepEqual(held.map((h) => h.field), ['name_kana']);
+  assert.deepEqual(patches, [{ shopId: A, openedAt: '2021-01-01' }]);
+  assert.equal('allowOverwrite' in patch, false);
+
+  const latest = { shops: [shop(A, { openedAt: '2020-01-01' })], tags: [] };
+  let puts = 0;
+  const result = await writePatches({
+    listShops: async () => latest.shops,
+    listTags: async () => latest.tags,
+    updateShop: async () => { puts++; },
+  }, patches, async () => latest);
+  assert.equal(puts, 0);
+  assert.deepEqual(result.failed, [{ shopId: A, error: 'Refusing to overwrite existing openedAt without allowOverwrite=true' }]);
+});
+
+test('an existing closure may be replaced on its reopening day but not before or without a date', () => {
+  const patch = { shopId: A, temporaryClosure: { startsOn: '2026-12-28' } };
+  for (const [reopensOn, allowed] of [[null, false], [undefined, false], ['2026-12-18', false], [TODAY, true], ['2026-12-16', true]]) {
+    const catalog = { shops: [shop(A, { temporaryClosure: { startsOn: '2026-12-01', reopensOn } })], tags: [] };
+    const result = holdReplacements({ patches: [patch], held: [] }, catalog, TODAY);
+    assert.deepEqual(result.patches, allowed ? [patch] : []);
+    assert.deepEqual(result.held.map((h) => h.field), allowed ? [] : ['temporary_closure']);
+  }
 });
 
 test('chunks keep the open shops that were asked for', () => {
