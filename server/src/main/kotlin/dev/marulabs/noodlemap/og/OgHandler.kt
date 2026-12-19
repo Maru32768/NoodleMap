@@ -89,6 +89,7 @@ class OgHandler(
     /** HEAD never renders: it redirects to a stored image or answers with the headers a render would get. */
     suspend fun image(call: ApplicationCall, head: Boolean) {
         val preview = preview(call)
+        // An old hash (the shop changed since the page was shared) gets the current image.
         if (call.parameters["hash"] != preview.hash) return call.respondRedirect(preview.imagePath)
 
         val key = preview.storageKey

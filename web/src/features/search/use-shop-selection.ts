@@ -33,6 +33,7 @@ export function useShopSelection({
   zoom: number;
   handleMapViewChange: (view: MapView) => void;
 }) {
+  // The selected shop lives in `?shop=<id>` so the detail view is linkable.
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get(SHOP_PARAM);
   // setSearchParams changes identity with every URL change; a ref keeps the

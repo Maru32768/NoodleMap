@@ -15,7 +15,13 @@ private val NUMERIC_LABEL = Regex("^(0x[0-9a-f]*|[0-9]+)$", RegexOption.IGNORE_C
 private val HTTP_URL = Regex("^(?i:https?)://([^/?#]*)(.*)$", RegexOption.DOT_MATCHES_ALL)
 private const val FORBIDDEN_HOST_CHARS = " #%/:<>?@[\\]^|"
 
-// Keep URL acceptance in sync with the browser checks in web/src/features/shops/shop-links.ts.
+/**
+ * Accepts what browsers accept as an http(s) URL with a host (path, query and fragment are free text,
+ * IDN and underscore hosts are fine) but rejects other schemes, userinfo, ports other than ASCII 1..65535
+ * and numeric-looking hosts that are not a dotted-decimal IPv4 address.
+ * Mirrored by `isHttpUrl` in web/src/features/shops/shop-links.ts.
+ * shortcut: no IPv6 literal hosts; add them if a shop ever links to one.
+ */
 internal fun isHttpUrl(url: String): Boolean {
     if (url.any { it.isISOControl() }) return false
     val authority = HTTP_URL.matchEntire(url)?.groupValues?.get(1) ?: return false
@@ -36,6 +42,7 @@ internal fun isHttpUrl(url: String): Boolean {
 private fun isValidIpv4IfNumeric(host: String): Boolean {
     val labels = host.split('.').let { if (it.size > 1 && it.last().isEmpty()) it.dropLast(1) else it }
     if (!NUMERIC_LABEL.matches(labels.last())) return true
+    // shortcut: browsers also accept short (1.2) and hex/octal IPv4 forms; extend if a link ever needs one.
     return labels.size == 4 && labels.all { l -> l.length in 1..3 && l.all { it in '0'..'9' } && l.toInt() <= 255 }
 }
 

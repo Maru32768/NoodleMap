@@ -36,6 +36,7 @@ internal class CreateShopCommand(req: AddShopRequest) {
     val closedAt = ShopDate.encode(req.closedAt)
     val tagIds = req.tagIds
     val nameKana = normalizeNameKana(req.nameKana)
+    // Blank means "entered by hand": stored as NULL so any number of such shops fit the UNIQUE column.
     val googlePlaceId = req.googlePlaceId?.trim()?.ifEmpty { null }
     val links = normalizeLinks(req.links.orEmpty())
     val wishLevel = req.wishLevel?.let(::parseWishLevel)
