@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Tag } from "@/features/shops/api/use-shops.ts";
 import { SystemTagDef } from "@/features/shops/status.ts";
 import { Box } from "@chakra-ui/react";
+import { tagFitsCategory } from "./shop-tags.ts";
 
 export function getTagTextColor(color: string) {
   const hex = color.startsWith("#") ? color.slice(1) : color;
@@ -146,7 +147,7 @@ export function TagSelector({
 }) {
   const selected = new Set(selectedIds);
   const visibleTags = category
-    ? tags.filter((tag) => !tag.category || tag.category === category)
+    ? tags.filter((tag) => tagFitsCategory(tag, category))
     : tags;
 
   return (

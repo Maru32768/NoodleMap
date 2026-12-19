@@ -1,11 +1,6 @@
-import { FieldError, FormField } from "@/components/form-field.tsx";
 import { ModalDialog } from "@/components/modal-dialog.tsx";
-import { SegmentedPicker } from "@/components/segmented-picker.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
-import { useRevealFirstError } from "@/components/use-reveal-first-error.ts";
-import { CATEGORY_OPTIONS } from "@/features/categories/categories.ts";
-import { AddressGeocodeControl } from "@/features/map/address-geocode-control.tsx";
 import type { GeocodeCandidate } from "@/features/map/geocode.ts";
 import {
   GooglePlaceFinder,
@@ -18,35 +13,29 @@ import {
   useShops,
   useTags,
 } from "@/features/shops/api/use-shops.ts";
-import { BusinessHoursEditor } from "@/features/shops/business-hours-editor.tsx";
 import type { BusinessHours } from "@/features/shops/business-hours.ts";
+import { AddShopField } from "@/features/shops/shop-field-errors.ts";
+import { quietButtonProps } from "@/features/shops/shop-form-controls.tsx";
 import {
-  AddShopField,
-  clearShopFieldErrors,
-  SHOP_NAME_KANA_MAX_LENGTH,
-  ShopFieldErrors,
-  toShopFieldErrors,
-} from "@/features/shops/shop-field-errors.ts";
-import {
-  ShopLinkRow,
-  ShopLinksEditor,
-} from "@/features/shops/shop-links-editor.tsx";
+  ShopClassificationFields,
+  ShopHoursAndLinksFields,
+  ShopIdentityFields,
+} from "@/features/shops/shop-info-fields.tsx";
+import { ShopLinkRow } from "@/features/shops/shop-links-editor.tsx";
 import {
   findShopLinkProblem,
   savableShopLinks,
 } from "@/features/shops/shop-links.ts";
-import { TagSelector } from "@/features/shops/tag-chips.tsx";
-import { WishLevelSelect } from "@/features/shops/wish-level-select.tsx";
+import { tagFitsCategory } from "@/features/shops/shop-tags.ts";
+import { useShopFieldErrors } from "@/features/shops/use-shop-field-errors.ts";
 import { invalidRequestFieldErrors } from "@/utils/request.ts";
 import {
   SHOP_ADD_FAILED_TITLE,
-  shopFieldErrorMessage,
   shopLinkProblemMessage,
   toastApiError,
   toastError,
-  toastShopFieldErrors,
 } from "@/utils/toast.ts";
-import { Box, Input } from "@chakra-ui/react";
+import { Box } from "@chakra-ui/react";
 import { ComponentType, useCallback, useState } from "react";
 
 type AddDraft = Omit<AddShopCommand, "businessHours" | "links"> & {
@@ -87,66 +76,6 @@ interface AddModalProps {
   }>;
 }
 
-function FieldLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <Box
-      as="label"
-      display="block"
-      fontFamily="mono"
-      fontSize="10px"
-      letterSpacing="0.15em"
-      textTransform="uppercase"
-      color="nm.inkMuted"
-      mb="5px"
-    >
-      {children}
-    </Box>
-  );
-}
-
-function FormInput({
-  value,
-  onChange,
-  mono,
-  type,
-  step,
-  placeholder,
-  maxLength,
-}: {
-  value: string | number;
-  onChange: (v: string) => void;
-  mono?: boolean;
-  type?: string;
-  step?: number;
-  placeholder?: string;
-  maxLength?: number;
-}) {
-  return (
-    <Input
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      type={type}
-      step={step}
-      placeholder={placeholder}
-      maxLength={maxLength}
-      w="100%"
-      px="12px"
-      py="8px"
-      h="auto"
-      bg="nm.bg"
-      border="1px solid"
-      borderColor="nm.line"
-      borderRadius="nmMd"
-      fontSize="13px"
-      fontFamily={mono ? "mono" : "body"}
-      color="nm.ink"
-      _focus={{ borderColor: "nm.shu", bg: "white", boxShadow: "none" }}
-      // Field.Root marks the input invalid; the borderColor above would hide it.
-      _invalid={{ borderColor: "border.error" }}
-    />
-  );
-}
-
 export function AddModal({
   open,
   onClose,
@@ -170,22 +99,14 @@ export function AddModal({
   const { tags } = useTags();
   const { addShop } = useShops();
   const [saving, setSaving] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<ShopFieldErrors<AddShopField>>(
-    {},
-  );
 
-  const errorOf = (field: AddShopField) => {
-    const type = fieldErrors[field];
-    return type && shopFieldErrorMessage(field, type);
-  };
+  const { formRef, errorOf, clearErrors, resetErrors, showErrors } =
+    useShopFieldErrors({
+      fieldsWithInput: FIELDS_WITH_INPUT,
+      tagsAvailable: !!tags,
+      title: SHOP_ADD_FAILED_TITLE,
+    });
 
-  const { ref: formRef, reveal: revealFirstError } =
-    useRevealFirstError<HTMLDivElement>();
-
-  const clearErrors = (fields: readonly AddShopField[]) =>
-    setFieldErrors((errors) => clearShopFieldErrors(errors, fields));
-
-  // Editing a field clears its server-side error.
   const set = <K extends keyof AddDraft>(k: K, v: AddDraft[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
     clearErrors([k]);
@@ -196,7 +117,7 @@ export function AddModal({
     (category: AddDraft["category"]) => {
       const fitsCategory = (tagId: string) => {
         const tag = tags?.find((candidate) => candidate.id === tagId);
-        return !tag?.category || tag.category === category;
+        return tagFitsCategory(tag, category);
       };
       // Tags that do not fit stay chosen but hidden, so switching back keeps
       // them; saving drops them, and with them their error.
@@ -204,9 +125,9 @@ export function AddModal({
       const cleared: AddShopField[] = (draftTagIds ?? []).every(fitsCategory)
         ? ["category"]
         : ["category", "tagIds"];
-      setFieldErrors((errors) => clearShopFieldErrors(errors, cleared));
+      clearErrors(cleared);
     },
-    [tags, draftTagIds],
+    [tags, draftTagIds, clearErrors],
   );
 
   const handleSelectPlaceId = (res: PlaceSuggestion) => {
@@ -237,9 +158,6 @@ export function AddModal({
 
   const placeId = draft.googlePlaceId?.trim();
 
-  const hasInput = (field: AddShopField) =>
-    FIELDS_WITH_INPUT.includes(field) && (field !== "tagIds" || !!tags);
-
   const handleSave = async () => {
     const problem = findShopLinkProblem(draft.links);
     if (problem) {
@@ -247,7 +165,7 @@ export function AddModal({
       return;
     }
     const links = savableShopLinks(draft.links);
-    setFieldErrors({});
+    resetErrors();
     setSaving(true);
     try {
       // A blank Place ID (Places unavailable or a shop entered by hand) is sent as "", which
@@ -255,10 +173,9 @@ export function AddModal({
       const result = await addShop({
         ...draft,
         googlePlaceId: draft.googlePlaceId?.trim() ?? "",
-        // Tags hidden by the chosen カテゴリ.
         tagIds: draft.tagIds?.filter((tagId) => {
           const tag = tags?.find((candidate) => candidate.id === tagId);
-          return !tag?.category || tag.category === draft.category;
+          return tagFitsCategory(tag, draft.category);
         }),
         links: links.length > 0 ? links : undefined,
       });
@@ -268,15 +185,7 @@ export function AddModal({
           toastApiError(result.error, { fallbackTitle: SHOP_ADD_FAILED_TITLE });
           return;
         }
-        const shown = errors.filter((e) => hasInput(e.field));
-        if (shown.length > 0) {
-          setFieldErrors(toShopFieldErrors(shown));
-          revealFirstError();
-        }
-        toastShopFieldErrors(
-          SHOP_ADD_FAILED_TITLE,
-          errors.filter((e) => !hasInput(e.field)),
-        );
+        showErrors(errors);
         return;
       }
 
@@ -319,23 +228,7 @@ export function AddModal({
       }
       footer={
         <>
-          <Button
-            variant="plain"
-            px="14px"
-            py="9px"
-            h="auto"
-            minH="auto"
-            fontSize="13px"
-            fontWeight={500}
-            rounded="nmMd"
-            bg="nm.paper"
-            color="nm.inkMuted"
-            border="1px solid"
-            borderColor="nm.line"
-            _hover={{ borderColor: "nm.ink", color: "nm.ink" }}
-            disabled={saving}
-            onClick={onClose}
-          >
+          <Button {...quietButtonProps} disabled={saving} onClick={onClose}>
             キャンセル
           </Button>
           <Button
@@ -497,177 +390,28 @@ export function AddModal({
             )}
 
             <Box display="grid" gridTemplateColumns="1fr 1fr" gap="14px">
-              <FormField
-                gridColumn="span 2"
-                label={<FieldLabel>カテゴリ</FieldLabel>}
-                error={errorOf("category")}
-              >
-                <SegmentedPicker
-                  label="カテゴリ"
-                  options={CATEGORY_OPTIONS}
-                  value={draft.category}
-                  onChange={setCategory}
-                />
-              </FormField>
-
-              {tags && (
-                <FormField
-                  gridColumn="span 2"
-                  label={<FieldLabel>タグ</FieldLabel>}
-                  error={errorOf("tagIds")}
-                >
-                  <TagSelector
-                    tags={tags}
-                    selectedIds={draft.tagIds ?? []}
-                    category={draft.category}
-                    onChange={(ids) => set("tagIds", ids)}
-                  />
-                </FormField>
-              )}
-
-              <FormField
-                gridColumn="span 2"
-                label={<FieldLabel>気になる度</FieldLabel>}
-                error={errorOf("wishLevel")}
-              >
-                <WishLevelSelect
-                  value={draft.wishLevel ?? ""}
-                  onChange={(v) => set("wishLevel", v || undefined)}
-                />
-              </FormField>
-
-              <FormField
-                gridColumn="span 2"
-                label={
-                  <FieldLabel>
-                    店名{" "}
-                    <Box as="span" color="nm.shu">
-                      *
-                    </Box>
-                  </FieldLabel>
-                }
-                error={errorOf("name")}
-              >
-                <FormInput
-                  value={draft.name}
-                  onChange={(v) => set("name", v)}
-                />
-              </FormField>
-              <FormField
-                gridColumn="span 2"
-                label={<FieldLabel>読み（ひらがな）</FieldLabel>}
-                error={errorOf("nameKana")}
-              >
-                <FormInput
-                  value={draft.nameKana ?? ""}
-                  onChange={(v) => set("nameKana", v)}
-                  maxLength={SHOP_NAME_KANA_MAX_LENGTH}
-                />
-              </FormField>
-              <FormField
-                gridColumn="span 2"
-                label={<FieldLabel>住所</FieldLabel>}
-                error={errorOf("address")}
-              >
-                <FormInput
-                  value={draft.address}
-                  onChange={(v) => set("address", v)}
-                />
-                <AddressGeocodeControl
-                  address={draft.address}
-                  coordsKey={`${draft.lat},${draft.lng}`}
-                  onApply={handleGeocodeApply}
-                  canPickOnMap
-                />
-              </FormField>
-              <FormField
-                gridColumn="span 2"
-                label={<FieldLabel>Google Place ID</FieldLabel>}
-                error={errorOf("googlePlaceId")}
-              >
-                <FormInput
-                  value={draft.googlePlaceId ?? ""}
-                  onChange={(v) => set("googlePlaceId", v)}
-                  mono
-                  placeholder="ChIJ..."
-                />
-              </FormField>
-              <FormField
-                label={
-                  <FieldLabel>
-                    緯度{" "}
-                    <Box as="span" color="nm.shu">
-                      *
-                    </Box>
-                  </FieldLabel>
-                }
-                error={errorOf("lat")}
-              >
-                <FormInput
-                  value={draft.lat || ""}
-                  onChange={(v) => set("lat", parseFloat(v) || 0)}
-                  mono
-                  type="number"
-                  step={0.000001}
-                />
-              </FormField>
-              <FormField
-                label={
-                  <FieldLabel>
-                    経度{" "}
-                    <Box as="span" color="nm.shu">
-                      *
-                    </Box>
-                  </FieldLabel>
-                }
-                error={errorOf("lng")}
-              >
-                <FormInput
-                  value={draft.lng || ""}
-                  onChange={(v) => set("lng", parseFloat(v) || 0)}
-                  mono
-                  type="number"
-                  step={0.000001}
-                />
-              </FormField>
-              <FormField
-                label={<FieldLabel>開店日</FieldLabel>}
-                error={errorOf("openedAt")}
-              >
-                <FormInput
-                  value={draft.openedAt ?? ""}
-                  onChange={(v) => set("openedAt", v || undefined)}
-                  mono
-                  type="date"
-                />
-              </FormField>
-              <FormField
-                label={<FieldLabel>閉店日</FieldLabel>}
-                error={errorOf("closedAt")}
-              >
-                <FormInput
-                  value={draft.closedAt ?? ""}
-                  onChange={(v) => set("closedAt", v || undefined)}
-                  mono
-                  type="date"
-                />
-              </FormField>
-              <Box gridColumn="span 2">
-                <FieldLabel>営業時間</FieldLabel>
-                <BusinessHoursEditor
-                  value={draft.businessHours}
-                  onChange={(hours) => set("businessHours", hours)}
-                />
-                <FieldError error={errorOf("businessHours")} />
-              </Box>
-              <Box gridColumn="span 2">
-                <FieldLabel>リンク（公式サイト・SNS・予約）</FieldLabel>
-                <ShopLinksEditor
-                  links={draft.links}
-                  onChange={(links) => set("links", links)}
-                />
-                <FieldError error={errorOf("links")} />
-              </Box>
+              <ShopClassificationFields
+                category={draft.category}
+                tags={tags}
+                tagIds={draft.tagIds ?? []}
+                wishLevel={draft.wishLevel ?? ""}
+                setCategory={setCategory}
+                onTagsChange={(ids) => set("tagIds", ids)}
+                onWishLevelChange={(v) => set("wishLevel", v || undefined)}
+                errorOf={errorOf}
+              />
+              <ShopIdentityFields
+                draft={draft}
+                set={set}
+                errorOf={errorOf}
+                mode="add"
+                onGeocodeApply={handleGeocodeApply}
+              />
+              <ShopHoursAndLinksFields
+                draft={draft}
+                set={set}
+                errorOf={errorOf}
+              />
             </Box>
           </Box>
 
