@@ -7,7 +7,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Render deploys only commits whose checks all passed, so let master runs finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -23,11 +24,54 @@ jobs:
       - uses: jdx/mise-action@v3
         with:
           install_args: node
+      - uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-web-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: npm-web-
       - run: npm ci
       - run: npm run check
-      - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+
+  web-unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: jdx/mise-action@v3
+        with:
+          install_args: node
+      - uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-web-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: npm-web-
+      - run: npm ci
+      - run: npm test -- --shard=${{ matrix.shard }}/2
+
+  web-storybook:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: jdx/mise-action@v3
+        with:
+          install_args: node
+      - uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-web-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: npm-web-
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:storybook
       - run: npm run build-storybook
 
@@ -88,7 +132,13 @@ jobs:
             server/build/reports/tests/test
             server/build/reports/jacoco/test
 
+  # Each shard runs serially against its own server and database; --fully-parallel only
+  # lets the shards split a file, so they come out even.
   e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -100,16 +150,21 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v5
+      - uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-web-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: npm-web-
       - run: npm ci
         working-directory: web
       - run: npm ci
         working-directory: e2e
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps --only-shell chromium
         working-directory: e2e
-      - run: npm test
+      - run: npm test -- --fully-parallel --shard=${{ matrix.shard }}/3
         working-directory: e2e
       - if: failure()
         uses: actions/upload-artifact@v5
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: e2e/playwright-report
