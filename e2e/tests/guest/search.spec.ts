@@ -1,4 +1,5 @@
 import { expect, test, uid } from "../../support/fixtures.ts";
+import { pauseMapClock } from "../../support/map-clock.ts";
 
 test("guest searches, filters and opens a shop on the search page", async ({
   page,
@@ -305,6 +306,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
     lng: 139.700492,
   });
 
+  await page.clock.install();
   await page.goto("/search");
   const sidebar = page.getByRole("complementary");
   await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
@@ -422,11 +424,12 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   // (not locked out by MapLibre ScrollZoomHandler's 440 ms zooming state), and
   // a fine 2 px mouse drag tracks immediately without a 3 px touch dead-zone.
   const flickStartX = Math.round(box.x + box.width * 0.45);
+  const clock = await pauseMapClock(page);
   await page.mouse.move(flickStartX, mapY);
   await page.mouse.down();
   for (let i = 1; i <= 5; i++) {
     await page.mouse.move(flickStartX + i * 20, mapY);
-    await nextFrames(1);
+    await clock.frames(1);
   }
   const releaseLng = await page.evaluate(
     () =>
@@ -437,6 +440,8 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
       ).__pcTestMap.getCenter().lng,
   );
   await page.mouse.up();
+  await clock.settle();
+  await clock.resume();
   await expect
     .poll(async () => (await readSavedView())?.lng ?? releaseLng)
     .toBeLessThan(releaseLng - 0.0005);
