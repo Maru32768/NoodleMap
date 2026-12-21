@@ -126,7 +126,8 @@ test("collaboration records share photos and a reusable venue and can be detache
   await edit.getByRole("button", { name: `Remove ${a.name}`, exact: true }).click();
   await edit.getByRole("textbox", { name: "メモ（公開）" }).fill("Bから編集");
   await edit.getByRole("button", { name: "食べた記録を保存" }).click();
-  await expect(dialog.getByText("Bから編集")).toBeVisible();
+  // The list, not the dialog: the form stays open while it saves, and its memo field matches the text too.
+  await expect(dialog.getByRole("list", { name: "食べた記録" })).toContainText("Bから編集");
   expect(await api.listMealRecords(a.id)).toEqual([]);
   expect((await api.getShop(a.id)).coverPhotoUrl).toBeUndefined();
   const kept = (await api.listMealRecords(b.id)).find((mealRecord) => mealRecord.id === shared.id)!;

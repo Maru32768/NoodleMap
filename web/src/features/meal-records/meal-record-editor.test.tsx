@@ -1,6 +1,7 @@
 import { toaster } from "@/components/ui/toaster.tsx";
 import { ShopEditModal } from "@/features/shops/shop-edit-modal.tsx";
 import type { components } from "@/generated/api.ts";
+import { readyDialog } from "@/test/dialog.ts";
 import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
@@ -632,17 +633,16 @@ describe("MealRecordEditor", () => {
   it("deletes a meal record after confirmation", async () => {
     const { deleted } = renderMealRecords();
 
-    await userEvent.click(
-      await screen.findByRole("button", { name: "食べた記録を削除" }),
-    );
+    const remove = await screen.findByRole("button", {
+      name: "食べた記録を削除",
+    });
+    await readyDialog(remove);
+    await userEvent.click(remove);
     const message = await screen.findByText(
       "2026/9/30の食べた記録を削除しますか？紐づいているすべての店舗からこの記録が削除されます。この操作は取り消せません。",
     );
     await userEvent.click(
-      within(message.closest<HTMLElement>("[role=dialog]")!).getByRole(
-        "button",
-        { name: "削除" },
-      ),
+      within(await readyDialog(message)).getByRole("button", { name: "削除" }),
     );
 
     expect(
@@ -701,15 +701,14 @@ describe("MealRecordEditor", () => {
         HttpResponse.json({ type: "not_found" }, { status: 404 }),
     });
 
-    await userEvent.click(
-      await screen.findByRole("button", { name: "食べた記録を削除" }),
-    );
+    const remove = await screen.findByRole("button", {
+      name: "食べた記録を削除",
+    });
+    await readyDialog(remove);
+    await userEvent.click(remove);
     const message = await screen.findByText(/の食べた記録を削除しますか/);
     await userEvent.click(
-      within(message.closest<HTMLElement>("[role=dialog]")!).getByRole(
-        "button",
-        { name: "削除" },
-      ),
+      within(await readyDialog(message)).getByRole("button", { name: "削除" }),
     );
 
     expect(
@@ -751,9 +750,9 @@ describe("MealRecordEditor", () => {
     );
     await userEvent.keyboard("{Escape}");
 
-    expect(
+    await readyDialog(
       await screen.findByText("保存していない入力があります。破棄しますか？"),
-    ).toBeInTheDocument();
+    );
     expect(onClose).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "入力に戻る" }));
@@ -762,9 +761,9 @@ describe("MealRecordEditor", () => {
     ).toHaveValue("つけ麺");
 
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(
-      await screen.findByRole("button", { name: "破棄する" }),
-    );
+    const discard = await screen.findByRole("button", { name: "破棄する" });
+    await readyDialog(discard);
+    await userEvent.click(discard);
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -900,7 +899,9 @@ describe("MealRecordEditor", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "閉じる" }),
     );
-    await screen.findByText("保存していない入力があります。破棄しますか？");
+    await readyDialog(
+      await screen.findByText("保存していない入力があります。破棄しますか？"),
+    );
     expect(onClose).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "入力に戻る" }));
