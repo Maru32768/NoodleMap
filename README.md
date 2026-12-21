@@ -152,7 +152,7 @@ Applying changes requires valid Cloudflare/R2 credentials in the environment. `.
 
 ## Deployment Notes
 
-Render service configuration is defined in `render.yaml`.
+Render service configuration is defined in `render.yaml`. Render deploys a commit on `master` after all of its CI checks pass; if any check fails, that commit is not deployed.
 
 - Backend: Docker web service with a persistent disk for SQLite data.
 - Frontend: Render static site.

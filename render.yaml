@@ -8,7 +8,7 @@ services:
     branch: master
     region: oregon
     plan: starter
-    autoDeploy: true
+    autoDeployTrigger: checksPass
     healthCheckPath: /health
     pullRequestPreviewsEnabled: false
     disk:
@@ -61,7 +61,7 @@ services:
     buildCommand: npm run build
     staticPublishPath: build/client
     branch: master
-    autoDeploy: true
+    autoDeployTrigger: checksPass
     pullRequestPreviewsEnabled: false
     domains:
       - noodle-map.marulab.jp
