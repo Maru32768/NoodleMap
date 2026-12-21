@@ -63,6 +63,8 @@ const HERO_BG: Record<CategorySlug, string> = {
 const MotionPanel = chakra(motion.div);
 
 const SWIPE_DISMISS_PX = 140;
+// Speed alone must not dismiss a panel that hardly moved, such as after pulling left and back.
+const SWIPE_MIN_PX = 40;
 // How far ahead the release speed (px/s) carries the panel, so a flick needs less travel.
 const SWIPE_PROJECTION_S = 0.2;
 
@@ -119,9 +121,11 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
   const x = useMotionValue(0);
   // Not left to x: motion's own drag-end animation, settling late, makes x forget this one.
   const slideRef = useRef<AnimationPlaybackControls | null>(null);
-  // Another shop picked while the panel slides out must bring it back, not close it.
+  // Another shop picked during a swipe must bring the panel back, not close it.
+  const swipingShopRef = useRef(false);
   useEffect(
     () => () => {
+      swipingShopRef.current = false;
       slideRef.current?.stop();
       slideRef.current = null;
       x.jump(0);
@@ -131,6 +135,8 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
 
   const handleDragEnd = (_event: unknown, { offset, velocity }: PanInfo) => {
     const dismiss =
+      swipingShopRef.current &&
+      offset.x > SWIPE_MIN_PX &&
       offset.x + velocity.x * SWIPE_PROJECTION_S > SWIPE_DISMISS_PX;
     slideRef.current = animate(x, dismiss ? window.innerWidth : 0, {
       duration: 0.25,
@@ -177,6 +183,7 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
           slideRef.current === null &&
           isSwipeStart(event)
         ) {
+          swipingShopRef.current = true;
           dragControls.start(event);
         }
       }}

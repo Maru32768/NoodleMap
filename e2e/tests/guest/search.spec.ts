@@ -167,6 +167,19 @@ test("guest swipes the desktop detail panel away with the mouse", async ({
   expect(await panelLeft()).toBeCloseTo(restLeft, 0);
   await page.mouse.up();
 
+  // Pulling left and snapping back is fast to the right, but moved the panel nowhere.
+  await page.mouse.move(grab.x, grab.y);
+  await page.mouse.down();
+  await page.mouse.move(grab.x - 400, grab.y, { steps: 4 });
+  // The release speed covers the last 100 ms, so the pull must be older than that.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+  await page.mouse.move(grab.x, grab.y, { steps: 4 });
+  await page.mouse.up();
+  // Longer than the slide, which would close the panel at its end.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
+  await expect(page).toHaveURL(new RegExp(`\\?shop=${shop.id}$`));
+  expect(await panelLeft()).toBeCloseTo(restLeft, 0);
+
   // Dragging across text selects it instead.
   const text = (await heading.boundingBox())!;
   const textY = text.y + text.height / 2;
@@ -187,41 +200,66 @@ test("guest swipes the desktop detail panel away with the mouse", async ({
   await expect(page).toHaveURL(/\/search$/);
 });
 
-test("a shop picked while the swiped panel slides out stays open", async ({
-  page,
-  api,
-}) => {
-  const id = uid();
-  const swiped = await api.createShop({ name: `${id} 去る店` });
-  const picked = await api.createShop({ name: `${id} 来る店` });
-  await page.goto(`/search?shop=${swiped.id}`);
-  const panel = page
-    .locator("#root")
-    .getByRole("button", { name: "閉じる" })
-    .locator("..");
-  await expect(panel.getByRole("heading", { name: swiped.name })).toBeVisible();
-  const sidebar = page.getByRole("complementary");
-  await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
-  const card = sidebar.getByText(picked.name, { exact: true });
-  await expect(card).toBeVisible();
-  await panel.evaluate((el) =>
-    Promise.all(el.getAnimations().map((animation) => animation.finished)),
-  );
-  const { x, y } = (await panel.boundingBox())!;
+for (const moment of ["drag", "slide"] as const) {
+  test(`a shop picked during the ${moment} of a panel swipe stays open`, async ({
+    page,
+    api,
+  }) => {
+    const id = uid();
+    const swiped = await api.createShop({ name: `${id} 去る店` });
+    const picked = await api.createShop({ name: `${id} 来る店` });
+    await page.goto(`/search?shop=${swiped.id}`);
+    const panel = page
+      .locator("#root")
+      .getByRole("button", { name: "閉じる" })
+      .locator("..");
+    const pickedHeading = panel.getByRole("heading", { name: picked.name });
+    await expect(
+      panel.getByRole("heading", { name: swiped.name }),
+    ).toBeVisible();
+    const sidebar = page.getByRole("complementary");
+    await sidebar
+      .getByPlaceholder("店名・読み・エリア・タグで検索...")
+      .fill(id);
+    const card = sidebar.getByText(picked.name, { exact: true });
+    await expect(card).toBeVisible();
+    await panel.evaluate((el) =>
+      Promise.all(el.getAnimations().map((animation) => animation.finished)),
+    );
+    const { x, y } = (await panel.boundingBox())!;
 
-  await page.mouse.move(x + 100, y + 110);
-  await page.mouse.down();
-  await page.mouse.move(x + 320, y + 110, { steps: 10 });
-  await page.mouse.up();
-  // A real click would wait for the pointer to travel past the end of the slide.
-  await card.evaluate((el) => (el as HTMLElement).click());
+    await page.mouse.move(x + 100, y + 110);
+    await page.mouse.down();
+    await page.mouse.move(x + 320, y + 110, { steps: 10 });
+    if (moment === "drag") {
+      await card.evaluate((el) => (el as HTMLElement).click());
+      await expect(pickedHeading).toBeVisible();
+    } else {
+      // Picked inside the page: a round trip from here can outlast the slide.
+      const cardHandle = await card.elementHandle();
+      await panel.evaluate(
+        (el, { cardEl, slideFrom }) => {
+          const clickOnceSliding = () => {
+            if (el.getBoundingClientRect().x > slideFrom) {
+              (cardEl as HTMLElement).click();
+            } else {
+              requestAnimationFrame(clickOnceSliding);
+            }
+          };
+          clickOnceSliding();
+        },
+        { cardEl: cardHandle, slideFrom: x + 240 },
+      );
+    }
+    await page.mouse.up();
 
-  await expect(panel.getByRole("heading", { name: picked.name })).toBeVisible();
-  // Longer than the slide, which would close the panel at its end.
-  await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
-  await expect(page).toHaveURL(new RegExp(`\\?shop=${picked.id}$`));
-  expect((await panel.boundingBox())!.x).toBeCloseTo(x, 0);
-});
+    await expect(pickedHeading).toBeVisible();
+    // Longer than the slide, which would close the panel at its end.
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
+    await expect(page).toHaveURL(new RegExp(`\\?shop=${picked.id}$`));
+    expect((await panel.boundingBox())!.x).toBeCloseTo(x, 0);
+  });
+}
 
 test("guest drops an unknown shop id from the URL", async ({ page }) => {
   await page.goto("/search?shop=00000000-0000-4000-8000-000000000000");
