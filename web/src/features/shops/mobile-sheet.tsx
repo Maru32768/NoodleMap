@@ -484,6 +484,10 @@ export const MobileSheet = memo(function MobileSheet({
                   </Box>
                 )}
 
+                <Box mt="0.875rem" _empty={{ mt: "0" }}>
+                  <ShopLinkList links={shop.links} />
+                </Box>
+
                 <Box mt="0.875rem" fontSize="0.8125rem">
                   {[
                     {
@@ -533,10 +537,6 @@ export const MobileSheet = memo(function MobileSheet({
                       <Box color="nm.ink">{value}</Box>
                     </Box>
                   ))}
-                </Box>
-
-                <Box mt="0.75rem">
-                  <ShopLinkList links={shop.links} />
                 </Box>
 
                 {shop.eaten && (

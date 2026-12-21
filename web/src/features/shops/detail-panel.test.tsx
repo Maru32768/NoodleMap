@@ -165,6 +165,24 @@ describe("DetailPanel", () => {
     expect(links[0]).toHaveAttribute("rel", "noopener noreferrer");
   });
 
+  it("shows the shop links above the address", () => {
+    renderPanel(
+      makeShop({
+        address: "東京都中野区中野5-58-1",
+        links: [{ type: "twitter", url: "https://x.com/aoba" }],
+      }),
+    );
+
+    const link = screen.getByRole("link", { ...hidden, name: "Twitter" });
+    const address = screen.getByRole("link", {
+      ...hidden,
+      name: /東京都中野区/,
+    });
+    expect(
+      link.compareDocumentPosition(address) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("shows the お気に入り度 only for shops with eating records", () => {
     renderPanel(makeShop({ eaten: false, rate: 0 }));
 

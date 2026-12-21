@@ -23,8 +23,23 @@ import {
 } from "@/features/shops/status.ts";
 import { SystemTagChips, TagChips } from "@/features/shops/tag-chips.tsx";
 import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
-import { Box, Image } from "@chakra-ui/react";
-import { lazy, useEffect, useEffectEvent, useState } from "react";
+import { Box, chakra, Image } from "@chakra-ui/react";
+import {
+  animate,
+  motion,
+  useDragControls,
+  useMotionValue,
+  type AnimationPlaybackControls,
+  type PanInfo,
+} from "motion/react";
+import {
+  lazy,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 
 const LazyShopMealRecordHistory = lazy(() =>
   import("@/features/meal-records/shop-meal-record-history.tsx").then((m) => ({
@@ -44,6 +59,33 @@ const HERO_BG: Record<CategorySlug, string> = {
     "repeating-linear-gradient(45deg, transparent 0 14px, rgba(0,0,0,0.04) 14px 15px), linear-gradient(135deg, #d4946d, #8c4a2e)",
   udon: "repeating-linear-gradient(45deg, transparent 0 14px, rgba(0,0,0,0.04) 14px 15px), linear-gradient(135deg, #ddc99c, #8c7341)",
 };
+
+const MotionPanel = chakra(motion.div);
+
+const SWIPE_DISMISS_PX = 140;
+// How far ahead the release speed (px/s) carries the panel, so a flick needs less travel.
+const SWIPE_PROJECTION_S = 0.2;
+
+// Text stays selectable and controls stay clickable; the rest of the panel can be grabbed.
+function isSwipeStart(event: MouseEvent<HTMLElement>): boolean {
+  const { target, currentTarget, button, nativeEvent } = event;
+  if (
+    button !== 0 ||
+    !(target instanceof Element) ||
+    // React also bubbles events here from portals such as the photo lightbox.
+    !currentTarget.contains(target) ||
+    target.closest("a, button, input, select, textarea")
+  ) {
+    return false;
+  }
+  const onScrollbar =
+    target.scrollHeight > target.clientHeight &&
+    nativeEvent.offsetX >= target.clientWidth;
+  const hasText = [...target.childNodes].some(
+    (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+  );
+  return !onScrollbar && !hasText;
+}
 
 export interface DetailPanelProps {
   shop: Shop;
@@ -73,6 +115,35 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  const dragControls = useDragControls();
+  const x = useMotionValue(0);
+  // Not left to x: motion's own drag-end animation, settling late, makes x forget this one.
+  const slideRef = useRef<AnimationPlaybackControls | null>(null);
+  // Another shop picked while the panel slides out must bring it back, not close it.
+  useEffect(
+    () => () => {
+      slideRef.current?.stop();
+      slideRef.current = null;
+      x.jump(0);
+    },
+    [shop.id, x],
+  );
+
+  const handleDragEnd = (_event: unknown, { offset, velocity }: PanInfo) => {
+    const dismiss =
+      offset.x + velocity.x * SWIPE_PROJECTION_S > SWIPE_DISMISS_PX;
+    slideRef.current = animate(x, dismiss ? window.innerWidth : 0, {
+      duration: 0.25,
+      ease: "easeOut",
+      onComplete: () => {
+        slideRef.current = null;
+        if (dismiss) {
+          onClose();
+        }
+      },
+    });
+  };
+
   const [failedCoverUrl, setFailedCoverUrl] = useState<string>();
   const coverUrl =
     shop.coverPhotoUrl !== failedCoverUrl ? shop.coverPhotoUrl : undefined;
@@ -92,7 +163,30 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
   const copyNameProps = useLongPressCopy(shop.name);
 
   return (
-    <Box
+    <MotionPanel
+      drag="x"
+      dragControls={dragControls}
+      dragListener={false}
+      dragConstraints={{ left: 0 }}
+      dragElastic={0}
+      dragMomentum={false}
+      onDragEnd={handleDragEnd}
+      onPointerDown={(event) => {
+        if (
+          event.pointerType === "mouse" &&
+          slideRef.current === null &&
+          isSwipeStart(event)
+        ) {
+          dragControls.start(event);
+        }
+      }}
+      // Keeps the swipe from selecting text or starting a native image drag.
+      onMouseDown={(event) => {
+        if (isSwipeStart(event)) {
+          event.preventDefault();
+        }
+      }}
+      style={{ x }}
       position="absolute"
       top="0.875rem"
       right="0.875rem"
@@ -137,6 +231,8 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
         overflow="hidden"
         flexShrink={0}
         bg="nm.bgSoft"
+        cursor="grab"
+        _active={{ cursor: "grabbing" }}
       >
         <Box
           position="absolute"
@@ -310,6 +406,10 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
           </Box>
         )}
 
+        <Box mb="0.75rem" _empty={{ mb: "0" }}>
+          <ShopLinkList links={shop.links} />
+        </Box>
+
         <Box mb="1.375rem">
           {[
             {
@@ -364,8 +464,6 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
           ))}
         </Box>
 
-        <ShopLinkList links={shop.links} />
-
         {shop.eaten && (
           <Box mt="1.375rem">
             <LazyBoundary>
@@ -399,6 +497,6 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
           }
         />
       </Box>
-    </Box>
+    </MotionPanel>
   );
 }
