@@ -8,7 +8,7 @@ const focused = () =>
 /**
  * The dialog around `element` (or `element` itself), once it reacts to input.
  * zag starts tracking an open dialog in an animation frame after it renders.
- * Until then Escape does nothing, a dialog over another one inherits the body's
+ * Until then it misses Escape, a dialog over another one inherits the body's
  * `pointer-events: none`, and a dialog opened from it ends up `aria-hidden`.
  * A fixed number of frames can fall short on a loaded machine, so this waits
  * for the focus trap to move focus into the dialog.
