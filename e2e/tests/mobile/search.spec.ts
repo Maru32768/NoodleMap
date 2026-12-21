@@ -1,5 +1,5 @@
 import { expect, test, uid } from "../../support/fixtures.ts";
-import { pauseMapClock } from "../../support/map-clock.ts";
+import { exposeMap, pauseMapClock } from "../../support/map.ts";
 
 test("guest searches, filters and opens a shop from the mobile sheet", async ({
   page,
@@ -513,12 +513,10 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
   api,
 }, testInfo) => {
   const id = uid();
-  for (let i = 0; i < 15; i++) {
-    await api.createShop({
-      name: `${id} ピンチテスト店${i}`,
-      lat: 35.6895315,
-      lng: 139.69 + i * 0.002,
-    });
+  const pinLat = 35.6895315;
+  const pinLngs = Array.from({ length: 15 }, (_, i) => 139.69 + i * 0.002);
+  for (const [i, lng] of pinLngs.entries()) {
+    await api.createShop({ name: `${id} ピンチテスト店${i}`, lat: pinLat, lng });
   }
 
   await page.clock.install();
@@ -566,6 +564,7 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
     );
 
   await nextFrames(6);
+  await exposeMap(page);
   const clock = await pauseMapClock(page);
 
   const viewport = page.viewportSize()!;
@@ -613,6 +612,7 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
 
   // 2. Brisk 2x pinch-out (120 px -> 240 px, +1.0 direct zoom) around an East-of-center
   // focal point with a staggered two-finger lift coasts smoothly past +1.0 zoom.
+  // No frame passes until both fingers are up, so the map sees it all in one.
   const focalX = centerX + 60;
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
@@ -628,7 +628,6 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
       { x: focalX + 90, y: pinHitY, id: 2 },
     ],
   });
-  await clock.frames(1);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchMove",
     touchPoints: [
@@ -636,7 +635,6 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
       { x: focalX + 120, y: pinHitY, id: 2 },
     ],
   });
-  await clock.frames(1);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [{ x: focalX + 120, y: pinHitY, id: 2 }],
@@ -685,9 +683,26 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
     touchPoints: [],
   });
   await clock.frames(2);
+  const pinOnScreen = await page.evaluate(
+    ({ x, lat, lngs }) => {
+      const map = (window as unknown as Record<string, any>).__testMap;
+      const rect = map.getCanvas().getBoundingClientRect();
+      const [pin] = lngs
+        .map((lng) => map.project([lng, lat]))
+        .sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
+      const hit = map.queryRenderedFeatures([pin.x, pin.y - 18]);
+      return {
+        x: rect.left + pin.x,
+        y: rect.top + pin.y - 18,
+        onPin: hit.some((feature: any) => feature.properties.id),
+      };
+    },
+    { x: centerX, lat: pinLat, lngs: pinLngs },
+  );
+  expect(pinOnScreen.onPin).toBe(true);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
-    touchPoints: [{ x: centerX, y: pinBandY, id: 1 }],
+    touchPoints: [{ x: pinOnScreen.x, y: pinOnScreen.y, id: 1 }],
   });
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchEnd",

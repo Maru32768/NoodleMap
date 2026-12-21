@@ -10,7 +10,8 @@ const FRAME_MS = 16;
  */
 export async function pauseMapClock(page: Page) {
   const now = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(now + 1_000);
+  // Ahead of now, because the page's clock keeps running until it is paused.
+  await page.clock.pauseAt(now + 10_000);
 
   const frames = (count = 1) => page.clock.runFor(FRAME_MS * count);
   return {
@@ -25,4 +26,30 @@ export async function pauseMapClock(page: Page) {
     },
     resume: () => page.clock.resume(),
   };
+}
+
+/** Puts the page's MapLibre map, which the app does not expose, on `window.__testMap`. */
+export function exposeMap(page: Page) {
+  return page.evaluate(() => {
+    const el = document.querySelector(".nm-maplibre")!;
+    const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"))!;
+    let fiber = (el as unknown as Record<string, any>)[key];
+    while (fiber) {
+      let hook = fiber.memoizedState;
+      while (hook) {
+        const cur = hook.memoizedState?.current;
+        if (
+          cur &&
+          typeof cur.getZoom === "function" &&
+          typeof cur.project === "function"
+        ) {
+          (window as unknown as Record<string, any>).__testMap = cur;
+          return;
+        }
+        hook = hook.next;
+      }
+      fiber = fiber.return;
+    }
+    throw new Error("MapLibre map not found");
+  });
 }
