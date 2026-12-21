@@ -1,4 +1,5 @@
 import { expect, test, uid } from "../../support/fixtures.ts";
+import { exposeMap, pauseMapClock } from "../../support/map.ts";
 
 test("guest searches, filters and opens a shop on the search page", async ({
   page,
@@ -305,6 +306,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
     lng: 139.700492,
   });
 
+  await page.clock.install();
   await page.goto("/search");
   const sidebar = page.getByRole("complementary");
   await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
@@ -369,31 +371,17 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
 
   // 1. Mouse wheel notch zooms on the very next animation frame (without MapLibre's
   // 40 ms classification freeze) around an East-of-center cursor focal point.
-  const firstFrameZoomDelta = await page.evaluate(
-    async ({ x, y }) => {
-      const el = document.querySelector(".nm-maplibre")!;
-      const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"))!;
-      let fiber = (el as unknown as Record<string, any>)[key];
-      let map: any = null;
-      while (fiber && !map) {
-        let hook = fiber.memoizedState;
-        while (hook) {
-          const cur = hook.memoizedState?.current;
-          if (
-            cur &&
-            typeof cur.getZoom === "function" &&
-            typeof cur.project === "function"
-          ) {
-            map = cur;
-            break;
-          }
-          hook = hook.next;
-        }
-        fiber = fiber.return;
-      }
-      (window as unknown as Record<string, any>).__pcTestMap = map;
-
-      const z0 = map.getZoom() as number;
+  await exposeMap(page);
+  const clock = await pauseMapClock(page);
+  const readZoom = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as Record<string, any>).__testMap.getZoom() as number,
+    );
+  const zoomBeforeWheel = await readZoom();
+  await page.evaluate(
+    ({ x, y }) => {
+      const map = (window as unknown as Record<string, any>).__testMap;
       map.getCanvasContainer().dispatchEvent(
         new WheelEvent("wheel", {
           bubbles: true,
@@ -404,13 +392,15 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
           clientY: y,
         }),
       );
-      await new Promise<void>((r) => requestAnimationFrame(() => r()));
-      return (map.getZoom() as number) - z0;
     },
     { x: mapX, y: mapY },
   );
+  await clock.frames(1);
+  const firstFrameZoomDelta = (await readZoom()) - zoomBeforeWheel;
   expect(firstFrameZoomDelta).toBeGreaterThan(0.05);
 
+  // Long enough for the zoom to settle, short enough to flick within the 440 ms below.
+  await clock.frames(19);
   await expect
     .poll(async () => (await readSavedView())?.zoom ?? 13)
     .toBeGreaterThan(13.38);
@@ -426,24 +416,26 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   await page.mouse.down();
   for (let i = 1; i <= 5; i++) {
     await page.mouse.move(flickStartX + i * 20, mapY);
-    await nextFrames(1);
+    await clock.frames(1);
   }
   const releaseLng = await page.evaluate(
     () =>
       (
         window as unknown as {
-          __pcTestMap: { getCenter: () => { lng: number } };
+          __testMap: { getCenter: () => { lng: number } };
         }
-      ).__pcTestMap.getCenter().lng,
+      ).__testMap.getCenter().lng,
   );
   await page.mouse.up();
+  await clock.settle();
+  await clock.resume();
   await expect
     .poll(async () => (await readSavedView())?.lng ?? releaseLng)
     .toBeLessThan(releaseLng - 0.0005);
 
   const beforeFineDragLng = await page.evaluate(
     () =>
-      (window as unknown as Record<string, any>).__pcTestMap.getCenter()
+      (window as unknown as Record<string, any>).__testMap.getCenter()
         .lng as number,
   );
   await page.mouse.move(mapX, mapY);
@@ -451,7 +443,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   await page.mouse.move(mapX - 2, mapY);
   await nextFrames(2);
   const duringFineDragShiftPx = await page.evaluate((startLng) => {
-    const map = (window as unknown as Record<string, any>).__pcTestMap;
+    const map = (window as unknown as Record<string, any>).__testMap;
     const currentLat = map.getCenter().lat;
     return (
       map.project([startLng, currentLat]).x -
@@ -466,7 +458,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   // 3. Burst of 6 raw mousemove events within one animation frame runs at most
   // 1 queryRenderedFeatures hover check instead of 2 per event (12 total).
   const hoverResult = await page.evaluate(async () => {
-    const map = (window as unknown as Record<string, any>).__pcTestMap;
+    const map = (window as unknown as Record<string, any>).__testMap;
     const pinScreen = map.project([139.700492, 35.6895315]);
     const rect = map.getCanvas().getBoundingClientRect();
     let qrfCount = 0;
@@ -503,7 +495,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   // interrupting an animated programmatic move with wheel zoom does not swallow
   // the next manual drag's saved-view persistence.
   const pinClient = await page.evaluate(() => {
-    const map = (window as unknown as Record<string, any>).__pcTestMap;
+    const map = (window as unknown as Record<string, any>).__testMap;
     const p = map.project([139.700492, 35.6895315]);
     const rect = map.getCanvas().getBoundingClientRect();
     return { x: rect.left + p.x, y: rect.top + p.y - 18 };
@@ -518,7 +510,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   // interrupt it mid-flight with a wheel notch, and verify the next manual drag saves.
   await page.evaluate(
     ({ x, y }) => {
-      const map = (window as unknown as Record<string, any>).__pcTestMap;
+      const map = (window as unknown as Record<string, any>).__testMap;
       const el = document.querySelector(".nm-maplibre")!;
       const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"))!;
       let fiber = (el as unknown as Record<string, any>)[key];

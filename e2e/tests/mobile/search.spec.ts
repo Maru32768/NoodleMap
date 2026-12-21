@@ -1,4 +1,5 @@
 import { expect, test, uid } from "../../support/fixtures.ts";
+import { exposeMap, pauseMapClock } from "../../support/map.ts";
 
 test("guest searches, filters and opens a shop from the mobile sheet", async ({
   page,
@@ -341,6 +342,7 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
     });
   }
 
+  await page.clock.install();
   await page.goto("/search");
   const input = page
     .getByPlaceholder("店名・読み・エリア・タグで検索...")
@@ -386,25 +388,9 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
       count,
     );
 
-  const holdForMs = (ms: number) =>
-    page.evaluate(
-      (durationMs) =>
-        new Promise<void>((resolve) => {
-          const start = performance.now();
-          const tick = () => {
-            if (performance.now() - start >= durationMs) {
-              resolve();
-              return;
-            }
-            requestAnimationFrame(tick);
-          };
-          requestAnimationFrame(tick);
-        }),
-      ms,
-    );
-
   // Wait for pins to finish decoding and rendering on the WebGL canvas.
   await nextFrames(6);
+  const clock = await pauseMapClock(page);
 
   const viewport = page.viewportSize()!;
   const centerX = Math.round(viewport.width / 2);
@@ -428,11 +414,9 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
         type: "touchMove",
         touchPoints: [{ x, y: swipeY, id: 1 }],
       });
+      await clock.frames(1);
     }
-    if (holdBeforeReleaseMs > 0) {
-      await nextFrames(1);
-      await holdForMs(holdBeforeReleaseMs);
-    }
+    await clock.hold(holdBeforeReleaseMs);
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchEnd",
       touchPoints: [],
@@ -444,6 +428,7 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
   // 1. Drag 240 px left + stationary hold (>= 115 ms) stops dead with zero glide
   // (~0.0206 deg at zoom 13; an upper bound ensures no extra coasting occurred).
   await swipeHorizontal(330, 90, 150);
+  await clock.settle();
   await expect
     .poll(async () => ((await readSavedLng()) ?? startLng) - startLng)
     .toBeGreaterThan(0.015);
@@ -453,10 +438,9 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
 
   // 2. Same 240 px swipe released in motion coasts smoothly far past the 1:1 drag distance.
   await swipeHorizontal(330, 90, 0);
+  await clock.settle();
   await expect
-    .poll(async () => ((await readSavedLng()) ?? 0) - afterHoldLng, {
-      timeout: 5000,
-    })
+    .poll(async () => ((await readSavedLng()) ?? 0) - afterHoldLng)
     .toBeGreaterThan(heldDelta * 1.8);
   const afterFlickLng = (await readSavedLng())!;
   const fullFlickDelta = afterFlickLng - afterHoldLng;
@@ -464,7 +448,7 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
   // 3. Flick back Westward into the middle of the pin strip and tap on top of the pins
   // mid-glide: catches and stops early without opening a shop.
   await swipeHorizontal(90, 330, 0);
-  await nextFrames(2);
+  await clock.frames(2);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [{ x: centerX, y: pinHitY, id: 1 }],
@@ -488,12 +472,13 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
     type: "touchMove",
     touchPoints: [{ x: centerX, y: pinHitY + 60, id: 1 }],
   });
-  await nextFrames(1);
-  await holdForMs(150);
+  await clock.frames(1);
+  await clock.hold(150);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [],
   });
+  await clock.settle();
 
   await expect
     .poll(async () => (await readSavedView())?.lat ?? 0)
@@ -528,14 +513,13 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
   api,
 }, testInfo) => {
   const id = uid();
-  for (let i = 0; i < 15; i++) {
-    await api.createShop({
-      name: `${id} ピンチテスト店${i}`,
-      lat: 35.6895315,
-      lng: 139.69 + i * 0.002,
-    });
+  const pinLat = 35.6895315;
+  const pinLngs = Array.from({ length: 15 }, (_, i) => 139.69 + i * 0.002);
+  for (const [i, lng] of pinLngs.entries()) {
+    await api.createShop({ name: `${id} ピンチテスト店${i}`, lat: pinLat, lng });
   }
 
+  await page.clock.install();
   await page.goto("/search");
   const input = page
     .getByPlaceholder("店名・読み・エリア・タグで検索...")
@@ -579,24 +563,9 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
       count,
     );
 
-  const holdForMs = (ms: number) =>
-    page.evaluate(
-      (durationMs) =>
-        new Promise<void>((resolve) => {
-          const start = performance.now();
-          const tick = () => {
-            if (performance.now() - start >= durationMs) {
-              resolve();
-              return;
-            }
-            requestAnimationFrame(tick);
-          };
-          requestAnimationFrame(tick);
-        }),
-      ms,
-    );
-
   await nextFrames(6);
+  await exposeMap(page);
+  const clock = await pauseMapClock(page);
 
   const viewport = page.viewportSize()!;
   const centerX = Math.round(viewport.width / 2);
@@ -627,13 +596,14 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
       { x: centerX + 84, y: pinHitY + 8, id: 2 },
     ],
   });
-  await nextFrames(1);
-  await holdForMs(150);
+  await clock.frames(1);
+  await clock.hold(150);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [],
   });
 
+  await clock.settle();
   await expect
     .poll(async () => (await readSavedView())?.zoom ?? 13)
     .toBeGreaterThan(13.04);
@@ -642,42 +612,41 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
 
   // 2. Brisk 2x pinch-out (120 px -> 240 px, +1.0 direct zoom) around an East-of-center
   // focal point with a staggered two-finger lift coasts smoothly past +1.0 zoom.
-  // Pipeline CDP touch dispatches so software WebGL renders do not insert >115 ms holds.
+  // No frame passes until both fingers are up, so the map sees it all in one.
   const focalX = centerX + 60;
-  await Promise.all([
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [
-        { x: focalX - 60, y: pinHitY, id: 1 },
-        { x: focalX + 60, y: pinHitY, id: 2 },
-      ],
-    }),
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [
-        { x: focalX - 90, y: pinHitY, id: 1 },
-        { x: focalX + 90, y: pinHitY, id: 2 },
-      ],
-    }),
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [
-        { x: focalX - 120, y: pinHitY, id: 1 },
-        { x: focalX + 120, y: pinHitY, id: 2 },
-      ],
-    }),
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [{ x: focalX + 120, y: pinHitY, id: 2 }],
-    }),
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    }),
-  ]);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: focalX - 60, y: pinHitY, id: 1 },
+      { x: focalX + 60, y: pinHitY, id: 2 },
+    ],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: focalX - 90, y: pinHitY, id: 1 },
+      { x: focalX + 90, y: pinHitY, id: 2 },
+    ],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: focalX - 120, y: pinHitY, id: 1 },
+      { x: focalX + 120, y: pinHitY, id: 2 },
+    ],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [{ x: focalX + 120, y: pinHitY, id: 2 }],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
 
+  await clock.settle();
   await expect
-    .poll(async () => (await readSavedView())?.zoom ?? 0, { timeout: 5000 })
+    .poll(async () => (await readSavedView())?.zoom ?? 0)
     .toBeGreaterThan(afterFinePinch.zoom + 1.25);
   const afterFlickPinchOut = (await readSavedView())!;
   const fullPinchOutDelta = afterFlickPinchOut.zoom - afterFinePinch.zoom;
@@ -686,45 +655,61 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
   // 3. Brisk 0.5x pinch-in (260 px -> 130 px, -1.0 direct zoom) caught mid-glide
   // by tapping on the pin band stops zooming early without opening a shop.
   const pinBandY = pinHitY + 8;
-  await Promise.all([
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [
-        { x: centerX - 130, y: pinBandY, id: 1 },
-        { x: centerX + 130, y: pinBandY, id: 2 },
-      ],
-    }),
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [
-        { x: centerX - 95, y: pinBandY, id: 1 },
-        { x: centerX + 95, y: pinBandY, id: 2 },
-      ],
-    }),
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [
-        { x: centerX - 65, y: pinBandY, id: 1 },
-        { x: centerX + 65, y: pinBandY, id: 2 },
-      ],
-    }),
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    }),
-  ]);
-  await nextFrames(2);
-  await Promise.all([
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x: centerX, y: pinBandY, id: 1 }],
-    }),
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    }),
-  ]);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: centerX - 130, y: pinBandY, id: 1 },
+      { x: centerX + 130, y: pinBandY, id: 2 },
+    ],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: centerX - 95, y: pinBandY, id: 1 },
+      { x: centerX + 95, y: pinBandY, id: 2 },
+    ],
+  });
+  await clock.frames(1);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: centerX - 65, y: pinBandY, id: 1 },
+      { x: centerX + 65, y: pinBandY, id: 2 },
+    ],
+  });
+  await clock.frames(1);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await clock.frames(2);
+  const pinOnScreen = await page.evaluate(
+    ({ x, lat, lngs }) => {
+      const map = (window as unknown as Record<string, any>).__testMap;
+      const rect = map.getCanvas().getBoundingClientRect();
+      const [pin] = lngs
+        .map((lng) => map.project([lng, lat]))
+        .sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
+      const hit = map.queryRenderedFeatures([pin.x, pin.y - 18]);
+      return {
+        x: rect.left + pin.x,
+        y: rect.top + pin.y - 18,
+        onPin: hit.some((feature: any) => feature.properties.id),
+      };
+    },
+    { x: centerX, lat: pinLat, lngs: pinLngs },
+  );
+  expect(pinOnScreen.onPin).toBe(true);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: pinOnScreen.x, y: pinOnScreen.y, id: 1 }],
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
 
+  await clock.settle();
   await expect
     .poll(
       async () =>
@@ -754,31 +739,33 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
       { x: centerX + 85, y: pinBandY, id: 2 },
     ],
   });
-  await nextFrames(1);
+  await clock.frames(1);
   // Lift finger 2, keep finger 1 down, and pan 90 px Westward (moving finger right).
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [{ x: centerX + 85, y: pinBandY, id: 2 }],
   });
-  await nextFrames(1);
+  await clock.frames(1);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchMove",
     touchPoints: [{ x: centerX + 5, y: pinBandY, id: 1 }],
   });
-  await nextFrames(1);
-  await holdForMs(150);
+  await clock.frames(1);
+  await clock.hold(150);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [],
   });
 
+  await clock.settle();
   await expect
-    .poll(
-      async () =>
-        afterCaughtPinchIn.lng -
-        ((await readSavedView())?.lng ?? afterCaughtPinchIn.lng),
-    )
-    .toBeGreaterThan(0.0025);
+    .poll(async () => {
+      const view = await readSavedView();
+      if (!view) return 0;
+      const pxPerDegree = (512 * 2 ** view.zoom) / 360;
+      return (afterCaughtPinchIn.lng - view.lng) * pxPerDegree;
+    })
+    .toBeGreaterThan(80);
   const afterRemainingFingerPan = (await readSavedView())!;
   const heldRemainingFingerDeltaLng =
     afterCaughtPinchIn.lng - afterRemainingFingerPan.lng;
@@ -807,27 +794,28 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
       { x: centerX + 70, y: pinBandY, id: 2 },
     ],
   });
-  await nextFrames(1);
+  await clock.frames(1);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [{ x: centerX + 70, y: pinBandY, id: 2 }],
   });
-  await nextFrames(1);
-  await holdForMs(160);
-  await Promise.all([
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: centerX - 30, y: pinBandY, id: 1 }],
-    }),
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: centerX + 10, y: pinBandY, id: 1 }],
-    }),
-    cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    }),
-  ]);
+  await clock.frames(1);
+  await clock.hold(160);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: centerX - 30, y: pinBandY, id: 1 }],
+  });
+  await clock.frames(1);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: centerX + 10, y: pinBandY, id: 1 }],
+  });
+  await clock.frames(1);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await clock.settle();
   await expect
     .poll(
       async () =>
@@ -865,6 +853,7 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
     { x: centerX, y: pinBandY },
   );
 
+  await clock.settle();
   await expect
     .poll(async () => (await readSavedView())?.zoom ?? 0)
     .toBeGreaterThan(afterPostPinchPanGlide.zoom + 0.9);
