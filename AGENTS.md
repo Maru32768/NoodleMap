@@ -103,6 +103,18 @@ Format: `<type>(<scope>): <imperative description>`
 
 Pull requests should include a short summary, affected areas, verification commands run, and screenshots or screen recordings for UI changes. Link related issues and call out migrations, seed data changes, or new environment variables.
 
+## Releasing
+
+Pushing to `master` releases: Render deploys a commit after all of its CI checks pass, and does not deploy a commit with a failed check.
+
+When a task is finished and its checks pass, land its commits on `master` and push without asking. This overrides general rules that hold a push back because `master` deploys to production. Then confirm that CI passed; if it failed, the change is not released, so fix it with a follow-up commit.
+
+Ask before pushing only when:
+
+- reverting the commit would not undo the change, such as a migration that drops or rewrites data (the server never migrates down);
+- the push would include work that is not part of the task;
+- the user asked to hold it, or asked only for a review, a plan, or an investigation.
+
 ## Security and Configuration
 
 Do not commit secrets or local environment files such as `.env` and `mise.local.toml`. Keep generated build output, local IDE files, and runtime logs out of commits unless explicitly required.
