@@ -105,7 +105,7 @@ Pull requests should include a short summary, affected areas, verification comma
 
 ## Releasing
 
-Pushing to `master` releases: Render deploys a commit after all of its CI checks pass, and does not deploy a commit with a failed check.
+Pushing to `master` releases: Render deploys a commit after all of its CI checks pass, and does not deploy a commit with a failed check. Changes to `render.yaml` are different: Blueprint sync may apply them and redeploy without waiting for CI, so check both services after pushing one.
 
 When a task is finished and its checks pass, land its commits on `master` and push without asking. This overrides general rules that hold a push back because `master` deploys to production. Then confirm that CI passed; if it failed, the change is not released, so fix it with a follow-up commit.
 
