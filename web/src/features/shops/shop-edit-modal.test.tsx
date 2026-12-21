@@ -2,6 +2,7 @@ import { toaster } from "@/components/ui/toaster.tsx";
 import { Shop, Tag } from "@/features/shops/api/use-shops.ts";
 import { ShopEditModal } from "@/features/shops/shop-edit-modal.tsx";
 import type { components } from "@/generated/api.ts";
+import { readyDialog } from "@/test/dialog.ts";
 import { makeShop, makeTag } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
@@ -30,7 +31,7 @@ async function renderModal(deleteResponse: () => Response) {
   renderWithProviders(
     <ShopEditModal shop={shop} open onClose={onClose} onDeleted={onDeleted} />,
   );
-  await screen.findByRole("dialog");
+  await readyDialog(await screen.findByRole("dialog"));
   return { onClose, onDeleted };
 }
 
@@ -80,7 +81,7 @@ async function renderEditor(
     />
   );
   const { rerender } = renderWithProviders(modal(target));
-  await screen.findByRole("dialog");
+  await readyDialog(await screen.findByRole("dialog"));
   return {
     requests,
     rates,
@@ -105,7 +106,7 @@ async function confirmDelete() {
   const message = await screen.findByText(
     "「中華そば 青葉」を削除しますか？この操作は取り消せません。",
   );
-  const confirmDialog = message.closest<HTMLElement>("[role=dialog]")!;
+  const confirmDialog = await readyDialog(message);
   await userEvent.click(
     within(confirmDialog).getByRole("button", { name: "削除" }),
   );
@@ -944,7 +945,9 @@ describe("ShopEditModal closing", () => {
 
     await userEvent.type(screen.getByDisplayValue("麺屋"), "本店");
     await userEvent.keyboard("{Escape}");
-    await screen.findByText("保存していない入力があります。破棄しますか？");
+    await readyDialog(
+      await screen.findByText("保存していない入力があります。破棄しますか？"),
+    );
     expect(onClose).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "破棄する" }));

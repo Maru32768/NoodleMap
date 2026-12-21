@@ -1,6 +1,7 @@
 import { toaster } from "@/components/ui/toaster.tsx";
 import { ShopEditModal } from "@/features/shops/shop-edit-modal.tsx";
 import type { components } from "@/generated/api.ts";
+import { readyDialog } from "@/test/dialog.ts";
 import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
@@ -36,7 +37,7 @@ const mealRecord: MealRecord = {
 };
 
 // Renders the edit modal on 食べた記録 and records the API traffic.
-function renderMealRecords({
+async function renderMealRecords({
   target = shop,
   mealRecords = [mealRecord],
   saveResponse = (body: MealRecordInput) =>
@@ -137,6 +138,7 @@ function renderMealRecords({
       onDeleted={onDeleted}
     />,
   );
+  await readyDialog(await screen.findByRole("dialog"));
   return {
     onDeleted,
     representatives,
@@ -167,7 +169,7 @@ describe("MealRecordEditor", () => {
       id: "limited",
       menuItems: [{ name: "限定そば", isLimited: true }],
     };
-    const { representatives, fetched } = renderMealRecords({
+    const { representatives, fetched } = await renderMealRecords({
       mealRecords: [limited, mealRecord],
     });
     const list = await screen.findByRole("list", { name: "食べた記録" });
@@ -191,7 +193,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("retains the representative selection when the API rejects a reset", async () => {
-    renderMealRecords({
+    await renderMealRecords({
       target: { ...shop, representativeMealRecordId: mealRecord.id },
       representativeResponse: () =>
         HttpResponse.json({ type: "not_found" }, { status: 404 }),
@@ -205,7 +207,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("lists the shop's meal records with both notes", async () => {
-    renderMealRecords();
+    await renderMealRecords();
 
     const list = await screen.findByRole("list", { name: "食べた記録" });
     const entry = within(list).getByRole("listitem");
@@ -219,7 +221,7 @@ describe("MealRecordEditor", () => {
     // 2026-10-22 16:00 UTC is already 10/23 in Japan.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-22T16:00:00Z"));
-    const { posted, fetched } = renderMealRecords();
+    const { posted, fetched } = await renderMealRecords();
     await screen.findByRole("list", { name: "食べた記録" });
     const before = { ...fetched };
 
@@ -261,7 +263,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("rates the shop from a plain record of it unless unticked", async () => {
-    const { posted } = renderMealRecords({ mealRecords: [] });
+    const { posted } = await renderMealRecords({ mealRecords: [] });
     const reflect = () =>
       within(form()).getByRole("checkbox", {
         name: "店舗のお気に入り度にも反映",
@@ -293,7 +295,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("keeps rating the shop from the record whose rate it has", async () => {
-    const { put } = renderMealRecords({
+    const { put } = await renderMealRecords({
       target: { ...shop, rate: mealRecord.rate },
     });
 
@@ -312,7 +314,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("omits a cleared date and a blank rate (日付不明, 未設定)", async () => {
-    const { posted } = renderMealRecords({ mealRecords: [] });
+    const { posted } = await renderMealRecords({ mealRecords: [] });
 
     await userEvent.click(
       await screen.findByRole("button", { name: "食べた記録を追加" }),
@@ -326,7 +328,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("shows server field errors under their inputs and keeps the form open", async () => {
-    renderMealRecords({
+    await renderMealRecords({
       saveResponse: () =>
         HttpResponse.json(
           {
@@ -368,7 +370,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("toasts an error that belongs to no field", async () => {
-    renderMealRecords({
+    await renderMealRecords({
       saveResponse: () =>
         HttpResponse.json({ type: "internal_error" }, { status: 500 }),
     });
@@ -385,7 +387,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("edits a meal record starting from its values", async () => {
-    const { put } = renderMealRecords();
+    const { put } = await renderMealRecords();
 
     await userEvent.click(
       await screen.findByRole("button", { name: "食べた記録を編集" }),
@@ -408,7 +410,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("records several menu items in the order arranged, dropping blank rows", async () => {
-    const { posted } = renderMealRecords({ mealRecords: [] });
+    const { posted } = await renderMealRecords({ mealRecords: [] });
 
     await userEvent.click(
       await screen.findByRole("button", { name: "食べた記録を追加" }),
@@ -463,7 +465,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("blocks saving a menu price without a name", async () => {
-    const { posted } = renderMealRecords({ mealRecords: [] });
+    const { posted } = await renderMealRecords({ mealRecords: [] });
 
     await userEvent.click(
       await screen.findByRole("button", { name: "食べた記録を追加" }),
@@ -487,7 +489,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("blocks saving a 限定 menu item without a name", async () => {
-    const { posted } = renderMealRecords({ mealRecords: [] });
+    const { posted } = await renderMealRecords({ mealRecords: [] });
 
     await userEvent.click(
       await screen.findByRole("button", { name: "食べた記録を追加" }),
@@ -507,7 +509,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("does not count adding and removing a blank menu row as unsaved", async () => {
-    const { onClose } = renderMealRecords();
+    const { onClose } = await renderMealRecords();
 
     await userEvent.click(
       await screen.findByRole("button", { name: "食べた記録を編集" }),
@@ -540,7 +542,7 @@ describe("MealRecordEditor", () => {
         message: "menuItems[1].price",
       },
     ];
-    renderMealRecords({
+    await renderMealRecords({
       mealRecords: [],
       saveResponse: () =>
         HttpResponse.json(
@@ -577,7 +579,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("allows at most 10 menu items", async () => {
-    renderMealRecords({ mealRecords: [] });
+    await renderMealRecords({ mealRecords: [] });
 
     await userEvent.click(
       await screen.findByRole("button", { name: "食べた記録を追加" }),
@@ -595,7 +597,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("shows a server error on the menu items under the list", async () => {
-    renderMealRecords({
+    await renderMealRecords({
       mealRecords: [],
       saveResponse: () =>
         HttpResponse.json(
@@ -630,7 +632,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("deletes a meal record after confirmation", async () => {
-    const { deleted } = renderMealRecords();
+    const { deleted } = await renderMealRecords();
 
     await userEvent.click(
       await screen.findByRole("button", { name: "食べた記録を削除" }),
@@ -639,10 +641,7 @@ describe("MealRecordEditor", () => {
       "2026/9/30の食べた記録を削除しますか？紐づいているすべての店舗からこの記録が削除されます。この操作は取り消せません。",
     );
     await userEvent.click(
-      within(message.closest<HTMLElement>("[role=dialog]")!).getByRole(
-        "button",
-        { name: "削除" },
-      ),
+      within(await readyDialog(message)).getByRole("button", { name: "削除" }),
     );
 
     expect(
@@ -652,7 +651,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("blocks a non-integer or out-of-range price before saving", async () => {
-    const { posted } = renderMealRecords({ mealRecords: [] });
+    const { posted } = await renderMealRecords({ mealRecords: [] });
 
     await userEvent.click(
       await screen.findByRole("button", { name: "食べた記録を追加" }),
@@ -679,7 +678,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("closes the form and says so when the edited meal record was deleted elsewhere", async () => {
-    renderMealRecords({
+    await renderMealRecords({
       saveResponse: () =>
         HttpResponse.json({ type: "not_found" }, { status: 404 }),
     });
@@ -696,7 +695,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("says so when the meal record to delete was already deleted", async () => {
-    renderMealRecords({
+    await renderMealRecords({
       deleteResponse: () =>
         HttpResponse.json({ type: "not_found" }, { status: 404 }),
     });
@@ -706,10 +705,7 @@ describe("MealRecordEditor", () => {
     );
     const message = await screen.findByText(/の食べた記録を削除しますか/);
     await userEvent.click(
-      within(message.closest<HTMLElement>("[role=dialog]")!).getByRole(
-        "button",
-        { name: "削除" },
-      ),
+      within(await readyDialog(message)).getByRole("button", { name: "削除" }),
     );
 
     expect(
@@ -719,7 +715,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("keeps showing the cached meal records when a refetch fails", async () => {
-    const { failMealRecordsRefetch } = renderMealRecords();
+    const { failMealRecordsRefetch } = await renderMealRecords();
     await screen.findByRole("list", { name: "食べた記録" });
     failMealRecordsRefetch();
 
@@ -740,7 +736,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("asks before closing with an unsaved meal record draft", async () => {
-    const { onClose } = renderMealRecords();
+    const { onClose } = await renderMealRecords();
 
     await userEvent.click(
       await screen.findByRole("button", { name: "食べた記録を追加" }),
@@ -751,9 +747,9 @@ describe("MealRecordEditor", () => {
     );
     await userEvent.keyboard("{Escape}");
 
-    expect(
+    await readyDialog(
       await screen.findByText("保存していない入力があります。破棄しますか？"),
-    ).toBeInTheDocument();
+    );
     expect(onClose).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "入力に戻る" }));
@@ -762,14 +758,14 @@ describe("MealRecordEditor", () => {
     ).toHaveValue("つけ麺");
 
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(
-      await screen.findByRole("button", { name: "破棄する" }),
-    );
+    const discard = await screen.findByRole("button", { name: "破棄する" });
+    await readyDialog(discard);
+    await userEvent.click(discard);
     expect(onClose).toHaveBeenCalled();
   });
 
   it("closes the modal when adding finds the shop deleted elsewhere", async () => {
-    const { onClose, onDeleted } = renderMealRecords({
+    const { onClose, onDeleted } = await renderMealRecords({
       saveResponse: () =>
         HttpResponse.json({ type: "not_found" }, { status: 404 }),
     });
@@ -790,7 +786,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("blocks saving a number the browser could not parse", async () => {
-    const { posted } = renderMealRecords({ mealRecords: [] });
+    const { posted } = await renderMealRecords({ mealRecords: [] });
 
     await userEvent.click(
       await screen.findByRole("button", { name: "食べた記録を追加" }),
@@ -809,7 +805,7 @@ describe("MealRecordEditor", () => {
   it("locks closing the modal while a meal record save is in flight", async () => {
     let respond!: () => void;
     const responded = new Promise<void>((resolve) => (respond = resolve));
-    const { onClose, posted } = renderMealRecords({
+    const { onClose, posted } = await renderMealRecords({
       saveResponse: async (body) => {
         await responded;
         return HttpResponse.json({ id: "new", ...body });
@@ -832,7 +828,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("shows only 閉じる in the footer on 食べた記録, and neither tabs nor footer over a form", async () => {
-    const { onClose } = renderMealRecords();
+    const { onClose } = await renderMealRecords();
 
     const close = await screen.findByRole("button", { name: "閉じる" });
     expect(screen.queryByRole("button", { name: "保存" })).toBeNull();
@@ -863,7 +859,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("does not overwrite a rate a record reflected while the modal was open", async () => {
-    const { rates, shopSaves } = renderMealRecords({
+    const { rates, shopSaves } = await renderMealRecords({
       target: { ...shop, rate: 40 },
       mealRecords: [],
     });
@@ -890,7 +886,7 @@ describe("MealRecordEditor", () => {
   });
 
   it("asks when closing from 食べた記録 would lose edited shop info, and 入力に戻る returns to it", async () => {
-    const { onClose } = renderMealRecords();
+    const { onClose } = await renderMealRecords();
     await userEvent.click(
       await screen.findByRole("button", { name: "店舗情報" }),
     );
@@ -900,7 +896,9 @@ describe("MealRecordEditor", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "閉じる" }),
     );
-    await screen.findByText("保存していない入力があります。破棄しますか？");
+    await readyDialog(
+      await screen.findByText("保存していない入力があります。破棄しますか？"),
+    );
     expect(onClose).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: "入力に戻る" }));
