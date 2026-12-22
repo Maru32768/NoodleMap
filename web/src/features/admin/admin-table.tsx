@@ -263,7 +263,6 @@ export function AdminTable({
       property: "name",
       header: "店名",
       width: "auto",
-      headerProps: { minW: `${NAME_COLUMN_MIN_WIDTH}px` },
       render: (name, shop) => {
         const publicNote = needsCheck(shop) ? shop.publicNote : undefined;
         return (
@@ -286,22 +285,9 @@ export function AdminTable({
             showArrow
           >
             <Box>
-              <Box
-                overflow="hidden"
-                textOverflow="ellipsis"
-                whiteSpace="nowrap"
-              >
-                {name}
-              </Box>
+              <Box truncate>{name}</Box>
               {publicNote && (
-                <Box
-                  mt="4px"
-                  fontSize="11px"
-                  color="nm.inkMuted"
-                  overflow="hidden"
-                  textOverflow="ellipsis"
-                  whiteSpace="nowrap"
-                >
+                <Box mt="4px" fontSize="11px" color="nm.inkMuted" truncate>
                   {publicNote}
                 </Box>
               )}
