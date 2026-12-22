@@ -60,7 +60,8 @@ export default function AccountPage() {
 
   return (
     <Box
-      minH="100vh"
+      h="100%"
+      overflowY="auto"
       bg="nm.bg"
       px="16px"
       pt="32px"

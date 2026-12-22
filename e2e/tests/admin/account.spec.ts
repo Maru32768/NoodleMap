@@ -47,3 +47,28 @@ test("a user revokes their other sessions from マイページ", async ({ page, 
   await expect(page.getByRole("link", { name: "マイページ" })).toHaveCount(0);
   expect(await meStatus(token)).toBe(401);
 });
+
+test("マイページ scrolls when the session list exceeds the viewport", async ({ page, context }) => {
+  const email = `${uid()}@example.test`;
+  const token = seedSession(email);
+  for (let i = 0; i < 8; i++) {
+    seedSession(email);
+  }
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: BASE_URL, httpOnly: true, sameSite: "Lax" }]);
+  await page.setViewportSize({ width: 390, height: 600 });
+
+  await page.goto("/account");
+  const rows = page.getByRole("list", { name: "ログイン中の端末" }).getByRole("listitem");
+  await expect(rows).toHaveCount(9);
+
+  const privacyLink = page.getByRole("link", { name: "プライバシーポリシー" });
+  const before = await privacyLink.boundingBox();
+  expect(before).not.toBeNull();
+  expect(before!.y + before!.height).toBeGreaterThan(600);
+
+  await privacyLink.scrollIntoViewIfNeeded();
+  const after = await privacyLink.boundingBox();
+  expect(after).not.toBeNull();
+  expect(after!.y).toBeGreaterThanOrEqual(0);
+  expect(after!.y + after!.height).toBeLessThanOrEqual(600);
+});

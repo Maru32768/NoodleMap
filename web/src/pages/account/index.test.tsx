@@ -247,10 +247,7 @@ describe("AccountPage", () => {
       await screen.findByText("有効な一時APIトークンはありません"),
     ).toBeInTheDocument();
 
-    await userEvent.type(
-      screen.getByLabelText("トークン名"),
-      "claude-p用",
-    );
+    await userEvent.type(screen.getByLabelText("トークン名"), "claude-p用");
     await userEvent.click(
       screen.getByRole("button", { name: "発行(24時間有効)" }),
     );
@@ -272,5 +269,23 @@ describe("AccountPage", () => {
       await screen.findByText("有効な一時APIトークンはありません"),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("issued-api-token")).not.toBeInTheDocument();
+  });
+
+  it("renders inside a vertically scrollable page container", async () => {
+    renderWithProviders(
+      <CurrentUserProvider value={user}>
+        <MemoryRouter>
+          <AccountPage />
+        </MemoryRouter>
+      </CurrentUserProvider>,
+    );
+
+    const heading = await screen.findByRole("heading", { name: "マイページ" });
+    const pageRoot = heading.parentElement?.parentElement;
+    expect(pageRoot).not.toBeNull();
+    expect(pageRoot!).toHaveStyle({
+      height: "100%",
+      overflowY: "auto",
+    });
   });
 });
