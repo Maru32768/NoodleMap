@@ -91,9 +91,7 @@ describe("AdminTable", () => {
     );
 
     const table = screen.getByRole("table");
-    expect(Number.parseInt(table.style.minWidth, 10)).toBeGreaterThanOrEqual(
-      1000,
-    );
+    expect(table.style.minWidth).toBe("1075px");
 
     const nameText = screen.getByText(shop.name);
     await userEvent.hover(nameText);

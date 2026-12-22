@@ -61,14 +61,21 @@ test("マイページ scrolls when the session list exceeds the viewport", async
   const rows = page.getByRole("list", { name: "ログイン中の端末" }).getByRole("listitem");
   await expect(rows).toHaveCount(9);
 
+  const footer = page.getByRole("navigation", { name: "メインメニュー" });
+  const footerBox = await footer.boundingBox();
+  expect(footerBox).not.toBeNull();
+
   const privacyLink = page.getByRole("link", { name: "プライバシーポリシー" });
   const before = await privacyLink.boundingBox();
   expect(before).not.toBeNull();
-  expect(before!.y + before!.height).toBeGreaterThan(600);
+  expect(before!.y + before!.height).toBeGreaterThan(footerBox!.y);
 
-  await privacyLink.scrollIntoViewIfNeeded();
+  // Wheel input exercises user scrolling; scrollIntoViewIfNeeded can scroll overflow:hidden ancestors.
+  await page.mouse.move(195, 300);
+  await page.mouse.wheel(0, 3000);
+  await expect(privacyLink).toBeInViewport();
   const after = await privacyLink.boundingBox();
   expect(after).not.toBeNull();
   expect(after!.y).toBeGreaterThanOrEqual(0);
-  expect(after!.y + after!.height).toBeLessThanOrEqual(600);
+  expect(after!.y + after!.height).toBeLessThanOrEqual(footerBox!.y);
 });

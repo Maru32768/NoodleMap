@@ -272,7 +272,7 @@ export function AdminTable({
               publicNote ? (
                 <Box>
                   <Box>{name}</Box>
-                  <Box mt="2px" fontSize="11px" opacity={0.85}>
+                  <Box mt="2px" fontSize="11px" opacity={0.85} lineClamp={4}>
                     {publicNote}
                   </Box>
                 </Box>
