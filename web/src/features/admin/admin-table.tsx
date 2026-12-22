@@ -4,6 +4,7 @@ import {
   useSortableListTableHeader,
 } from "@/components/list-table.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { Tooltip } from "@/components/ui/tooltip.tsx";
 import { needsCheck } from "@/features/admin/meal-record-filter.ts";
 import { CategoryIcon } from "@/features/map/category-icon.tsx";
 import { favToHearts } from "@/features/search/utils.ts";
@@ -30,6 +31,27 @@ type AdminTableRow = Shop & {
   favoriteSort: number;
   closedSort: boolean;
 };
+
+const NAME_COLUMN_MIN_WIDTH = 200;
+const ADDRESS_COLUMN_PERCENT = 22;
+const FIXED_COLUMN_WIDTHS = {
+  category: 82,
+  tags: 180,
+  eaten: 96,
+  favorite: 120,
+  closed: 60,
+  actions: 100,
+} as const;
+const FIXED_COLUMNS_TOTAL_WIDTH = Object.values(FIXED_COLUMN_WIDTHS).reduce(
+  (sum, width) => sum + width,
+  0,
+);
+// With table-layout: fixed, an auto column's min-width is ignored unless the
+// table itself has enough minimum width to leave room after fixed and % columns.
+const TABLE_MIN_WIDTH = Math.ceil(
+  (FIXED_COLUMNS_TOTAL_WIDTH + NAME_COLUMN_MIN_WIDTH) /
+    (1 - ADDRESS_COLUMN_PERCENT / 100),
+);
 
 function MiniHearts({ rate }: { rate: number | undefined }) {
   const n = favToHearts(rate);
@@ -207,7 +229,7 @@ export function AdminTable({
     createSortableColumn({
       property: "categorySort",
       header: "カテゴリ",
-      width: "82px",
+      width: `${FIXED_COLUMN_WIDTHS.category}px`,
       render: (_categorySort, shop) => {
         const catLabel = shop.category === "udon" ? "うどん" : "ラーメン";
         const bg = shop.category === "udon" ? "nm.kincha" : "nm.shu";
@@ -241,21 +263,57 @@ export function AdminTable({
       property: "name",
       header: "店名",
       width: "auto",
-      render: (name, shop) => (
-        <>
-          {name}
-          {needsCheck(shop) && shop.publicNote && (
-            <Box mt="4px" fontSize="11px" color="nm.inkMuted">
-              {shop.publicNote}
+      headerProps: { minW: `${NAME_COLUMN_MIN_WIDTH}px` },
+      render: (name, shop) => {
+        const publicNote = needsCheck(shop) ? shop.publicNote : undefined;
+        return (
+          <Tooltip
+            content={
+              publicNote ? (
+                <Box>
+                  <Box>{name}</Box>
+                  <Box mt="2px" fontSize="11px" opacity={0.85}>
+                    {publicNote}
+                  </Box>
+                </Box>
+              ) : (
+                name
+              )
+            }
+            openDelay={200}
+            positioning={{ placement: "top-start" }}
+            portalled
+            showArrow
+          >
+            <Box>
+              <Box
+                overflow="hidden"
+                textOverflow="ellipsis"
+                whiteSpace="nowrap"
+              >
+                {name}
+              </Box>
+              {publicNote && (
+                <Box
+                  mt="4px"
+                  fontSize="11px"
+                  color="nm.inkMuted"
+                  overflow="hidden"
+                  textOverflow="ellipsis"
+                  whiteSpace="nowrap"
+                >
+                  {publicNote}
+                </Box>
+              )}
             </Box>
-          )}
-        </>
-      ),
+          </Tooltip>
+        );
+      },
     }),
     {
       property: undefined,
       header: "タグ",
-      width: "180px",
+      width: `${FIXED_COLUMN_WIDTHS.tags}px`,
       render: (shop) => (
         <Box display="flex" flexDirection="column" gap="4px">
           <SystemTagChips tags={shopDisplaySystemTags(shop)} size="xs" />
@@ -266,13 +324,13 @@ export function AdminTable({
     createSortableColumn({
       property: "address",
       header: "住所",
-      width: "22%",
+      width: `${ADDRESS_COLUMN_PERCENT}%`,
       render: (address) => <Box>{address}</Box>,
     }),
     createSortableColumn({
       property: "mealRecordCount",
       header: "食べた",
-      width: "96px",
+      width: `${FIXED_COLUMN_WIDTHS.eaten}px`,
       render: (mealRecordCount, shop) =>
         shop.eaten ? (
           <Box display="flex" alignItems="center" gap="4px">
@@ -290,19 +348,19 @@ export function AdminTable({
     createSortableColumn({
       property: "favoriteSort",
       header: "お気に入り度",
-      width: "120px",
+      width: `${FIXED_COLUMN_WIDTHS.favorite}px`,
       render: (_favoriteSort, shop) => <MiniHearts rate={shop.rate} />,
     }),
     createSortableColumn({
       property: "closedSort",
       header: "閉店",
-      width: "60px",
+      width: `${FIXED_COLUMN_WIDTHS.closed}px`,
       render: (closedSort) => <CheckDot on={closedSort} variant="closed" />,
     }),
     {
       property: undefined,
       header: "操作",
-      width: "100px",
+      width: `${FIXED_COLUMN_WIDTHS.actions}px`,
       render: (shop) => {
         const shopUrl = buildGoogleMapsUrl(shop);
         return (
@@ -385,6 +443,7 @@ export function AdminTable({
         virtuosoRef={tableRef}
         data={sortedData}
         columns={columns}
+        tableMinWidth={`${TABLE_MIN_WIDTH}px`}
         emptyMessage="該当する店舗がありません"
         getRowProps={getRowProps}
       />

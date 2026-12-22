@@ -68,4 +68,43 @@ describe("AdminTable", () => {
     await userEvent.click(nameHeader);
     expect(rowShopNames()).toEqual(["わたなべ", "あおば", "さとう"]);
   });
+
+  it("keeps a minimum width on the shop name column and shows a tooltip on hover", async () => {
+    const onSelect = vi.fn();
+    const onEdit = vi.fn();
+    const shop = makeShop({
+      name: "とても長い名前のラーメン店 東京本店",
+      publicNote: "春頃に移転予定",
+    });
+
+    renderWithProviders(
+      <VirtuosoMockContext.Provider
+        value={{ viewportHeight: 400, itemHeight: 40 }}
+      >
+        <AdminTable
+          shops={[shop]}
+          selectedId={null}
+          onSelect={onSelect}
+          onEdit={onEdit}
+        />
+      </VirtuosoMockContext.Provider>,
+    );
+
+    const table = screen.getByRole("table");
+    expect(Number.parseInt(table.style.minWidth, 10)).toBeGreaterThanOrEqual(
+      1000,
+    );
+
+    const nameText = screen.getByText(shop.name);
+    await userEvent.hover(nameText);
+
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent(shop.name);
+    expect(tooltip).toHaveTextContent("春頃に移転予定");
+
+    await userEvent.click(nameText);
+    expect(onSelect).toHaveBeenCalledWith(shop.id);
+    await userEvent.dblClick(nameText);
+    expect(onEdit).toHaveBeenCalledWith(shop.id);
+  });
 });

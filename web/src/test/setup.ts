@@ -47,6 +47,15 @@ window.matchMedia = (query: string) =>
     dispatchEvent: () => false,
   }) satisfies MediaQueryList;
 
+// jsdom has no ResizeObserver; Chakra Tooltip (via @floating-ui/dom) needs it.
+if (typeof globalThis.ResizeObserver === "undefined") {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
 // apiClient captures fetch/Request when its module is imported, which happens
 // before beforeAll hooks run, so interception has to start at setup time.
 server.listen({ onUnhandledFrame: "error" });

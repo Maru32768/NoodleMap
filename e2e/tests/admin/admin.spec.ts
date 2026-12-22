@@ -457,6 +457,41 @@ test("signed-in admin is redirected away from /login", async ({ page }) => {
   await expect(page).toHaveURL(/\/search$/);
 });
 
+test("admin table keeps a minimum width on the shop name column and shows a tooltip on hover", async ({
+  page,
+  api,
+}) => {
+  const id = uid();
+  const longName = `${id} とても長い名前の自家製麺ラーメン専門店 東京駅前総本店`;
+  await api.createShop({ name: longName });
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await openAdmin(page);
+  await page.getByPlaceholder("店名・読み・住所・タグで絞り込み...").filter({ visible: true }).fill(id);
+
+  const row = page.getByRole("row").filter({ hasText: longName });
+  await expect(row).toHaveCount(1);
+
+  const nameHeader = page.getByRole("columnheader", { name: "店名" });
+  const tagHeader = page.getByRole("columnheader", { name: "タグ" });
+  const nameHeaderBox = await nameHeader.boundingBox();
+  const tagHeaderBox = await tagHeader.boundingBox();
+  expect(nameHeaderBox).not.toBeNull();
+  expect(tagHeaderBox).not.toBeNull();
+  expect(nameHeaderBox!.width).toBeGreaterThanOrEqual(199);
+  expect(nameHeaderBox!.x + nameHeaderBox!.width).toBeLessThanOrEqual(tagHeaderBox!.x + 1);
+
+  const nameCell = row.getByRole("cell").nth(1);
+  const nameCellBox = await nameCell.boundingBox();
+  expect(nameCellBox).not.toBeNull();
+  expect(nameCellBox!.width).toBeGreaterThanOrEqual(199);
+
+  await nameCell.hover();
+  const tooltip = page.getByRole("tooltip");
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText(longName);
+});
+
 test.describe("logout", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 

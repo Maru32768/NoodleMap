@@ -27,11 +27,13 @@ type ListTableProps<T extends DataType> = {
   className?: string;
   emptyMessage?: React.ReactNode;
   getRowProps?: (item: T, index: number) => Table.RowProps;
+  tableMinWidth?: React.CSSProperties["minWidth"];
   virtuosoRef?: React.Ref<TableVirtuosoHandle>;
 };
 
 type ListTableContext = {
   getRowProps?: (item: DataType, index: number) => Table.RowProps;
+  tableMinWidth?: React.CSSProperties["minWidth"];
 };
 
 export type ListTableColumnProps<T extends DataType> =
@@ -69,6 +71,7 @@ export function ListTable<T extends DataType>({
   className,
   emptyMessage = "No data",
   getRowProps,
+  tableMinWidth,
   virtuosoRef,
 }: ListTableProps<T>) {
   const components = useMemo(
@@ -87,8 +90,9 @@ export function ListTable<T extends DataType>({
       getRowProps: getRowProps as
         | ((item: DataType, index: number) => Table.RowProps)
         | undefined,
+      tableMinWidth,
     }),
-    [getRowProps],
+    [getRowProps, tableMinWidth],
   );
 
   if (data.length === 0) {
@@ -118,6 +122,7 @@ export function ListTable<T extends DataType>({
       style={{
         height: "100%",
         width: "100%",
+        overflowX: "auto",
       }}
       components={components}
       context={context}
@@ -146,6 +151,7 @@ export function ListTable<T extends DataType>({
                   letterSpacing="0.15em"
                   textTransform="uppercase"
                   userSelect="none"
+                  whiteSpace="nowrap"
                   {...column.headerProps}
                 >
                   {column.header}
@@ -292,24 +298,26 @@ export function useSortableListTableHeader<T extends DataType>(
   return { sortedData, createSortableColumn };
 }
 
-const TableComponent = forwardRef<HTMLTableElement, TableProps>(
-  function TableComponent({ children, style }, ref) {
-    return (
-      <Table.Root
-        ref={ref}
-        style={{
-          tableLayout: "fixed",
-          borderCollapse: "separate",
-          borderSpacing: 0,
-          width: "100%",
-          ...style,
-        }}
-      >
-        {children}
-      </Table.Root>
-    );
-  },
-);
+const TableComponent = forwardRef<
+  HTMLTableElement,
+  TableProps & { context?: ListTableContext }
+>(function TableComponent({ children, style, context }, ref) {
+  return (
+    <Table.Root
+      ref={ref}
+      style={{
+        tableLayout: "fixed",
+        borderCollapse: "separate",
+        borderSpacing: 0,
+        width: "100%",
+        minWidth: context?.tableMinWidth,
+        ...style,
+      }}
+    >
+      {children}
+    </Table.Root>
+  );
+});
 
 function TableRowComponent({
   item,
