@@ -41,9 +41,14 @@ if (build.status !== 0) {
   process.exit(build.status ?? 1);
 }
 
-const server = spawn("java", ["-jar", resolve(buildDir, "libs/noodle-map-server-all.jar")], {
-  stdio: "inherit",
-});
+// Match Render Starter (512 MB) so OpenJDK on high-RAM hosts does not commit gigabytes of initial heap.
+const server = spawn(
+  "java",
+  ["-Xms64m", "-Xmx512m", "-jar", resolve(buildDir, "libs/noodle-map-server-all.jar")],
+  {
+    stdio: "inherit",
+  },
+);
 server.on("exit", (code) => process.exit(code ?? 1));
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => server.kill(signal));
