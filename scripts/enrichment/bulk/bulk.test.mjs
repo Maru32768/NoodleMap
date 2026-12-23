@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { validateResults } from '../../../.claude/skills/shop-research/scripts/validate-results.mjs';
 import { patchShop } from '../../../mcp/src/shop-patch.mjs';
-import { batchOf } from '../export-batch.mjs';
+import { batchOf, exportBatch } from '../export-batch.mjs';
 import { previewPatches, writePatches } from './apply.mjs';
 import { envWithoutSecrets } from './child-env.mjs';
 import { latestHeld, renameGroup } from './held-report.mjs';
 import { holdReplacements, planRegistration } from './register.mjs';
-import { chunkHealth } from './run-queue.mjs';
+import { readJsonl } from './run-folder.mjs';
+import { childEnvFor, chunkHealth } from './run-queue.mjs';
 import { splitShops } from './split-chunks.mjs';
 import { pickLane } from './weekly-limits.mjs';
 
@@ -250,4 +255,96 @@ test('a shop researched twice is reported with its latest value', () => {
     latestHeld([row('name', '旧'), row('tag', 'x'), row('tag', 'y'), row('name', '新')]).map((h) => h.value),
     ['新', 'x', 'y'],
   );
+});
+
+test('holdReplacements keeps only a same-schedule business hours confirmation that advances checkedOn', () => {
+  const baseHours = { ...open('11:00', '2026-11-01'), note: 'LO14:30' };
+  const catalog = { shops: [shop(A, { businessHours: baseHours })], tags: [] };
+
+  const newer = { shopId: A, businessHours: { ...baseHours, checkedOn: TODAY } };
+  assert.deepEqual(holdReplacements({ patches: [newer], held: [] }, catalog, TODAY), { patches: [newer], held: [] });
+
+  for (const candidate of [
+    { ...baseHours, note: '別メモ', checkedOn: TODAY },
+    { ...baseHours, note: undefined, checkedOn: TODAY },
+    { ...baseHours, checkedOn: '2026-10-31' },
+    { ...baseHours, checkedOn: '2026-11-01' },
+    { kind: 'weekly', days: baseHours.days, note: baseHours.note },
+  ]) {
+    const result = holdReplacements({ patches: [{ shopId: A, businessHours: candidate }], held: [] }, catalog, TODAY);
+    assert.deepEqual(result.patches, []);
+    assert.deepEqual(result.held.map((h) => [h.field, h.why, h.current]), [['business_hours', 'replaces_existing_value', baseHours]]);
+  }
+});
+
+test('planRegistration holds unknown noticeKind and unknown reviewReasons fail-closed', () => {
+  const unknownNotice = plan([notice('future_notice_kind'), proposal('tag', 'shio-ramen')]);
+  assert.deepEqual(unknownNotice.patches, []);
+  assert.deepEqual(unknownNotice.held.map((h) => [h.field, h.why]), [
+    ['tag', 'future_notice_kind'],
+    ['notice', 'future_notice_kind'],
+  ]);
+
+  const unknownReason = plan([proposal('tag', 'shio-ramen', { reviewReasons: ['future_reason'] })]);
+  assert.deepEqual(unknownReason.patches, []);
+  assert.deepEqual(unknownReason.held.map((h) => [h.field, h.why]), [['tag', 'future_reason']]);
+});
+
+test('validateResults output feeds directly into planRegistration and holdReplacements', () => {
+  const existing = shop(A, { businessHours: open('11:00', '2026-11-01') });
+  const batch = exportBatch({ shops: [existing], tags: [{ slug: 'shoyu', label: '醤油', category: 'ramen', sortOrder: 0 }] }, {
+    runId: 'bulk-pipeline',
+    fields: ['business_hours', 'tag'],
+  });
+  const rawResult = JSON.stringify({
+    shopId: A,
+    checks: { business_hours: 'found', tag: 'found' },
+    proposals: [
+      {
+        field: 'business_hours',
+        value: { kind: 'weekly', days: open('11:00', TODAY).days, note: null },
+        evidence: [{ url: 'https://shop.example/hours', sourceKind: 'official_site', observedAt: TODAY, note: '公式サイト確認' }],
+      },
+      {
+        field: 'tag',
+        value: 'shoyu',
+        evidence: [{ url: 'https://shop.example/menu', sourceKind: 'official_site', observedAt: TODAY, note: '醤油あり' }],
+      },
+    ],
+    notices: [],
+    tagCandidates: [],
+  });
+  const { accepted, rejected } = validateResults({ batch, readResult: () => rawResult, today: TODAY });
+  assert.deepEqual(rejected, []);
+  const planned = planRegistration(accepted, { names: new Map([[A, existing.name]]), today: TODAY });
+  const applied = holdReplacements(planned, { shops: [existing], tags: [] }, TODAY);
+  assert.deepEqual(applied.held, []);
+  assert.equal(applied.patches.length, 1);
+  assert.equal(applied.patches[0].businessHours.checkedOn, TODAY);
+  assert.deepEqual(applied.patches[0].addTagSlugs, ['shoyu']);
+});
+
+test('readJsonl throws when a required file is missing', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'noodlemap-jsonl-'));
+  try {
+    const missing = join(dir, 'accepted.jsonl');
+    assert.deepEqual(readJsonl(missing), []);
+    assert.throws(() => readJsonl(missing, { required: true }), /Missing/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('childEnvFor isolates per-step API keys and strips unrelated secrets', () => {
+  const env = {
+    PATH: '/bin',
+    BRAVE_SEARCH_API_KEY: 'brave',
+    BEARER_TOKEN: 'x-token',
+    NOODLEMAP_API_TOKEN: 'nm_secret',
+    ANTHROPIC_API_KEY: 'anthropic',
+  };
+  assert.deepEqual(childEnvFor('export-batch', env), { PATH: '/bin' });
+  assert.deepEqual(childEnvFor('validate-results', env), { PATH: '/bin' });
+  assert.deepEqual(childEnvFor('search-candidates', env), { PATH: '/bin', BRAVE_SEARCH_API_KEY: 'brave' });
+  assert.deepEqual(childEnvFor('fetch-x-profiles', env), { PATH: '/bin', BEARER_TOKEN: 'x-token' });
 });

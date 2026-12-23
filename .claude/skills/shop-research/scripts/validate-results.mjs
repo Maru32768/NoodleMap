@@ -16,13 +16,23 @@ export const CHECK_FIELDS = [
 ];
 
 const OUTCOMES = new Set(['found', 'no_evidence', 'error']);
-const NOTICE_KINDS = new Set([
+export const NOTICE_KINDS = new Set([
   'address_differs',
   'possibly_relocated',
   'possibly_closed',
   'closed_without_date',
   'multiple_candidates',
   'suspected_injection',
+]);
+export const REVIEW_REASONS = new Set([
+  'high_impact_field',
+  'replaces_existing_value',
+  'link_needs_review',
+  'estimated_date',
+  'estimated_reading',
+  'suspected_injection',
+  'identity_uncertain',
+  'source_unconfirmed',
 ]);
 const IDENTITY_NOTICES = new Set(['address_differs', 'possibly_relocated', 'multiple_candidates']);
 // Tabelog's terms forbid copying its information, so it identifies the shop and backs only the link to its own page.
@@ -51,6 +61,7 @@ const INDIVIDUAL_REVIEW_FIELDS = new Set(['name', 'closed_at', 'temporary_closur
 // A shop holds one value of these, so a second proposal would silently replace the first when applied.
 const SINGLE_VALUE_FIELDS = new Set(['name', 'name_kana', 'opened_at', 'closed_at', 'temporary_closure', 'business_hours']);
 // Mirrors server/src/main/kotlin/dev/marulabs/noodlemap/shops/BusinessHours.kt, which has the last word.
+// HOURS_NOTE_MAX is intentionally stricter (200 chars vs server's 500) to match shop-researcher.md guidance.
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const BUSINESS_DAYS = [...WEEKDAYS, 'holiday'];
 const PERIODS_MAX = 4;
@@ -362,7 +373,7 @@ function parseBusinessHours(raw) {
 }
 
 // The schedule without its 確認日, in the API's shape where an absent note is null.
-const scheduleOf = (hours) => hours && JSON.stringify([hours.kind, hours.days, hours.note ?? null]);
+export const scheduleOf = (hours) => hours && JSON.stringify([hours.kind, hours.days, hours.note ?? null]);
 
 // Shop dates are Japanese calendar dates, and a UTC date would call this morning's observation "future".
 export const todayInJapan = () => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);

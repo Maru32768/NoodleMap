@@ -262,3 +262,32 @@ test('filterShops filters by query, closedOnly, and missingField', () => {
   assert.equal(closed.totalMatched, 1);
   assert.equal(closed.shops[0].id, baseShop.id);
 });
+
+test('replaceTagSlugs compares tags as a set, and duplicate closedWeeks are rejected', () => {
+  const shopWithTwoTags = { ...baseShop, tags: [tags[0], tags[2]] };
+  const reversed = buildPatchShopPayload(
+    shopWithTwoTags,
+    { replaceTagSlugs: [tags[2].slug, tags[0].slug] },
+    tags,
+  );
+  assert.deepEqual(reversed.changes, []);
+
+  assert.throws(
+    () =>
+      buildPatchShopPayload(
+        baseShop,
+        {
+          businessHours: {
+            kind: 'weekly',
+            days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((day) => ({
+              day,
+              periods: [{ opensAt: '11:00', closesAt: '15:00' }],
+              ...(day === 'mon' ? { closedWeeks: [2, 2] } : {}),
+            })),
+          },
+        },
+        tags,
+      ),
+    /Invalid closedWeeks/,
+  );
+});

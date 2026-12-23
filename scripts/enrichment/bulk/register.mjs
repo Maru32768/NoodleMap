@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { todayInJapan } from '../../../.claude/skills/shop-research/scripts/validate-results.mjs';
+import { NOTICE_KINDS, REVIEW_REASONS, scheduleOf, todayInJapan } from '../../../.claude/skills/shop-research/scripts/validate-results.mjs';
 import { fetchCatalog } from '../export-batch.mjs';
 import { apiFromEnv, previewPatches, reportWrite, writePatches } from './apply.mjs';
 import { renameGroup } from './held-report.mjs';
@@ -27,8 +27,10 @@ export function planRegistration(rows, { hold = {}, names = new Map(), today }) 
   );
 
   const shopReason = (shopId) => {
-    const notice = (notices.get(shopId) ?? []).find((n) => HOLD_SHOP_NOTICES.has(n.noticeKind));
-    if (notice) return notice.noticeKind;
+    const notice = (notices.get(shopId) ?? []).find(
+      (n) => HOLD_SHOP_NOTICES.has(n.noticeKind) || !NOTICE_KINDS.has(n.noticeKind),
+    );
+    if (notice) return notice.noticeKind || 'unknown_notice_kind';
     // The researcher proposes a closure only for a move the shop itself announced.
     if (announcesMove(shopId) && !proposals.some((p) => p.shopId === shopId && p.field === 'temporary_closure')) return 'possibly_relocated';
     return listed(hold.shops, shopId) ? 'operator_hold' : null;
@@ -37,7 +39,11 @@ export function planRegistration(rows, { hold = {}, names = new Map(), today }) 
   const valueReason = ({ shopId, field, proposedValue: value, reviewReasons, evidence }) => {
     if (field === 'name') return 'name_change';
     if (field === 'closed_at') return 'closed_at';
-    for (const reason of ['replaces_existing_value', 'suspected_injection']) if (reviewReasons.includes(reason)) return reason;
+    for (const reason of reviewReasons) {
+      if (reason === 'replaces_existing_value' || reason === 'suspected_injection' || !REVIEW_REASONS.has(reason)) {
+        return reason || 'unknown_review_reason';
+      }
+    }
     if (field === 'business_hours') {
       const unsupported = value.kind === 'irregular' && !SAYS_IRREGULAR.test([value.note, ...evidence.map((e) => e.note)].join(' '));
       if (UNSURE_NOTE.test(value.note ?? '') || unsupported || listed(hold.hours, shopId)) return 'uncertain_hours';
@@ -97,12 +103,10 @@ const FIELD_OF_CHANGE = {
   temporaryClosure: 'temporary_closure',
   publicNote: 'notice',
 };
-const weekOf = ({ kind, days }) => JSON.stringify([kind, days]);
-
 /**
  * Moves every value that would replace one in production from the patches to the held items. patch_shop itself
- * replaces hours and closures without asking. Hours that only confirm the same week, and a closure that has ended,
- * are no loss.
+ * replaces hours and closures without asking. Hours that only confirm the same schedule with a newer 確認日,
+ * and a closure that has ended, are no loss.
  */
 export function holdReplacements({ patches, held }, catalog, today) {
   const kept = [];
@@ -111,7 +115,14 @@ export function holdReplacements({ patches, held }, catalog, today) {
     const { allowOverwrite: _, ...rest } = patch;
     for (const { field, before, after } of changes) {
       if (!(field in FIELD_OF_CHANGE) || before === null) continue;
-      if (field === 'businessHours' && weekOf(before) === weekOf(after)) continue;
+      if (
+        field === 'businessHours' &&
+        scheduleOf(before) === scheduleOf(after) &&
+        after.checkedOn &&
+        (!before.checkedOn || after.checkedOn > before.checkedOn)
+      ) {
+        continue;
+      }
       if (field === 'temporaryClosure' && before.reopensOn && before.reopensOn <= today) continue;
       delete rest[field];
       // The date in a note that an earlier, interrupted registration wrote.
@@ -135,7 +146,7 @@ async function main() {
     const holdFile = join(chunk, 'hold.json');
     if (!existsSync(holdFile)) throw new Error(`${holdFile} is missing: read what review.mjs prints first, then write {} or what to hold`);
     const today = todayInJapan();
-    const plan = planRegistration(readJsonl(join(chunk, 'validated', 'accepted.jsonl')), {
+    const plan = planRegistration(readJsonl(join(chunk, 'validated', 'accepted.jsonl'), { required: true }), {
       hold: JSON.parse(readFileSync(holdFile, 'utf8')),
       names: namesOf(chunk),
       today,

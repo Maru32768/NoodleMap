@@ -158,7 +158,10 @@ export function normalizeBusinessHours(raw) {
       if (row.day === 'holiday' || periods.length === 0) {
         throw new Error(`closedWeeks cannot be set on ${row.day} without periods`);
       }
-      if (closedWeeks.some((w) => !Number.isInteger(w) || w < 1 || w > 5)) {
+      if (
+        closedWeeks.some((w) => !Number.isInteger(w) || w < 1 || w > 5) ||
+        new Set(closedWeeks).size !== closedWeeks.length
+      ) {
         throw new Error(`Invalid closedWeeks on ${row.day}`);
       }
     }

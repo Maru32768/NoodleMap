@@ -77,7 +77,12 @@ export function planShopPatch(currentShop, patch, allTags, { inspectReplacements
     }
   } else if (patch.replaceTagSlugs !== undefined) {
     const next = resolveTagIds({ tagSlugs: patch.replaceTagSlugs }, allTags, category);
-    if (JSON.stringify(tagIds) !== JSON.stringify(next)) {
+    const currentTagSet = new Set(tagIds);
+    const nextTagSet = new Set(next);
+    const tagsDiffer =
+      currentTagSet.size !== nextTagSet.size ||
+      [...nextTagSet].some((id) => !currentTagSet.has(id));
+    if (tagsDiffer) {
       if (tagIds.length > 0 && !allowOverwrite) throw new Error('Refusing to replace existing tags without allowOverwrite=true');
       changes.push({ field: 'tags', before: tags.map((t) => t.slug), after: patch.replaceTagSlugs });
       values.tagIds = next;

@@ -1,15 +1,19 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const PRODUCTION_ORIGIN = process.env.NOODLEMAP_API_ORIGIN || 'https://noodle-map.marulabs.dev';
+export const apiOriginFor = (env = process.env) => env.NOODLEMAP_API_ORIGIN || 'https://noodle-map.marulabs.dev';
+export const PRODUCTION_ORIGIN = apiOriginFor();
 
-export const readJsonl = (path) =>
-  existsSync(path)
-    ? readFileSync(path, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => JSON.parse(line))
-    : [];
+export const readJsonl = (path, { required = false } = {}) => {
+  if (!existsSync(path)) {
+    if (required) throw new Error(`Missing ${path}`);
+    return [];
+  }
+  return readFileSync(path, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+};
 
 /** A run folder holds one numbered folder per chunk: <run>/001/ids.txt and what research adds to it. */
 export const chunksOf = (run) =>

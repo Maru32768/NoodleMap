@@ -4,9 +4,10 @@ import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { todayInJapan } from '../../../.claude/skills/shop-research/scripts/validate-results.mjs';
+import { envWithoutSecrets } from './child-env.mjs';
 import { researchWithClaude } from './claude-research.mjs';
 import { probeCodexIsolation, researchWithCodex } from './codex-research.mjs';
-import { chunksOf, idsOf, readJsonl } from './run-folder.mjs';
+import { chunksOf, idsOf, PRODUCTION_ORIGIN, readJsonl } from './run-folder.mjs';
 import { pickLane, weeklyUse } from './weekly-limits.mjs';
 
 const ENRICHMENT = fileURLToPath(new URL('../', import.meta.url));
@@ -23,20 +24,50 @@ export function chunkHealth(ids, accepted) {
   };
 }
 
-function node(script, args, { okStatuses = [0] } = {}) {
-  const { status } = spawnSync(process.execPath, [script, ...args], { stdio: 'inherit' });
+export function childEnvFor(step, env = process.env) {
+  const base = envWithoutSecrets(env);
+  if (step === 'search-candidates' && env.BRAVE_SEARCH_API_KEY) {
+    return { ...base, BRAVE_SEARCH_API_KEY: env.BRAVE_SEARCH_API_KEY };
+  }
+  if (step === 'fetch-x-profiles' && env.BEARER_TOKEN) {
+    return { ...base, BEARER_TOKEN: env.BEARER_TOKEN };
+  }
+  return base;
+}
+
+function node(script, args, { okStatuses = [0], env = envWithoutSecrets(process.env) } = {}) {
+  const { status } = spawnSync(process.execPath, [script, ...args], { stdio: 'inherit', env });
   if (!okStatuses.includes(status)) throw new Error(`${basename(script)} exited ${status}`);
+}
+
+function stripChunkArtifacts(chunk) {
+  const batchPath = join(chunk, 'batch.json');
+  if (existsSync(batchPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(batchPath, 'utf8'));
+      if (Array.isArray(parsed?.shops)) {
+        writeFileSync(batchPath, JSON.stringify({ shops: parsed.shops.map(({ id, name }) => ({ id, name })) }));
+      }
+    } catch {
+      // Leave an unreadable partial batch.json untouched so the research error stays primary.
+    }
+  }
+  rmSync(join(chunk, 'x-profiles'), { recursive: true, force: true });
 }
 
 async function researchChunk(chunk, lane, { chunkName, labScript }) {
   const batch = join(chunk, 'batch.json');
   rmSync(join(chunk, 'results'), { recursive: true, force: true });
-  node(join(ENRICHMENT, 'export-batch.mjs'), ['--out', batch, '--shop-ids', join(chunk, 'ids.txt'), '--run-id', `${chunkName}-${todayInJapan()}`]);
-  node(join(ENRICHMENT, 'search-candidates.mjs'), ['--batch', batch, '--out', batch]);
-  node(join(ENRICHMENT, 'fetch-x-profiles.mjs'), ['--batch', batch, '--out', join(chunk, 'x-profiles')]);
+  node(
+    join(ENRICHMENT, 'export-batch.mjs'),
+    ['--api', PRODUCTION_ORIGIN, '--out', batch, '--shop-ids', join(chunk, 'ids.txt'), '--run-id', `${chunkName}-${todayInJapan()}`],
+    { env: childEnvFor('export-batch') },
+  );
+  node(join(ENRICHMENT, 'search-candidates.mjs'), ['--batch', batch, '--out', batch], { env: childEnvFor('search-candidates') });
+  node(join(ENRICHMENT, 'fetch-x-profiles.mjs'), ['--batch', batch, '--out', join(chunk, 'x-profiles')], { env: childEnvFor('fetch-x-profiles') });
   if (lane === 'codex') await researchWithCodex(chunk);
   else await researchWithClaude(chunk, { labScript, instance: `research-${chunkName}` });
-  node(VALIDATOR, [batch, join(chunk, 'results'), join(chunk, 'validated')], { okStatuses: [0, 1] });
+  node(VALIDATOR, [batch, join(chunk, 'results'), join(chunk, 'validated')], { okStatuses: [0, 1], env: childEnvFor('validate-results') });
 }
 
 async function main() {
@@ -77,18 +108,19 @@ async function main() {
     }
     console.log(`== chunk ${number} on ${lane}, weekly use ${JSON.stringify(use)}`);
     const chunkName = `${basename(run).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${number}`;
-    await researchChunk(chunk, lane, { chunkName, labScript: values.lab && resolve(values.lab) });
-
-    const health = chunkHealth(idsOf(chunk), readJsonl(join(chunk, 'validated', 'accepted.jsonl')));
-    console.log(`chunk ${number}: researched=${health.researched} recheck=${health.recheck.length}`);
-    if (!health.healthy && !values['accept-unhealthy']) {
-      throw new Error(`chunk ${number} has too few usable results. Look at the environment; if the shops themselves are the cause, go on with --accept-unhealthy`);
-    }
-    if (health.recheck.length) appendFileSync(join(run, 'recheck.txt'), `${health.recheck.join('\n')}\n`);
     // Candidates and profiles may be kept only as long as the research needs them; review needs the names.
-    const { shops } = JSON.parse(readFileSync(join(chunk, 'batch.json'), 'utf8'));
-    writeFileSync(join(chunk, 'batch.json'), JSON.stringify({ shops: shops.map(({ id, name }) => ({ id, name })) }));
-    rmSync(join(chunk, 'x-profiles'), { recursive: true, force: true });
+    try {
+      await researchChunk(chunk, lane, { chunkName, labScript: values.lab && resolve(values.lab) });
+
+      const health = chunkHealth(idsOf(chunk), readJsonl(join(chunk, 'validated', 'accepted.jsonl'), { required: true }));
+      console.log(`chunk ${number}: researched=${health.researched} recheck=${health.recheck.length}`);
+      if (!health.healthy && !values['accept-unhealthy']) {
+        throw new Error(`chunk ${number} has too few usable results. Look at the environment; if the shops themselves are the cause, go on with --accept-unhealthy`);
+      }
+      if (health.recheck.length) appendFileSync(join(run, 'recheck.txt'), `${health.recheck.join('\n')}\n`);
+    } finally {
+      stripChunkArtifacts(chunk);
+    }
     writeFileSync(join(chunk, 'DONE'), '');
   }
   console.log('every chunk is researched');
