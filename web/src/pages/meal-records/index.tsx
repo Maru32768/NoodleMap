@@ -1,4 +1,5 @@
 import { LazyBoundary } from "@/components/chunk-error-boundary.tsx";
+import { ScrollPage } from "@/components/layout/scroll-page.tsx";
 import {
   SegmentedOption,
   SegmentedPicker,
@@ -63,7 +64,6 @@ export default function MealRecordsPage() {
   const { shops } = useShops();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
-  const [scrollParent, setScrollParent] = useState<HTMLElement | null>(null);
   const isPc = useIsPc();
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -211,100 +211,106 @@ export default function MealRecordsPage() {
   );
 
   return (
-    <Box ref={setScrollParent} h="100%" overflowY="auto" bg="nm.bg">
-      <Box
-        maxW="1280px"
-        mx="auto"
-        p={{ base: "20px", md: "40px" }}
-        pb={{ base: "calc(20px + var(--nm-footer-h))", md: "40px" }}
-      >
-        <BackToMapLink />
-        <Box
-          display="flex"
-          alignItems="center"
-          justifyContent="space-between"
-          gap="12px"
-          mt="24px"
-          mb="16px"
-        >
-          <Box display="flex" alignItems="baseline" gap="12px">
-            <Box as="h1" fontSize="24px" fontWeight={700}>
-              食べた記録
-            </Box>
-            {data && visible && (
-              <Box
-                role="status"
-                fontFamily="mono"
-                fontSize="13px"
-                color="nm.inkMuted"
-              >
-                {visible.length === data.length
-                  ? `${data.length}件`
-                  : `${visible.length}件 / 全${data.length}件`}
-              </Box>
-            )}
-          </Box>
-          {isAdmin && (
-            <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
-              食べた記録を追加
-            </Button>
-          )}
-        </Box>
-        {isPc ? (
-          <Box display="flex" gap="12px" flexWrap="wrap" mb="24px">
-            {filterControls}
-          </Box>
-        ) : (
+    <>
+      <ScrollPage size="wide">
+        {(scrollParent) => (
           <>
-            <Button
-              variant="outline"
-              size="sm"
-              mb="12px"
-              onClick={() => setFiltersOpen(true)}
+            <BackToMapLink />
+            <Box
+              display="flex"
+              alignItems="center"
+              justifyContent="space-between"
+              gap="12px"
+              mt="24px"
+              mb="16px"
             >
-              <LuListFilter aria-hidden="true" />
-              絞り込み{activeFilterCount > 0 && `（${activeFilterCount}）`}
-            </Button>
-            <DrawerRoot
-              open={filtersOpen}
-              onOpenChange={(details) => setFiltersOpen(details.open)}
-              placement="bottom"
-              lazyMount
-              unmountOnExit
-            >
-              <DrawerBackdrop />
-              <DrawerContent borderTopRadius="nmLg">
-                <DrawerHeader>
-                  <DrawerTitle>絞り込み</DrawerTitle>
-                </DrawerHeader>
-                <DrawerCloseTrigger />
-                <DrawerBody
-                  display="flex"
-                  flexDirection="column"
-                  alignItems="flex-start"
-                  gap="16px"
-                  pb="calc(24px + env(safe-area-inset-bottom))"
+              <Box display="flex" alignItems="baseline" gap="12px">
+                <Box as="h1" fontSize="24px" fontWeight={700}>
+                  食べた記録
+                </Box>
+                {data && visible && (
+                  <Box
+                    role="status"
+                    fontFamily="mono"
+                    fontSize="13px"
+                    color="nm.inkMuted"
+                  >
+                    {visible.length === data.length
+                      ? `${data.length}件`
+                      : `${visible.length}件 / 全${data.length}件`}
+                  </Box>
+                )}
+              </Box>
+              {isAdmin && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setAdding(true)}
                 >
-                  {filterControls}
-                </DrawerBody>
-              </DrawerContent>
-            </DrawerRoot>
+                  食べた記録を追加
+                </Button>
+              )}
+            </Box>
+            {isPc ? (
+              <Box display="flex" gap="12px" flexWrap="wrap" mb="24px">
+                {filterControls}
+              </Box>
+            ) : (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  mb="12px"
+                  onClick={() => setFiltersOpen(true)}
+                >
+                  <LuListFilter aria-hidden="true" />
+                  絞り込み{activeFilterCount > 0 && `（${activeFilterCount}）`}
+                </Button>
+                <DrawerRoot
+                  open={filtersOpen}
+                  onOpenChange={(details) => setFiltersOpen(details.open)}
+                  placement="bottom"
+                  lazyMount
+                  unmountOnExit
+                >
+                  <DrawerBackdrop />
+                  <DrawerContent borderTopRadius="nmLg">
+                    <DrawerHeader>
+                      <DrawerTitle>絞り込み</DrawerTitle>
+                    </DrawerHeader>
+                    <DrawerCloseTrigger />
+                    <DrawerBody
+                      display="flex"
+                      flexDirection="column"
+                      alignItems="flex-start"
+                      gap="16px"
+                      pb="calc(24px + env(safe-area-inset-bottom))"
+                    >
+                      {filterControls}
+                    </DrawerBody>
+                  </DrawerContent>
+                </DrawerRoot>
+              </>
+            )}
+            <MealRecordsLoadState
+              mealRecords={visible}
+              error={error}
+              isValidating={isValidating}
+              onRetry={() => mutate()}
+              emptyMessage={
+                data?.length ? "条件に合う食べた記録がありません" : undefined
+              }
+            >
+              {(records) => (
+                <MealRecordGrid
+                  mealRecords={records}
+                  scrollParent={scrollParent}
+                />
+              )}
+            </MealRecordsLoadState>
           </>
         )}
-        <MealRecordsLoadState
-          mealRecords={visible}
-          error={error}
-          isValidating={isValidating}
-          onRetry={() => mutate()}
-          emptyMessage={
-            data?.length ? "条件に合う食べた記録がありません" : undefined
-          }
-        >
-          {(records) => (
-            <MealRecordGrid mealRecords={records} scrollParent={scrollParent} />
-          )}
-        </MealRecordsLoadState>
-      </Box>
+      </ScrollPage>
       {isAdmin && addDialogMounted && (
         <LazyBoundary>
           <LazyAddMealRecordDialog
@@ -313,6 +319,6 @@ export default function MealRecordsPage() {
           />
         </LazyBoundary>
       )}
-    </Box>
+    </>
   );
 }

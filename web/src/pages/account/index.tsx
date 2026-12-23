@@ -1,3 +1,4 @@
+import { ScrollPage } from "@/components/layout/scroll-page.tsx";
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { Loading } from "@/components/loading.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
@@ -59,22 +60,15 @@ export default function AccountPage() {
   };
 
   return (
-    <Box
-      h="100%"
-      overflowY="auto"
-      bg="nm.bg"
-      px="16px"
-      pt="32px"
-      pb="calc(32px + var(--nm-footer-h))"
+    <ScrollPage
+      size="narrow"
+      contentProps={{
+        display: "flex",
+        flexDirection: "column",
+        gap: "24px",
+      }}
     >
-      <Box
-        maxW="640px"
-        mx="auto"
-        display="flex"
-        flexDirection="column"
-        gap="24px"
-      >
-        <BackToMapLink />
+      <BackToMapLink />
         <Heading as="h1" fontFamily="display" fontSize="24px" color="nm.ink">
           マイページ
         </Heading>
@@ -197,7 +191,6 @@ export default function AccountPage() {
         <Box fontSize="12px" color="nm.inkMuted">
           <UnderlineLink to={PRIVACY_PATH}>プライバシーポリシー</UnderlineLink>
         </Box>
-      </Box>
-    </Box>
+    </ScrollPage>
   );
 }

@@ -43,4 +43,24 @@ export default tseslint.config(
       curly: ["error", "all"],
     },
   },
+  {
+    files: ["src/pages/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXAttribute[name.name=/^(minH|minHeight)$/][value.value=/100d?vh/]",
+          message:
+            '#root has fixed viewport height with overflow:hidden; use <ScrollPage> or h="100%" overflowY="auto" instead of minH/minHeight="100vh".',
+        },
+        {
+          selector:
+            "JSXAttribute[name.name=/^(minH|minHeight)$/] JSXExpressionContainer Literal[value=/100d?vh/]",
+          message:
+            '#root has fixed viewport height with overflow:hidden; use <ScrollPage> or h="100%" overflowY="auto" instead of minH/minHeight="100vh".',
+        },
+      ],
+    },
+  },
 );

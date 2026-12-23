@@ -1,3 +1,4 @@
+import { ScrollPage } from "@/components/layout/scroll-page.tsx";
 import { UnderlineLink } from "@/components/underline-link.tsx";
 import { BackToMapLink } from "@/features/meal-records/record-navigation.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
@@ -34,26 +35,19 @@ function ExternalLink({
 export default function PrivacyPage() {
   useDocumentTitle("プライバシーポリシー");
   return (
-    <Box
-      h="100%"
-      overflowY="auto"
-      bg="nm.bg"
-      px="16px"
-      pt="32px"
-      pb="calc(32px + var(--nm-footer-h))"
+    <ScrollPage
+      size="narrow"
+      contentProps={{
+        display: "flex",
+        flexDirection: "column",
+        gap: "24px",
+        fontSize: "14px",
+        lineHeight: "1.8",
+        color: "nm.ink",
+        css: { "& ul": { paddingLeft: "1.5em", listStyle: "disc" } },
+      }}
     >
-      <Box
-        maxW="640px"
-        mx="auto"
-        display="flex"
-        flexDirection="column"
-        gap="24px"
-        fontSize="14px"
-        lineHeight="1.8"
-        color="nm.ink"
-        css={{ "& ul": { paddingLeft: "1.5em", listStyle: "disc" } }}
-      >
-        <BackToMapLink />
+      <BackToMapLink />
         <Heading as="h1" fontFamily="display" fontSize="24px" color="nm.ink">
           プライバシーポリシー
         </Heading>
@@ -160,7 +154,6 @@ export default function PrivacyPage() {
           <p>内容を変えるときは、このページを更新します。</p>
           <p>2026年12月18日 制定</p>
         </Section>
-      </Box>
-    </Box>
+    </ScrollPage>
   );
 }

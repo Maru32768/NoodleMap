@@ -151,7 +151,13 @@ export default function LoginPage() {
   }, [loginWithGoogle, navigate, redirectTo]);
 
   return (
-    <Flex boxSize="full" justifyContent="center" paddingTop={10}>
+    <Flex
+      boxSize="full"
+      overflowY="auto"
+      justifyContent="center"
+      paddingTop={10}
+      paddingBottom={10}
+    >
       <VStack
         height="fit-content"
         width="30rem"
