@@ -28,8 +28,9 @@ This makes `<run>/001/ids.txt` and so on, 20 shops each. Twenty took about 30 mi
 
 ## 3. Research
 
-```powershell
-op-run 'noodlemap-research,x-api' -- node scripts/enrichment/bulk/run-queue.mjs <run> --max-weekly 60 --lanes claude,codex --lab <dotfiles>/lab/lab.ps1
+```bash
+# With BRAVE_SEARCH_API_KEY and BEARER_TOKEN set in the environment:
+node scripts/enrichment/bulk/run-queue.mjs <run> --max-weekly 60 --lanes claude,codex --lab <path-to-lab-script>
 ```
 
 `--max-weekly` is the share of a plan's week after which it is not used any more. Before each chunk the script takes the plan with the lower use. It starts no chunk after `--minutes` (70 by default, since a background task lasts two hours), so start it again until it prints `every chunk is researched`. A file named `STOP` in `<run>` stops it after the current chunk.

@@ -5,8 +5,10 @@ import io.kotest.matchers.shouldBe
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
+import java.sql.DriverManager
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.sqlite.SQLiteConfig
 
 class SeedDatabaseTest {
     @TempDir
@@ -16,6 +18,25 @@ class SeedDatabaseTest {
 
     private fun Connection.count(table: String): Int = createStatement().use { statement ->
         statement.executeQuery("SELECT count(*) FROM $table").use { rows -> rows.next(); rows.getInt(1) }
+    }
+
+    @Test
+    fun `committed default seed is already at the latest migration with no auth rows`() {
+        val readOnly = SQLiteConfig().apply { setReadOnly(true) }.toProperties()
+        DriverManager.getConnection("jdbc:sqlite:$seed", readOnly).use { connection ->
+            connection.createStatement().use { statement ->
+                val applied = statement.executeQuery("SELECT MAX(version_id) FROM goose_db_version WHERE is_applied = 1")
+                    .use { rows -> rows.next(); rows.getLong(1) }
+                applied shouldBe loadMigrations().maxOf { it.version }
+                statement.executeQuery("PRAGMA integrity_check").use { rows -> rows.next(); rows.getString(1) shouldBe "ok" }
+                statement.executeQuery("PRAGMA foreign_key_check").use { rows -> rows.next() shouldBe false }
+            }
+            connection.count("users") shouldBe 0
+            connection.count("sessions") shouldBe 0
+            connection.count("api_tokens") shouldBe 0
+        }
+        Files.exists(Path.of("$seed-wal")) shouldBe false
+        Files.exists(Path.of("$seed-shm")) shouldBe false
     }
 
     @Test

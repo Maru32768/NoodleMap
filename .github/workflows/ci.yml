@@ -16,6 +16,23 @@ permissions:
 
 # A hung job would hold up every queued master run, so each job has a timeout well above its usual 1-4 minutes.
 jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: jdx/mise-action@v3
+        with:
+          install_args: node
+      - uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-root-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-root-
+      - run: npm ci
+      - run: npm run api:check
+      - run: node scripts/check-gates.mjs
+
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -132,6 +149,8 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v5
+      - run: ./gradlew fabriktGenerate
+      - run: git diff --exit-code -- server/src/generated/kotlin && test -z "$(git status --porcelain -- server/src/generated/kotlin)"
       - run: ./gradlew test jacocoTestReport
       - if: always()
         uses: actions/upload-artifact@v5

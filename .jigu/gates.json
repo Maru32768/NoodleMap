@@ -1,0 +1,50 @@
+{
+  "default_gates": [
+    {
+      "name": "web-check",
+      "cmd": ["npm", "--prefix", "web", "run", "check"]
+    },
+    {
+      "name": "repo-gates",
+      "cmd": ["node", "scripts/check-gates.mjs"]
+    }
+  ],
+  "path_addons": [
+    {
+      "name": "web-unit",
+      "patterns": ["web/**", "server/src/test/resources/shop-limits.json"],
+      "cmd": ["npm", "--prefix", "web", "test"]
+    },
+    {
+      "name": "server-test",
+      "patterns": ["server/**", "db/**"],
+      "cmd": ["./server/gradlew", "-p", "server", "test"]
+    },
+    {
+      "name": "api-check",
+      "patterns": ["typespec/**", "api/**", "web/src/generated/**", "server/src/generated/**"],
+      "cmd": ["npm", "run", "api:check"]
+    },
+    {
+      "name": "edge-test",
+      "patterns": ["edge/**", "server/src/test/resources/og/**"],
+      "cmd": ["npm", "--prefix", "edge", "test"]
+    },
+    {
+      "name": "enrichment-test",
+      "patterns": ["scripts/**", "mcp/src/**", ".claude/skills/shop-research/**"],
+      "cmd": ["npm", "run", "test:enrichment"]
+    },
+    {
+      "name": "mcp-test",
+      "patterns": ["mcp/**", ".claude/skills/shop-research/scripts/**", "server/src/test/resources/shop-limits.json"],
+      "cmd": ["npm", "run", "test:mcp"]
+    },
+    {
+      "name": "agents-sync-check",
+      "patterns": ["CLAUDE.md", "**/CLAUDE.md", "AGENTS.md", "**/AGENTS.md", "scripts/sync-agents.mjs"],
+      "cmd": ["npm", "run", "sync-agents:check"]
+    }
+  ],
+  "audit_paths": ["e2e/tests/**"]
+}

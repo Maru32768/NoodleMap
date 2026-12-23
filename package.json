@@ -5,9 +5,10 @@
   "scripts": {
     "api:generate": "npm run tsp:compile && openapi-typescript api/openapi.yaml -o web/src/generated/api.ts && npm run api:generate:server",
     "api:generate:server": "node scripts/gen-kt.mjs",
-    "api:check": "npm run tsp:check && openapi-typescript api/openapi.yaml -o web/src/generated/api.ts --check",
+    "api:check": "node scripts/check-api.mjs",
     "sync-agents": "node scripts/sync-agents.mjs",
-    "test:enrichment": "node --test scripts/regeocode-shops.test.mjs scripts/enrichment/export-batch.test.mjs scripts/enrichment/search-candidates.test.mjs scripts/enrichment/fetch-x-profiles.test.mjs scripts/enrichment/bulk/bulk.test.mjs .claude/skills/shop-research/scripts/validate-results.test.mjs",
+    "sync-agents:check": "node scripts/sync-agents.mjs --check",
+    "test:enrichment": "node scripts/run-node-tests.mjs",
     "test:mcp": "npm --prefix mcp test",
     "tsp:compile": "tsp compile typespec",
     "tsp:check": "tsp compile typespec --no-emit"
