@@ -770,7 +770,7 @@ class ShopApiTest {
 
         client.deleteWithSession("/api/v1/auth/shops/$id", admin).let {
             it.status shouldBe HttpStatusCode.Conflict
-            it.body<ErrorBody>() shouldBe ErrorBody(ErrorType.SHOP_HAS_MEAL_RECORD_LOGS, "shop has meal records")
+            it.body<ErrorBody>() shouldBe ErrorBody(ErrorType.SHOP_HAS_MEAL_RECORDS, "shop has meal records")
         }
         client.shops().single().mealRecordCount shouldBe 1
         t.countRows("shops_tags", id) shouldBe 1L

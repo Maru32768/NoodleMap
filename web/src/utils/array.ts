@@ -1,7 +1,19 @@
 import { useMemo, useState } from "react";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function useSort<T extends Record<string, any>>(
+function compareSortValues(av: unknown, bv: unknown): number {
+  if (typeof av === "string" && typeof bv === "string") {
+    return av.localeCompare(bv, "ja");
+  }
+  if (typeof av === "number" && typeof bv === "number") {
+    return av > bv ? 1 : av < bv ? -1 : 0;
+  }
+  if (typeof av === "boolean" && typeof bv === "boolean") {
+    return Number(av) - Number(bv);
+  }
+  return 0;
+}
+
+export function useSort<T extends object>(
   data: T[],
   initialSortKey?: keyof T,
   initialSortOrder?: "ASC" | "DESC",
@@ -14,15 +26,8 @@ export function useSort<T extends Record<string, any>>(
   const sortedData = useMemo(() => {
     if (sortKey && sortOrder) {
       return data.toSorted((a, b) => {
-        const av = a[sortKey];
-        const bv = b[sortKey];
         const direction = sortOrder === "ASC" ? 1 : -1;
-
-        if (typeof av === "string" && typeof bv === "string") {
-          return av.localeCompare(bv, "ja") * direction;
-        }
-
-        return (av > bv ? 1 : av < bv ? -1 : 0) * direction;
+        return compareSortValues(a[sortKey], b[sortKey]) * direction;
       });
     }
     return data;

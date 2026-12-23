@@ -18,8 +18,7 @@ import {
   TableVirtuosoHandle,
 } from "react-virtuoso";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type DataType = Record<string, any>;
+type DataType = object;
 
 type ListTableProps<T extends DataType> = {
   data: T[];

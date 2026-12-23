@@ -92,7 +92,7 @@ sqldelight {
 tasks.matching { it.name == "verifyMainNoodleMapDbMigration" }.configureEach { enabled = false }
 
 // Fabrikt: generate kotlinx.serialization models + Ktor server interfaces from the
-// committed OpenAPI doc. Output committed under src/generated/kotlin (see MIGRATION.md).
+// committed OpenAPI doc. Output committed under src/generated/kotlin.
 fabrikt {
     generate("noodlemap") {
         apiFile = file("../api/openapi.yaml")

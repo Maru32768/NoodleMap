@@ -149,7 +149,3 @@ JPEGs under `meal-records/<meal_record_id>/<image_id>.jpg`. Set on the Render ba
 Set both feature values or neither. With neither, an https site boots but refuses image uploads
 (503 `meal_record_images_storage_unconfigured`); only an http `PUBLIC_BASE_URL` (local
 development, e2e) stores the images on the local disk next to the database.
-
-For existing images, follow [Migrate existing records and images](../docs/migrate-meal-records.md)
-before applying the image-domain change. The root module imports the prepared new bucket,
-retains the old bucket without destruction, and moves the custom domain only at cutover.

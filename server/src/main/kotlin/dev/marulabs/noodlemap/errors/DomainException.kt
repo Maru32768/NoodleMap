@@ -1,42 +1,10 @@
 package dev.marulabs.noodlemap.errors
 
 import io.ktor.http.HttpStatusCode
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** Machine-readable error discriminator. Values mirror TypeSpec `ErrorType`. */
-@Serializable
-enum class ErrorType {
-    @SerialName("request_body_too_large") REQUEST_BODY_TOO_LARGE,
-    @SerialName("request_body_busy") REQUEST_BODY_BUSY,
-    @SerialName("request_body_timeout") REQUEST_BODY_TIMEOUT,
-    @SerialName("backup_busy") BACKUP_BUSY,
-    @SerialName("invalid_request") INVALID_REQUEST,
-    @SerialName("authentication_required") AUTHENTICATION_REQUIRED,
-    @SerialName("permission_denied") PERMISSION_DENIED,
-    @SerialName("google_auth_failed") GOOGLE_AUTH_FAILED,
-    @SerialName("session_creation_failed") SESSION_CREATION_FAILED,
-    @SerialName("not_found") NOT_FOUND,
-    @SerialName("internal_error") INTERNAL_ERROR,
-    @SerialName("google_places_not_configured") GOOGLE_PLACES_NOT_CONFIGURED,
-    @SerialName("google_places_failed") GOOGLE_PLACES_FAILED,
-    @SerialName("geocode_failed") GEOCODE_FAILED,
-    @SerialName("shop_has_meal_records") SHOP_HAS_MEAL_RECORD_LOGS,
-    @SerialName("meal_record_image_limit_reached") MEAL_RECORD_IMAGE_LIMIT_REACHED,
-    @SerialName("meal_record_image_processing_busy") MEAL_RECORD_IMAGE_PROCESSING_BUSY,
-    @SerialName("meal_record_images_storage_unconfigured") MEAL_RECORD_IMAGES_STORAGE_UNCONFIGURED,
-}
-
-/** Field-level error kind. Values mirror TypeSpec `FieldErrorType`. */
-@Serializable
-enum class FieldErrorType {
-    @SerialName("required") REQUIRED,
-    @SerialName("invalid_format") INVALID_FORMAT,
-    @SerialName("out_of_range") OUT_OF_RANGE,
-    @SerialName("too_long") TOO_LONG,
-    @SerialName("duplicate") DUPLICATE,
-    @SerialName("unknown") UNKNOWN,
-}
+typealias ErrorType = dev.marulabs.noodlemap.generated.models.ErrorType
+typealias FieldErrorType = dev.marulabs.noodlemap.generated.models.FieldErrorType
 
 @Serializable
 data class FieldError(
@@ -137,7 +105,7 @@ sealed class DomainException(
         )
 
     class ShopHasMealRecords :
-        DomainException(HttpStatusCode.Conflict, ErrorType.SHOP_HAS_MEAL_RECORD_LOGS, "shop has meal records")
+        DomainException(HttpStatusCode.Conflict, ErrorType.SHOP_HAS_MEAL_RECORDS, "shop has meal records")
 
     class MealRecordImageLimitReached :
         DomainException(HttpStatusCode.Conflict, ErrorType.MEAL_RECORD_IMAGE_LIMIT_REACHED, "meal record has the maximum number of images")

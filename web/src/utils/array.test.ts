@@ -47,4 +47,29 @@ describe("useSort", () => {
 
     expect(input).toEqual(rows);
   });
+
+  it("sorts booleans and leaves undefined comparisons tied", () => {
+    interface Item {
+      id: string;
+      active: boolean;
+      rate?: number;
+    }
+    const items: Item[] = [
+      { id: "a", active: true, rate: undefined },
+      { id: "b", active: false, rate: 80 },
+      { id: "c", active: false, rate: 50 },
+    ];
+
+    const { result: byActive } = renderHook(() =>
+      useSort(items, "active", "ASC"),
+    );
+    expect(byActive.current.sortedData.map((r) => r.id)).toEqual([
+      "b",
+      "c",
+      "a",
+    ]);
+
+    const { result: byRate } = renderHook(() => useSort(items, "rate", "ASC"));
+    expect(byRate.current.sortedData.map((r) => r.id)).toEqual(["a", "c", "b"]);
+  });
 });

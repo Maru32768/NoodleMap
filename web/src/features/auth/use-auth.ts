@@ -12,10 +12,6 @@ import {
 import { useCallback } from "react";
 import useSWR, { SWRResponse } from "swr";
 
-// Best-effort cleanup of the pre-Google-auth token that older clients persisted
-// in localStorage. Safe to remove once all active sessions have rotated.
-localStorage.removeItem("token");
-
 export type User = components["schemas"]["User"];
 type GoogleAuthErrorBody = ApiErrorBodyFor<"/api/v1/auth/google", "post">;
 type LogoutErrorBody = ApiErrorBodyFor<"/api/v1/auth/logout", "post">;
