@@ -296,12 +296,15 @@ export function MealRecordForm({
   const [saving, setSaving] = useState(false);
   // The record a save left behind when some of its images failed.
   const [savedId, setSavedId] = useState<string>();
-  const effectiveRateShopIds = (d: MealRecordDraft) =>
-    d.rate.trim() === ""
-      ? []
-      : (d.rateShopIds ?? defaultRateShopIds(d, mealRecord, shops)).filter(
-          (id) => d.shopIds.includes(id),
-        );
+  const effectiveRateShopIds = (d: MealRecordDraft) => {
+    if (d.rate.trim() === "") {
+      return [];
+    }
+    const selected = new Set(
+      d.rateShopIds ?? defaultRateShopIds(d, mealRecord, shops),
+    );
+    return d.shopIds.filter((id) => selected.has(id));
+  };
   const rateShopIds = effectiveRateShopIds(draft);
   // Compared as saved, so e.g. adding and removing a blank menu row is no change.
   const dirty =
@@ -429,10 +432,17 @@ export function MealRecordForm({
     }
     // The fields are saved: only the images are left, and a retry sends the
     // same 店舗のお気に入り度 ticks even though the shops' rates have moved.
-    const savedDraft = { ...draft, rateShopIds };
+    const savedDraft =
+      input.rate === undefined ? draft : { ...draft, rateShopIds };
     setSavedId(result.data.id);
     setInitialDraft(savedDraft);
-    setDraft(savedDraft);
+    if (input.rate !== undefined) {
+      setDraft((current) =>
+        current.rateShopIds === draft.rateShopIds
+          ? { ...current, rateShopIds }
+          : current,
+      );
+    }
     toastError({ title: MEAL_RECORD_IMAGES_PARTLY_SAVED_TITLE });
     reveal();
   };

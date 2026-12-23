@@ -131,6 +131,7 @@ export type ImportAction =
     }
   | { readonly type: "targetLoading"; readonly keys: readonly TargetKey[] }
   | { readonly type: "targetLoadFailed"; readonly keys: readonly TargetKey[] }
+  | { readonly type: "targetLoadCleared"; readonly keys: readonly TargetKey[] }
   /** MealRecords read during review, such as a venue's the admin just chose. */
   | {
       readonly type: "loaded";
@@ -275,6 +276,16 @@ export function importReducer(
       const targetLoadState = new Map(state.analysis.targetLoadState);
       for (const key of action.keys) {
         targetLoadState.set(key, "error");
+      }
+      return { ...state, analysis: { ...state.analysis, targetLoadState } };
+    }
+    case "targetLoadCleared": {
+      if (state.kind !== "review") {
+        return state;
+      }
+      const targetLoadState = new Map(state.analysis.targetLoadState);
+      for (const key of action.keys) {
+        targetLoadState.delete(key);
       }
       return { ...state, analysis: { ...state.analysis, targetLoadState } };
     }

@@ -399,7 +399,13 @@ function GroupRowView({
           </Box>
         )}
         {row.historyStatus === "error" && (
-          <Box display="flex" alignItems="center" gap="6px" fontSize="12px" color="nm.shuDeep">
+          <Box
+            display="flex"
+            alignItems="center"
+            gap="6px"
+            fontSize="12px"
+            color="nm.shuDeep"
+          >
             履歴を取得できませんでした
             {onRetryHistory && targetOf(choice) && (
               <Button

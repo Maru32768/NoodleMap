@@ -64,7 +64,11 @@ describe("useSearchState", () => {
 
     const { result, rerender } = renderHook(
       ({ tags }: { tags?: readonly { id: string }[] }) => useSearchState(tags),
-      { initialProps: { tags: undefined as readonly { id: string }[] | undefined } },
+      {
+        initialProps: {
+          tags: undefined as readonly { id: string }[] | undefined,
+        },
+      },
     );
 
     expect(result.current.filters.tagIds).toEqual([

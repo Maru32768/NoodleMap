@@ -19,8 +19,9 @@ describe("sanitizeShopTagIds", () => {
   });
 
   it("deduplicates without dropping unknown tags while tags are unloaded", () => {
-    expect(
-      sanitizeShopTagIds(["a", "a", "b"], "ramen", undefined),
-    ).toEqual(["a", "b"]);
+    expect(sanitizeShopTagIds(["a", "a", "b"], "ramen", undefined)).toEqual([
+      "a",
+      "b",
+    ]);
   });
 });

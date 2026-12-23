@@ -47,6 +47,7 @@ export type ApplyProgress = {
 export type ApplyOutcome = {
   readonly kind: "finished" | "stopped" | "unauthorized";
   readonly progress: ApplyProgress;
+  readonly appliedIds: readonly string[];
 };
 
 const CHANGED_MEANWHILE =
@@ -77,6 +78,7 @@ export async function applyProposals(
 
   let shops;
   let tags;
+  const appliedIds: string[] = [];
   try {
     [shops, tags] = await Promise.all([fetchShops(), fetchTags()]);
   } catch (error) {
@@ -92,13 +94,14 @@ export async function applyProposals(
           },
         ],
       },
+      appliedIds,
     };
   }
   const shopsById = new Map(shops.map((shop) => [shop.id, shop]));
 
   for (const [shopId, shopItems] of byShop) {
     if (signal.aborted) {
-      return { kind: "stopped", progress };
+      return { kind: "stopped", progress, appliedIds };
     }
     const shop = shopsById.get(shopId);
     const failures = [...progress.failures];
@@ -111,6 +114,7 @@ export async function applyProposals(
       const state = stateOf(proposal, shop, tags);
       if (state.kind === "applied") {
         already += 1;
+        appliedIds.push(proposal.id);
       } else if (state.kind === "unavailable") {
         fail(state.reason === "shop_missing" ? NO_SHOP : NO_TAG);
       } else if (
@@ -129,6 +133,9 @@ export async function applyProposals(
       const result = await putShop(shopId, shopUpdateOf(shop, tags, toSend));
       if (result.ok) {
         applied = toSend.length;
+        for (const proposal of toSend) {
+          appliedIds.push(proposal.id);
+        }
       } else if (result.error.status === 401) {
         return {
           kind: "unauthorized",
@@ -137,6 +144,7 @@ export async function applyProposals(
             alreadyApplied: progress.alreadyApplied + already,
             failures,
           },
+          appliedIds,
         };
       } else {
         // One PUT carries all of the shop's items, so name the ones the server refused.
@@ -164,5 +172,5 @@ export async function applyProposals(
     };
     onProgress(progress);
   }
-  return { kind: "finished", progress };
+  return { kind: "finished", progress, appliedIds };
 }

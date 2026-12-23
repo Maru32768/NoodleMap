@@ -104,6 +104,7 @@ type Row = {
   readonly proposal: Proposal;
   readonly edited: boolean;
   readonly state: ProposalState;
+  readonly originalState: ProposalState;
 };
 type Filters = {
   readonly state: StateFilter;
@@ -123,24 +124,31 @@ const INITIAL_FILTERS: Filters = {
   source: "all",
 };
 
-const matchesState = (row: Row, filter: StateFilter) => {
+const baseMatchesState = (
+  proposal: Proposal,
+  state: ProposalState,
+  filter: StateFilter,
+) => {
   switch (filter) {
     case "open":
-      // Keep an edited row mounted even if its typed value temporarily equals production.
-      return row.edited || row.state.kind !== "applied";
+      return state.kind !== "applied";
     case "bulk":
-      return canBulkApprove(row.proposal, row.state, { edited: row.edited });
+      return canBulkApprove(proposal, state);
     case "review":
-      return (
-        row.state.kind === "ready" &&
-        !canBulkApprove(row.proposal, row.state, { edited: row.edited })
-      );
+      return state.kind === "ready" && !canBulkApprove(proposal, state);
     case "conflict":
-      return row.state.kind === "conflict";
+      return state.kind === "conflict";
     case "applied":
-      return row.state.kind === "applied";
+      return state.kind === "applied";
   }
 };
+
+// Keep an actively edited row in the filter bucket its original proposal belongs to
+// so clicking 修正する in 一括可 or typing production's value never unmounts the editor.
+const matchesState = (row: Row, filter: StateFilter) =>
+  row.edited
+    ? baseMatchesState(row.original, row.originalState, filter)
+    : baseMatchesState(row.proposal, row.state, filter);
 
 const matchesFilters = (row: Row, filters: Filters) =>
   matchesState(row, filters.state) &&
@@ -228,11 +236,17 @@ export function ShopEnrichmentModal({
       (file?.proposals ?? []).map((original) => {
         const edited = Object.prototype.hasOwnProperty.call(edits, original.id);
         const proposal = edited ? edits[original.id] : original;
+        const shop = shopsById.get(original.shopId);
+        const state = stateOf(proposal, shop, tags ?? []);
+        const originalState = edited
+          ? stateOf(original, shop, tags ?? [])
+          : state;
         return {
           original,
           proposal,
           edited,
-          state: stateOf(proposal, shopsById.get(original.shopId), tags ?? []),
+          state,
+          originalState,
         };
       }),
     [file, edits, shopsById, tags],
@@ -352,6 +366,18 @@ export function ShopEnrichmentModal({
     // A choice answers what was on screen. A refused row may now read differently, so it must be chosen again.
     setSelected(new Map());
     await refresh();
+    if (outcome.appliedIds.length > 0) {
+      const appliedSet = new Set(outcome.appliedIds);
+      setEdits((current) => {
+        const next: Record<string, Proposal> = {};
+        for (const [id, proposal] of Object.entries(current)) {
+          if (!appliedSet.has(id)) {
+            next[id] = proposal;
+          }
+        }
+        return next;
+      });
+    }
   };
 
   const close = () => {
@@ -842,22 +868,24 @@ function ProposalRow({
             <EvidenceItem key={i} evidence={item} />
           ))}
         </Box>
-        {(selectable(row) || editing) && proposal.field !== "tag" && !readOnly && (
-          <Box>
-            <Button
-              variant="plain"
-              h="auto"
-              minH="auto"
-              p="0"
-              fontSize="12px"
-              textDecoration="underline"
-              color="nm.inkMuted"
-              onClick={() => onEdit(editing ? undefined : row.original)}
-            >
-              {editing ? "修正をやめる" : "修正する"}
-            </Button>
-          </Box>
-        )}
+        {(selectable(row) || editing) &&
+          proposal.field !== "tag" &&
+          !readOnly && (
+            <Box>
+              <Button
+                variant="plain"
+                h="auto"
+                minH="auto"
+                p="0"
+                fontSize="12px"
+                textDecoration="underline"
+                color="nm.inkMuted"
+                onClick={() => onEdit(editing ? undefined : row.original)}
+              >
+                {editing ? "修正をやめる" : "修正する"}
+              </Button>
+            </Box>
+          )}
       </Box>
     </Box>
   );

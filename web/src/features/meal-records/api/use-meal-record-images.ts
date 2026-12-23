@@ -142,8 +142,7 @@ export interface UploadOptions {
 
 /**
  * Adds one image at the end of the meal record's images, retrying busy-server responses
- * after Retry-After inside a single retry loop. An aborted or timed-out request returns
- * `aborted` (when `signal` aborted) or `uncertain` (the server may still have saved it).
+ * after Retry-After. An `uncertain` or in-flight `aborted` request may still have been saved by the server.
  */
 export async function uploadMealRecordImage(
   mealRecordId: string,

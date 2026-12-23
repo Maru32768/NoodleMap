@@ -205,6 +205,7 @@ export function PhotoImportModal({
               summary={imp.summary!}
               collisions={imp.collisions}
               pendingHistory={imp.pendingHistory}
+              hasHistoryError={imp.hasHistoryError}
               shops={shops}
               onRun={() => {
                 ran.current = true;
@@ -277,6 +278,7 @@ function ImportHeader({
   summary,
   collisions,
   pendingHistory,
+  hasHistoryError,
   shops,
   onRun,
   onStop,
@@ -289,6 +291,7 @@ function ImportHeader({
   summary: PlanSummary;
   collisions: ReadonlySet<MealRecordKey>;
   pendingHistory: boolean;
+  hasHistoryError: boolean;
   shops: readonly Shop[];
   onRun: () => void;
   onStop: () => void;
@@ -347,6 +350,16 @@ function ImportHeader({
             同じ日･同じ店舗の組み合わせの記録が重複しているため取り込めません。共同店舗の設定を見直してください
           </Box>
         )}
+        {pendingHistory &&
+          (hasHistoryError ? (
+            <Box role="alert" fontSize="13px" color="nm.shuDeep">
+              履歴を取得できなかった店舗･出店先があるため取り込めません。各行の｢再試行｣を押してください
+            </Box>
+          ) : (
+            <Line muted>
+              既存の食べた記録を確認しているため、完了後に取り込めます
+            </Line>
+          ))}
         {addHint}
         <Actions>
           <Button {...outlineButton} onClick={onReset}>

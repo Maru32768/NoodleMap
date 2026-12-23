@@ -503,4 +503,81 @@ describe("runImport", () => {
       expect(outcome.progress).toMatchObject({ resumed: 1, uploadedImages: 1 });
     });
   });
+
+  it("confirms pre-existing server images on resume so prepending an earlier photo uploads only the new one", async () => {
+    const fake = fakeMealRecordServer({
+      [SHOP_A]: [mealRecordWithImages("2023-04-01", 1)],
+    });
+    const photoA = {
+      ...photo(new File(["a"], "A.jpg", { type: "image/jpeg" })),
+      index: 1,
+    };
+    const photoB = {
+      ...photo(new File(["b"], "B.jpg", { type: "image/jpeg" })),
+      index: 2,
+    };
+    const photoX = {
+      ...photo(new File(["x"], "X.jpg", { type: "image/jpeg" })),
+      index: 0,
+    };
+    const confirmed: number[] = [];
+    const firstEntry: PlanEntry = {
+      ...entry(SHOP_A, "2023-04-01", 0),
+      photos: [photoA, photoB],
+    };
+
+    await runImport(plan(firstEntry), {
+      signal: new AbortController().signal,
+      onProgress: () => {},
+      onPhotoUploaded: (_, idx) => confirmed.push(idx),
+    });
+    expect(confirmed).toEqual([1, 2]);
+    expect(fake.log).toEqual(["image 2"]);
+
+    const secondConfirmed: number[] = [];
+    const secondEntry: PlanEntry = {
+      ...entry(SHOP_A, "2023-04-01", 0),
+      photos: [photoA, photoB, photoX],
+    };
+    const outcome = await runImport(plan(secondEntry), {
+      signal: new AbortController().signal,
+      onProgress: () => {},
+      onPhotoUploaded: (_, idx) => secondConfirmed.push(idx),
+    });
+    expect(outcome.progress).toMatchObject({ resumed: 1, uploadedImages: 1 });
+    expect(secondConfirmed).toEqual([1, 2, 0]);
+    expect(fake.log).toEqual(["image 2", "image 3"]);
+  });
+
+  it("stops without creating a record if aborted during the history GET", async () => {
+    const fake = fakeMealRecordServer();
+    const controller = new AbortController();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let arrived = () => {};
+    const reached = new Promise<void>((resolve) => {
+      arrived = resolve;
+    });
+    server.use(
+      http.get(`/api/v1/shops/${SHOP_A}/meal-records`, async () => {
+        arrived();
+        await held;
+        return HttpResponse.json({ mealRecords: [] });
+      }),
+    );
+
+    const pending = runImport(plan(entry(SHOP_A, "2023-04-01", 1)), {
+      signal: controller.signal,
+      onProgress: () => {},
+    });
+    await reached;
+    controller.abort();
+    release();
+
+    const outcome = await pending;
+    expect(outcome.kind).toBe("stopped");
+    expect(fake.log).toEqual([]);
+  });
 });

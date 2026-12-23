@@ -101,16 +101,20 @@ describe("isOpenAt", () => {
       overrides: {
         temporaryClosure: { startsOn: "2026-11-11", reopensOn: "2026-11-13" },
       },
-      expectedNight: "営業中・0:00まで",
-      expectedAfterMidnightOpen: false,
-      expectedAfterMidnightHeadline: "臨時休業",
+      expectedNight: "営業中・2:00まで",
+      expectedAfterMidnightOpen: true,
+      expectedAfterMidnightHeadline: "営業中・2:00まで",
+      expectedAfterShiftOpen: false,
+      expectedAfterShiftHeadline: "臨時休業",
     },
     {
       label: "closedAt tomorrow",
       overrides: { closedAt: "2026-11-11" },
-      expectedNight: "営業中・0:00まで",
-      expectedAfterMidnightOpen: false,
-      expectedAfterMidnightHeadline: "営業時間外",
+      expectedNight: "営業中・2:00まで",
+      expectedAfterMidnightOpen: true,
+      expectedAfterMidnightHeadline: "営業中・2:00まで",
+      expectedAfterShiftOpen: false,
+      expectedAfterShiftHeadline: "営業時間外",
     },
     {
       label: "openedAt tomorrow",
@@ -119,6 +123,8 @@ describe("isOpenAt", () => {
       expectedNight: "営業時間外・次は木 11:00",
       expectedAfterMidnightOpen: false,
       expectedAfterMidnightHeadline: "営業時間外・次は明日 11:00",
+      expectedAfterShiftOpen: false,
+      expectedAfterShiftHeadline: "営業時間外・次は明日 11:00",
     },
     {
       label: "regular closed week tomorrow (closedWeeks)",
@@ -126,6 +132,8 @@ describe("isOpenAt", () => {
       expectedNight: "営業中・2:00まで",
       expectedAfterMidnightOpen: true,
       expectedAfterMidnightHeadline: "営業中・2:00まで",
+      expectedAfterShiftOpen: false,
+      expectedAfterShiftHeadline: "営業時間外・次は明日 11:00",
     },
   ])(
     "handles overnight period across $label consistently",
@@ -134,9 +142,11 @@ describe("isOpenAt", () => {
       expectedNight,
       expectedAfterMidnightOpen,
       expectedAfterMidnightHeadline,
+      expectedAfterShiftOpen,
+      expectedAfterShiftHeadline,
     }) => {
       const target = makeShop({ businessHours: weekly, ...overrides });
-      // Tuesday 2026-11-10 23:00 -> Wednesday 2026-11-11 01:00 (2nd Wed is in closedWeeks: [2, 4]).
+      // Tuesday 2026-11-10 23:00 -> Wednesday 2026-11-11 01:00 -> 02:00 (2nd Wed is in closedWeeks: [2, 4]).
       expect(businessHoursHeadline(target, at("2026-11-10T23:00"))).toBe(
         expectedNight,
       );
@@ -146,8 +156,32 @@ describe("isOpenAt", () => {
       expect(businessHoursHeadline(target, at("2026-11-11T01:00"))).toBe(
         expectedAfterMidnightHeadline,
       );
+      expect(isOpenAt(target, at("2026-11-11T02:00"))).toBe(
+        expectedAfterShiftOpen,
+      );
+      expect(businessHoursHeadline(target, at("2026-11-11T02:00"))).toBe(
+        expectedAfterShiftHeadline,
+      );
     },
   );
+
+  it("closes a 24h back-to-back stretch at midnight when temporaryClosure starts tomorrow", () => {
+    const allDay = [{ opensAt: "00:00", closesAt: "24:00" }];
+    const twentyFourHours = makeShop({
+      businessHours: {
+        kind: "weekly",
+        days: weekly.days.map((d) => ({ day: d.day, periods: allDay })),
+      },
+      temporaryClosure: { startsOn: "2026-11-11", reopensOn: "2026-11-13" },
+    });
+    expect(businessHoursHeadline(twentyFourHours, at("2026-11-10T23:00"))).toBe(
+      "営業中・0:00まで",
+    );
+    expect(isOpenAt(twentyFourHours, at("2026-11-11T00:00"))).toBe(false);
+    expect(businessHoursHeadline(twentyFourHours, at("2026-11-11T00:00"))).toBe(
+      "臨時休業",
+    );
+  });
 
   it("keeps overnight hours past midnight into a regular 定休日", () => {
     const fridayLate = makeShop({

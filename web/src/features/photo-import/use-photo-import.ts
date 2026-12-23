@@ -33,7 +33,14 @@ import type { Shop } from "@/features/shops/api/use-shops.ts";
 import { forEachConcurrently } from "@/utils/concurrency.ts";
 import { isApiError } from "@/utils/request.ts";
 import { toastApiError, toastError } from "@/utils/toast.ts";
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 
 export type { GroupRow, PlanSummary, RowTab };
 
@@ -125,8 +132,9 @@ export function usePhotoImport(shops: readonly Shop[]) {
         matches,
         shops,
         uploadedPhotos,
+        isReview: state.kind === "review",
       }),
-    [analysis, review, matches, shops, uploadedPhotos],
+    [analysis, review, matches, shops, uploadedPhotos, state.kind],
   );
 
   async function selectFiles(files: readonly File[]) {
@@ -279,18 +287,38 @@ export function usePhotoImport(shops: readonly Shop[]) {
     }
     const keys = targets.map(targetKey);
     dispatch({ type: "targetLoading", keys });
+    if (!controller.current || controller.current.signal.aborted) {
+      controller.current = new AbortController();
+    }
     // Aborted by a new selection, an append or a run, after which these records may be stale.
-    const { signal } = controller.current!;
+    const { signal } = controller.current;
     try {
       const serverMealRecords = await loadServerMealRecords(targets, signal);
       dispatch({ type: "loaded", serverMealRecords });
     } catch (error) {
-      if (!signal.aborted) {
+      if (signal.aborted) {
+        dispatch({ type: "targetLoadCleared", keys });
+      } else {
         dispatch({ type: "targetLoadFailed", keys });
         toastFailure(error);
       }
     }
   }
+
+  const fetchMissingHistory = useEffectEvent(() => {
+    if (derived.missingHistoryTargets.length > 0) {
+      void loadMissingTargets(derived.missingHistoryTargets);
+    }
+  });
+  const missingHistoryKey =
+    state.kind === "review" && !adding
+      ? derived.missingHistoryTargets.map(targetKey).join("\0")
+      : "";
+  useEffect(() => {
+    if (missingHistoryKey) {
+      fetchMissingHistory();
+    }
+  }, [missingHistoryKey]);
 
   /**
    * Takes the choice, then reads its shop's or venue's mealRecords if not read yet, so the row
@@ -317,6 +345,7 @@ export function usePhotoImport(shops: readonly Shop[]) {
     summary: derived.summary,
     collisions: derived.collisions,
     pendingHistory: derived.pendingHistory,
+    hasHistoryError: derived.hasHistoryError,
     uploadedPhotoIndexes: derived.uploadedPhotoIndexes,
     addFiles,
     /** Photos being added to the selection under review. */

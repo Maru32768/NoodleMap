@@ -7,7 +7,10 @@ import {
   type ReviewState,
   targetKey,
 } from "@/features/photo-import/import-plan.ts";
-import { importReducer, INITIAL_IMPORT_STATE } from "@/features/photo-import/import-state.ts";
+import {
+  importReducer,
+  INITIAL_IMPORT_STATE,
+} from "@/features/photo-import/import-state.ts";
 import type { Match } from "@/features/photo-import/matching.ts";
 import type { Photo } from "@/features/photo-import/photos.ts";
 import { makeShop } from "@/test/fixtures.ts";
@@ -121,6 +124,152 @@ describe("derivePhotoImportReview", () => {
     expect(derived.rows.map((r) => r.hasCollision)).toEqual([true, true]);
   });
 
+  it("reports no collision for different days or different shop sets", () => {
+    const nextDay = "2023-04-02" as IsoDate;
+    const keyBNextDay = mealRecordKey(
+      { kind: "shop", shopId: SHOP_B.id },
+      nextDay,
+    );
+    const gA = group(1, [photo(1, 0)]);
+    const gB = { ...group(2, [photo(2, 30)]), day: nextDay };
+    const matchA: Match = {
+      kind: "auto",
+      candidates: [{ shop: SHOP_A, distanceM: 10 }],
+    };
+    const matchB: Match = {
+      kind: "auto",
+      candidates: [{ shop: SHOP_B, distanceM: 10 }],
+    };
+    const derived = derivePhotoImportReview({
+      analysis: {
+        photos: [photo(1, 0), photo(2, 30)],
+        rejected: [],
+        groups: [gA, gB],
+        serverMealRecords: new Map([
+          [targetKey({ kind: "shop", shopId: SHOP_A.id }), []],
+        ]),
+        targetLoadState: new Map(),
+      },
+      review: {
+        ...emptyReview(),
+        details: new Map([
+          [KEY_A, { shopIds: [SHOP_A.id, SHOP_B.id] }],
+          [keyBNextDay, { shopIds: [SHOP_B.id, SHOP_A.id] }],
+        ]),
+      },
+      matches: [matchA, matchB],
+      shops: [SHOP_A, SHOP_B],
+      uploadedPhotos: new Map(),
+    });
+    expect(derived.collisions.size).toBe(0);
+    expect(derived.rows.map((r) => r.hasCollision)).toEqual([false, false]);
+  });
+
+  it("omits a photo already confirmed under another key when regrouped or retargeted", () => {
+    const nextDay = "2023-04-02" as IsoDate;
+    const keyNextDay = mealRecordKey(
+      { kind: "shop", shopId: SHOP_A.id },
+      nextDay,
+    );
+    const p1 = photo(1, 0);
+    const p2 = photo(2, 10);
+    const g = group(1, [p1, p2]);
+    const matchA: Match = {
+      kind: "auto",
+      candidates: [{ shop: SHOP_A, distanceM: 10 }],
+    };
+    const regrouped = derivePhotoImportReview({
+      analysis: {
+        photos: [p1, p2],
+        rejected: [],
+        groups: [g],
+        serverMealRecords: new Map([
+          [targetKey({ kind: "shop", shopId: SHOP_A.id }), []],
+        ]),
+        targetLoadState: new Map(),
+      },
+      review: emptyReview(),
+      matches: [matchA],
+      shops: [SHOP_A, SHOP_B],
+      uploadedPhotos: new Map([[keyNextDay, [2]]]),
+    });
+    expect(regrouped.plan.entries[0].photos.map((p) => p.index)).toEqual([1]);
+
+    const retargeted = derivePhotoImportReview({
+      analysis: {
+        photos: [p1, p2],
+        rejected: [],
+        groups: [g],
+        serverMealRecords: new Map([
+          [targetKey({ kind: "shop", shopId: SHOP_A.id }), []],
+        ]),
+        targetLoadState: new Map(),
+      },
+      review: {
+        ...emptyReview(),
+        choices: new Map([
+          [1, { kind: "shop", shopId: SHOP_B.id, source: "admin" }],
+        ]),
+      },
+      matches: [matchA],
+      shops: [SHOP_A, SHOP_B],
+      uploadedPhotos: new Map([[KEY_A, [2]]]),
+    });
+    expect(retargeted.plan.entries[0].photos.map((p) => p.index)).toEqual([1]);
+  });
+
+  it("ignores excluded failed targets and non-review states for pendingHistory", () => {
+    const gA = group(1, [photo(1, 0)]);
+    const gV = group(2, [photo(2, 30)]);
+    const matchA: Match = {
+      kind: "auto",
+      candidates: [{ shop: SHOP_A, distanceM: 10 }],
+    };
+    const venueChoice = { kind: "venue" as const, venueName: "催事" };
+    const venueKey = targetKey(venueChoice);
+
+    const excludedFailed = derivePhotoImportReview({
+      analysis: {
+        photos: [photo(1, 0), photo(2, 30)],
+        rejected: [],
+        groups: [gA, gV],
+        serverMealRecords: new Map([
+          [targetKey({ kind: "shop", shopId: SHOP_A.id }), []],
+        ]),
+        targetLoadState: new Map([[venueKey, "error"]]),
+      },
+      review: {
+        ...emptyReview(),
+        choices: new Map([[2, venueChoice]]),
+        excluded: new Set([2]),
+      },
+      matches: [matchA, { kind: "no_location" }],
+      shops: [SHOP_A, SHOP_B],
+      uploadedPhotos: new Map(),
+    });
+    expect(excludedFailed.pendingHistory).toBe(false);
+    expect(excludedFailed.hasHistoryError).toBe(false);
+    expect(excludedFailed.rows[1].historyStatus).toBe("loaded");
+
+    const finishedView = derivePhotoImportReview({
+      analysis: {
+        photos: [photo(1, 0)],
+        rejected: [],
+        groups: [gA],
+        serverMealRecords: new Map(),
+        targetLoadState: new Map(),
+      },
+      review: emptyReview(),
+      matches: [matchA],
+      shops: [SHOP_A, SHOP_B],
+      uploadedPhotos: new Map(),
+      isReview: false,
+    });
+    expect(finishedView.pendingHistory).toBe(false);
+    expect(finishedView.missingHistoryTargets).toEqual([]);
+    expect(finishedView.rows[0].historyStatus).toBe("loaded");
+  });
+
   it("holds detailsKey and blocks run while a target's history is loading or failed", () => {
     const g = group(1, [photo(1, 0)]);
     const match: Match = {
@@ -195,8 +344,19 @@ describe("derivePhotoImportReview", () => {
       serverMealRecords: new Map(),
     });
     const toggled = importReducer(back, { type: "togglePhoto", photoIndex: 3 });
-    expect(toggled.kind === "review" && toggled.review.excluded.has(3)).toBe(
-      false,
-    );
+    expect(toggled.kind).toBe("review");
+    if (toggled.kind !== "review") {
+      return;
+    }
+    expect(toggled.review.excluded.has(3)).toBe(false);
+
+    const toggledOther = importReducer(toggled, {
+      type: "togglePhoto",
+      photoIndex: 4,
+    });
+    expect(toggledOther.kind).toBe("review");
+    if (toggledOther.kind === "review") {
+      expect(toggledOther.review.excluded.has(4)).toBe(true);
+    }
   });
 });

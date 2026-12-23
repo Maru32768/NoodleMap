@@ -207,7 +207,7 @@ describe("ShopEnrichmentModal", () => {
     ).toBeEnabled();
   });
 
-  it("removes an edited tabelog link from bulk approval", async () => {
+  it("keeps an edited tabelog link visible in 一括可 while excluding it from bulk selection", async () => {
     const shop = makeShop({ name: "店" });
     shops = [shop];
     const user = await loadFile([
@@ -221,17 +221,112 @@ describe("ShopEnrichmentModal", () => {
       }),
     ]);
     await screen.findByRole("group", { name: "店" });
+    await user.click(screen.getByRole("radio", { name: "一括可 (1)" }));
 
     await user.click(screen.getByRole("button", { name: "修正する" }));
-    await user.click(screen.getByLabelText("リンク: 食べログを選択"));
     expect(
-      screen.getByRole("radio", { name: "一括可 (0)" }),
+      screen.getByRole("button", { name: "修正をやめる" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: "一括可 (1)" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByLabelText("リンク: 食べログを選択"));
+    expect(screen.getByLabelText("リンク: 食べログを選択")).not.toBeChecked();
 
     await user.click(
       screen.getByRole("button", { name: "表示中の一括可を選択" }),
     );
     expect(screen.getByLabelText("リンク: 食べログを選択")).not.toBeChecked();
+  });
+
+  it("keeps a 要確認 editor mounted when typed text matches production and retires confirmed edits after apply", async () => {
+    const shop = makeShop({ name: "店", openedAt: "2020-06-28" });
+    shops = [shop];
+    const user = await loadFile([
+      proposalLine(shop, "a", {
+        baseValue: "2020-06-28",
+        proposedValue: "2020-06-29",
+        reviewReasons: ["source_unconfirmed"],
+      }),
+    ]);
+    await screen.findByRole("group", { name: "店" });
+    await user.click(screen.getByRole("radio", { name: "要確認 (1)" }));
+    await user.click(screen.getByRole("button", { name: "修正する" }));
+
+    const input = screen.getByLabelText("開店日の修正");
+    await user.clear(input);
+    await user.type(input, "2020-06-28");
+    expect(
+      screen.getByRole("button", { name: "修正をやめる" }),
+    ).toBeInTheDocument();
+
+    await user.clear(input);
+    await user.type(input, "2021-03-04");
+    await user.click(
+      screen.getByRole("button", { name: "選択した 1 件を本番へ反映" }),
+    );
+    await screen.findByText("反映が終わりました");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("radio", { name: "食い違い (1)" }),
+      ).toBeInTheDocument(),
+    );
+    expect(
+      screen.getByRole("radio", { name: "未適用 (1)" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: "適用済み (0)" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("開店日の修正")).toBeNull();
+  });
+
+  it("retires only applied edits and keeps failed edit drafts", async () => {
+    const okShop = makeShop({ name: "成功店" });
+    const failShop = makeShop({ name: "失敗店" });
+    shops = [okShop, failShop];
+    server.use(
+      http.put(`/api/v1/auth/shops/${failShop.id}`, () =>
+        HttpResponse.json({ type: "internal_error" }, { status: 500 }),
+      ),
+    );
+    const user = await loadFile([
+      proposalLine(okShop, "ok", {}),
+      proposalLine(failShop, "fail", {}),
+    ]);
+    const okGroup = await screen.findByRole("group", { name: "成功店" });
+    const failGroup = screen.getByRole("group", { name: "失敗店" });
+
+    await user.click(within(okGroup).getByRole("button", { name: "修正する" }));
+    const okInput = within(okGroup).getByLabelText("開店日の修正");
+    await user.clear(okInput);
+    await user.type(okInput, "2021-01-01");
+
+    await user.click(
+      within(failGroup).getByRole("button", { name: "修正する" }),
+    );
+    const failInput = within(failGroup).getByLabelText("開店日の修正");
+    await user.clear(failInput);
+    await user.type(failInput, "2022-02-02");
+
+    await user.click(
+      screen.getByRole("button", { name: "選択した 2 件を本番へ反映" }),
+    );
+    await screen.findByText("反映が終わりました");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("radio", { name: "食い違い (1)" }),
+      ).toBeInTheDocument(),
+    );
+    expect(
+      screen.getByRole("radio", { name: "未適用 (2)" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: "適用済み (0)" }),
+    ).toBeInTheDocument();
+    expect(within(okGroup).queryByLabelText("開店日の修正")).toBeNull();
+    expect(within(failGroup).getByLabelText("開店日の修正")).toHaveValue(
+      "2022-02-02",
+    );
   });
 
   it("keeps seenCurrent from selection time even if shops revalidate in the background", async () => {

@@ -128,7 +128,16 @@ export default function MealRecordsPage() {
     );
     // The server's newest-first order reversed: undated records, the oldest, come first.
     return order === "asc" ? filtered.toReversed() : filtered;
-  }, [data, category, categoryOf, waitingForCategoryShops, venueId, from, to, order]);
+  }, [
+    data,
+    category,
+    categoryOf,
+    waitingForCategoryShops,
+    venueId,
+    from,
+    to,
+    order,
+  ]);
 
   // Phones keep the filters in a drawer so the album starts near the top.
   const activeFilterCount = [
@@ -298,7 +307,9 @@ export default function MealRecordsPage() {
             )}
             <MealRecordsLoadState
               mealRecords={visible}
-              error={error ?? (waitingForCategoryShops ? shopsError : undefined)}
+              error={
+                error ?? (waitingForCategoryShops ? shopsError : undefined)
+              }
               isValidating={
                 isValidating || (waitingForCategoryShops && shopsValidating)
               }

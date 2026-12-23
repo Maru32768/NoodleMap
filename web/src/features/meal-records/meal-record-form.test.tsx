@@ -267,4 +267,164 @@ describe("record associations", () => {
     await userEvent.click(checkbox);
     expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });
+
+  it("ignores checkbox toggle order when computing dirty for collaborating shops", async () => {
+    const a = makeShop({ name: "甲", rate: 80 });
+    const b = makeShop({ name: "乙", rate: 80 });
+    const mealRecord: MealRecord = {
+      id: "r-collab",
+      eatenOn: "2026-06-01",
+      shops: [a, b],
+      rate: 80,
+      menuItems: [],
+      images: [],
+    };
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [a, b] })),
+      http.get("/api/v1/venues", () => HttpResponse.json({ venues: [] })),
+      http.get("/api/v1/shops/:id/meal-records", () =>
+        HttpResponse.json({ mealRecords: [mealRecord] }),
+      ),
+    );
+    const onDirtyChange = vi.fn();
+    renderWithProviders(
+      <MealRecordForm
+        scope={{ kind: "shop", shopId: a.id }}
+        mealRecord={mealRecord}
+        onSave={vi.fn(async () => null)}
+        onSaved={() => {}}
+        onCancel={() => {}}
+        onDirtyChange={onDirtyChange}
+      />,
+    );
+
+    const boxA = await screen.findByRole("checkbox", {
+      name: "甲のお気に入り度にも反映",
+    });
+    const boxB = await screen.findByRole("checkbox", {
+      name: "乙のお気に入り度にも反映",
+    });
+    await waitFor(() => {
+      expect(boxA).toBeChecked();
+      expect(boxB).toBeChecked();
+    });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+
+    await userEvent.click(boxA);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+
+    await userEvent.click(boxA);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("pins rateShopIds after a partial image failure only when rate is set", async () => {
+    const a = makeShop({ name: "甲", rate: 80 });
+    const img = {
+      id: "img-1",
+      url: "https://img.example/1.jpg",
+      width: 100,
+      height: 100,
+    };
+    const withRate: MealRecord = {
+      id: "r-with-rate",
+      eatenOn: "2026-06-01",
+      shops: [a],
+      rate: 80,
+      menuItems: [],
+      images: [img],
+    };
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [a] })),
+      http.get("/api/v1/venues", () => HttpResponse.json({ venues: [] })),
+      http.get(`/api/v1/shops/${a.id}/meal-records`, () =>
+        HttpResponse.json({ mealRecords: [withRate] }),
+      ),
+      http.delete(`/api/v1/auth/meal-record-images/${img.id}`, () =>
+        HttpResponse.json({ type: "internal_error" }, { status: 500 }),
+      ),
+    );
+    const saveWithRate = vi.fn(async () => apiOk(withRate));
+    const { unmount } = renderWithProviders(
+      <MealRecordForm
+        scope={{ kind: "shop", shopId: a.id }}
+        mealRecord={withRate}
+        onSave={saveWithRate}
+        onSaved={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "画像 1 を削除" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "食べた記録を保存" }),
+    );
+    expect(
+      await screen.findByText("画像の一部を保存できませんでした"),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "食べた記録を保存" }),
+    );
+    expect(saveWithRate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rateShopIds: [a.id] }),
+      withRate.id,
+    );
+    unmount();
+
+    const createdBlank: MealRecord = {
+      id: "r-blank-rate",
+      eatenOn: "2026-06-01",
+      shops: [a],
+      menuItems: [],
+      images: [],
+    };
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = () => "blob:preview-1";
+    URL.revokeObjectURL = () => {};
+    try {
+      server.use(
+        http.get(`/api/v1/shops/${a.id}/meal-records`, () =>
+          HttpResponse.json({ mealRecords: [] }),
+        ),
+        http.post(`/api/v1/auth/meal-records/${createdBlank.id}/images`, () =>
+          HttpResponse.json({ type: "internal_error" }, { status: 500 }),
+        ),
+      );
+      const saveBlank = vi.fn(async () => apiOk(createdBlank));
+      renderWithProviders(
+        <MealRecordForm
+          scope={{ kind: "shop", shopId: a.id }}
+          onSave={saveBlank}
+          onSaved={() => {}}
+          onCancel={() => {}}
+        />,
+      );
+      const fileInput = screen.getByLabelText("追加する画像ファイル");
+      await userEvent.upload(
+        fileInput,
+        new File([new Uint8Array([0xff, 0xd8, 0xff])], "a.jpg", {
+          type: "image/jpeg",
+        }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "食べた記録を保存" }),
+        ).toBeEnabled(),
+      );
+      await userEvent.click(
+        screen.getByRole("button", { name: "食べた記録を保存" }),
+      );
+      expect(
+        await screen.findByText("画像の一部を保存できませんでした"),
+      ).toBeInTheDocument();
+      await userEvent.type(screen.getByLabelText("お気に入り度"), "90");
+      expect(
+        screen.getByRole("checkbox", { name: "店舗のお気に入り度にも反映" }),
+      ).toBeChecked();
+    } finally {
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
+  });
 });

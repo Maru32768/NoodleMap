@@ -85,9 +85,9 @@ export interface PlanEntry {
 }
 
 /**
- * The order an entry's photos upload in: the admin's first, then capture order for photos it
- * does not list. Resuming counts uploaded photos along it, so the review only lets it change
- * before the meal record has images.
+ * The order an entry's photos upload in: photos already confirmed for this key first, then the
+ * admin's order, then capture order for photos neither lists. Resuming counts uploaded photos
+ * along this order, so the review only lets it change before the meal record has images.
  */
 // shortcut: an order lost with its tab mid-run resumes in capture order and uploads the wrong rest; upgrade by remembering the order outside the tab.
 export function photoOrder(
@@ -174,8 +174,10 @@ export function defaultChoice(
 }
 
 /**
- * Every group whose effective choice is a shop or venue, minus excluded photos, merged by
- * (target, day). Photos are sorted (capturedAt, index) and capped at MEAL_RECORD_IMAGES_MAX.
+ * Every group whose effective choice is a shop or venue, minus excluded photos (except photos
+ * already confirmed for that key, which survive exclusion; photos confirmed under a different key
+ * are omitted so regrouping or retargeting never uploads duplicates), merged by (target, day).
+ * Photos are sorted by {@link photoOrder} and capped at MEAL_RECORD_IMAGES_MAX.
  * claimsDateless marks the earliest day per target. Order: entries containing an admin-decided group first (a crash then
  * loses mostly auto picks, which re-matching reproduces), then the rest, each by day.
  */
@@ -187,6 +189,12 @@ export function buildPlan(
   order: ReadonlyMap<MealRecordKey, readonly number[]>,
   uploadedPhotos?: ReadonlyMap<MealRecordKey, readonly number[]>,
 ): ImportPlan {
+  const uploadedOwner = new Map<number, MealRecordKey>();
+  for (const [ownerKey, indexes] of uploadedPhotos ?? []) {
+    for (const index of indexes) {
+      uploadedOwner.set(index, ownerKey);
+    }
+  }
   const merged = new Map<
     MealRecordKey,
     { target: RecordTarget; day: IsoDate; photos: Photo[]; admin: boolean }
@@ -198,10 +206,13 @@ export function buildPlan(
       continue;
     }
     const key = mealRecordKey(target, group.day);
-    const uploadedForKey = new Set(uploadedPhotos?.get(key));
-    const photos = group.photos.filter(
-      (p) => uploadedForKey.has(p.index) || !excluded.has(p.index),
-    );
+    const photos = group.photos.filter((p) => {
+      const owner = uploadedOwner.get(p.index);
+      if (owner !== undefined) {
+        return owner === key;
+      }
+      return !excluded.has(p.index);
+    });
     if (photos.length === 0) {
       continue;
     }

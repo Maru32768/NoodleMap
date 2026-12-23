@@ -326,7 +326,7 @@ describe("MealRecordsPage category shop load states", () => {
 
   function renderCategoryPage(
     route: string,
-    shopsHandler: () => Response,
+    shopsHandler: () => Response | Promise<Response>,
   ) {
     const records: MealRecord[] = [
       { ...ramenOnly, menuItems: [{ name: "醤油ラーメン", isLimited: false }] },
@@ -341,7 +341,9 @@ describe("MealRecordsPage category shop load states", () => {
         HttpResponse.json({ mealRecords: records }),
       ),
       http.get("/api/v1/shops", shopsHandler),
-      http.get("/api/v1/venues", () => HttpResponse.json({ venues: [fair, fes] })),
+      http.get("/api/v1/venues", () =>
+        HttpResponse.json({ venues: [fair, fes] }),
+      ),
     );
     renderWithProviders(
       <MemoryRouter initialEntries={[route]}>
@@ -361,15 +363,30 @@ describe("MealRecordsPage category shop load states", () => {
 
   it("waits for shops when category is filtered, shows retry error on failure, and recovers on retry", async () => {
     let shopsShouldFail = true;
-    renderCategoryPage("/meal-records?category=ramen", () =>
-      shopsShouldFail
+    let releaseShops = () => {};
+    let holdFirstShops = true;
+    const shopsHeld = new Promise<void>((resolve) => {
+      releaseShops = resolve;
+    });
+    renderCategoryPage("/meal-records?category=ramen", async () => {
+      if (holdFirstShops) {
+        holdFirstShops = false;
+        await shopsHeld;
+      }
+      return shopsShouldFail
         ? HttpResponse.json({ type: "internal_error" }, { status: 500 })
-        : HttpResponse.json({ shops: [ramen] }),
-    );
+        : HttpResponse.json({ shops: [ramen] });
+    });
+
+    await waitFor(() => expect(screen.queryByText("醤油ラーメン")).toBeNull());
+    expect(screen.queryByText("催事ラーメン")).toBeNull();
+    releaseShops();
 
     await screen.findByText(/読み込めませんでした/);
     expect(screen.queryByText("催事ラーメン")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "絞り込み（1）" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "絞り込み（1）" }),
+    );
     expect(await screen.findByRole("radio", { name: "すべて" })).toBeEnabled();
     await userEvent.keyboard("{Escape}");
 
@@ -387,7 +404,9 @@ describe("MealRecordsPage category shop load states", () => {
     );
 
     await screen.findByText(/読み込めませんでした/);
-    await userEvent.click(screen.getByRole("button", { name: "絞り込み（1）" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "絞り込み（1）" }),
+    );
     await userEvent.click(await screen.findByRole("radio", { name: "すべて" }));
 
     await waitFor(() => expect(screen.getByText("2件")).toBeVisible());

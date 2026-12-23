@@ -79,8 +79,8 @@ function stopOf(error: ApiError, signal: AbortSignal): Stop | typeof REENTER {
 /**
  * Runs the plan one entry at a time and one upload at a time (the server decodes one image at a
  * time). Each entry: fetchMealRecords -> decideAction -> POST/PUT/nothing -> upload photos[m..n).
- * A failed entry is recorded and the run moves on. Retrying means running the same plan again:
- * there is no retry list, no local progress marker, nothing to resume from but the server.
+ * A failed entry is recorded and the run moves on. Same-tab confirmed photo indexes pin the
+ * uploaded prefix across regrouping and appends; across tabs the server remains the source of truth.
  */
 export async function runImport(
   plan: ImportPlan,
@@ -159,14 +159,23 @@ async function runEntry(
       }
       return stop;
     }
+    if (signal.aborted) {
+      return { kind: "stopped" };
+    }
 
     const action = decideAction(entry, mealRecords);
     let mealRecordId: string;
     let uploaded: number;
     switch (action.kind) {
       case "done":
+        for (const photo of entry.photos) {
+          onPhotoUploaded(photo.index);
+        }
         return { kind: counted ?? "alreadyDone" };
       case "resume":
+        for (const photo of entry.photos.slice(0, action.uploaded)) {
+          onPhotoUploaded(photo.index);
+        }
         counted ??= "resumed";
         mealRecordId = action.mealRecordId;
         uploaded = action.uploaded;

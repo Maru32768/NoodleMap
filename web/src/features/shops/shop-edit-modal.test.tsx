@@ -944,12 +944,12 @@ describe("ShopEditModal 店舗のお気に入り度", () => {
     expect(
       await screen.findByText("店舗のお気に入り度を保存できませんでした"),
     ).toBeInTheDocument();
-    expect(requests[0]).toMatchObject({ wishLevel: "high", businessHours: {} });
+    expect(requests[0].wishLevel).toBe("high");
+    expect(requests[0].businessHours).toEqual({});
 
     await userEvent.click(
       screen.getByRole("radio", { name: "ちょっと行きたい" }),
     );
-    await userEvent.click(screen.getByRole("radio", { name: "不定休" }));
     rateResponse = () =>
       new HttpResponse(null, { status: 204 }) as ReturnType<
         typeof rateResponse
@@ -957,12 +957,52 @@ describe("ShopEditModal 店舗のお気に入り度", () => {
     await save();
 
     expect(await screen.findByText("保存しました")).toBeInTheDocument();
-    expect(requests[1]).toMatchObject({
-      wishLevel: "low",
-      businessHours: initialHours,
-    });
+    expect(requests[1].wishLevel).toBe("low");
+    expect(requests[1]).not.toHaveProperty("businessHours");
     expect(rates).toEqual([{ rate: 95 }, { rate: 95 }]);
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("preserves publicNote edits typed while shop PUT is in flight when rate fails", async () => {
+    let releasePut = () => {};
+    const putHeld = new Promise<void>((resolve) => {
+      releasePut = resolve;
+    });
+    let putReached = () => {};
+    const reachedPut = new Promise<void>((resolve) => {
+      putReached = resolve;
+    });
+    const shop = makeShop({ name: "麺屋", rate: 40, publicNote: "旧メモ" });
+    const { onClose } = await renderEditor(shop, {
+      rateResponse: () =>
+        HttpResponse.json({ type: "internal_error" }, { status: 500 }),
+    });
+    server.use(
+      http.put(`/api/v1/auth/shops/${shop.id}`, async () => {
+        putReached();
+        await putHeld;
+        return HttpResponse.json(shop);
+      }),
+    );
+
+    await userEvent.clear(rateInput());
+    await userEvent.type(rateInput(), "95");
+    await save();
+    await reachedPut;
+
+    const noteInput = screen.getByDisplayValue("旧メモ");
+    await userEvent.type(noteInput, "追記");
+    releasePut();
+
+    expect(
+      await screen.findByText("店舗のお気に入り度を保存できませんでした"),
+    ).toBeInTheDocument();
+    expect(noteInput).toHaveValue("旧メモ追記");
+    await userEvent.keyboard("{Escape}");
+    expect(
+      await screen.findByText("保存していない入力があります。破棄しますか？"),
+    ).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 

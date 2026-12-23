@@ -56,6 +56,8 @@ export interface DerivedReview {
   readonly photosByKey: Map<MealRecordKey, Photo[]>;
   readonly collisions: ReadonlySet<MealRecordKey>;
   readonly pendingHistory: boolean;
+  readonly hasHistoryError: boolean;
+  readonly missingHistoryTargets: readonly RecordTarget[];
   readonly uploadedPhotoIndexes: ReadonlySet<number>;
 }
 
@@ -75,12 +77,14 @@ export function derivePhotoImportReview({
   matches,
   shops,
   uploadedPhotos,
+  isReview = true,
 }: {
   analysis: Analysis | undefined;
   review: ReviewState | undefined;
   matches: readonly Match[];
   shops: readonly Shop[];
   uploadedPhotos: ReadonlyMap<MealRecordKey, readonly number[]> | undefined;
+  isReview?: boolean;
 }): DerivedReview {
   if (!analysis || !review) {
     return {
@@ -90,13 +94,17 @@ export function derivePhotoImportReview({
       photosByKey: new Map<MealRecordKey, Photo[]>(),
       collisions: new Set<MealRecordKey>(),
       pendingHistory: false,
+      hasHistoryError: false,
+      missingHistoryTargets: [],
       uploadedPhotoIndexes: new Set<number>(),
     };
   }
   const { groups, serverMealRecords } = analysis;
-  const targetLoadState = analysis.targetLoadState ?? new Map<TargetKey, "loading" | "error">();
+  const targetLoadState =
+    analysis.targetLoadState ?? new Map<TargetKey, "loading" | "error">();
   const shopById = new Map(shops.map((s) => [s.id, s]));
-  const uploaded = uploadedPhotos ?? new Map<MealRecordKey, readonly number[]>();
+  const uploaded =
+    uploadedPhotos ?? new Map<MealRecordKey, readonly number[]>();
   const uploadedPhotoIndexes = new Set<number>();
   for (const indexes of uploaded.values()) {
     for (const index of indexes) {
@@ -125,10 +133,7 @@ export function derivePhotoImportReview({
     const target = targetOf(choices[i]);
     if (target) {
       const key = mealRecordKey(target, group.day);
-      photosByKey.set(key, [
-        ...(photosByKey.get(key) ?? []),
-        ...group.photos,
-      ]);
+      photosByKey.set(key, [...(photosByKey.get(key) ?? []), ...group.photos]);
     }
   });
   for (const [key, photos] of photosByKey) {
@@ -140,7 +145,6 @@ export function derivePhotoImportReview({
   const actionOf = (entry: PlanEntry) =>
     decideAction(entry, recordsOf(serverMealRecords, entry.target));
 
-  let pendingHistory = false;
   const rows: GroupRow[] = groups.map((group, i) => {
     const match = matches[i];
     const choice = choices[i];
@@ -162,15 +166,16 @@ export function derivePhotoImportReview({
       };
     }
     const tKey = targetKey(target);
-    const historyStatus: TargetLoadStatus =
-      targetNeedsHistory(target, shopById) && !serverMealRecords.has(tKey)
-        ? (targetLoadState.get(tKey) ?? "loading")
-        : "loaded";
-    if (historyStatus !== "loaded") {
-      pendingHistory = true;
-    }
     const key = mealRecordKey(target, group.day);
     const entry = entries.get(key);
+    const needsHistory =
+      isReview &&
+      !!entry &&
+      targetNeedsHistory(target, shopById) &&
+      !serverMealRecords.has(tKey);
+    const historyStatus: TargetLoadStatus = needsHistory
+      ? (targetLoadState.get(tKey) ?? "loading")
+      : "loaded";
     const own = new Set(group.photos);
     const action = entry && actionOf(entry);
     const historyReady = historyStatus === "loaded";
@@ -188,14 +193,34 @@ export function derivePhotoImportReview({
       // An existing same-day record is only added to, so what it says stays as it is.
       // Hold editing until the target's history is known so we don't overwrite an existing day.
       detailsKey:
-        historyReady &&
-        (action?.kind === "create" || action?.kind === "claim")
+        historyReady && (action?.kind === "create" || action?.kind === "claim")
           ? entry!.key
           : null,
       hasCollision: entry ? collisions.has(entry.key) : false,
       historyStatus,
     };
   });
+
+  const missingTargets = new Map<TargetKey, RecordTarget>();
+  let pendingHistory = false;
+  let hasHistoryError = false;
+  if (isReview) {
+    for (const entry of plan.entries) {
+      const tKey = targetKey(entry.target);
+      if (
+        targetNeedsHistory(entry.target, shopById) &&
+        !serverMealRecords.has(tKey)
+      ) {
+        pendingHistory = true;
+        const loadStatus = targetLoadState.get(tKey);
+        if (loadStatus === "error") {
+          hasHistoryError = true;
+        } else if (loadStatus === undefined) {
+          missingTargets.set(tKey, entry.target);
+        }
+      }
+    }
+  }
 
   const summary: PlanSummary = {
     create: 0,
@@ -214,6 +239,8 @@ export function derivePhotoImportReview({
     photosByKey,
     collisions,
     pendingHistory,
+    hasHistoryError,
+    missingHistoryTargets: [...missingTargets.values()],
     uploadedPhotoIndexes,
   };
 }

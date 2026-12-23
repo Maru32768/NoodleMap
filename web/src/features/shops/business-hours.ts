@@ -131,20 +131,10 @@ export function openIntervalAt(shop: HoursShop, at: Dayjs): Interval | null {
     return null;
   }
   const today = at.startOf("day");
-  if (!servesOn(shop, today)) {
-    return null;
-  }
-  const nextDay = today.add(1, "day");
-  const servesTomorrow = servesOn(shop, nextDay);
   // Yesterday's period past midnight may overlap today's; the later closing is the one that holds.
   const open = [today.subtract(1, "day"), today]
     .filter((date) => servesOn(shop, date))
     .flatMap((date) => intervalsOn(hours, date))
-    .map((i) =>
-      !servesTomorrow && i.closes.isAfter(nextDay)
-        ? { opens: i.opens, closes: nextDay }
-        : i,
-    )
     .filter((i) => !at.isBefore(i.opens) && at.isBefore(i.closes));
   return open.reduce<Interval | null>(
     (latest, i) => (latest && !i.closes.isAfter(latest.closes) ? latest : i),
@@ -181,15 +171,7 @@ export function businessHoursHeadline(
   shop: HoursShop,
   now: Dayjs = dayjs(),
 ): string {
-  if (shopClosureStatus(shop, now) === "temporarilyClosed") {
-    return "臨時休業";
-  }
-  if (!shop.businessHours) {
-    return "営業時間不明";
-  }
-  if (shop.businessHours.kind === "irregular") {
-    return "不定休";
-  }
+  // Check active hours before closure status so an overnight shift started yesterday stays 営業中 until it ends.
   const open = openIntervalAt(shop, now);
   if (open) {
     // Back-to-back periods, such as 00:00〜24:00 every day, read as one stretch.
@@ -210,6 +192,15 @@ export function businessHoursHeadline(
         ? ""
         : dayPrefix(closes, now);
     return `営業中・${day}${closes.format("H:mm")}まで`;
+  }
+  if (shopClosureStatus(shop, now) === "temporarilyClosed") {
+    return "臨時休業";
+  }
+  if (!shop.businessHours) {
+    return "営業時間不明";
+  }
+  if (shop.businessHours.kind === "irregular") {
+    return "不定休";
   }
   const next = nextOpeningAfter(shop, now);
   if (!next) {

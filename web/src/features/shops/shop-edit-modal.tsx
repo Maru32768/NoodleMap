@@ -40,7 +40,10 @@ import {
   newLinkRow,
   ShopLinkRow,
 } from "@/features/shops/shop-links-editor.tsx";
-import { savableShopLinks, ShopLinkInput } from "@/features/shops/shop-links.ts";
+import {
+  savableShopLinks,
+  ShopLinkInput,
+} from "@/features/shops/shop-links.ts";
 import type { WishLevel } from "@/features/shops/status.ts";
 import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
 import { invalidRequestFieldErrors } from "@/utils/request.ts";
@@ -342,9 +345,17 @@ export function ShopEditModal({
         });
         return;
       }
+      // Advance the baseline to what PUT saved so a rate-only retry does not resend
+      // wishLevel/businessHours, while preserving edits typed while PUT was in flight.
       const savedDraft = { ...draft, tagIds: sanitizedDraft.tagIds };
       setInitialDraft(savedDraft);
-      setDraft(savedDraft);
+      if (!isEqual(draft.tagIds, sanitizedDraft.tagIds)) {
+        setDraft((current) =>
+          isEqual(current.tagIds, draft.tagIds)
+            ? { ...current, tagIds: sanitizedDraft.tagIds }
+            : current,
+        );
+      }
       if (rateChanged) {
         const rateResult = await setShopRate(shop.id, rateToSave);
         // Stays open: saving again converges.

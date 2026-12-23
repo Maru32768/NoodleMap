@@ -703,4 +703,166 @@ describe("PhotoImportModal", () => {
       expect(screen.queryByRole("button", { name: "停止" })).toBeNull(),
     );
   });
+
+  it("does not show loading after finishing when a shop's mealRecordCount rises, and auto-fetches or retries history in review", async () => {
+    const user = userEvent.setup();
+    const errVenue = {
+      id: "00000000-0000-4000-8000-0000000000ee",
+      name: "エラー催事",
+    };
+    const fake = fakeMealRecordServer({
+      "venue:エラー催事": [
+        {
+          id: "00000000-0000-4000-8000-0000000000ef",
+          eatenOn: "2023-04-02",
+          shops: [],
+          venue: errVenue,
+          menuItems: [],
+          images: [],
+        },
+      ],
+    });
+    const zeroShop = makeShop({
+      name: "麺屋 ぜろ",
+      lat: 35.7,
+      lng: 139.7,
+      mealRecordCount: 0,
+    });
+    const { rerender } = renderWithProviders(
+      <VirtuosoMockContext.Provider
+        value={{ viewportHeight: 2000, itemHeight: 200 }}
+      >
+        <PhotoImportModal
+          shops={[zeroShop]}
+          open
+          onClose={() => {}}
+          onShopsChanged={() => {}}
+        />
+      </VirtuosoMockContext.Provider>,
+    );
+    await user.upload(await screen.findByLabelText("写真を選ぶ"), [PHOTOS[0]]);
+    await screen.findByText(/^1 件の記録を作成/);
+    await user.click(screen.getByRole("button", { name: "取り込む" }));
+    await screen.findByText("取り込みが完了しました");
+
+    // Simulate SWR refreshing mealRecordCount to 1 while still on finished view.
+    const oneShop = { ...zeroShop, mealRecordCount: 1 };
+    rerender(
+      <VirtuosoMockContext.Provider
+        value={{ viewportHeight: 2000, itemHeight: 200 }}
+      >
+        <PhotoImportModal
+          shops={[oneShop]}
+          open
+          onClose={() => {}}
+          onShopsChanged={() => {}}
+        />
+      </VirtuosoMockContext.Provider>,
+    );
+    expect(screen.queryByText("履歴を確認中...")).toBeNull();
+
+    // Return to review when the venue's history fails once, then retry.
+    server.use(
+      http.get(
+        `/api/v1/venues/${errVenue.id}/meal-records`,
+        () => HttpResponse.json({ type: "internal_error" }, { status: 500 }),
+        { once: true },
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "確認に戻る" }));
+    await screen.findByRole("radio", { name: /取り込み済み \(1\)/ });
+    await user.upload(await screen.findByLabelText("写真を追加"), [PHOTOS[3]]);
+    await user.click(await screen.findByRole("radio", { name: /スキップ/ }));
+    const far = await screen.findByRole("group", { name: /2023-04-03/ });
+    await user.click(
+      within(far).getByRole("button", { name: "店舗なし（催事・出店先）" }),
+    );
+    await user.type(
+      within(far).getByRole("combobox", { name: "催事・出店先" }),
+      "エラー催事",
+    );
+    await user.click(
+      within(far).getByRole("button", { name: "この出店先にする" }),
+    );
+    expect(
+      await screen.findByText(/履歴を取得できなかった店舗/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "取り込む" })).toBeDisabled();
+
+    await user.click(screen.getByRole("radio", { name: /取り込み予定/ }));
+    await user.click(await screen.findByRole("button", { name: "再試行" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "取り込む" })).toBeEnabled(),
+    );
+    expect(fake.mealRecordsOf(zeroShop.id)).toHaveLength(1);
+  });
+
+  it("alerts and disables 取り込む on collaboration collision", async () => {
+    const user = userEvent.setup();
+    fakeMealRecordServer();
+    const shopA = makeShop({ name: "コラボ甲", lat: 35.7, lng: 139.7 });
+    const shopB = makeShop({ name: "コラボ乙", lat: 35.6, lng: 139.6 });
+    server.use(
+      http.get("/api/v1/shops", () =>
+        HttpResponse.json({ shops: [shopA, shopB] }),
+      ),
+    );
+    renderWithProviders(
+      <VirtuosoMockContext.Provider
+        value={{ viewportHeight: 2000, itemHeight: 200 }}
+      >
+        <PhotoImportModal
+          shops={[shopA, shopB]}
+          open
+          onClose={() => {}}
+          onShopsChanged={() => {}}
+        />
+      </VirtuosoMockContext.Provider>,
+    );
+    const sameDayPhotos = [
+      photo("a.jpg", "2023:04:01 12:00:00", 35.7, 139.7),
+      photo("b.jpg", "2023:04:01 18:00:00", 35.6, 139.6),
+    ];
+    await user.upload(
+      await screen.findByLabelText("写真を選ぶ"),
+      sameDayPhotos,
+    );
+    await screen.findByText(/^2 件の記録を作成/);
+    await user.click(screen.getByRole("radio", { name: /取り込み予定/ }));
+
+    const rowA = await screen.findByRole("group", {
+      name: /^2023-04-01 12:00/,
+    });
+    await user.click(within(rowA).getByRole("button", { name: "記録の内容" }));
+    const formA = await screen.findByRole("group", {
+      name: "取り込む食べた記録の内容",
+    });
+    const shopSelectA = within(formA).getByLabelText("提供した店舗");
+    await user.type(shopSelectA, "コラボ乙");
+    await user.click(screen.getByRole("option", { name: "コラボ乙" }));
+    await user.click(
+      within(formA).getByRole("button", { name: "この内容にする" }),
+    );
+
+    const rowB = await screen.findByRole("group", {
+      name: /^2023-04-01 18:00/,
+    });
+    await user.click(within(rowB).getByRole("button", { name: "記録の内容" }));
+    const formB = await screen.findByRole("group", {
+      name: "取り込む食べた記録の内容",
+    });
+    const shopSelectB = within(formB).getByLabelText("提供した店舗");
+    await user.type(shopSelectB, "コラボ甲");
+    await user.click(screen.getByRole("option", { name: "コラボ甲" }));
+    await user.click(
+      within(formB).getByRole("button", { name: "この内容にする" }),
+    );
+
+    expect(
+      await screen.findByText(
+        /同じ日･同じ店舗の組み合わせの記録が重複しているため/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "取り込む" })).toBeDisabled();
+  });
 });
