@@ -267,7 +267,6 @@ describe("MealRecordImageEditor saving", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "画像 1 を削除" }),
     );
-    // 画像 1 and 3 remain with the picked one; the last saved one goes first.
     await userEvent.click(
       screen.getByRole("button", { name: "画像 2 を前に移動" }),
     );

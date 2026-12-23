@@ -3,11 +3,6 @@ package dev.marulabs.noodlemap
 import java.net.URI
 import org.slf4j.LoggerFactory
 
-/**
- * Typed application configuration, loaded from environment variables with fail-fast
- * validation. Mirrors the Go `env.go` + `run()` startup checks: required vars missing →
- * refuse to boot; ADMIN_EMAIL empty → warn and continue.
- */
 data class Config(
     val dbPath: String,
     val serverPort: Int,

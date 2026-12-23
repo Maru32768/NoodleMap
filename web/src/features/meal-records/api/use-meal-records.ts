@@ -66,7 +66,6 @@ export const mealRecordsKey = (
   return scope === null ? null : ([MEAL_RECORDS_PATH, shopId, scope] as const);
 };
 
-// Every cached meal records entry of the shop, whoever it was fetched for.
 export const VENUES_PATH = "/api/v1/venues";
 export const VENUE_MEAL_RECORDS_PATH = "/api/v1/venues/{venueId}/meal-records";
 const ALL_MEAL_RECORDS_PATH = "/api/v1/meal-records";

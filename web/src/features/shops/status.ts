@@ -215,7 +215,7 @@ export function isSystemTagSlug(id: string): boolean {
 }
 
 // Selected by default: everything except 閉店, so closed shops stay hidden until
-// the user opts in (preserving the previous default behavior).
+// the user opts in.
 export const DEFAULT_SYSTEM_TAG_SELECTION: SystemTagSlug[] = SYSTEM_TAGS.filter(
   (tag) => tag.slug !== "system:closed",
 ).map((tag) => tag.slug);

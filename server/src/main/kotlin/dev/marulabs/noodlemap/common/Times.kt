@@ -12,8 +12,7 @@ val JST: ZoneId = ZoneId.of("Asia/Tokyo")
 /**
  * Session timestamps. Stored as UTC "yyyy-MM-dd HH:mm:ss" text — lexicographically
  * sortable, so the `expires_at > :now` / `< :staleBefore` comparisons work as string
- * compares. This shares the leading-19-char prefix with the Go/modernc format
- * ("... +0000 UTC"), so existing sessions still validate until they naturally expire.
+ * compares.
  */
 object SessionTime {
     private val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC)

@@ -5,7 +5,7 @@ import java.security.SecureRandom
 import java.util.Base64
 
 /**
- * Opaque session tokens, ported from Go `auth/utils.go`. The raw token lives only in
+ * Opaque session tokens. The raw token lives only in
  * the cookie; the DB stores its SHA-256 hash. 32 bytes of CSPRNG entropy, base64url
  * without padding.
  */

@@ -1,9 +1,7 @@
--- Ported from server/infra/db/sessions.sql.go (sqlc).
 -- NOTE (cross-driver): the Go service stored created_at/expires_at via modernc's
 -- time encoding. With xerial sqlite-jdbc we bind/compare these as text in a single
 -- consistent format. Keep all time binding in one place (see TimeCodec) so the
--- comparison `expires_at > ?` stays correct. Verify format against existing prod rows
--- during the cutover validation pass.
+-- comparison `expires_at > ?` stays correct.
 CREATE TABLE sessions (
     id         TEXT AS java.util.UUID NOT NULL PRIMARY KEY,
     user_id    TEXT AS java.util.UUID NOT NULL,

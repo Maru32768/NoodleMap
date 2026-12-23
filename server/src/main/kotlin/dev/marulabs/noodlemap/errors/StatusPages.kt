@@ -29,8 +29,6 @@ fun Application.installStatusPages() {
             }
             call.respond(cause.status, cause.toBody())
         }
-        // Malformed/invalid request bodies (kotlinx.serialization, missing fields, bad
-        // path params) → generic invalid_request, matching Gin's BindJSON behavior.
         exception<io.ktor.server.plugins.BadRequestException> { call, _ ->
             call.respond(
                 io.ktor.http.HttpStatusCode.BadRequest,

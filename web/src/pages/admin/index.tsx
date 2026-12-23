@@ -574,7 +574,6 @@ export default function AdminPage() {
         minH="0"
         overflow="hidden"
       >
-        {/* Map pane */}
         {shops ? (
           <AdminMap
             shops={shops}
@@ -759,7 +758,6 @@ export default function AdminPage() {
         </Button>
       </Box>
 
-      {/* Edit modal */}
       {editShop && (
         <ShopEditModal
           shop={editShop}

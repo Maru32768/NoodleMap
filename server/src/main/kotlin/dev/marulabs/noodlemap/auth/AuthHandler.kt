@@ -21,7 +21,6 @@ import dev.marulabs.noodlemap.generated.models.SessionsResponse
 import dev.marulabs.noodlemap.generated.models.User
 import java.util.UUID
 
-/** Auth endpoints, ported from Go `auth/handler.go`. */
 class AuthHandler(
     private val db: NoodleMapDb,
     private val google: GoogleVerifier,

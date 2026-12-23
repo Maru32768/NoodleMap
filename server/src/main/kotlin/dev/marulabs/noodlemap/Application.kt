@@ -112,7 +112,6 @@ fun Application.installApp(
 ) {
     installRequestBodyLimits(maxPendingJsonBodies, jsonReceiveTimeoutMillis)
     install(ContentNegotiation) {
-        // ignoreUnknownKeys matches Gin's BindJSON tolerance for extra fields.
         json(Json { ignoreUnknownKeys = true })
     }
     install(CallLogging)

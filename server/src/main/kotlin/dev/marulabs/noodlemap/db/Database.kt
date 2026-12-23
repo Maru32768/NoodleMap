@@ -24,7 +24,7 @@ object UuidAdapter : ColumnAdapter<UUID, String> {
 /**
  * Builds the pooled SQLite [HikariDataSource] that [buildDatabase] migrates and wraps.
  *
- * SQLite access mirrors the Go service: WAL + busy_timeout + foreign_keys=ON. WAL is
+ * WAL + busy_timeout + foreign_keys=ON. WAL is
  * persistent on the file; busy_timeout and foreign_keys are PER-CONNECTION, so sqlite-jdbc
  * applies them (as [SQLiteConfig] driver properties) whenever it opens a pooled connection.
  * Not Hikari `connectionInitSql`: sqlite-jdbc runs only the first statement of a
@@ -62,8 +62,6 @@ fun buildDatabase(dataSource: DataSource): NoodleMapDb {
     }
     return NoodleMapDb(
         driver = driver,
-        // Adapter wiring follows the generated `<Table>.Adapter` constructors. Adjust
-        // names to match Fabrikt/SQLDelight output if they differ at first build.
         usersAdapter = Users.Adapter(idAdapter = UuidAdapter),
         sessionsAdapter = Sessions.Adapter(idAdapter = UuidAdapter, user_idAdapter = UuidAdapter),
         api_tokensAdapter = Api_tokens.Adapter(idAdapter = UuidAdapter, user_idAdapter = UuidAdapter),

@@ -60,8 +60,7 @@ data class ErrorBody(
 /**
  * Base for all expected domain failures. Each subtype owns how it surfaces over HTTP
  * (status + type + field errors), so [dev.marulabs.noodlemap.errors.installStatusPages]
- * can render any of them generically — no per-type `when`, no drift. This replaces the
- * three near-identical `switch errors.Is(...)` blocks in the Go handlers.
+ * can render any of them generically — no per-type `when`, no drift.
  */
 sealed class DomainException(
     val status: HttpStatusCode,
@@ -118,8 +117,6 @@ sealed class DomainException(
 
     class GeocodeFailed(cause: Throwable? = null) :
         DomainException(HttpStatusCode.BadGateway, ErrorType.GEOCODE_FAILED, "geocode request failed", cause = cause)
-
-    // --- Domain-specific 400s ported from shops/handler.go ---
 
     class DuplicateTagSlug :
         DomainException(

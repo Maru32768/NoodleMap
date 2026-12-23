@@ -1,4 +1,3 @@
--- Ported from server/infra/db/shops.sql.go (sqlc).
 CREATE TABLE shops_tags (
     id         TEXT AS java.util.UUID NOT NULL PRIMARY KEY,
     shop_id    TEXT AS java.util.UUID NOT NULL,
@@ -21,7 +20,6 @@ INSERT INTO shops_tags (id, shop_id, tag_id) VALUES (?, ?, ?);
 deleteShopTagsByShopId:
 DELETE FROM shops_tags WHERE shop_id = ?;
 
--- SQLDelight expands `IN ?` to a bound collection (covers sqlc's /*SLICE:*/ case).
 findTagsByShopIds:
 SELECT st.shop_id,
        t.id,

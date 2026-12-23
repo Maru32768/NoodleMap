@@ -1,4 +1,3 @@
--- Ported from server/infra/db/shops.sql.go (sqlc).
 CREATE TABLE shops (
     id              TEXT AS java.util.UUID NOT NULL PRIMARY KEY,
     name            TEXT NOT NULL,

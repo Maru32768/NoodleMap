@@ -9,10 +9,9 @@ import org.slf4j.LoggerFactory
 data class GoogleUser(val sub: String, val email: String)
 
 /**
- * Verifies Google Sign-In ID tokens. Replaces the ~220-line hand-rolled JWKS/JWT code
- * in Go (`auth/google.go`): the library handles JWKS fetch + caching, RS256 signature,
- * audience, issuer (accounts.google.com), and expiry. We only add the explicit
- * `email_verified` rejection that the Go code enforced.
+ * Verifies Google Sign-In ID tokens. The library handles JWKS fetch + caching,
+ * RS256 signature, audience, issuer (accounts.google.com), and expiry; we also
+ * explicitly reject unverified emails (`email_verified`).
  */
 class GoogleVerifier(clientId: String) {
     private val log = LoggerFactory.getLogger(GoogleVerifier::class.java)

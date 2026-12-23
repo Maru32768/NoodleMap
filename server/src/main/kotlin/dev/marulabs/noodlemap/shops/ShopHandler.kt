@@ -25,7 +25,6 @@ import dev.marulabs.noodlemap.generated.models.TagsResponse
 import dev.marulabs.noodlemap.generated.models.UpdateShopRequest
 import java.util.UUID
 
-/** Shop and tag endpoints, ported from Go `shops/handler.go`. */
 class ShopHandler(
     private val db: NoodleMapDb,
     private val sessions: SessionService,
@@ -35,8 +34,6 @@ class ShopHandler(
 
     private val writer = ShopWriter(db)
 
-    // --- Public reads ---
-
     override suspend fun listShops(call: TypedApplicationCall<ShopsResponse>) {
         call.respondTyped(ShopsResponse(shops = catalog.list().map { it.shop }))
     }
@@ -44,8 +41,6 @@ class ShopHandler(
     override suspend fun listTags(call: TypedApplicationCall<TagsResponse>) {
         call.respondTyped(TagsResponse(tags = loadAllTags()))
     }
-
-    // --- Admin writes ---
 
     override suspend fun setRepresentativeMealRecord(
         id: String,
@@ -85,7 +80,6 @@ class ShopHandler(
 
         val seenSlugs = HashSet<String>()
         for (t in saveTagsRequest.tags) {
-            // Go bound id as uuid.UUID, so a malformed id failed BindJSON with a plain 400.
             if (t.id != null && runCatching { UUID.fromString(t.id) }.isFailure) throw DomainException.InvalidRequest()
             if (t.label.isBlank() || t.slug.isBlank() || t.color.isBlank()) throw DomainException.InvalidTagCommand()
             if (!seenSlugs.add(t.slug)) throw DomainException.DuplicateTagSlug()
@@ -159,8 +153,6 @@ class ShopHandler(
 
         call.respond(HttpStatusCode.NoContent)
     }
-
-    // --- Helpers ---
 
     private fun loadAllTags(): List<Tag> = db.tagsQueries.findAllTags().executeAsList().map {
         Tag(

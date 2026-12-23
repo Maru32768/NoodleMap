@@ -892,7 +892,6 @@ export const Sidebar = memo(function Sidebar({
         <MealRecordsPageLink />
       </Box>
 
-      {/* Search */}
       <SidebarSearchInput query={query} onQueryChange={onQueryChange} />
 
       {/* Count */}

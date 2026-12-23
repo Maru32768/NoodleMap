@@ -280,7 +280,6 @@ const SearchMapViewport = memo(function SearchMapViewport({
         </Box>
       )}
 
-      {/* Fly to location button */}
       <Box
         position="absolute"
         bg="nm.bg"
@@ -454,7 +453,6 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       overflow="hidden"
       display="flex"
     >
-      {/* Sidebar (desktop) */}
       {isPc && (
         <LazyBoundary>
           <LazySidebar
@@ -472,7 +470,6 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
 
       {/* Map column */}
       <Box position="absolute" inset="0" overflow="hidden" h="100%" w="100%">
-        {/* Mobile search bar */}
         {!isPc && (
           <MobileSearchBar
             query={query}
@@ -493,7 +490,6 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           onMoveEnd={handleMoveEnd}
         />
 
-        {/* Desktop detail panel */}
         {isPc && selectedShop && (
           <LazyBoundary>
             <LazyDetailPanel
@@ -505,7 +501,6 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
         )}
       </Box>
 
-      {/* Mobile bottom sheet */}
       {!isPc && (
         <LazyBoundary>
           <LazyMobileSheet

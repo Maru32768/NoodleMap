@@ -5,7 +5,7 @@ import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.response.header
 
 /**
- * Sets no-cache headers on every response, porting Go `middleware.NoCache`, unless the handler
+ * Sets no-cache headers on every response unless the handler
  * set its own Cache-Control (immutable OGP images). Runs when the response is sent, before
  * its headers are committed.
  */

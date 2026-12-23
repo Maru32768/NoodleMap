@@ -20,11 +20,11 @@ import java.util.UUID
 import org.slf4j.LoggerFactory
 
 /**
- * Opaque-token session handling, ported from Go `auth/handler.go` + `auth/session.go`.
+ * Opaque-token session handling.
  * The raw token lives only in the cookie; the DB stores its SHA-256 hash. Implemented as
  * explicit per-handler checks ([requireUser]/[requireAdmin]) rather than a Ktor
- * Authentication provider — this mirrors Gin's middleware semantics and keeps wiring
- * compile-time obvious. Server-side revocation is preserved (no JWT sessions).
+ * Authentication provider — keeps wiring compile-time obvious. Server-side revocation
+ * is preserved (no JWT sessions).
  */
 class SessionService(
     private val db: NoodleMapDb,

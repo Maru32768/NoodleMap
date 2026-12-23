@@ -1,4 +1,3 @@
--- Ported from server/infra/db/users.sql.go (sqlc).
 -- id is stored as lowercase UUID text (see CLAUDE.md UUID rule); UUIDAdapter registered
 -- at driver construction. google_sub is a Google subject string, not a UUID.
 CREATE TABLE users (
