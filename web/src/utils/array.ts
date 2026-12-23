@@ -1,6 +1,20 @@
 import { useMemo, useState } from "react";
 
 function compareSortValues(av: unknown, bv: unknown): number {
+  if (av == null && bv == null) {
+    return 0;
+  }
+  if (av == null) {
+    return -1;
+  }
+  if (bv == null) {
+    return 1;
+  }
+  if (av instanceof Date && bv instanceof Date) {
+    const aTime = av.getTime();
+    const bTime = bv.getTime();
+    return aTime > bTime ? 1 : aTime < bTime ? -1 : 0;
+  }
   if (typeof av === "string" && typeof bv === "string") {
     return av.localeCompare(bv, "ja");
   }

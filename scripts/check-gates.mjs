@@ -2,7 +2,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { checkShortcutSyntax } from "./check-shortcut-comments.mjs";
+import {
+  checkDroppedShortcuts,
+  checkShortcutSyntax,
+  resolveDefaultBase,
+} from "./check-shortcut-comments.mjs";
 import { discoverNodeTests } from "./run-node-tests.mjs";
 import { checkAgentsSync } from "./sync-agents.mjs";
 
@@ -285,6 +289,10 @@ function main() {
     errors.push(`Personal wrapper reference forbidden in tracked file: ${hit}`);
   }
   errors.push(...checkShortcutSyntax(tracked, readTrackedText));
+  const shortcutBase = resolveDefaultBase(repoRoot);
+  if (shortcutBase) {
+    errors.push(...checkDroppedShortcuts(repoRoot, shortcutBase));
+  }
 
   const discovered = discoverNodeTests(repoRoot);
   for (const orphan of findOrphanNodeTests(tracked, discovered)) {

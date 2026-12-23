@@ -47,7 +47,7 @@
     },
     {
       "name": "e2e-typecheck",
-      "patterns": ["e2e/**", "web/src/generated/api.ts"],
+      "patterns": ["e2e/**", "web/src/generated/api.ts", "web/src/test/**"],
       "cmd": ["npm", "--prefix", "e2e", "run", "typecheck"]
     }
   ],

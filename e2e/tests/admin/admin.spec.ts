@@ -385,6 +385,8 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
 
   await dialog.getByRole("radio", { name: "Google Place ID検索" }).click();
   await dialog.getByRole("combobox", { name: "Google Place IDを検索" }).fill("麺屋");
+  const suggestion = dialog.getByText("麺屋テスト 東京都千代田区");
+  await expect(suggestion).toBeVisible();
   // Google's terms: predictions carry Google Maps attribution and never share the screen with the MapLibre map.
   const attribution = dialog.getByText("Google Maps", { exact: true });
   await expect(attribution).toBeVisible();
@@ -400,7 +402,7 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
   // Nor may the admin page's map behind show through the backdrop.
   const backdrop = page.locator('[data-scope="dialog"][data-part="backdrop"]').last();
   expect(await backdrop.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(244, 237, 224)");
-  await dialog.getByText("麺屋テスト 東京都千代田区").click();
+  await suggestion.click();
   await expect(dialog.locator("canvas")).toHaveCount(1);
 
   await expect(dialog.locator('label:has-text("Google Place ID") + input')).toHaveValue("e2e-place");
@@ -519,6 +521,7 @@ test("admin table keeps a minimum width on the shop name column and shows a tool
   await noteRow.getByRole("cell").nth(1).hover();
   const noteTooltip = page.getByRole("tooltip");
   await expect(noteTooltip).toBeVisible();
+  await expect(noteTooltip).toContainText("移転予定の案内行12: 詳細を確認するメモ");
   const noteTooltipBox = await noteTooltip.boundingBox();
   expect(noteTooltipBox).not.toBeNull();
   expect(noteTooltipBox!.y).toBeGreaterThanOrEqual(0);

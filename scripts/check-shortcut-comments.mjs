@@ -64,23 +64,32 @@ export function findDroppedShortcuts(diffText, commitMessagesText = "") {
   const removed = [];
   const addedCounts = new Map();
   let currentFile = "";
+  let inHunk = false;
 
   for (const rawLine of diffText.split(/\r?\n/)) {
     if (rawLine.startsWith("diff --git ")) {
       currentFile = "";
+      inHunk = false;
       continue;
     }
-    if (rawLine.startsWith("--- ")) {
-      const path = rawLine.slice(4);
-      if (path !== "/dev/null") {
-        currentFile = path.replace(/^a\//, "");
+    if (rawLine.startsWith("@@ ")) {
+      inHunk = true;
+      continue;
+    }
+    if (!inHunk) {
+      if (rawLine.startsWith("--- ")) {
+        const path = rawLine.slice(4);
+        if (path !== "/dev/null") {
+          currentFile = path.replace(/^a\//, "");
+        }
+        continue;
       }
-      continue;
-    }
-    if (rawLine.startsWith("+++ ")) {
-      const path = rawLine.slice(4);
-      if (path !== "/dev/null") {
-        currentFile = path.replace(/^b\//, "");
+      if (rawLine.startsWith("+++ ")) {
+        const path = rawLine.slice(4);
+        if (path !== "/dev/null") {
+          currentFile = path.replace(/^b\//, "");
+        }
+        continue;
       }
       continue;
     }
@@ -174,21 +183,39 @@ function runGit(root, args) {
   return result.stdout;
 }
 
+export function resolveDefaultBase(root) {
+  for (const ref of ["master", "origin/master"]) {
+    const result = spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    if (result.status === 0) {
+      return ref;
+    }
+  }
+  return null;
+}
+
+export function checkDroppedShortcuts(root, base, head = null) {
+  const diffTarget = head
+    ? `${base}...${head}`
+    : runGit(root, ["merge-base", base, "HEAD"]).trim();
+  const diffText = runGit(root, ["diff", "-U0", diffTarget]);
+  const logRange = head ? `${base}..${head}` : `${diffTarget}..HEAD`;
+  const messages = runGit(root, ["log", logRange, "--format=%B"]);
+  return findDroppedShortcuts(diffText, messages).map(
+    (entry) =>
+      `Dropped shortcut comment in ${entry.file}: ${entry.body} (move it with the code or record \`Shortcut-Resolved: <text>\` in the commit message)`,
+  );
+}
+
 function main() {
   const { base, head } = parseArgs(process.argv.slice(2));
   const tracked = listTrackedFiles(repoRoot);
   const errors = checkShortcutSyntax(tracked, (file) => readUtf8IfText(repoRoot, file));
 
   if (base) {
-    const diffRange = head ? [`${base}...${head}`] : [base];
-    const diffText = runGit(repoRoot, ["diff", "-U0", ...diffRange]);
-    const logRange = `${base}..${head ?? "HEAD"}`;
-    const messages = runGit(repoRoot, ["log", logRange, "--format=%B"]);
-    for (const entry of findDroppedShortcuts(diffText, messages)) {
-      errors.push(
-        `Dropped shortcut comment in ${entry.file}: ${entry.body} (move it with the code or record \`Shortcut-Resolved: <text>\` in the commit message)`,
-      );
-    }
+    errors.push(...checkDroppedShortcuts(repoRoot, base, head));
   }
 
   if (errors.length > 0) {

@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: jdx/mise-action@v3
         with:
           install_args: node
@@ -32,6 +34,13 @@ jobs:
       - run: npm ci
       - run: npm run api:check
       - run: node scripts/check-gates.mjs
+      - name: Check shortcut comment preservation
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node scripts/check-shortcut-comments.mjs --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.sha }}"
+          elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            node scripts/check-shortcut-comments.mjs --base "${{ github.event.before }}" --head "${{ github.sha }}"
+          fi
 
   web:
     runs-on: ubuntu-latest

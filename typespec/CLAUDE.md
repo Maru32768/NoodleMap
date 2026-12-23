@@ -4,7 +4,7 @@
 
 `typespec/main.tsp` is the source of truth for HTTP API shapes.
 
-When changing routes, request payloads, response payloads, error bodies, or status codes, update TypeSpec first and run `npm run api:generate` from the repository root. Use `npm run api:check` when only verifying TypeSpec and generated API freshness. Do not edit generated files by hand.
+When changing routes, request payloads, response payloads, error bodies, or status codes, update TypeSpec first and run `npm run api:generate` from the repository root. Use `npm run api:check` when only verifying TypeSpec, `api/openapi.yaml`, and generated frontend API types (`web/src/generated/api.ts`); generated Kotlin bindings are verified by the `server` build and CI. Do not edit generated files by hand.
 
 ## Error Type Design
 

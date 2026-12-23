@@ -1,11 +1,12 @@
-import type { Map as MapLibreMap } from "maplibre-gl";
-import { expect, it, vi } from "vitest";
+import { Evented, type Map as MapLibreMap } from "maplibre-gl";
+import { expect, it, onTestFinished, vi } from "vitest";
 import {
   createMapHandle,
   createPendingMapHandle,
   type MapHandle,
   type UserLocation,
 } from "./map-handle.ts";
+import { createMapInteractionController } from "./map-interaction.ts";
 
 it("reads coordinates, dispatches animated and instant pans, and tracks user location once", () => {
   const easeTo = vi.fn();
@@ -92,4 +93,83 @@ it("queues the latest pan issued before mount and flushes it once the real handl
   expect(pending.getCenter()).toEqual({ lat: 36, lng: 140 });
   expect(pending.getZoom()).toBe(15);
   expect(pending.requestUserLocationTracking()).toBe(true);
+});
+
+it("attaches interaction listeners before flushing a queued instant pan so the next user drag stays user-initiated", () => {
+  const container = document.createElement("div");
+  const canvasContainer = document.createElement("div");
+  const canvas = document.createElement("canvas");
+  container.append(canvasContainer);
+  canvasContainer.append(canvas);
+  const events = new Evented();
+  const map = Object.assign(events, {
+    getCanvas: () => canvas,
+    getCanvasContainer: () => canvasContainer,
+    getZoom: () => 14,
+    getCenter: () => ({ lat: 35.6, lng: 139.7 }),
+    getLayer: () => undefined,
+    isZooming: () => false,
+    isMoving: () => false,
+    isEasing: () => false,
+    doubleClickZoom: {
+      isEnabled: () => true,
+      disable: vi.fn(),
+      enable: vi.fn(),
+    },
+    handlers: { _inertia: { clear: vi.fn() } },
+    stop: vi.fn(),
+    easeTo: vi.fn(),
+    jumpTo: vi.fn(() => {
+      events.fire("moveend");
+    }),
+  }) as unknown as MapLibreMap;
+
+  const onMoveEnd = vi.fn();
+  const interaction = createMapInteractionController({
+    map,
+    isMapDisposed: () => false,
+    isSourceReady: () => false,
+    onMoveEnd,
+    stopTracking: vi.fn(),
+  });
+  const handleRef: { current: MapHandle | null } = { current: null };
+  const pending = createPendingMapHandle(
+    handleRef,
+    { current: [35.6, 139.7] },
+    { current: 14 },
+  );
+  pending.panTo([35.7, 139.7], { animate: false });
+
+  handleRef.current = createMapHandle(
+    map,
+    { current: null },
+    vi.fn(),
+    interaction.beginProgrammaticMove,
+  );
+  const detach = interaction.attach({ container, handleMapClick: vi.fn() });
+  onTestFinished(detach);
+  pending.flush(handleRef.current);
+
+  canvas.dispatchEvent(
+    new PointerEvent("pointerdown", {
+      pointerId: 1,
+      pointerType: "touch",
+      clientX: 20,
+      clientY: 10,
+    }),
+  );
+  events.fire("dragstart");
+  events.fire("drag");
+  window.dispatchEvent(
+    new PointerEvent("pointerup", {
+      pointerId: 1,
+      pointerType: "touch",
+      clientX: 20,
+      clientY: 10,
+    }),
+  );
+  events.fire("dragend");
+  events.fire("moveend");
+
+  expect(onMoveEnd.mock.calls).toEqual([["programmatic"], ["user"]]);
 });

@@ -129,7 +129,7 @@ it("installs sources before layers in paint order, updates sources and selection
   controller.install({
     shops: [shop],
     draft: { lat: 35.6, lng: 139.7 },
-    userLocation: null,
+    userLocation: { lat: 35.7, lng: 139.8 },
     selectedId: shop.id,
   });
 
@@ -148,6 +148,10 @@ it("installs sources before layers in paint order, updates sources and selection
   expect(fake.addSource).toHaveBeenCalledWith("draft-shop", {
     type: "geojson",
     data: toPointGeoJson({ lat: 35.6, lng: 139.7 }),
+  });
+  expect(fake.addSource).toHaveBeenCalledWith("user-location", {
+    type: "geojson",
+    data: toPointGeoJson({ lat: 35.7, lng: 139.8 }),
   });
   expect(fake.addLayer).toHaveBeenNthCalledWith(
     1,

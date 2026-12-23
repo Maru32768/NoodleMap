@@ -509,6 +509,7 @@ describe("PhotoImportModal", () => {
     expect(added).toMatchObject([
       {
         name: "麺処 しんき",
+        googlePlaceId: "new-place",
         // EXIF stores GPS as rationals, so the photo's position comes back within a hair.
         lat: expect.closeTo(35.6, 6),
         lng: expect.closeTo(139.6, 6),

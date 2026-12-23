@@ -337,13 +337,17 @@ it("emits a single user moveend when window blur interrupts a trackpad pinch", (
   const blur = new FocusEvent("blur");
   Object.defineProperty(blur, "target", { value: window });
   window.dispatchEvent(blur);
+  expect(onMoveEnd.mock.calls).toEqual([["user"]]);
   vi.advanceTimersByTime(500);
   expect(onMoveEnd.mock.calls).toEqual([["user"]]);
   expect(doubleClickZoom.isEnabled()).toBe(true);
 });
 
 it("keeps a drag alive when a child element blurs instead of the window", () => {
-  const { pointer, events, canvas, view, easeTo, onMoveEnd } = setup();
+  const { pointer, events, container, canvas, view, easeTo, onMoveEnd } =
+    setup();
+  document.body.append(container);
+  onTestFinished(() => container.remove());
   pointer("pointerdown");
   events.fire("dragstart");
   vi.advanceTimersByTime(16);
@@ -361,23 +365,40 @@ it("keeps a drag alive when a child element blurs instead of the window", () => 
 });
 
 it("does not mute doubleClickZoom on a delayed zoomstart after both fingers lift", () => {
-  const { pinch, pointer, container, events, doubleClickZoom } = setup();
+  const { pinch, pointer, container, canvas, view, events, doubleClickZoom } =
+    setup();
   pinch();
   pointer("pointerup");
   container.dispatchEvent(
     Object.assign(new Event("touchend"), { touches: [] }),
   );
   expect(doubleClickZoom.isEnabled()).toBe(true);
-  events.fire("zoomstart");
+  const twoTouchEvent = Object.assign(new Event("touchmove"), {
+    touches: [
+      { target: canvas, clientX: 20, clientY: 10 },
+      { target: canvas, clientX: 60, clientY: 10 },
+    ],
+  });
+  events.fire("zoomstart", { originalEvent: twoTouchEvent });
+  vi.advanceTimersByTime(16);
+  view.zoom = 11.2;
+  events.fire("zoom", { originalEvent: twoTouchEvent });
+  expect(doubleClickZoom.isEnabled()).toBe(true);
   events.fire("zoomend");
   events.fire("moveend");
   expect(doubleClickZoom.isEnabled()).toBe(true);
 });
 
 it("leaves no pending inertia when pointercancel is followed by delayed zoomend", () => {
-  const { pinch, pointer, events, easeTo, doubleClickZoom } = setup();
-  pinch();
-  pointer("pointercancel");
+  const { pointer, events, view, easeTo, doubleClickZoom } = setup();
+  pointer("pointerdown", 1);
+  pointer("pointerdown", 2);
+  events.fire("zoomstart");
+  vi.advanceTimersByTime(16);
+  view.zoom = 10.6;
+  events.fire("zoom");
+  pointer("pointercancel", 1);
+  pointer("pointercancel", 2);
   events.fire("zoomend");
   events.fire("moveend");
   expect(easeTo).not.toHaveBeenCalled();

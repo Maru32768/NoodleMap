@@ -91,7 +91,10 @@ Renderダッシュボード → `noodle-map-backend` → **Suspend Service**
 ### 3. ShellでR2から復元
 
 ```sh
-# 停止前に現在のDBとWALサイドカー(-wal/-shm)をまとめて退避
+set -euo pipefail
+
+# サービス停止後に現在のDBとWALサイドカー(-wal/-shm)をまとめて退避
+mkdir -p /work/db-data/backup-before-restore
 cp /work/db-data/noodle_map.db* /work/db-data/backup-before-restore/
 
 # R2から復元したいバックアップをダウンロード(KEYは一覧に出た実際のオブジェクトキー)
@@ -100,16 +103,18 @@ AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
 aws --endpoint-url "$R2_ENDPOINT" --region auto \
   s3 cp "s3://$BACKUP_R2_BUCKET/KEY" /work/db-data/noodle_map.db.gz
 
-# 別ファイルへ解凍し、既存DBを置き換える前に整合性を確認
-gunzip -c /work/db-data/noodle_map.db.gz > /work/db-data/noodle_map.db.restored
-sqlite3 /work/db-data/noodle_map.db.restored "PRAGMA integrity_check;"
+# 別ファイルへ解凍し、既存DBを置き換える前に空ファイルでないこと･整合性･主要テーブルを確認
+gzip -dc /work/db-data/noodle_map.db.gz > /work/db-data/noodle_map.db.restored
+test -s /work/db-data/noodle_map.db.restored
+test "$(sqlite3 /work/db-data/noodle_map.db.restored "PRAGMA integrity_check;")" = "ok"
+test "$(sqlite3 /work/db-data/noodle_map.db.restored "SELECT count(*) FROM shops;")" -gt 0
 
-# integrity_checkがokであることを確認した後、古いWALサイドカーを消して原子的に置換
+# 上の確認をすべて通った後、古いWALサイドカーを消して原子的に置換
 rm -f /work/db-data/noodle_map.db-wal /work/db-data/noodle_map.db-shm
 mv /work/db-data/noodle_map.db.restored /work/db-data/noodle_map.db
 ```
 
-`integrity_check`が`ok`を返したことを確認してから`mv`で差し替えます。
+`set -euo pipefail`により、退避･ダウンロード･解凍･非空確認･`integrity_check = ok`･`shops`件数確認のいずれかが失敗した時点で停止し、既存DBとWALサイドカーを触りません。
 
 ### 4. サービスを再開
 

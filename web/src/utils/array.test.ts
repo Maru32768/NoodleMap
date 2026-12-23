@@ -48,16 +48,17 @@ describe("useSort", () => {
     expect(input).toEqual(rows);
   });
 
-  it("sorts booleans and leaves undefined comparisons tied", () => {
+  it("sorts booleans, dates, and nullish values deterministically", () => {
     interface Item {
       id: string;
       active: boolean;
-      rate?: number;
+      rate?: number | null;
+      visitedAt: Date;
     }
     const items: Item[] = [
-      { id: "a", active: true, rate: undefined },
-      { id: "b", active: false, rate: 80 },
-      { id: "c", active: false, rate: 50 },
+      { id: "a", active: true, rate: 100, visitedAt: new Date("2026-03-01") },
+      { id: "b", active: false, rate: null, visitedAt: new Date("2026-01-01") },
+      { id: "c", active: false, rate: 99, visitedAt: new Date("2026-02-01") },
     ];
 
     const { result: byActive } = renderHook(() =>
@@ -70,6 +71,30 @@ describe("useSort", () => {
     ]);
 
     const { result: byRate } = renderHook(() => useSort(items, "rate", "ASC"));
+    expect(byRate.current.sortedData.map((r) => r.id)).toEqual(["b", "c", "a"]);
+
+    act(() => {
+      byRate.current.setSortOrder("DESC");
+    });
     expect(byRate.current.sortedData.map((r) => r.id)).toEqual(["a", "c", "b"]);
+
+    const withUndefined = [
+      { id: "a", rate: 80 },
+      { id: "b", rate: undefined as number | undefined },
+      { id: "c", rate: 50 },
+    ];
+    const { result: byUndefined } = renderHook(() =>
+      useSort(withUndefined, "rate", "ASC"),
+    );
+    expect(byUndefined.current.sortedData.map((r) => r.id)).toEqual([
+      "b",
+      "c",
+      "a",
+    ]);
+
+    const { result: byDate } = renderHook(() =>
+      useSort(items, "visitedAt", "ASC"),
+    );
+    expect(byDate.current.sortedData.map((r) => r.id)).toEqual(["b", "c", "a"]);
   });
 });

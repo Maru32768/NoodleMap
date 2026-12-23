@@ -212,7 +212,6 @@ export const Map = memo(
           syncedFollowLocationRef.current = location;
         },
       );
-      pendingHandleRef.current?.flush(handleRef.current);
 
       const handleMapClick = (e: maplibregl.MapMouseEvent) => {
         onMapClickEvent({ lat: e.lngLat.lat, lng: e.lngLat.lng });
@@ -242,6 +241,7 @@ export const Map = memo(
         container,
         handleMapClick,
       });
+      pendingHandleRef.current?.flush(handleRef.current);
       return () => {
         disposed = true;
         layers.dispose();

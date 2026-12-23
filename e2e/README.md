@@ -1,7 +1,7 @@
 # End-to-end tests
 
 Playwright tests that drive the real stack: the Kotlin backend (`server`) and a
-production build of the frontend (`web`). The app's own API is not mocked (external third-party service endpoints such as geocode/Places are stubbed in tests that exercise them; see External services below).
+production build of the frontend (`web`). Most app API routes hit the real backend; only tests that exercise Google Places autocomplete or GSI geocoding stub `/api/v1/auth/google-places/autocomplete` and `/api/v1/auth/geocode` (see "How login works without Google" below).
 
 ## Running
 
