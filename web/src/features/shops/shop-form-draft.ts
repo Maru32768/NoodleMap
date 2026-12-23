@@ -47,12 +47,12 @@ export function sanitizeShopTagIds(
 export function validateShopLinksOrToast(
   links: readonly ShopLinkRow[],
 ): ShopLinkInput[] | null {
-  const problem = findShopLinkProblem([...links]);
+  const problem = findShopLinkProblem(links);
   if (problem) {
     toastError(shopLinkProblemMessage(problem));
     return null;
   }
-  return savableShopLinks([...links]);
+  return savableShopLinks(links);
 }
 
 export function useShopFormDraft<

@@ -341,10 +341,9 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
         updateItem(item.key, () => ({
           ...item,
           status: "ready",
-          error:
-            outcome.kind === "uncertain" || outcome.kind === "aborted"
-              ? MEAL_RECORD_IMAGE_DRAFT_UPLOAD_UNCONFIRMED_MESSAGE
-              : mealRecordImageUploadErrorMessage(outcome.error),
+          error: unconfirmed
+            ? MEAL_RECORD_IMAGE_DRAFT_UPLOAD_UNCONFIRMED_MESSAGE
+            : mealRecordImageUploadErrorMessage(outcome.error),
         }));
       }
       if (unconfirmed) {

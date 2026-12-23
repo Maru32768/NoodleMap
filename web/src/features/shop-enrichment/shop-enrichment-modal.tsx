@@ -649,7 +649,6 @@ export function ShopEnrichmentModal({
                         readOnly={running}
                         checked={selected.has(row.proposal.id)}
                         onCheck={(on) => toggle(row.proposal.id, on)}
-                        edit={edits[row.proposal.id]}
                         onEdit={(edit) => {
                           setEdits((current) => {
                             const next = { ...current };
@@ -661,10 +660,7 @@ export function ShopEnrichmentModal({
                             return next;
                           });
                           // Starting an edit chooses it and stopping takes that back. A keystroke leaves the choice alone.
-                          if (
-                            edit === undefined ||
-                            edits[row.proposal.id] === undefined
-                          ) {
+                          if (edit === undefined || !row.edited) {
                             toggle(row.proposal.id, edit !== undefined);
                           }
                         }}
@@ -783,7 +779,6 @@ function ProposalRow({
   readOnly,
   checked,
   onCheck,
-  edit,
   onEdit,
 }: {
   row: Row;
@@ -792,13 +787,12 @@ function ProposalRow({
   readOnly: boolean;
   checked: boolean;
   onCheck: (on: boolean) => void;
-  edit: Proposal | undefined;
   onEdit: (edit: Proposal | undefined) => void;
 }) {
   const { proposal, state } = row;
   const label = fieldLabel(proposal);
-  const editing = edit !== undefined;
-  const problem = edit && editProblem(edit);
+  const editing = row.edited;
+  const problem = editing ? editProblem(proposal) : null;
   return (
     <Box
       role="group"
@@ -844,7 +838,11 @@ function ProposalRow({
           <Value label="調査時">{textOf(proposal.baseValue)}</Value>
         )}
         {editing ? (
-          <ValueEditor proposal={edit} onChange={onEdit} problem={problem} />
+          <ValueEditor
+            proposal={proposal}
+            onChange={onEdit}
+            problem={problem}
+          />
         ) : (
           <Value label="提案">
             <ProposedValue proposal={proposal} tags={tags} />
