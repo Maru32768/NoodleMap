@@ -1,5 +1,6 @@
 .gradle/
 build/
+build-jigu/
 *.db
 *.db.bak
 *.db-shm

@@ -2,13 +2,21 @@ import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { NOTICE_KINDS, REVIEW_REASONS, scheduleOf, todayInJapan } from '../../../.claude/skills/shop-research/scripts/validate-results.mjs';
+import { scheduleOf, todayInJapan } from '../../../.claude/skills/shop-research/scripts/validate-results.mjs';
 import { fetchCatalog } from '../export-batch.mjs';
 import { apiFromEnv, previewPatches, reportWrite, writePatches } from './apply.mjs';
 import { renameGroup } from './held-report.mjs';
 import { namesOf, PRODUCTION_ORIGIN, readJsonl } from './run-folder.mjs';
 
-const HOLD_SHOP_NOTICES = new Set(['address_differs', 'multiple_candidates', 'suspected_injection', 'possibly_closed', 'closed_without_date']);
+const AUTO_REGISTER_NOTICE_KINDS = new Set(['possibly_relocated']);
+const AUTO_REGISTER_REVIEW_REASONS = new Set([
+  'high_impact_field',
+  'link_needs_review',
+  'source_unconfirmed',
+  'estimated_reading',
+  'estimated_date',
+  'identity_uncertain',
+]);
 const UNSURE_NOTE = /要確認|読める|読み取れ|可能性|はっきりしない|不確か|食い違|矛盾|差異|異なる|と記載|との記載|休業を告知|休業中|詳細は不明/;
 const SAYS_IRREGULAR = /不定|告知|案内|お知らせ|カレンダー|営業日|予定/;
 
@@ -27,9 +35,7 @@ export function planRegistration(rows, { hold = {}, names = new Map(), today }) 
   );
 
   const shopReason = (shopId) => {
-    const notice = (notices.get(shopId) ?? []).find(
-      (n) => HOLD_SHOP_NOTICES.has(n.noticeKind) || !NOTICE_KINDS.has(n.noticeKind),
-    );
+    const notice = (notices.get(shopId) ?? []).find((n) => !AUTO_REGISTER_NOTICE_KINDS.has(n.noticeKind));
     if (notice) return notice.noticeKind || 'unknown_notice_kind';
     // The researcher proposes a closure only for a move the shop itself announced.
     if (announcesMove(shopId) && !proposals.some((p) => p.shopId === shopId && p.field === 'temporary_closure')) return 'possibly_relocated';
@@ -40,7 +46,7 @@ export function planRegistration(rows, { hold = {}, names = new Map(), today }) 
     if (field === 'name') return 'name_change';
     if (field === 'closed_at') return 'closed_at';
     for (const reason of reviewReasons) {
-      if (reason === 'replaces_existing_value' || reason === 'suspected_injection' || !REVIEW_REASONS.has(reason)) {
+      if (!AUTO_REGISTER_REVIEW_REASONS.has(reason)) {
         return reason || 'unknown_review_reason';
       }
     }
@@ -111,7 +117,10 @@ const FIELD_OF_CHANGE = {
 export function holdReplacements({ patches, held }, catalog, today) {
   const kept = [];
   const heldNow = [...held];
-  for (const { patch, name, changes } of previewPatches(catalog, patches, { inspectReplacements: true })) {
+  for (const { patch, name, changes, error } of previewPatches(catalog, patches, { inspectReplacements: true })) {
+    if (error) {
+      throw new Error(`Cannot preview patch for ${patch.shopId}: ${error}`);
+    }
     const { allowOverwrite: _, ...rest } = patch;
     for (const { field, before, after } of changes) {
       if (!(field in FIELD_OF_CHANGE) || before === null) continue;

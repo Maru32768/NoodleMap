@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateResults } from '../../../.claude/skills/shop-research/scripts/validate-results.mjs';
@@ -11,7 +11,7 @@ import { envWithoutSecrets } from './child-env.mjs';
 import { latestHeld, renameGroup } from './held-report.mjs';
 import { holdReplacements, planRegistration } from './register.mjs';
 import { readJsonl } from './run-folder.mjs';
-import { childEnvFor, chunkHealth } from './run-queue.mjs';
+import { childEnvFor, chunkHealth, stripChunkArtifacts } from './run-queue.mjs';
 import { splitShops } from './split-chunks.mjs';
 import { pickLane } from './weekly-limits.mjs';
 
@@ -257,24 +257,37 @@ test('a shop researched twice is reported with its latest value', () => {
   );
 });
 
-test('holdReplacements keeps only a same-schedule business hours confirmation that advances checkedOn', () => {
-  const baseHours = { ...open('11:00', '2026-11-01'), note: 'LO14:30' };
+test('holdReplacements keeps only an identical value or a same-schedule business hours confirmation that advances checkedOn', () => {
+  const baseHours = { kind: 'weekly', days: open('11:00', '2026-11-01').days, note: 'LO14:30', checkedOn: '2026-11-01' };
   const catalog = { shops: [shop(A, { businessHours: baseHours })], tags: [] };
 
-  const newer = { shopId: A, businessHours: { ...baseHours, checkedOn: TODAY } };
-  assert.deepEqual(holdReplacements({ patches: [newer], held: [] }, catalog, TODAY), { patches: [newer], held: [] });
+  for (const sameOrNewer of [baseHours, { ...baseHours, checkedOn: TODAY }]) {
+    const patch = { shopId: A, businessHours: sameOrNewer };
+    assert.deepEqual(holdReplacements({ patches: [patch], held: [] }, catalog, TODAY), { patches: [patch], held: [] });
+  }
 
   for (const candidate of [
     { ...baseHours, note: '別メモ', checkedOn: TODAY },
-    { ...baseHours, note: undefined, checkedOn: TODAY },
+    { kind: 'weekly', days: baseHours.days, checkedOn: TODAY },
     { ...baseHours, checkedOn: '2026-10-31' },
-    { ...baseHours, checkedOn: '2026-11-01' },
     { kind: 'weekly', days: baseHours.days, note: baseHours.note },
   ]) {
     const result = holdReplacements({ patches: [{ shopId: A, businessHours: candidate }], held: [] }, catalog, TODAY);
     assert.deepEqual(result.patches, []);
     assert.deepEqual(result.held.map((h) => [h.field, h.why, h.current]), [['business_hours', 'replaces_existing_value', baseHours]]);
   }
+});
+
+test('holdReplacements throws when previewPatches reports an error', () => {
+  const existing = shop(A, { businessHours: open('11:00', '2026-11-01') });
+  assert.throws(
+    () => holdReplacements({ patches: [{ shopId: A, addTagSlugs: ['missing-tag'] }], held: [] }, { shops: [existing], tags: [] }, TODAY),
+    /Unknown tag/,
+  );
+  assert.throws(
+    () => holdReplacements({ patches: [{ shopId: B, openedAt: '2026-01-01' }], held: [] }, { shops: [existing], tags: [] }, TODAY),
+    /not in production/,
+  );
 });
 
 test('planRegistration holds unknown noticeKind and unknown reviewReasons fail-closed', () => {
@@ -292,7 +305,8 @@ test('planRegistration holds unknown noticeKind and unknown reviewReasons fail-c
 
 test('validateResults output feeds directly into planRegistration and holdReplacements', () => {
   const existing = shop(A, { businessHours: open('11:00', '2026-11-01') });
-  const batch = exportBatch({ shops: [existing], tags: [{ slug: 'shoyu', label: '醤油', category: 'ramen', sortOrder: 0 }] }, {
+  const shoyuTag = { id: 'tag-shoyu', slug: 'shoyu', label: '醤油', category: 'ramen', sortOrder: 0 };
+  const batch = exportBatch({ shops: [existing], tags: [shoyuTag] }, {
     runId: 'bulk-pipeline',
     fields: ['business_hours', 'tag'],
   });
@@ -317,11 +331,32 @@ test('validateResults output feeds directly into planRegistration and holdReplac
   const { accepted, rejected } = validateResults({ batch, readResult: () => rawResult, today: TODAY });
   assert.deepEqual(rejected, []);
   const planned = planRegistration(accepted, { names: new Map([[A, existing.name]]), today: TODAY });
-  const applied = holdReplacements(planned, { shops: [existing], tags: [] }, TODAY);
+  const applied = holdReplacements(planned, { shops: [existing], tags: [shoyuTag] }, TODAY);
   assert.deepEqual(applied.held, []);
   assert.equal(applied.patches.length, 1);
   assert.equal(applied.patches[0].businessHours.checkedOn, TODAY);
   assert.deepEqual(applied.patches[0].addTagSlugs, ['shoyu']);
+});
+
+test('stripChunkArtifacts trims valid batch.json, removes x-profiles, and handles corrupt batch.json per mode', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'noodlemap-strip-'));
+  try {
+    mkdirSync(join(dir, 'x-profiles'));
+    writeFileSync(join(dir, 'x-profiles', `${A}.json`), '{}');
+    writeFileSync(join(dir, 'batch.json'), JSON.stringify({ shops: [{ id: A, name: '麺屋', address: '秘密候補' }] }));
+    stripChunkArtifacts(dir);
+    assert.equal(existsSync(join(dir, 'x-profiles')), false);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'batch.json'), 'utf8')), { shops: [{ id: A, name: '麺屋' }] });
+
+    writeFileSync(join(dir, 'batch.json'), '{not-json');
+    assert.throws(() => stripChunkArtifacts(dir));
+    assert.equal(existsSync(join(dir, 'batch.json')), true);
+
+    stripChunkArtifacts(dir, { onCorruptBatch: 'remove' });
+    assert.equal(existsSync(join(dir, 'batch.json')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('readJsonl throws when a required file is missing', () => {
@@ -342,6 +377,8 @@ test('childEnvFor isolates per-step API keys and strips unrelated secrets', () =
     BEARER_TOKEN: 'x-token',
     NOODLEMAP_API_TOKEN: 'nm_secret',
     ANTHROPIC_API_KEY: 'anthropic',
+    OPENAI_API_KEY: 'openai',
+    NPM_TOKEN: 'npm',
   };
   assert.deepEqual(childEnvFor('export-batch', env), { PATH: '/bin' });
   assert.deepEqual(childEnvFor('validate-results', env), { PATH: '/bin' });

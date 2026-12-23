@@ -1,4 +1,5 @@
-import { MEAL_RECORDS_PATH } from "@/utils/path.ts";
+import { UnderlineLink } from "@/components/underline-link.tsx";
+import { MEAL_RECORDS_PATH, PRIVACY_PATH } from "@/utils/path.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Button, chakra } from "@chakra-ui/react";
 import { ReactNode } from "react";
@@ -83,6 +84,16 @@ export function RecordVenueLink({
     >
       {children}
     </Link>
+  );
+}
+
+/** Link to the privacy policy; 地図に戻る there returns to this map view. */
+export function PrivacyPolicyLink() {
+  const returnToSearch = useReturnToSearch();
+  return (
+    <UnderlineLink to={PRIVACY_PATH} state={{ returnToSearch }}>
+      プライバシーポリシー
+    </UnderlineLink>
   );
 }
 

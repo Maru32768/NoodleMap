@@ -18,7 +18,7 @@
     {
       "name": "server-test",
       "patterns": ["server/**", "db/**"],
-      "cmd": ["./server/gradlew", "-p", "server", "test"]
+      "cmd": ["./server/gradlew", "-p", "server", "-PnoodleMapBuildDir=build-jigu", "test"]
     },
     {
       "name": "api-check",

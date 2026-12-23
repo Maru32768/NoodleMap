@@ -872,6 +872,8 @@ test('the isolation check flags X API and NoodleMap MCP credentials', () => {
       X_BEARER_TOKEN: 'secret-3',
       X_API_KEY: 'secret-4',
       NOODLEMAP_API_TOKEN: 'secret-5',
+      OPENAI_API_KEY: 'secret-6',
+      NPM_TOKEN: 'secret-7',
       ANTHROPIC_API_KEY: 'allowed',
     },
     cwd: '/work',
@@ -884,6 +886,8 @@ test('the isolation check flags X API and NoodleMap MCP credentials', () => {
     'env:X_BEARER_TOKEN',
     'env:X_API_KEY',
     'env:NOODLEMAP_API_TOKEN',
+    'env:OPENAI_API_KEY',
+    'env:NPM_TOKEN',
     'home:.claude/.credentials.json',
   ]);
 });

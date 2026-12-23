@@ -21,7 +21,7 @@ class ShopCatalogTest {
                     links = listOf(ShopLinkInput(ShopLinkType.OFFICIAL, label = "公式", url = "https://shop.example/")),
                 ),
             ),
-        )
+        ) { it }
         val olderRecordId = UUID.randomUUID()
         val chosenRecordId = UUID.randomUUID()
         t.db.mealRecordsQueries.insertMealRecord(olderRecordId, null, "2026-10-01", 80.0, null, null)

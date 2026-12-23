@@ -8,9 +8,9 @@ import org.sqlite.SQLiteErrorCode
 import org.sqlite.SQLiteException
 
 internal class ShopWriter(private val db: NoodleMapDb) {
-    fun insert(command: CreateShopCommand): UUID {
+    fun <T> insert(command: CreateShopCommand, readAfterWrite: (UUID) -> T): T {
         val shopId = UUID.randomUUID()
-        db.transaction {
+        return db.transactionWithResult {
             rejectingDuplicatePlaceId {
                 db.shopsQueries.insertShop(
                     shopId, command.name, command.nameKana, command.lat, command.lng, command.address,
@@ -22,12 +22,12 @@ internal class ShopWriter(private val db: NoodleMapDb) {
             command.businessHours?.let { db.shopsQueries.setBusinessHours(BusinessHoursColumn.encode(it), shopId) }
             replaceShopTags(shopId, command.tagIds)
             replaceShopLinks(shopId, command.links)
+            readAfterWrite(shopId)
         }
-        return shopId
     }
 
-    fun update(shopId: UUID, command: UpdateShopCommand) {
-        db.transaction {
+    fun <T> update(shopId: UUID, command: UpdateShopCommand, readAfterWrite: () -> T): T =
+        db.transactionWithResult {
             // A SELECT before the first write in a deferred WAL transaction risks SQLITE_BUSY_SNAPSHOT.
             val updated = rejectingDuplicatePlaceId {
                 db.shopsQueries.updateShop(
@@ -45,8 +45,8 @@ internal class ShopWriter(private val db: NoodleMapDb) {
             command.businessHours.ifChanged {
                 db.shopsQueries.setBusinessHours(BusinessHoursColumn.encode(it), shopId)
             }
+            readAfterWrite()
         }
-    }
 
     private fun replaceShopLinks(shopId: UUID, links: List<ShopLinkInput>) {
         db.shopLinksQueries.deleteShopLinksByShopId(shopId)

@@ -112,9 +112,10 @@ class ShopHandler(
     override suspend fun addShop(addShopRequest: AddShopRequest, call: TypedApplicationCall<Shop>) {
         sessions.requireShopEditor(call)
 
-        val command = CreateShopCommand(addShopRequest)
-        val shopId = writer.insert(command)
-        call.respondTyped(catalog.find(shopId)?.shop ?: error("inserted shop $shopId missing"))
+        val shop = writer.insert(CreateShopCommand(addShopRequest)) { shopId ->
+            catalog.find(shopId)?.shop ?: error("inserted shop $shopId missing")
+        }
+        call.respondTyped(shop)
     }
 
     override suspend fun updateShop(id: String, updateShopRequest: UpdateShopRequest, call: TypedApplicationCall<Shop>) {
@@ -127,8 +128,10 @@ class ShopHandler(
         }
         if (!user.isAdmin) throw DomainException.PermissionDenied()
 
-        writer.update(shopId, UpdateShopCommand(updateShopRequest))
-        call.respondTyped(catalog.find(shopId)?.shop ?: throw DomainException.NotFound())
+        val shop = writer.update(shopId, UpdateShopCommand(updateShopRequest)) {
+            catalog.find(shopId)?.shop ?: error("updated shop $shopId missing")
+        }
+        call.respondTyped(shop)
     }
 
     override suspend fun deleteShop(id: String, call: ApplicationCall) {

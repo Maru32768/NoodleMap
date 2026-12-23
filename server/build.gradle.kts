@@ -72,6 +72,7 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    inputs.file(file("../db/default.db")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 sqldelight {

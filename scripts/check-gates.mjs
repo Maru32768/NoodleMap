@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { discoverNodeTests } from "./run-node-tests.mjs";
@@ -10,15 +10,195 @@ const SUB_PACKAGES = ["web", "edge", "mcp", "e2e"];
 const OP_RUN_PATTERN = new RegExp(`\\b${"op"}-${"run"}\\b`);
 const SELF_PATHS = new Set(["scripts/check-gates.mjs"]);
 
-export function checkCiCoverage(ciText, packageDirs) {
-  const missing = [];
-  for (const dir of packageDirs) {
-    const dirPattern = new RegExp(`working-directory:\\s*${dir}\\b`);
-    if (!dirPattern.test(ciText)) {
-      missing.push(`CI workflow does not reference working-directory: ${dir}`);
+function stripYamlComment(line) {
+  let quote = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === quote) {
+        if (quote === "'" && line[i + 1] === "'") {
+          i++;
+        } else {
+          quote = null;
+        }
+      } else if (quote === '"' && ch === "\\") {
+        i++;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]))) {
+      return line.slice(0, i);
     }
   }
-  if (!/\bnpm run test:enrichment\b/.test(ciText)) {
+  return line;
+}
+
+function unquoteYaml(value) {
+  const trimmed = value.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
+}
+
+function parseCiRunSteps(ciText) {
+  const lines = ciText.split(/\r?\n/);
+  const runSteps = [];
+  let inJobs = false;
+  let jobDefaultDir = "";
+  let inDefaults = false;
+  let inDefaultsRun = false;
+  let inSteps = false;
+  let stepIndent = -1;
+  let stepDir = null;
+  let stepRunLines = [];
+  let blockRunIndent = -1;
+
+  const flushStep = () => {
+    if (stepIndent < 0) {
+      return;
+    }
+    const effectiveDir = stepDir ?? jobDefaultDir;
+    const normalizedDir = effectiveDir === "." ? "" : effectiveDir;
+    const command = stepRunLines.join("\n").trim();
+    if (command) {
+      runSteps.push({ workingDirectory: normalizedDir, command });
+    }
+    stepIndent = -1;
+    stepDir = null;
+    stepRunLines = [];
+    blockRunIndent = -1;
+  };
+
+  for (const rawLine of lines) {
+    if (blockRunIndent >= 0) {
+      if (rawLine.trim() === "") {
+        stepRunLines.push("");
+        continue;
+      }
+      const indent = rawLine.match(/^ */)[0].length;
+      if (indent > blockRunIndent) {
+        const cleaned = stripYamlComment(rawLine).trim();
+        if (cleaned) {
+          stepRunLines.push(cleaned);
+        }
+        continue;
+      }
+      blockRunIndent = -1;
+    }
+
+    const line = stripYamlComment(rawLine);
+    if (line.trim() === "") {
+      continue;
+    }
+    const indent = line.match(/^ */)[0].length;
+    const content = line.slice(indent);
+
+    if (indent === 0) {
+      flushStep();
+      inJobs = /^jobs:\s*$/.test(content);
+      jobDefaultDir = "";
+      inDefaults = false;
+      inDefaultsRun = false;
+      inSteps = false;
+      continue;
+    }
+    if (!inJobs) {
+      continue;
+    }
+    if (indent === 2 && /^[A-Za-z0-9_-]+:\s*$/.test(content)) {
+      flushStep();
+      jobDefaultDir = "";
+      inDefaults = false;
+      inDefaultsRun = false;
+      inSteps = false;
+      continue;
+    }
+    if (indent === 4) {
+      flushStep();
+      inDefaults = /^defaults:\s*$/.test(content);
+      inDefaultsRun = false;
+      inSteps = /^steps:\s*$/.test(content);
+      continue;
+    }
+    if (inDefaults) {
+      if (indent === 6) {
+        inDefaultsRun = /^run:\s*$/.test(content);
+      } else if (inDefaultsRun && indent === 8) {
+        const match = /^working-directory:\s*(.+)$/.exec(content);
+        if (match) {
+          jobDefaultDir = unquoteYaml(match[1]);
+        }
+      }
+      continue;
+    }
+    if (!inSteps) {
+      continue;
+    }
+
+    const stepStart = /^-\s+(.*)$/.exec(content);
+    if (stepStart && (stepIndent < 0 || indent === stepIndent)) {
+      flushStep();
+      stepIndent = indent;
+      const keyIndent = indent + 2;
+      const rest = stepStart[1];
+      const runMatch = /^run:\s*(.*)$/.exec(rest);
+      if (runMatch) {
+        const value = runMatch[1].trim();
+        if (/^[|>][+-]?\d*$/.test(value)) {
+          blockRunIndent = keyIndent;
+        } else if (value) {
+          stepRunLines.push(unquoteYaml(value));
+        }
+      } else {
+        const dirMatch = /^working-directory:\s*(.+)$/.exec(rest);
+        if (dirMatch) {
+          stepDir = unquoteYaml(dirMatch[1]);
+        }
+      }
+      continue;
+    }
+    if (stepIndent >= 0 && indent > stepIndent) {
+      const runMatch = /^run:\s*(.*)$/.exec(content);
+      if (runMatch) {
+        const value = runMatch[1].trim();
+        if (/^[|>][+-]?\d*$/.test(value)) {
+          blockRunIndent = indent;
+        } else if (value) {
+          stepRunLines.push(unquoteYaml(value));
+        }
+        continue;
+      }
+      const dirMatch = /^working-directory:\s*(.+)$/.exec(content);
+      if (dirMatch) {
+        stepDir = unquoteYaml(dirMatch[1]);
+      }
+    }
+  }
+  flushStep();
+  return runSteps;
+}
+
+export function checkCiCoverage(ciText, packageDirs) {
+  const runSteps = parseCiRunSteps(ciText);
+  const missing = [];
+  for (const dir of packageDirs) {
+    const runsPackageTest = runSteps.some(
+      (step) => step.workingDirectory === dir && /\bnpm\s+(?:test|run\s+test)\b/.test(step.command),
+    );
+    if (!runsPackageTest) {
+      missing.push(`CI workflow does not run npm test in working-directory: ${dir}`);
+    }
+  }
+  const runsEnrichment = runSteps.some(
+    (step) => step.workingDirectory === "" && /\bnpm\s+run\s+test:enrichment\b/.test(step.command),
+  );
+  if (!runsEnrichment) {
     missing.push("CI workflow does not run `npm run test:enrichment`");
   }
   return missing;
@@ -119,6 +299,6 @@ function main() {
   console.log(`repo-gates ok (node tests=${discovered.length}, ci packages=${packagesWithTests.join(",")})`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main();
 }

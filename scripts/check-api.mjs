@@ -24,28 +24,34 @@ function runNode(script, args) {
   return true;
 }
 
-const tempDir = mkdtempSync(join(tmpdir(), "noodlemap-tsp-"));
-try {
-  const compiled = runNode(tspCli, [
-    "compile",
-    "typespec",
-    "--option",
-    `@typespec/openapi3.emitter-output-dir=${tempDir}`,
-  ]);
-  if (!compiled) {
-    process.exit(process.exitCode ?? 1);
-  }
+function main() {
+  const tempDir = mkdtempSync(join(tmpdir(), "noodlemap-tsp-"));
+  try {
+    const compiled = runNode(tspCli, [
+      "compile",
+      "typespec",
+      "--option",
+      `@typespec/openapi3.emitter-output-dir=${tempDir}`,
+    ]);
+    if (!compiled) {
+      process.exitCode = process.exitCode ?? 1;
+      return;
+    }
 
-  const expectedPath = join(repoRoot, "api", "openapi.yaml");
-  const actualPath = join(tempDir, "openapi.yaml");
-  const expected = normalizeEol(readFileSync(expectedPath, "utf8"));
-  const actual = normalizeEol(readFileSync(actualPath, "utf8"));
-  if (expected !== actual) {
-    console.error("api/openapi.yaml is out of date; run npm run api:generate");
-    process.exit(1);
-  }
+    const expectedPath = join(repoRoot, "api", "openapi.yaml");
+    const actualPath = join(tempDir, "openapi.yaml");
+    const expected = normalizeEol(readFileSync(expectedPath, "utf8"));
+    const actual = normalizeEol(readFileSync(actualPath, "utf8"));
+    if (expected !== actual) {
+      console.error("api/openapi.yaml is out of date; run npm run api:generate");
+      process.exitCode = 1;
+      return;
+    }
 
-  runNode(openapiTsCli, ["api/openapi.yaml", "-o", "web/src/generated/api.ts", "--check"]);
-} finally {
-  rmSync(tempDir, { recursive: true, force: true });
+    runNode(openapiTsCli, ["api/openapi.yaml", "-o", "web/src/generated/api.ts", "--check"]);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 }
+
+main();

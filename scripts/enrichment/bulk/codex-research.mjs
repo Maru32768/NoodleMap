@@ -119,7 +119,10 @@ export async function researchWithCodex(chunk) {
   }
 
   const scratch = join(chunk, '.validation');
-  spawnSync('node', [VALIDATOR, join(chunk, 'batch.json'), results, scratch, '--rejections-only'], { stdio: 'ignore' });
+  spawnSync(process.execPath, [VALIDATOR, join(chunk, 'batch.json'), results, scratch, '--rejections-only'], {
+    stdio: 'ignore',
+    env: envWithoutSecrets(),
+  });
   const rejected = Map.groupBy(readJsonl(join(scratch, 'rejected.jsonl')).filter((r) => r.reason !== 'missing_result'), (r) => r.shopId);
   for (const shop of batch.shops.filter((s) => rejected.has(s.id))) {
     await research(shop, rejected.get(shop.id).map(({ where, reason }) => ({ where, reason })));

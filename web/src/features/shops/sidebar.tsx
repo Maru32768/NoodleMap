@@ -1,8 +1,10 @@
 import { ShopThumb } from "@/components/shop-thumb.tsx";
-import { UnderlineLink } from "@/components/underline-link.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { AccountLink } from "@/features/auth/account-link.tsx";
-import { MealRecordsPageLink } from "@/features/meal-records/record-navigation.tsx";
+import {
+  MealRecordsPageLink,
+  PrivacyPolicyLink,
+} from "@/features/meal-records/record-navigation.tsx";
 import {
   favToHearts,
   SearchFilters,
@@ -27,7 +29,6 @@ import {
   SystemTagChips,
   TagChips,
 } from "@/features/shops/tag-chips.tsx";
-import { PRIVACY_PATH } from "@/utils/path.ts";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { Box, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
@@ -1005,7 +1006,7 @@ export const Sidebar = memo(function Sidebar({
         color="nm.inkMuted"
         flexShrink={0}
       >
-        <UnderlineLink to={PRIVACY_PATH}>プライバシーポリシー</UnderlineLink>
+        <PrivacyPolicyLink />
       </Box>
     </Box>
   );

@@ -40,16 +40,25 @@ function node(script, args, { okStatuses = [0], env = envWithoutSecrets(process.
   if (!okStatuses.includes(status)) throw new Error(`${basename(script)} exited ${status}`);
 }
 
-function stripChunkArtifacts(chunk) {
+export function stripChunkArtifacts(chunk, { onCorruptBatch = 'throw' } = {}) {
   const batchPath = join(chunk, 'batch.json');
   if (existsSync(batchPath)) {
+    let parsed;
     try {
-      const parsed = JSON.parse(readFileSync(batchPath, 'utf8'));
-      if (Array.isArray(parsed?.shops)) {
-        writeFileSync(batchPath, JSON.stringify({ shops: parsed.shops.map(({ id, name }) => ({ id, name })) }));
+      parsed = JSON.parse(readFileSync(batchPath, 'utf8'));
+      if (!Array.isArray(parsed?.shops)) {
+        throw new Error('batch.json is missing a shops array');
       }
-    } catch {
-      // Leave an unreadable partial batch.json untouched so the research error stays primary.
+    } catch (error) {
+      if (onCorruptBatch === 'remove') {
+        rmSync(batchPath, { force: true });
+      } else {
+        throw error;
+      }
+      parsed = null;
+    }
+    if (parsed !== null) {
+      writeFileSync(batchPath, JSON.stringify({ shops: parsed.shops.map(({ id, name }) => ({ id, name })) }));
     }
   }
   rmSync(join(chunk, 'x-profiles'), { recursive: true, force: true });
@@ -58,6 +67,7 @@ function stripChunkArtifacts(chunk) {
 async function researchChunk(chunk, lane, { chunkName, labScript }) {
   const batch = join(chunk, 'batch.json');
   rmSync(join(chunk, 'results'), { recursive: true, force: true });
+  rmSync(join(chunk, 'validated'), { recursive: true, force: true });
   node(
     join(ENRICHMENT, 'export-batch.mjs'),
     ['--api', PRODUCTION_ORIGIN, '--out', batch, '--shop-ids', join(chunk, 'ids.txt'), '--run-id', `${chunkName}-${todayInJapan()}`],
@@ -112,15 +122,24 @@ async function main() {
     try {
       await researchChunk(chunk, lane, { chunkName, labScript: values.lab && resolve(values.lab) });
 
-      const health = chunkHealth(idsOf(chunk), readJsonl(join(chunk, 'validated', 'accepted.jsonl'), { required: true }));
+      const accepted = readJsonl(join(chunk, 'validated', 'accepted.jsonl'), { required: true });
+      const rejectedPath = join(chunk, 'validated', 'rejected.jsonl');
+      if (!existsSync(rejectedPath)) throw new Error(`Missing ${rejectedPath}`);
+      const health = chunkHealth(idsOf(chunk), accepted);
       console.log(`chunk ${number}: researched=${health.researched} recheck=${health.recheck.length}`);
       if (!health.healthy && !values['accept-unhealthy']) {
         throw new Error(`chunk ${number} has too few usable results. Look at the environment; if the shops themselves are the cause, go on with --accept-unhealthy`);
       }
       if (health.recheck.length) appendFileSync(join(run, 'recheck.txt'), `${health.recheck.join('\n')}\n`);
-    } finally {
-      stripChunkArtifacts(chunk);
+    } catch (error) {
+      try {
+        stripChunkArtifacts(chunk, { onCorruptBatch: 'remove' });
+      } catch {
+        // Keep the research error primary when cleanup also fails.
+      }
+      throw error;
     }
+    stripChunkArtifacts(chunk);
     writeFileSync(join(chunk, 'DONE'), '');
   }
   console.log('every chunk is researched');

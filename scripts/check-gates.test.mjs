@@ -2,21 +2,63 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkCiCoverage, findOpRunReferences, findOrphanNodeTests } from "./check-gates.mjs";
 
-test("checkCiCoverage flags missing sub-packages and root test:enrichment", () => {
+test("checkCiCoverage requires executable npm test steps in matching working directories", () => {
   const fullCi = `
-    working-directory: web
-    working-directory: edge
-    working-directory: mcp
-    working-directory: e2e
-    run: npm run test:enrichment
+jobs:
+  enrichment:
+    steps:
+      - run: npm run test:enrichment
+  web-unit:
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - run: npm ci
+      - run: npm test -- --shard=1/2
+  edge:
+    defaults:
+      run:
+        working-directory: edge
+    steps:
+      - run: |
+          npm run test
+  mcp:
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - run: npm test
+  e2e:
+    steps:
+      - run: npm test -- --shard=1/3
+        working-directory: e2e
   `;
   assert.deepEqual(checkCiCoverage(fullCi, ["web", "edge", "mcp", "e2e"]), []);
 
-  const incompleteCi = "working-directory: web\n";
-  const missing = checkCiCoverage(incompleteCi, ["web", "mcp"]);
-  assert.equal(missing.length, 2);
-  assert.match(missing[0], /mcp/);
-  assert.match(missing[1], /test:enrichment/);
+  const commentedAndInstallOnly = `
+jobs:
+  enrichment:
+    steps:
+      # - run: npm run test:enrichment
+      - run: echo ok
+  web:
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - run: npm ci
+      # - run: npm test
+  mcp:
+    steps:
+      # working-directory: mcp
+      - run: npm test
+        working-directory: other
+  `;
+  const missing = checkCiCoverage(commentedAndInstallOnly, ["web", "mcp"]);
+  assert.equal(missing.length, 3);
+  assert.match(missing[0], /web/);
+  assert.match(missing[1], /mcp/);
+  assert.match(missing[2], /test:enrichment/);
 });
 
 test("findOpRunReferences reports wrapper hits and skips check-gates.mjs", () => {

@@ -1,8 +1,25 @@
-import { expect, test } from "../../support/fixtures.ts";
+import { expect, test, uid } from "../../support/fixtures.ts";
 
-test("guest can open the privacy policy from /search", async ({ page }) => {
-  await page.goto("/search");
+test("guest can open the privacy policy from /search and return to the selected shop", async ({
+  page,
+  api,
+}) => {
+  const shop = await api.createShop({ name: `${uid()} プライバシー確認店` });
+
+  await page.goto(`/search?shop=${shop.id}`);
   await page.getByRole("link", { name: "プライバシーポリシー" }).click();
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(page.getByRole("heading", { name: "プライバシーポリシー" })).toBeVisible();
+  await page.getByRole("link", { name: "地図に戻る" }).click();
+  await expect(page).toHaveURL(new RegExp(`/search\\?shop=${shop.id}$`));
+});
+
+test("guest can open the privacy policy from the mobile sheet on /search", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto("/search");
+  const privacyLink = page.getByRole("link", { name: "プライバシーポリシー" });
+  await expect(privacyLink).toBeVisible();
+  await privacyLink.click();
   await expect(page).toHaveURL(/\/privacy$/);
   await expect(page.getByRole("heading", { name: "プライバシーポリシー" })).toBeVisible();
 });

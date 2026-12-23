@@ -172,17 +172,17 @@ describe("useShops", () => {
           shops: [apiShop({ name: "before", googlePlaceId: "place-1" })],
         });
       }),
-      http.put(
-        "/api/v1/auth/shops/00000000-0000-4000-8000-0000000000a1",
-        () =>
-          HttpResponse.json(
-            apiShop({
-              name: "after",
-              googlePlaceId: undefined,
-              links: [{ type: "other", label: "本店", url: "https://b.example/" }],
-              closedAt: "2000-01-01",
-            }),
-          ),
+      http.put("/api/v1/auth/shops/00000000-0000-4000-8000-0000000000a1", () =>
+        HttpResponse.json(
+          apiShop({
+            name: "after",
+            googlePlaceId: undefined,
+            links: [
+              { type: "other", label: "本店", url: "https://b.example/" },
+            ],
+            closedAt: "2000-01-01",
+          }),
+        ),
       ),
     );
     const { result } = renderHookWithProviders(() => useShops());

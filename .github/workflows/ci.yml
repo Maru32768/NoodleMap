@@ -150,7 +150,7 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v5
       - run: ./gradlew fabriktGenerate
-      - run: git diff --exit-code -- server/src/generated/kotlin && test -z "$(git status --porcelain -- server/src/generated/kotlin)"
+      - run: git diff --exit-code -- src/generated/kotlin && test -z "$(git status --porcelain -- src/generated/kotlin)"
       - run: ./gradlew test jacocoTestReport
       - if: always()
         uses: actions/upload-artifact@v5

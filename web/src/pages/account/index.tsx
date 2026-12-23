@@ -69,128 +69,128 @@ export default function AccountPage() {
       }}
     >
       <BackToMapLink />
-        <Heading as="h1" fontFamily="display" fontSize="24px" color="nm.ink">
-          マイページ
-        </Heading>
+      <Heading as="h1" fontFamily="display" fontSize="24px" color="nm.ink">
+        マイページ
+      </Heading>
 
-        {currentUser.type !== "guest" && (
-          <Text color="nm.inkSoft" fontSize="14px">
-            {currentUser.email}
-          </Text>
-        )}
+      {currentUser.type !== "guest" && (
+        <Text color="nm.inkSoft" fontSize="14px">
+          {currentUser.email}
+        </Text>
+      )}
 
-        <Box as="section" display="flex" flexDirection="column" gap="12px">
-          <Flex
-            alignItems="center"
-            justifyContent="space-between"
-            gap="12px"
-            wrap="wrap"
+      <Box as="section" display="flex" flexDirection="column" gap="12px">
+        <Flex
+          alignItems="center"
+          justifyContent="space-between"
+          gap="12px"
+          wrap="wrap"
+        >
+          <Heading as="h2" fontSize="18px" color="nm.ink">
+            ログイン中の端末
+          </Heading>
+          <LoadableButton
+            size="sm"
+            variant="outline"
+            disabled={!sessions?.some((s) => !s.current)}
+            onClick={handleRevokeOthers}
           >
-            <Heading as="h2" fontSize="18px" color="nm.ink">
-              ログイン中の端末
-            </Heading>
+            この端末以外をすべてログアウト
+          </LoadableButton>
+        </Flex>
+
+        {sessions ? (
+          <Box
+            as="ul"
+            aria-label="ログイン中の端末"
+            listStyleType="none"
+            display="flex"
+            flexDirection="column"
+            gap="8px"
+          >
+            {sessions.map((session) => (
+              <Box
+                as="li"
+                key={session.id}
+                bg="nm.paper"
+                border="1px solid"
+                borderColor="nm.line"
+                rounded="nmMd"
+                p="14px"
+                display="flex"
+                alignItems="center"
+                gap="12px"
+              >
+                <Box flex="1" minW="0">
+                  <Flex alignItems="center" gap="8px">
+                    <Text fontWeight={600} color="nm.ink">
+                      {describeUserAgent(session.userAgent)}
+                    </Text>
+                    {session.current && (
+                      <Box
+                        as="span"
+                        fontSize="11px"
+                        bg="nm.shu"
+                        color="white"
+                        px="6px"
+                        py="1px"
+                        rounded="4px"
+                      >
+                        この端末
+                      </Box>
+                    )}
+                  </Flex>
+                  <Text fontSize="12px" color="nm.inkMuted">
+                    ログイン: {formatTime(session.createdAt)}
+                  </Text>
+                  <Text fontSize="12px" color="nm.inkMuted">
+                    最終利用（目安）: {formatTime(session.lastUsedAt)}
+                  </Text>
+                </Box>
+                <LoadableButton
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleRevoke(session)}
+                >
+                  ログアウト
+                </LoadableButton>
+              </Box>
+            ))}
+          </Box>
+        ) : error ? (
+          // Error wins over loading so SWR's automatic retries don't flicker the alert.
+          <Box
+            role="alert"
+            aria-busy={isValidating}
+            display="flex"
+            flexWrap="wrap"
+            alignItems="center"
+            justifyContent="center"
+            gap="0.75rem"
+            py="1rem"
+            color="nm.inkMuted"
+            fontSize="0.8125rem"
+          >
+            ログイン中の端末を読み込めませんでした
             <LoadableButton
               size="sm"
               variant="outline"
-              disabled={!sessions?.some((s) => !s.current)}
-              onClick={handleRevokeOthers}
+              loading={isValidating}
+              onClick={() => mutate()}
             >
-              この端末以外をすべてログアウト
+              再試行
             </LoadableButton>
-          </Flex>
+          </Box>
+        ) : (
+          <Loading size="lg" aria-label="読み込み中" />
+        )}
+      </Box>
 
-          {sessions ? (
-            <Box
-              as="ul"
-              aria-label="ログイン中の端末"
-              listStyleType="none"
-              display="flex"
-              flexDirection="column"
-              gap="8px"
-            >
-              {sessions.map((session) => (
-                <Box
-                  as="li"
-                  key={session.id}
-                  bg="nm.paper"
-                  border="1px solid"
-                  borderColor="nm.line"
-                  rounded="nmMd"
-                  p="14px"
-                  display="flex"
-                  alignItems="center"
-                  gap="12px"
-                >
-                  <Box flex="1" minW="0">
-                    <Flex alignItems="center" gap="8px">
-                      <Text fontWeight={600} color="nm.ink">
-                        {describeUserAgent(session.userAgent)}
-                      </Text>
-                      {session.current && (
-                        <Box
-                          as="span"
-                          fontSize="11px"
-                          bg="nm.shu"
-                          color="white"
-                          px="6px"
-                          py="1px"
-                          rounded="4px"
-                        >
-                          この端末
-                        </Box>
-                      )}
-                    </Flex>
-                    <Text fontSize="12px" color="nm.inkMuted">
-                      ログイン: {formatTime(session.createdAt)}
-                    </Text>
-                    <Text fontSize="12px" color="nm.inkMuted">
-                      最終利用（目安）: {formatTime(session.lastUsedAt)}
-                    </Text>
-                  </Box>
-                  <LoadableButton
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleRevoke(session)}
-                  >
-                    ログアウト
-                  </LoadableButton>
-                </Box>
-              ))}
-            </Box>
-          ) : error ? (
-            // Error wins over loading so SWR's automatic retries don't flicker the alert.
-            <Box
-              role="alert"
-              aria-busy={isValidating}
-              display="flex"
-              flexWrap="wrap"
-              alignItems="center"
-              justifyContent="center"
-              gap="0.75rem"
-              py="1rem"
-              color="nm.inkMuted"
-              fontSize="0.8125rem"
-            >
-              ログイン中の端末を読み込めませんでした
-              <LoadableButton
-                size="sm"
-                variant="outline"
-                loading={isValidating}
-                onClick={() => mutate()}
-              >
-                再試行
-              </LoadableButton>
-            </Box>
-          ) : (
-            <Loading size="lg" aria-label="読み込み中" />
-          )}
-        </Box>
+      {currentUser.type === "admin" && <ApiTokensSection />}
 
-        {currentUser.type === "admin" && <ApiTokensSection />}
-
-        <Box fontSize="12px" color="nm.inkMuted">
-          <UnderlineLink to={PRIVACY_PATH}>プライバシーポリシー</UnderlineLink>
-        </Box>
+      <Box fontSize="12px" color="nm.inkMuted">
+        <UnderlineLink to={PRIVACY_PATH}>プライバシーポリシー</UnderlineLink>
+      </Box>
     </ScrollPage>
   );
 }

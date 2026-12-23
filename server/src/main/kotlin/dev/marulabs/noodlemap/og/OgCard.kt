@@ -142,7 +142,7 @@ private fun nameChar(except: String = "") = """[^\s\d０-９、,，〒\-－‐�
 private val AREA = Regex(
     "(東京都|北海道|(?:京都|大阪)府|${nameChar()}{2,3}県)(" +
         "(?:四日市|廿日市|野々市|蒲郡|小郡|大和郡山)市" +
-        "|${nameChar("郡区")}+?郡(?:市${nameChar("市郡")}*?|${nameChar("市郡")}+?)市?[町村]" +
+        "|(?:余市|${nameChar("郡区市")}+?)郡(?:市${nameChar("市郡")}*?|${nameChar("市郡")}+?)市?[町村]" +
         "|${nameChar("区")}+?市(?:${nameChar("市")}{1,4}区)?" +
         "|${nameChar()}+?区" +
         "|${nameChar()}+?[町村])",

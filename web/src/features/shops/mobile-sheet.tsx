@@ -1,9 +1,9 @@
 import { CategoryBadge } from "@/components/category-badge.tsx";
 import { LazyBoundary } from "@/components/chunk-error-boundary.tsx";
 import { ShopThumb } from "@/components/shop-thumb.tsx";
-import { UnderlineLink } from "@/components/underline-link.tsx";
 import { CloseButton } from "@/components/ui/close-button.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
+import { PrivacyPolicyLink } from "@/features/meal-records/record-navigation.tsx";
 import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
 import { stationLabel } from "@/features/search/utils.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
@@ -23,7 +23,6 @@ import {
 } from "@/features/shops/status.ts";
 import { SystemTagChips, TagChips } from "@/features/shops/tag-chips.tsx";
 import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
-import { PRIVACY_PATH } from "@/utils/path.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Box } from "@chakra-ui/react";
 import {
@@ -573,31 +572,32 @@ export const MobileSheet = memo(function MobileSheet({
                   borderBottom="1px solid"
                   borderBottomColor="nm.lineFaint"
                 >
-                  <Box
-                    fontFamily="display"
-                    fontSize="1.375rem"
-                    fontWeight={700}
-                    color="nm.ink"
-                    lineHeight="1"
-                  >
-                    {sortedShops.length}
-                  </Box>
-                  <Box
-                    fontSize="0.6875rem"
-                    color="nm.inkMuted"
-                    letterSpacing="0.1em"
-                  >
-                    件 / SHOPS
+                  <Box display="flex" alignItems="baseline" gap="0.375rem">
+                    <Box
+                      fontFamily="display"
+                      fontSize="1.375rem"
+                      fontWeight={700}
+                      color="nm.ink"
+                      lineHeight="1"
+                    >
+                      {sortedShops.length}
+                    </Box>
+                    <Box
+                      fontSize="0.6875rem"
+                      color="nm.inkMuted"
+                      letterSpacing="0.1em"
+                    >
+                      件 / SHOPS
+                    </Box>
                   </Box>
                   <Box
                     ml="auto"
                     fontSize="0.6875rem"
                     color="nm.inkMuted"
+                    // Keep tapping the link from bubbling into revealList on the sheet container.
                     onPointerDown={(e) => e.stopPropagation()}
                   >
-                    <UnderlineLink to={PRIVACY_PATH}>
-                      プライバシーポリシー
-                    </UnderlineLink>
+                    <PrivacyPolicyLink />
                   </Box>
                 </Box>
                 {sortedShops.length === 0 ? (
