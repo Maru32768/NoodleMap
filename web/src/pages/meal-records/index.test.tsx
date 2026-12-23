@@ -1,66 +1,371 @@
-import type { MealRecord } from "@/features/meal-records/api/use-meal-records.ts";
+import {
+  type CurrentUser,
+  CurrentUserProvider,
+} from "@/features/auth/use-current-user.ts";
+import type {
+  MealRecord,
+  MealRecordInput,
+} from "@/features/meal-records/api/use-meal-records.ts";
 import MealRecordsPage from "@/pages/meal-records/index.tsx";
 import { makeShop } from "@/test/fixtures.ts";
+import { stubPcWidth } from "@/test/media.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { MemoryRouter } from "react-router";
+import { InitialEntry, MemoryRouter, useLocation } from "react-router";
 import { VirtuosoGridMockContext } from "react-virtuoso";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const ramenShop = makeShop({ name: "醤油そば", category: "ramen" });
-const records: MealRecord[] = [
-  {
-    id: "record-ramen",
-    eatenOn: "2026-10-01",
-    shops: [{ id: ramenShop.id, name: ramenShop.name }],
-    menuItems: [{ name: "醤油ラーメン", isLimited: false }],
-    images: [],
-  },
-  {
-    id: "record-venue",
-    eatenOn: "2026-10-02",
-    shops: [],
-    venue: { id: "venue-1", name: "ラーメンフェス" },
-    menuItems: [{ name: "催事ラーメン", isLimited: false }],
-    images: [],
-  },
-];
+const ramen = makeShop({ name: "ラーメン店", category: "ramen" });
+const udon = makeShop({ name: "うどん店", category: "udon" });
+const record = (id: string, shops: MealRecord["shops"], eatenOn?: string) =>
+  ({ id, shops, eatenOn, menuItems: [], images: [] }) satisfies MealRecord;
+const fair = { id: "fair", name: "北海道物産展" };
+const fes = { id: "fes", name: "ラーメンフェス" };
+const ramenOnly = { ...record("r", [ramen], "2024-03-01"), venue: fair };
+const collab = { ...record("c", [ramen, udon], "2024-02-01"), venue: fes };
+const udonUndated = record("u", [udon]);
+const admin: CurrentUser = {
+  id: "admin",
+  email: "admin@example.com",
+  type: "admin",
+};
 
-function renderPage(route: string) {
-  return renderWithProviders(
-    <VirtuosoGridMockContext.Provider
-      value={{
-        viewportHeight: 1000,
-        viewportWidth: 1000,
-        itemHeight: 200,
-        itemWidth: 300,
-      }}
-    >
-      <MemoryRouter initialEntries={[route]}>
-        <MealRecordsPage />
-      </MemoryRouter>
-    </VirtuosoGridMockContext.Provider>,
+function Search() {
+  const location = useLocation();
+  return (
+    <>
+      <div data-testid="search">{location.search}</div>
+      <div data-testid="state">{JSON.stringify(location.state)}</div>
+    </>
   );
 }
 
+function renderPage(
+  url: InitialEntry = "/meal-records",
+  user: CurrentUser = { type: "guest" },
+) {
+  let records: MealRecord[] = [
+    { ...ramenOnly, publicNote: "濃厚" },
+    collab,
+    udonUndated,
+  ];
+  const posted: MealRecordInput[] = [];
+  server.use(
+    http.get("/api/v1/meal-records", () =>
+      HttpResponse.json({ mealRecords: records }),
+    ),
+    http.get("/api/v1/shops", () =>
+      HttpResponse.json({ shops: [ramen, udon] }),
+    ),
+    http.get("/api/v1/venues", () =>
+      HttpResponse.json({ venues: [fair, fes] }),
+    ),
+    http.post("/api/v1/auth/meal-records", async ({ request }) => {
+      const body = (await request.json()) as MealRecordInput;
+      posted.push(body);
+      const created: MealRecord = {
+        ...record("booth", [], body.eatenOn),
+        venue: { id: "new-venue", name: body.venueName ?? "" },
+      };
+      records = [created, ...records];
+      return HttpResponse.json(created);
+    }),
+  );
+  renderWithProviders(
+    <CurrentUserProvider value={user}>
+      <MemoryRouter initialEntries={[url]}>
+        <VirtuosoGridMockContext.Provider
+          value={{
+            viewportHeight: 2000,
+            viewportWidth: 1000,
+            itemHeight: 300,
+            itemWidth: 250,
+          }}
+        >
+          <MealRecordsPage />
+          <Search />
+        </VirtuosoGridMockContext.Provider>
+      </MemoryRouter>
+    </CurrentUserProvider>,
+  );
+  return { posted };
+}
+
+// The cards' shop names in grid order, once the shops' categories have loaded.
+async function cardShopNames() {
+  await waitFor(() =>
+    expect(screen.getByRole("radio", { name: "うどん" })).toBeEnabled(),
+  );
+  return screen
+    .getAllByTitle(/店/)
+    .map((element) => element.getAttribute("title"));
+}
+
+// jsdom has no ResizeObserver, which VirtuosoGrid uses on its custom scroll parent.
+function stubResizeObserver() {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+}
+
+describe("MealRecordsPage on a phone", () => {
+  beforeEach(() => {
+    stubResizeObserver();
+    return () => vi.unstubAllGlobals();
+  });
+
+  it("shows square album tiles and keeps the filters in a drawer", async () => {
+    const user = userEvent.setup();
+    renderPage("/meal-records?venue=fes");
+
+    expect(
+      await screen.findByRole("button", { name: "ラーメン店 × うどん店" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("radio", { name: "うどん" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "絞り込み（1）" }));
+    const drawer = await screen.findByRole("dialog", { name: "絞り込み" });
+    expect(
+      within(drawer).getByRole("combobox", { name: "催事・出店先" }),
+    ).toHaveValue("fes");
+  });
+});
+
+describe("MealRecordsPage", () => {
+  beforeEach(() => {
+    stubResizeObserver();
+    stubPcWidth();
+    return () => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    };
+  });
+
+  it("lists every record newest first and filters by any shop's category", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(await cardShopNames()).toEqual([
+      "ラーメン店",
+      "ラーメン店 × うどん店",
+      "うどん店",
+    ]);
+    expect(screen.getByText("3件")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "うどん" }));
+    expect(await cardShopNames()).toEqual([
+      "ラーメン店 × うどん店",
+      "うどん店",
+    ]);
+    expect(screen.getByText("2件 / 全3件")).toBeInTheDocument();
+    expect(screen.getByTestId("search")).toHaveTextContent("?category=udon");
+  });
+
+  it("reverses the order, putting the undated record first, and keeps it in the URL", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await cardShopNames();
+    await user.click(screen.getByRole("radio", { name: "古い順" }));
+    expect(await cardShopNames()).toEqual([
+      "うどん店",
+      "ラーメン店 × うどん店",
+      "ラーメン店",
+    ]);
+    expect(screen.getByTestId("search")).toHaveTextContent("?order=asc");
+  });
+
+  it("restores the filter and order from the URL", async () => {
+    renderPage("/meal-records?category=ramen&order=asc");
+    expect(await cardShopNames()).toEqual([
+      "ラーメン店 × うどん店",
+      "ラーメン店",
+    ]);
+    expect(screen.getByRole("radio", { name: "ラーメン" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "古い順" })).toBeChecked();
+  });
+
+  it("filters by venue and keeps it in the URL", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await cardShopNames();
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "催事・出店先" }),
+      fes.name,
+    );
+    expect(await cardShopNames()).toEqual(["ラーメン店 × うどん店"]);
+    expect(screen.getByTestId("search")).toHaveTextContent("?venue=fes");
+  });
+
+  it("keeps the way back to the map when a filter changes", async () => {
+    const user = userEvent.setup();
+    const state = {
+      returnToSearch: {
+        pathname: "/search",
+        search: "?shop=r",
+        hash: "",
+        state: null,
+      },
+    };
+    renderPage({ pathname: "/meal-records", state });
+    await cardShopNames();
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "催事・出店先" }),
+      fes.name,
+    );
+    expect(screen.getByTestId("search")).toHaveTextContent("?venue=fes");
+    expect(screen.getByTestId("state")).toHaveTextContent(
+      JSON.stringify(state),
+    );
+  });
+
+  it("filters by an inclusive date range, leaving out undated records", async () => {
+    renderPage();
+    await cardShopNames();
+    fireEvent.change(screen.getByLabelText("食べた日（から）"), {
+      target: { value: "2024-02-01" },
+    });
+    expect(await cardShopNames()).toEqual([
+      "ラーメン店",
+      "ラーメン店 × うどん店",
+    ]);
+    fireEvent.change(screen.getByLabelText("食べた日（まで）"), {
+      target: { value: "2024-02-01" },
+    });
+    expect(await cardShopNames()).toEqual(["ラーメン店 × うどん店"]);
+    expect(screen.getByTestId("search")).toHaveTextContent(
+      "?from=2024-02-01&to=2024-02-01",
+    );
+  });
+
+  it("restores the venue and dates from the URL and says when nothing matches", async () => {
+    renderPage("/meal-records?venue=fair&from=2024-01-01&to=2024-12-31");
+    expect(await cardShopNames()).toEqual(["ラーメン店"]);
+    expect(screen.getByRole("combobox", { name: "催事・出店先" })).toHaveValue(
+      "fair",
+    );
+    expect(screen.getByLabelText("食べた日（から）")).toHaveValue("2024-01-01");
+    expect(screen.getByLabelText("食べた日（まで）")).toHaveValue("2024-12-31");
+
+    fireEvent.change(screen.getByLabelText("食べた日（まで）"), {
+      target: { value: "2024-01-31" },
+    });
+    expect(
+      await screen.findByText("条件に合う食べた記録がありません"),
+    ).toBeInTheDocument();
+  });
+
+  it("lets the admin add a record at a new venue, its images in the same form", async () => {
+    const user = userEvent.setup();
+    const { posted } = renderPage("/meal-records", admin);
+    await cardShopNames();
+    await user.click(screen.getByRole("button", { name: "食べた記録を追加" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("催事・出店先")).toHaveValue("");
+    expect(
+      within(dialog).getByLabelText("追加する画像ファイル"),
+    ).toBeInTheDocument();
+    await user.type(
+      within(dialog).getByLabelText("催事・出店先"),
+      "新宿ラーメン博",
+    );
+    // Esc does not throw away the edited draft.
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    const save = within(dialog).getByRole("button", {
+      name: "食べた記録を保存",
+    });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+    expect(posted).toEqual([
+      expect.objectContaining({ shopIds: [], venueName: "新宿ラーメン博" }),
+    ]);
+    expect(
+      await screen.findByText("食べた記録を保存しました"),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("shows a guest no add button", async () => {
+    renderPage();
+    await cardShopNames();
+    expect(
+      screen.queryByRole("button", { name: "食べた記録を追加" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens a record's details in a modal", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await cardShopNames();
+    expect(screen.queryByText("濃厚")).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: /ラーメン店/ })[0]);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("濃厚")).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("link", { name: "ラーメン店" }),
+    ).toHaveAttribute("href", `/search?shop=${ramen.id}`);
+  });
+});
+
 describe("MealRecordsPage category shop load states", () => {
-  it("waits for shops when category is filtered, shows retry error on failure, and lets users reset to すべて", async () => {
-    let shopsShouldFail = true;
+  beforeEach(() => {
+    stubResizeObserver();
+    return () => vi.unstubAllGlobals();
+  });
+
+  function renderCategoryPage(
+    route: string,
+    shopsHandler: () => Response,
+  ) {
+    const records: MealRecord[] = [
+      { ...ramenOnly, menuItems: [{ name: "醤油ラーメン", isLimited: false }] },
+      {
+        ...record("v", [], "2024-03-02"),
+        venue: fes,
+        menuItems: [{ name: "催事ラーメン", isLimited: false }],
+      },
+    ];
     server.use(
       http.get("/api/v1/meal-records", () =>
         HttpResponse.json({ mealRecords: records }),
       ),
-      http.get("/api/v1/shops", () =>
-        shopsShouldFail
-          ? HttpResponse.json({ type: "internal_error" }, { status: 500 })
-          : HttpResponse.json({ shops: [ramenShop] }),
-      ),
+      http.get("/api/v1/shops", shopsHandler),
+      http.get("/api/v1/venues", () => HttpResponse.json({ venues: [fair, fes] })),
     );
+    renderWithProviders(
+      <MemoryRouter initialEntries={[route]}>
+        <VirtuosoGridMockContext.Provider
+          value={{
+            viewportHeight: 1000,
+            viewportWidth: 1000,
+            itemHeight: 200,
+            itemWidth: 300,
+          }}
+        >
+          <MealRecordsPage />
+        </VirtuosoGridMockContext.Provider>
+      </MemoryRouter>,
+    );
+  }
 
-    renderPage("/meal-records?category=ramen");
+  it("waits for shops when category is filtered, shows retry error on failure, and recovers on retry", async () => {
+    let shopsShouldFail = true;
+    renderCategoryPage("/meal-records?category=ramen", () =>
+      shopsShouldFail
+        ? HttpResponse.json({ type: "internal_error" }, { status: 500 })
+        : HttpResponse.json({ shops: [ramen] }),
+    );
 
     await screen.findByText(/読み込めませんでした/);
     expect(screen.queryByText("催事ラーメン")).toBeNull();
@@ -77,16 +382,9 @@ describe("MealRecordsPage category shop load states", () => {
   });
 
   it("lets users reset ?category=ramen to すべて while shops fail to load", async () => {
-    server.use(
-      http.get("/api/v1/meal-records", () =>
-        HttpResponse.json({ mealRecords: records }),
-      ),
-      http.get("/api/v1/shops", () =>
-        HttpResponse.json({ type: "internal_error" }, { status: 500 }),
-      ),
+    renderCategoryPage("/meal-records?category=ramen", () =>
+      HttpResponse.json({ type: "internal_error" }, { status: 500 }),
     );
-
-    renderPage("/meal-records?category=ramen");
 
     await screen.findByText(/読み込めませんでした/);
     await userEvent.click(screen.getByRole("button", { name: "絞り込み（1）" }));
@@ -98,16 +396,9 @@ describe("MealRecordsPage category shop load states", () => {
   });
 
   it("keeps showing all records when category is all even if shops fail to load", async () => {
-    server.use(
-      http.get("/api/v1/meal-records", () =>
-        HttpResponse.json({ mealRecords: records }),
-      ),
-      http.get("/api/v1/shops", () =>
-        HttpResponse.json({ type: "internal_error" }, { status: 500 }),
-      ),
+    renderCategoryPage("/meal-records", () =>
+      HttpResponse.json({ type: "internal_error" }, { status: 500 }),
     );
-
-    renderPage("/meal-records");
 
     await waitFor(() => expect(screen.getByText("2件")).toBeVisible());
     expect(screen.getByText("醤油ラーメン")).toBeVisible();
