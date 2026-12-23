@@ -5,7 +5,7 @@ import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { useVenueMealRecords } from "@/features/meal-records/api/use-venues.ts";
 import { MealRecordGrid } from "@/features/meal-records/meal-record-grid.tsx";
 import { MealRecordsLoadState } from "@/features/meal-records/meal-record-list.tsx";
-import { BackToMapLink } from "@/features/meal-records/record-navigation.tsx";
+import { BackToMapLink } from "@/features/search/search-navigation.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { Box } from "@chakra-ui/react";
 import { lazy, useState } from "react";

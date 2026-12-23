@@ -66,9 +66,11 @@ describe("configureMousePanTolerance", () => {
         this._moved = false;
       },
     };
-    configureMousePanTolerance({
-      dragPan: { _mousePan: pan },
-    } as unknown as MapLibreMap);
+    expect(
+      configureMousePanTolerance({
+        dragPan: { _mousePan: pan },
+      } as unknown as MapLibreMap),
+    ).toBe(true);
     const mouse = new MouseEvent("mousedown");
     for (const dx of [1, 2, 3, 4, 1]) {
       pan.mousedown(mouse, new Point(0, 0));
@@ -79,7 +81,22 @@ describe("configureMousePanTolerance", () => {
     }
   });
 
-  it("accepts missing private handlers", () => {
-    expect(() => configureMousePanTolerance({} as MapLibreMap)).not.toThrow();
+  it("accepts missing private handlers without mutating partial shapes", () => {
+    expect(configureMousePanTolerance({} as MapLibreMap)).toBe(false);
+
+    const origMouseDown = vi.fn();
+    const partial = {
+      _clickTolerance: 3,
+      mousedown: origMouseDown,
+      mousemoveWindow: vi.fn(),
+      mouseup: vi.fn(),
+    };
+    expect(
+      configureMousePanTolerance({
+        dragPan: { _mousePan: partial },
+      } as unknown as MapLibreMap),
+    ).toBe(false);
+    expect(partial._clickTolerance).toBe(3);
+    expect(partial.mousedown).toBe(origMouseDown);
   });
 });

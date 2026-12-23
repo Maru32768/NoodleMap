@@ -1,6 +1,6 @@
 import { needsCheck } from "@/features/admin/meal-record-filter.ts";
-import { favToHearts } from "@/features/search/utils.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
+import { favToHearts } from "@/features/shops/shop-display.ts";
 import {
   shopDisplaySystemTags,
   ShopEatenStatus,

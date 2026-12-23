@@ -1,5 +1,8 @@
+import { distanceM } from "@/features/map/lat-lng.ts";
 import type { LatLng } from "@/features/photo-import/photos.ts";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
+
+export { distanceM };
 
 export interface Candidate {
   readonly shop: Shop;
@@ -56,17 +59,4 @@ export function matchShop(
     (d2 === undefined ||
       (d2 - d1 >= AUTO_MIN_MARGIN_M && d2 >= AUTO_MIN_RATIO * d1));
   return { kind: auto ? "auto" : "ambiguous", candidates };
-}
-
-const EARTH_RADIUS_M = 6_371_008.8;
-const rad = (degrees: number) => (degrees * Math.PI) / 180;
-
-/** Great-circle (haversine) distance in meters. */
-export function distanceM(a: LatLng, b: LatLng): number {
-  const dLat = rad(b.lat - a.lat);
-  const dLng = rad(b.lng - a.lng);
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }

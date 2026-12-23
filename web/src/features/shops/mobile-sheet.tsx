@@ -3,9 +3,8 @@ import { LazyBoundary } from "@/components/chunk-error-boundary.tsx";
 import { ShopThumb } from "@/components/shop-thumb.tsx";
 import { CloseButton } from "@/components/ui/close-button.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
-import { PrivacyPolicyLink } from "@/features/meal-records/record-navigation.tsx";
 import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
-import { stationLabel } from "@/features/search/utils.ts";
+import { PrivacyPolicyLink } from "@/features/search/search-navigation.tsx";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { BusinessHoursSummary } from "@/features/shops/business-hours-summary.tsx";
 import { MiniHearts } from "@/features/shops/rating-hearts.tsx";
@@ -14,6 +13,7 @@ import {
   ShopAddressLink,
   buildGoogleMapsUrl,
 } from "@/features/shops/shop-actions.tsx";
+import { stationLabel } from "@/features/shops/shop-display.ts";
 import { ShopLinkList } from "@/features/shops/shop-link-list.tsx";
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
 import {

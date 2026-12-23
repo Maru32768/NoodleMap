@@ -1,6 +1,6 @@
 import { ScrollPage } from "@/components/layout/scroll-page.tsx";
 import { UnderlineLink } from "@/components/underline-link.tsx";
-import { BackToMapLink } from "@/features/meal-records/record-navigation.tsx";
+import { BackToMapLink } from "@/features/search/search-navigation.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { Box, Heading } from "@chakra-ui/react";
 import type { ReactNode } from "react";

@@ -22,7 +22,6 @@ import {
 import maplibregl, { type Map as MapLibreMap } from "maplibre-gl";
 import { clearBuiltinInertia } from "./maplibre-internals.ts";
 import { createPinHoverCursor } from "./pin-hover-cursor.ts";
-import { SHOP_PINS_LAYER_ID } from "./shop-layers.ts";
 
 function toCanvasPoint(
   canvas: HTMLCanvasElement,
@@ -754,11 +753,9 @@ export function createMapInteractionController({
   function attach({
     container,
     handleMapClick,
-    handleShopClick,
   }: {
     container: HTMLElement;
     handleMapClick: (e: maplibregl.MapMouseEvent) => void;
-    handleShopClick: (e: maplibregl.MapLayerMouseEvent) => void;
   }) {
     const { handleMapMouseMove, handleMapMouseOut } = hover;
     map.on("moveend", handleMoveEnd);
@@ -796,7 +793,6 @@ export function createMapInteractionController({
     return () => {
       wheelZoom.cancel(false);
       hover.cancel();
-      map.off("click", SHOP_PINS_LAYER_ID, handleShopClick);
       map.off("mousemove", handleMapMouseMove);
       map.off("mouseout", handleMapMouseOut);
       map.off("moveend", handleMoveEnd);

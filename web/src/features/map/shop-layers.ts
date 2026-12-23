@@ -1,17 +1,25 @@
 import { buildNearestKmMap } from "@/features/map/nearest-km.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
-import type { FilterSpecification, Map as MapLibreMap } from "maplibre-gl";
+import type {
+  FilterSpecification,
+  MapLayerMouseEvent,
+  Map as MapLibreMap,
+} from "maplibre-gl";
 import { DRAFT_IMAGE_ID, getPinImageId } from "./shop-pin-images.ts";
 
-export const SHOPS_SOURCE_ID = "shops";
+const SHOPS_SOURCE_ID = "shops";
 export const SHOP_PINS_LAYER_ID = "shop-pins";
 const SHOP_LABELS_LAYER_ID = "shop-labels";
-export const SHOP_SELECTED_LAYER_ID = "shop-selected";
-export const DRAFT_SOURCE_ID = "draft-shop";
+const SHOP_SELECTED_LAYER_ID = "shop-selected";
+const DRAFT_SOURCE_ID = "draft-shop";
 const DRAFT_LAYER_ID = "draft-shop-pin";
-export const USER_LOCATION_SOURCE_ID = "user-location";
+const USER_LOCATION_SOURCE_ID = "user-location";
 const USER_LOCATION_HALO_LAYER_ID = "user-location-halo";
 const USER_LOCATION_DOT_LAYER_ID = "user-location-dot";
+
+const SHOPS_SOURCE_UPDATE_DEBOUNCE_MS = 150;
+
+export type MapPoint = { lat: number; lng: number };
 
 export function toShopsGeoJson(shops: Shop[]) {
   const nearestKmMap = buildNearestKmMap(shops);
@@ -52,7 +60,7 @@ export function toShopsGeoJson(shops: Shop[]) {
   };
 }
 
-export function toPointGeoJson(point: { lat: number; lng: number } | null) {
+export function toPointGeoJson(point: MapPoint | null) {
   return {
     type: "FeatureCollection" as const,
     features: point
@@ -208,33 +216,160 @@ function addUserLocationLayers(map: MapLibreMap) {
   });
 }
 
-export function installShopSources(
+export function createShopLayersController(
   map: MapLibreMap,
-  {
-    shops,
-    draft,
-    userLocation,
-    selectedId,
-    onShopsReady,
-  }: {
-    shops: Shop[];
-    draft: ReturnType<typeof toPointGeoJson>;
-    userLocation: ReturnType<typeof toPointGeoJson>;
-    selectedId: string | null;
-    onShopsReady: (count: number) => void;
-  },
+  onPinClick: (id: string, latlng?: [number, number]) => void,
 ) {
-  map.addSource(SHOPS_SOURCE_ID, {
-    type: "geojson",
-    data: toShopsGeoJson(shops),
-  });
-  onShopsReady(shops.length);
-  map.addSource(DRAFT_SOURCE_ID, { type: "geojson", data: draft });
-  map.addSource(USER_LOCATION_SOURCE_ID, {
-    type: "geojson",
-    data: userLocation,
-  });
-  addShopLayers(map, selectedId);
-  addDraftLayer(map);
-  addUserLocationLayers(map);
+  let ready = false;
+  let disposed = false;
+  let appliedShopCount = 0;
+  let shopsTimer: number | null = null;
+  let latestShops: Shop[] = [];
+  let latestDraft: MapPoint | null = null;
+  let latestUserLocation: MapPoint | null = null;
+  let latestSelectedId: string | null = null;
+
+  const setGeoJsonData = (
+    sourceId: string,
+    data: ReturnType<typeof toShopsGeoJson> | ReturnType<typeof toPointGeoJson>,
+  ) => {
+    const source = map.getSource(sourceId) as
+      | { setData?: (next: typeof data) => void }
+      | undefined;
+    if (source && typeof source.setData === "function") {
+      source.setData(data);
+    }
+  };
+
+  const clearShopsTimer = () => {
+    if (shopsTimer !== null) {
+      window.clearTimeout(shopsTimer);
+      shopsTimer = null;
+    }
+  };
+
+  const handlePinClick = (e: MapLayerMouseEvent) => {
+    const feature = e.features?.[0];
+    const id = feature?.properties?.id;
+    if (typeof id === "string") {
+      let latlng: [number, number] | undefined;
+      if (feature?.geometry.type === "Point") {
+        const [lng, lat] = feature.geometry.coordinates;
+        latlng = [lat, lng];
+      }
+      onPinClick(id, latlng);
+    }
+  };
+
+  const install = (initial?: {
+    shops?: Shop[];
+    draft?: MapPoint | null;
+    userLocation?: MapPoint | null;
+    selectedId?: string | null;
+  }) => {
+    if (disposed) {
+      return;
+    }
+    if (initial?.shops !== undefined) {
+      latestShops = initial.shops;
+    }
+    if (initial?.draft !== undefined) {
+      latestDraft = initial.draft;
+    }
+    if (initial?.userLocation !== undefined) {
+      latestUserLocation = initial.userLocation;
+    }
+    if (initial?.selectedId !== undefined) {
+      latestSelectedId = initial.selectedId;
+    }
+
+    map.addSource(SHOPS_SOURCE_ID, {
+      type: "geojson",
+      data: toShopsGeoJson(latestShops),
+    });
+    map.addSource(DRAFT_SOURCE_ID, {
+      type: "geojson",
+      data: toPointGeoJson(latestDraft),
+    });
+    map.addSource(USER_LOCATION_SOURCE_ID, {
+      type: "geojson",
+      data: toPointGeoJson(latestUserLocation),
+    });
+    addShopLayers(map, latestSelectedId);
+    addDraftLayer(map);
+    addUserLocationLayers(map);
+    map.on("click", SHOP_PINS_LAYER_ID, handlePinClick);
+
+    ready = true;
+    appliedShopCount = latestShops.length;
+  };
+
+  const setShops = (shops: Shop[]) => {
+    latestShops = shops;
+    if (!ready || disposed) {
+      return;
+    }
+    clearShopsTimer();
+    const apply = () => {
+      if (disposed) {
+        return;
+      }
+      setGeoJsonData(SHOPS_SOURCE_ID, toShopsGeoJson(latestShops));
+      appliedShopCount = latestShops.length;
+    };
+    // Populate pins immediately on first load; coalesce rapid typing/filter
+    // updates so MapLibre's worker does not stall the main thread per keystroke.
+    if (appliedShopCount === 0 && shops.length > 0) {
+      apply();
+      return;
+    }
+    shopsTimer = window.setTimeout(() => {
+      shopsTimer = null;
+      apply();
+    }, SHOPS_SOURCE_UPDATE_DEBOUNCE_MS);
+  };
+
+  const setSelected = (selectedId: string | null) => {
+    latestSelectedId = selectedId;
+    if (!ready || disposed || !map.getLayer(SHOP_SELECTED_LAYER_ID)) {
+      return;
+    }
+    map.setFilter(SHOP_SELECTED_LAYER_ID, selectedShopFilter(selectedId));
+  };
+
+  const setDraft = (point: MapPoint | null) => {
+    latestDraft = point;
+    if (!ready || disposed) {
+      return;
+    }
+    setGeoJsonData(DRAFT_SOURCE_ID, toPointGeoJson(point));
+  };
+
+  const setUserLocation = (point: MapPoint | null) => {
+    latestUserLocation = point;
+    if (!ready || disposed) {
+      return;
+    }
+    setGeoJsonData(USER_LOCATION_SOURCE_ID, toPointGeoJson(point));
+  };
+
+  const dispose = () => {
+    disposed = true;
+    clearShopsTimer();
+    if (ready) {
+      map.off("click", SHOP_PINS_LAYER_ID, handlePinClick);
+    }
+    ready = false;
+    appliedShopCount = 0;
+  };
+
+  return {
+    install,
+    isReady: () => ready && !disposed,
+    setShops,
+    setSelected,
+    setDraft,
+    setUserLocation,
+    dispose,
+  };
 }

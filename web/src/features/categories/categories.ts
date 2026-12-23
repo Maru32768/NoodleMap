@@ -1,6 +1,7 @@
 import { components } from "@/generated/api.ts";
 
 export type CategorySlug = components["schemas"]["CategorySlug"];
+export type CategoryType = "all" | CategorySlug;
 
 export type CategoryOption = {
   id: CategorySlug;

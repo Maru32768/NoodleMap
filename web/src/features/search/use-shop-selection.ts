@@ -1,5 +1,4 @@
 import type { MapHandle, MapSelectDetails } from "@/features/map/map.tsx";
-import { restoresSearchCamera } from "@/features/meal-records/record-navigation.tsx";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
 import { SHOP_PARAM } from "@/utils/path.ts";
 import {
@@ -12,9 +11,11 @@ import {
   type SetStateAction,
 } from "react";
 import { useLocation, useSearchParams } from "react-router";
+import { restoresSearchCamera } from "./search-navigation.tsx";
 import type { MapView } from "./search-state-storage.ts";
 import {
   decideSelectionCamera,
+  queueSelectionPending,
   type SelectionCameraState,
 } from "./selection-camera.ts";
 
@@ -108,7 +109,7 @@ export function useShopSelection({
 
   const select = useCallback(
     (id: string, details: MapSelectDetails = { source: "external" }) => {
-      camera.current.pending = { id, details };
+      camera.current = queueSelectionPending(camera.current, id, details);
       setSelectedId(id);
     },
     [setSelectedId],

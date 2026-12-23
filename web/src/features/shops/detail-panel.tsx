@@ -5,7 +5,6 @@ import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { CategorySlug } from "@/features/categories/categories.ts";
 import { CategoryIcon } from "@/features/map/category-icon.tsx";
 import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
-import { stationLabel } from "@/features/search/utils.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { BusinessHoursSummary } from "@/features/shops/business-hours-summary.tsx";
 import {
@@ -13,6 +12,7 @@ import {
   ShopActions,
   ShopAddressLink,
 } from "@/features/shops/shop-actions.tsx";
+import { stationLabel } from "@/features/shops/shop-display.ts";
 import { ShopLinkList } from "@/features/shops/shop-link-list.tsx";
 import {
   formatShopDate,

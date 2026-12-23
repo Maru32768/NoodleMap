@@ -1,14 +1,13 @@
 import {
   createQueryMatcher,
-  favToHearts,
   filterShops,
   normalizeForSearch,
   SearchFilters,
   sortShops,
   sortShopsByDistance,
-  stationLabel,
   toggleWishLevel,
 } from "@/features/search/utils.ts";
+import { favToHearts, stationLabel } from "@/features/shops/shop-display.ts";
 import { SYSTEM_TAGS } from "@/features/shops/status.ts";
 import { makeShop, makeTag } from "@/test/fixtures.ts";
 import dayjs from "dayjs";

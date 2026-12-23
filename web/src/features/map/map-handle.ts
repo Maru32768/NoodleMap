@@ -4,16 +4,15 @@ import type { RefObject } from "react";
 export interface MapHandle {
   getCenter: () => { lat: number; lng: number };
   getZoom: () => number;
-  flyTo: (center: [number, number]) => void;
   panTo: (
     center: [number, number],
     options?: { animate?: boolean; duration?: number },
   ) => void;
-  syncToUserLocation: (
-    location: UserLocation,
-    options?: { animate?: boolean; duration?: number },
-  ) => void;
   requestUserLocationTracking: () => boolean;
+}
+
+export interface PendingMapHandle extends MapHandle {
+  flush: (handle: MapHandle) => void;
 }
 
 export interface UserLocation {
@@ -24,6 +23,7 @@ export interface UserLocation {
 export type LocationTrackingMode = "off" | "follow";
 
 const DEFAULT_PAN_DURATION_MS = 450;
+const EASE_OUT_CUBIC = (t: number) => 1 - Math.pow(1 - t, 3);
 
 export function toLngLat(center: [number, number]): [number, number] {
   return [center[1], center[0]];
@@ -34,17 +34,23 @@ export function createMapHandle(
   userLocationRef: RefObject<UserLocation | null>,
   setLocationTrackingMode: (mode: LocationTrackingMode) => void,
   beginProgrammaticMove: () => void,
+  onFollowStarted?: (location: UserLocation) => void,
 ): MapHandle {
+  const easeToCenter = (center: [number, number], duration?: number) => {
+    map.easeTo({
+      center: toLngLat(center),
+      duration: duration ?? DEFAULT_PAN_DURATION_MS,
+      easing: EASE_OUT_CUBIC,
+      essential: true,
+    });
+  };
+
   return {
     getCenter: () => {
       const center = map.getCenter();
       return { lat: center.lat, lng: center.lng };
     },
     getZoom: () => map.getZoom(),
-    flyTo: (center) => {
-      beginProgrammaticMove();
-      map.flyTo({ center: toLngLat(center), essential: true });
-    },
     panTo: (center, options) => {
       beginProgrammaticMove();
       if (options?.animate === false) {
@@ -52,27 +58,7 @@ export function createMapHandle(
         return;
       }
 
-      map.easeTo({
-        center: toLngLat(center),
-        duration: options?.duration ?? DEFAULT_PAN_DURATION_MS,
-        easing: (t) => 1 - Math.pow(1 - t, 3),
-        essential: true,
-      });
-    },
-    syncToUserLocation: (location, options) => {
-      beginProgrammaticMove();
-      const center = toLngLat([location.lat, location.lng]);
-      if (options?.animate === false) {
-        map.jumpTo({ center });
-        return;
-      }
-
-      map.easeTo({
-        center,
-        duration: options?.duration ?? DEFAULT_PAN_DURATION_MS,
-        easing: (t) => 1 - Math.pow(1 - t, 3),
-        essential: true,
-      });
+      easeToCenter(center, options?.duration);
     },
     requestUserLocationTracking: () => {
       const location = userLocationRef.current;
@@ -80,14 +66,10 @@ export function createMapHandle(
         return false;
       }
 
+      onFollowStarted?.(location);
       setLocationTrackingMode("follow");
       beginProgrammaticMove();
-      map.easeTo({
-        center: toLngLat([location.lat, location.lng]),
-        duration: DEFAULT_PAN_DURATION_MS,
-        easing: (t) => 1 - Math.pow(1 - t, 3),
-        essential: true,
-      });
+      easeToCenter([location.lat, location.lng]);
       return true;
     },
   };
@@ -97,7 +79,12 @@ export function createPendingMapHandle(
   handleRef: RefObject<MapHandle | null>,
   fallbackCenterRef: RefObject<[number, number]>,
   fallbackZoomRef: RefObject<number>,
-): MapHandle {
+): PendingMapHandle {
+  let pendingPan: {
+    center: [number, number];
+    options?: { animate?: boolean; duration?: number };
+  } | null = null;
+
   return {
     getCenter: () => {
       if (handleRef.current) {
@@ -107,16 +94,22 @@ export function createPendingMapHandle(
       return { lat: center[0], lng: center[1] };
     },
     getZoom: () => handleRef.current?.getZoom() ?? fallbackZoomRef.current,
-    flyTo: (center) => {
-      handleRef.current?.flyTo(center);
-    },
     panTo: (center, options) => {
-      handleRef.current?.panTo(center, options);
-    },
-    syncToUserLocation: (location, options) => {
-      handleRef.current?.syncToUserLocation(location, options);
+      if (handleRef.current) {
+        handleRef.current.panTo(center, options);
+        return;
+      }
+      pendingPan = { center, options };
     },
     requestUserLocationTracking: () =>
       handleRef.current?.requestUserLocationTracking() ?? false,
+    flush: (handle) => {
+      if (!pendingPan) {
+        return;
+      }
+      const next = pendingPan;
+      pendingPan = null;
+      handle.panTo(next.center, next.options);
+    },
   };
 }

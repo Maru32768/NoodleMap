@@ -11,10 +11,10 @@ import {
 import { MobileShopList } from "@/features/admin/mobile-shop-list.tsx";
 import { TagManagementModal } from "@/features/admin/tag-management-modal.tsx";
 import { AccountLink } from "@/features/auth/account-link.tsx";
+import type { CategoryType } from "@/features/categories/categories.ts";
 import { PhotoImportModal } from "@/features/photo-import/photo-import-modal.tsx";
 import { DEFAULT_MAP_VIEW } from "@/features/search/search-state-storage.ts";
 import {
-  CategoryType,
   createQueryMatcher,
   matchesWishLevels,
   sortShopsByDistance,

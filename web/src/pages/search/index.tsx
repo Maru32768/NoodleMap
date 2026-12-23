@@ -68,8 +68,6 @@ const LazyShopEditModal = lazy(() =>
 import { CiFilter } from "react-icons/ci";
 import { LuX } from "react-icons/lu";
 
-const DEFAULT_CENTER = { lat: 35.6895315, lng: 139.700492 } as const;
-
 const MobileSearchBar = memo(function MobileSearchBar({
   query,
   onQueryChange,
@@ -374,9 +372,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   }, [shops, deferredQuery, deferredFilters, minute]);
 
   const sortedShops = useMemo(() => {
-    const center = mapView
-      ? { lat: mapView.center[0], lng: mapView.center[1] }
-      : DEFAULT_CENTER;
+    const center = { lat: mapView.center[0], lng: mapView.center[1] };
     return sortShops(filteredShops, center);
   }, [filteredShops, mapView]);
 

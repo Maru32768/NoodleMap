@@ -1,4 +1,4 @@
-import { favToHearts } from "@/features/search/utils.ts";
+import { favToHearts } from "@/features/shops/shop-display.ts";
 import { Box } from "@chakra-ui/react";
 
 const HEART_PATH =

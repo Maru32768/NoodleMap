@@ -1,18 +1,12 @@
 import { ShopThumb } from "@/components/shop-thumb.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { AccountLink } from "@/features/auth/account-link.tsx";
-import {
-  MealRecordsPageLink,
-  PrivacyPolicyLink,
-} from "@/features/meal-records/record-navigation.tsx";
-import {
-  favToHearts,
-  SearchFilters,
-  stationLabel,
-  toggleWishLevel,
-} from "@/features/search/utils.ts";
+import { MealRecordsPageLink } from "@/features/meal-records/record-navigation.tsx";
+import { PrivacyPolicyLink } from "@/features/search/search-navigation.tsx";
+import { SearchFilters, toggleWishLevel } from "@/features/search/utils.ts";
 import { Shop, Tag, useTags } from "@/features/shops/api/use-shops.ts";
 import { HeartIcon, MiniHearts } from "@/features/shops/rating-hearts.tsx";
+import { favToHearts, stationLabel } from "@/features/shops/shop-display.ts";
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
 import {
   DEFAULT_SYSTEM_TAG_SELECTION,

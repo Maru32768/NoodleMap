@@ -74,7 +74,6 @@ function setup() {
   const detach = controller.attach({
     container,
     handleMapClick: vi.fn(),
-    handleShopClick: vi.fn(),
   });
   onTestFinished(detach);
   const handle = createMapHandle(

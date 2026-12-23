@@ -3,7 +3,7 @@ import { initializeMapLibreRuntime } from "@/features/map/pmtiles-protocol.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useUserGeolocation } from "@/utils/use-user-geolocation.ts";
-import maplibregl, { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import maplibregl, { Map as MapLibreMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
   forwardRef,
@@ -11,7 +11,6 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -25,22 +24,13 @@ import {
   toLngLat,
   type LocationTrackingMode,
   type MapHandle,
+  type PendingMapHandle,
   type UserLocation,
 } from "./map-handle.ts";
 import { createMapInteractionController } from "./map-interaction.ts";
 import "./map.css";
 import { configureMousePanTolerance } from "./maplibre-internals.ts";
-import {
-  DRAFT_SOURCE_ID,
-  SHOPS_SOURCE_ID,
-  SHOP_PINS_LAYER_ID,
-  SHOP_SELECTED_LAYER_ID,
-  USER_LOCATION_SOURCE_ID,
-  installShopSources,
-  selectedShopFilter,
-  toPointGeoJson,
-  toShopsGeoJson,
-} from "./shop-layers.ts";
+import { createShopLayersController } from "./shop-layers.ts";
 import { ensurePinImages } from "./shop-pin-images.ts";
 
 export type {
@@ -72,8 +62,6 @@ interface Props {
   onLocationTrackingModeChange?: (mode: LocationTrackingMode) => void;
 }
 
-const SHOPS_SOURCE_UPDATE_DEBOUNCE_MS = 150;
-
 export const Map = memo(
   forwardRef<MapHandle, Props>(function Map(
     {
@@ -93,11 +81,15 @@ export const Map = memo(
     const containerRef = useRef<HTMLDivElement>(null);
     const mapRef = useRef<MapLibreMap | null>(null);
     const handleRef = useRef<MapHandle | null>(null);
-    const pendingHandleRef = useRef<MapHandle | null>(null);
+    const pendingHandleRef = useRef<PendingMapHandle | null>(null);
+    const layersRef = useRef<ReturnType<
+      typeof createShopLayersController
+    > | null>(null);
     const initialCenterRef = useRef(initialCenter);
     const initialZoomRef = useRef(initialZoom);
     const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
     const userLocationRef = useRef<UserLocation | null>(null);
+    const syncedFollowLocationRef = useRef<UserLocation | null>(null);
     const [locationTrackingMode, setLocationTrackingMode] =
       useState<LocationTrackingMode>("off");
     const { coords } = useUserGeolocation({ watchPosition: true });
@@ -128,16 +120,7 @@ export const Map = memo(
     };
     const shopsRef = useRef(shops);
     const selectedIdRef = useRef(selectedId);
-    const shopsSourceReadyRef = useRef(false);
-    const appliedShopCountRef = useRef(0);
-    const draftGeoJsonData = useMemo(() => {
-      return toPointGeoJson(draftLatLng ?? null);
-    }, [draftLatLng]);
-    const draftDataRef = useRef(draftGeoJsonData);
-    const userLocationGeoJsonData = useMemo(() => {
-      return toPointGeoJson(userLocation ?? null);
-    }, [userLocation]);
-    const userLocationDataRef = useRef(userLocationGeoJsonData);
+    const draftRef = useRef(draftLatLng ?? null);
 
     useLayoutEffect(() => {
       initialCenterRef.current = initialCenter;
@@ -150,8 +133,8 @@ export const Map = memo(
       };
       shopsRef.current = shops;
       selectedIdRef.current = selectedId;
-      draftDataRef.current = draftGeoJsonData;
-      userLocationDataRef.current = userLocationGeoJsonData;
+      draftRef.current = draftLatLng ?? null;
+      userLocationRef.current = userLocation;
     });
 
     useImperativeHandle(ref, () => {
@@ -204,10 +187,15 @@ export const Map = memo(
       let disposed = false;
       const isMapDisposed = () => disposed || mapRef.current !== map;
 
+      const layers = createShopLayersController(map, (id, latlng) => {
+        onSelectEvent(id, { source: "map", latlng });
+      });
+      layersRef.current = layers;
+
       const interaction = createMapInteractionController({
         map,
         isMapDisposed,
-        isSourceReady: () => shopsSourceReadyRef.current,
+        isSourceReady: layers.isReady,
         onMoveEnd: (source) => {
           if (handleRef.current) {
             onMoveEndEvent(handleRef.current, source);
@@ -220,21 +208,11 @@ export const Map = memo(
         userLocationRef,
         setLocationTrackingMode,
         interaction.beginProgrammaticMove,
+        (location) => {
+          syncedFollowLocationRef.current = location;
+        },
       );
-
-      const handleShopClick = (e: maplibregl.MapLayerMouseEvent) => {
-        const feature = e.features?.[0];
-        const id = feature?.properties?.id;
-        if (typeof id === "string") {
-          let latlng: [number, number] | undefined;
-          if (feature?.geometry.type === "Point") {
-            const [lng, lat] = feature.geometry.coordinates;
-            latlng = [lat, lng];
-          }
-
-          onSelectEvent(id, { source: "map", latlng });
-        }
-      };
+      pendingHandleRef.current?.flush(handleRef.current);
 
       const handleMapClick = (e: maplibregl.MapMouseEvent) => {
         onMapClickEvent({ lat: e.lngLat.lat, lng: e.lngLat.lng });
@@ -247,17 +225,12 @@ export const Map = memo(
               return;
             }
 
-            installShopSources(map, {
+            layers.install({
               shops: shopsRef.current,
-              draft: draftDataRef.current,
-              userLocation: userLocationDataRef.current,
+              draft: draftRef.current,
+              userLocation: userLocationRef.current,
               selectedId: selectedIdRef.current,
-              onShopsReady: (count) => {
-                shopsSourceReadyRef.current = true;
-                appliedShopCountRef.current = count;
-              },
             });
-            map.on("click", SHOP_PINS_LAYER_ID, handleShopClick);
             interaction.refreshHoverCursor();
           })
           .catch(() => {
@@ -268,16 +241,15 @@ export const Map = memo(
       const detach = interaction.attach({
         container,
         handleMapClick,
-        handleShopClick,
       });
       return () => {
         disposed = true;
+        layers.dispose();
+        layersRef.current = null;
         detach();
         map.remove();
         mapRef.current = null;
         handleRef.current = null;
-        shopsSourceReadyRef.current = false;
-        appliedShopCountRef.current = 0;
       };
     }, []);
 
@@ -311,47 +283,29 @@ export const Map = memo(
     }, [coords]);
 
     useEffect(() => {
-      if (!shopsSourceReadyRef.current) {
-        return;
-      }
-      const apply = () => {
-        const source = mapRef.current?.getSource(SHOPS_SOURCE_ID);
-        if (source instanceof GeoJSONSource) {
-          source.setData(toShopsGeoJson(shops));
-          appliedShopCountRef.current = shops.length;
-        }
-      };
-      // Populate pins immediately on first load; coalesce rapid typing/filter
-      // updates so MapLibre's worker does not stall the main thread per keystroke.
-      if (appliedShopCountRef.current === 0 && shops.length > 0) {
-        apply();
-        return;
-      }
-      const timer = window.setTimeout(apply, SHOPS_SOURCE_UPDATE_DEBOUNCE_MS);
-      return () => window.clearTimeout(timer);
+      layersRef.current?.setShops(shops);
     }, [shops]);
 
     useEffect(() => {
-      const source = mapRef.current?.getSource(DRAFT_SOURCE_ID);
-      if (source instanceof GeoJSONSource) {
-        source.setData(draftGeoJsonData);
-      }
-    }, [draftGeoJsonData]);
+      layersRef.current?.setDraft(draftLatLng ?? null);
+    }, [draftLatLng]);
 
     useEffect(() => {
-      const source = mapRef.current?.getSource(USER_LOCATION_SOURCE_ID);
-      if (source instanceof GeoJSONSource) {
-        source.setData(userLocationGeoJsonData);
-      }
-    }, [userLocationGeoJsonData]);
+      layersRef.current?.setUserLocation(userLocation);
+    }, [userLocation]);
 
     useEffect(() => {
       userLocationRef.current = userLocation;
-      if (locationTrackingMode === "off" || !userLocation) {
+      if (locationTrackingMode === "off") {
+        syncedFollowLocationRef.current = null;
+        return;
+      }
+      if (!userLocation || syncedFollowLocationRef.current === userLocation) {
         return;
       }
 
-      handleRef.current?.syncToUserLocation(userLocation, {
+      syncedFollowLocationRef.current = userLocation;
+      handleRef.current?.panTo([userLocation.lat, userLocation.lng], {
         animate: false,
       });
     }, [locationTrackingMode, userLocation]);
@@ -361,12 +315,7 @@ export const Map = memo(
     }, [locationTrackingMode]);
 
     useEffect(() => {
-      const map = mapRef.current;
-      if (!map?.getLayer(SHOP_SELECTED_LAYER_ID)) {
-        return;
-      }
-
-      map.setFilter(SHOP_SELECTED_LAYER_ID, selectedShopFilter(selectedId));
+      layersRef.current?.setSelected(selectedId);
     }, [selectedId]);
 
     return <div ref={containerRef} className="nm-maplibre" />;

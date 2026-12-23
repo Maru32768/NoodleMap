@@ -5,7 +5,8 @@ import {
 } from "@/components/segmented-picker.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import type { MealRecordFilter } from "@/features/admin/meal-record-filter.ts";
-import { CategoryType, toggleWishLevel } from "@/features/search/utils.ts";
+import type { CategoryType } from "@/features/categories/categories.ts";
+import { toggleWishLevel } from "@/features/search/utils.ts";
 import {
   WISH_LEVEL_LABEL,
   WISH_LEVELS,

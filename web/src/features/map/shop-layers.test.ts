@@ -1,12 +1,82 @@
 import { makeShop } from "@/test/fixtures.ts";
-import type { Map as MapLibreMap } from "maplibre-gl";
-import { expect, it, vi } from "vitest";
+import type { MapLayerMouseEvent, Map as MapLibreMap } from "maplibre-gl";
+import { afterEach, expect, it, vi } from "vitest";
 import {
-  installShopSources,
+  createShopLayersController,
   selectedShopFilter,
   toPointGeoJson,
   toShopsGeoJson,
 } from "./shop-layers.ts";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function createFakeMap() {
+  const order: string[] = [];
+  const sources = new Map<string, { setData: ReturnType<typeof vi.fn> }>();
+  const layers = new Set<string>();
+  const listeners = new Map<
+    string,
+    Array<(event: MapLayerMouseEvent) => void>
+  >();
+  const addSource = vi.fn((id: string) => {
+    order.push(id);
+    sources.set(id, { setData: vi.fn() });
+  });
+  const addLayer = vi.fn(({ id }: { id: string }) => {
+    order.push(id);
+    layers.add(id);
+  });
+  const getSource = vi.fn((id: string) => sources.get(id));
+  const getLayer = vi.fn((id: string) => (layers.has(id) ? {} : undefined));
+  const setFilter = vi.fn();
+  const on = vi.fn(
+    (
+      type: string,
+      layerId: string,
+      handler: (event: MapLayerMouseEvent) => void,
+    ) => {
+      const key = `${type}:${layerId}`;
+      listeners.set(key, [...(listeners.get(key) ?? []), handler]);
+    },
+  );
+  const off = vi.fn(
+    (
+      type: string,
+      layerId: string,
+      handler: (event: MapLayerMouseEvent) => void,
+    ) => {
+      const key = `${type}:${layerId}`;
+      listeners.set(
+        key,
+        (listeners.get(key) ?? []).filter((item) => item !== handler),
+      );
+    },
+  );
+  const firePinClick = (event: MapLayerMouseEvent) => {
+    for (const handler of listeners.get("click:shop-pins") ?? []) {
+      handler(event);
+    }
+  };
+  return {
+    map: {
+      addSource,
+      addLayer,
+      getSource,
+      getLayer,
+      setFilter,
+      on,
+      off,
+    } as unknown as MapLibreMap,
+    order,
+    sources,
+    addSource,
+    addLayer,
+    setFilter,
+    firePinClick,
+  };
+}
 
 it("projects shops in order with the matching icon and distance", () => {
   const shops = [
@@ -49,27 +119,23 @@ it("clears missing points and uses longitude first for draft and location", () =
   ]);
 });
 
-it("installs the sources before layers in paint order and uses the same selection filter on updates", () => {
-  const order: string[] = [];
-  const addSource = vi.fn((id: string) => {
-    order.push(id);
-  });
-  const addLayer = vi.fn(({ id }: { id: string }) => {
-    order.push(id);
-  });
-  const shop = makeShop();
-  const draft = toPointGeoJson(shop);
-  const userLocation = toPointGeoJson(null);
-  installShopSources({ addSource, addLayer } as unknown as MapLibreMap, {
+it("installs sources before layers in paint order, updates sources and selection, and cleans up click listeners", () => {
+  const fake = createFakeMap();
+  const onPinClick = vi.fn();
+  const controller = createShopLayersController(fake.map, onPinClick);
+  const shop = makeShop({ lat: 35.6, lng: 139.7 });
+  expect(controller.isReady()).toBe(false);
+
+  controller.install({
     shops: [shop],
-    draft,
-    userLocation,
+    draft: { lat: 35.6, lng: 139.7 },
+    userLocation: null,
     selectedId: shop.id,
-    onShopsReady: (count) => order.push("ready-" + count),
   });
-  expect(order).toEqual([
+
+  expect(controller.isReady()).toBe(true);
+  expect(fake.order).toEqual([
     "shops",
-    "ready-1",
     "draft-shop",
     "user-location",
     "shop-selected",
@@ -79,17 +145,86 @@ it("installs the sources before layers in paint order and uses the same selectio
     "user-location-halo",
     "user-location-dot",
   ]);
-  expect(addSource).toHaveBeenCalledWith("draft-shop", {
+  expect(fake.addSource).toHaveBeenCalledWith("draft-shop", {
     type: "geojson",
-    data: draft,
+    data: toPointGeoJson({ lat: 35.6, lng: 139.7 }),
   });
-  expect(addSource).toHaveBeenCalledWith("user-location", {
-    type: "geojson",
-    data: userLocation,
-  });
-  expect(addLayer).toHaveBeenNthCalledWith(
+  expect(fake.addLayer).toHaveBeenNthCalledWith(
     1,
     expect.objectContaining({ filter: ["==", ["get", "id"], shop.id] }),
   );
   expect(selectedShopFilter(null)).toEqual(["==", ["get", "id"], ""]);
+
+  fake.firePinClick({
+    features: [
+      {
+        properties: { id: shop.id },
+        geometry: { type: "Point", coordinates: [139.7, 35.6] },
+      },
+    ],
+  } as unknown as MapLayerMouseEvent);
+  expect(onPinClick).toHaveBeenCalledWith(shop.id, [35.6, 139.7]);
+
+  controller.setSelected(null);
+  expect(fake.setFilter).toHaveBeenCalledWith("shop-selected", [
+    "==",
+    ["get", "id"],
+    "",
+  ]);
+  controller.setDraft(null);
+  expect(fake.sources.get("draft-shop")!.setData).toHaveBeenCalledWith(
+    toPointGeoJson(null),
+  );
+  controller.setUserLocation({ lat: 35.5, lng: 139.6 });
+  expect(fake.sources.get("user-location")!.setData).toHaveBeenCalledWith(
+    toPointGeoJson({ lat: 35.5, lng: 139.6 }),
+  );
+
+  controller.dispose();
+  expect(controller.isReady()).toBe(false);
+  fake.firePinClick({
+    features: [
+      {
+        properties: { id: shop.id },
+        geometry: { type: "Point", coordinates: [139.7, 35.6] },
+      },
+    ],
+  } as unknown as MapLayerMouseEvent);
+  expect(onPinClick).toHaveBeenCalledOnce();
+});
+
+it("populates immediately from zero shops, coalesces subsequent updates, and cancels pending updates on dispose", () => {
+  vi.useFakeTimers();
+  const fake = createFakeMap();
+  const controller = createShopLayersController(fake.map, vi.fn());
+  const first = makeShop({ name: "first" });
+  const second = makeShop({ name: "second" });
+  const third = makeShop({ name: "third" });
+
+  controller.install({ shops: [], selectedId: null });
+  const shopsSource = fake.sources.get("shops")!;
+
+  controller.setShops([first]);
+  expect(shopsSource.setData).toHaveBeenCalledOnce();
+
+  controller.setShops([first, second]);
+  controller.setShops([first, second, third]);
+  expect(shopsSource.setData).toHaveBeenCalledOnce();
+
+  vi.advanceTimersByTime(149);
+  expect(shopsSource.setData).toHaveBeenCalledOnce();
+  vi.advanceTimersByTime(1);
+  expect(shopsSource.setData).toHaveBeenCalledTimes(2);
+  expect(
+    shopsSource.setData.mock.calls[1][0].features.map(
+      (f: { id: string }) => f.id,
+    ),
+  ).toEqual([first.id, second.id, third.id]);
+
+  controller.setShops([second]);
+  controller.dispose();
+  vi.advanceTimersByTime(200);
+  expect(shopsSource.setData).toHaveBeenCalledTimes(2);
+  controller.setSelected("after-dispose");
+  expect(fake.setFilter).not.toHaveBeenCalled();
 });

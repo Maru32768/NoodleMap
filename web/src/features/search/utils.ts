@@ -1,10 +1,11 @@
-import { distanceM } from "@/features/photo-import/matching.ts";
+import { distanceM } from "@/features/map/lat-lng.ts";
 import {
   getShopSearchFields,
   normalizeForSearch,
 } from "@/features/search/normalize.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { isOpenAt } from "@/features/shops/business-hours.ts";
+import { walkMinutes } from "@/features/shops/shop-display.ts";
 import {
   isSystemTagSlug,
   shopDisplaySystemTags,
@@ -15,8 +16,6 @@ import {
 import dayjs, { Dayjs } from "dayjs";
 
 export { normalizeForSearch };
-
-export type CategoryType = "all" | "ramen" | "udon";
 
 export type FilterToggles = {
   // Meal record facet (OR within).
@@ -63,28 +62,6 @@ export function toggleWishLevel(
   level: WishLevel,
 ): WishLevel[] {
   return WISH_LEVELS.filter((l) => (l === level) !== levels.includes(l));
-}
-
-// 不動産の表示に関する公正競争規約: 80 m per minute, any remainder rounded up.
-export function walkMinutes(distanceMeters: number): number {
-  return Math.max(1, Math.ceil(distanceMeters / 80));
-}
-
-/** 「渋谷駅 徒歩5分」, or null when no station is within reach. */
-export function stationLabel(
-  shop: Pick<Shop, "nearestStation">,
-): string | null {
-  const station = shop.nearestStation;
-  return station
-    ? `${station.name}駅 徒歩${walkMinutes(station.distanceMeters)}分`
-    : null;
-}
-
-export function favToHearts(rate: number | undefined): number {
-  if (!rate || rate <= 0) {
-    return 0;
-  }
-  return Math.min(5, rate / 20);
 }
 
 function distanceKm(

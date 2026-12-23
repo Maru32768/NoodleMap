@@ -1,0 +1,105 @@
+import { UnderlineLink } from "@/components/underline-link.tsx";
+import { PRIVACY_PATH, SEARCH_PATH } from "@/utils/path.ts";
+import { useIsPc } from "@/utils/use-is-pc.ts";
+import { Button } from "@chakra-ui/react";
+import { LuArrowLeft } from "react-icons/lu";
+import { Link, type Location, useLocation } from "react-router";
+
+type SearchLocation = Pick<
+  Location<unknown>,
+  "pathname" | "search" | "hash" | "state"
+>;
+
+export function searchLocationIn(state: unknown): SearchLocation | undefined {
+  if (
+    typeof state !== "object" ||
+    state === null ||
+    !("returnToSearch" in state)
+  ) {
+    return;
+  }
+  const destination = state.returnToSearch;
+  if (
+    typeof destination !== "object" ||
+    destination === null ||
+    !("pathname" in destination) ||
+    destination.pathname !== SEARCH_PATH ||
+    !("search" in destination) ||
+    typeof destination.search !== "string" ||
+    !("hash" in destination) ||
+    typeof destination.hash !== "string" ||
+    !("state" in destination)
+  ) {
+    return;
+  }
+  return {
+    pathname: destination.pathname,
+    search: destination.search,
+    hash: destination.hash,
+    state: destination.state,
+  };
+}
+
+export function restoresSearchCamera(state: unknown): boolean {
+  return (
+    typeof state === "object" &&
+    state !== null &&
+    "restoreSearchCamera" in state &&
+    state.restoreSearchCamera === true &&
+    searchLocationIn(state) !== undefined
+  );
+}
+
+// The search page to return to from a page opened here: this one, or the one this page was opened from.
+export function useReturnToSearch(): SearchLocation | undefined {
+  const location = useLocation();
+  const state: unknown = location.state;
+  return location.pathname === SEARCH_PATH
+    ? {
+        pathname: location.pathname,
+        search: location.search,
+        hash: location.hash,
+        state: restoresSearchCamera(state)
+          ? searchLocationIn(state)?.state
+          : state,
+      }
+    : searchLocationIn(state);
+}
+
+/** Link to the privacy policy; 地図に戻る there returns to this map view. */
+export function PrivacyPolicyLink() {
+  const returnToSearch = useReturnToSearch();
+  return (
+    <UnderlineLink to={PRIVACY_PATH} state={{ returnToSearch }}>
+      プライバシーポリシー
+    </UnderlineLink>
+  );
+}
+
+/** Where 地図に戻る leads: the map view this page was opened from, or the plain map. */
+export function useBackToMapTarget() {
+  const location = useLocation();
+  const returnToSearch = searchLocationIn(location.state);
+  return {
+    to: returnToSearch ?? SEARCH_PATH,
+    state: returnToSearch
+      ? { returnToSearch, restoreSearchCamera: true }
+      : undefined,
+  };
+}
+
+/** 地図に戻る, PC only: on phones the footer's 地図 tab does the same. */
+export function BackToMapLink() {
+  const { to, state } = useBackToMapTarget();
+  if (!useIsPc()) {
+    return null;
+  }
+  return (
+    <Button asChild variant="outline" size="sm" alignSelf="flex-start">
+      <Link to={to} state={state}>
+        <LuArrowLeft aria-hidden="true" />
+        地図に戻る
+      </Link>
+    </Button>
+  );
+}

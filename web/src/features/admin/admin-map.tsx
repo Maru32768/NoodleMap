@@ -7,7 +7,40 @@ import {
 } from "@/features/map/map.tsx";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { Box, BoxProps } from "@chakra-ui/react";
-import { useCallback, useEffect, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
+
+export type AdminMapPanTarget = { id: string; lat: number; lng: number };
+
+export function decideAdminMapPan(
+  lastTarget: AdminMapPanTarget | null,
+  selectedShop: Pick<Shop, "id" | "lat" | "lng"> | undefined,
+): { panTo: [number, number] | null; nextTarget: AdminMapPanTarget | null } {
+  if (!selectedShop) {
+    return { panTo: null, nextTarget: null };
+  }
+  if (
+    lastTarget &&
+    lastTarget.id === selectedShop.id &&
+    lastTarget.lat === selectedShop.lat &&
+    lastTarget.lng === selectedShop.lng
+  ) {
+    return { panTo: null, nextTarget: lastTarget };
+  }
+  return {
+    panTo: [selectedShop.lat, selectedShop.lng],
+    nextTarget: {
+      id: selectedShop.id,
+      lat: selectedShop.lat,
+      lng: selectedShop.lng,
+    },
+  };
+}
 
 export interface AdminMapProps {
   shops: Shop[];
@@ -36,6 +69,17 @@ export function AdminMap({
   display = { base: "none", lg: "block" },
 }: AdminMapProps) {
   const mapRef = useRef<MapHandle>(null);
+  const lastPanTargetRef = useRef<AdminMapPanTarget | null>(null);
+  const selectedIdRef = useRef(selectedId);
+
+  useLayoutEffect(() => {
+    selectedIdRef.current = selectedId;
+  });
+
+  const selectedShop = useMemo(
+    () => (selectedId ? shops.find((s) => s.id === selectedId) : undefined),
+    [selectedId, shops],
+  );
 
   const handleMapClick = useCallback(
     (latlng: { lat: number; lng: number }) => {
@@ -47,18 +91,23 @@ export function AdminMap({
   );
 
   useEffect(() => {
-    if (!selectedId) {
-      return;
+    const { panTo, nextTarget } = decideAdminMapPan(
+      lastPanTargetRef.current,
+      selectedShop,
+    );
+    lastPanTargetRef.current = nextTarget;
+    if (panTo) {
+      mapRef.current?.panTo(panTo, { animate: true });
     }
-    const shop = shops.find((s) => s.id === selectedId);
-    if (shop) {
-      mapRef.current?.panTo([shop.lat, shop.lng], { animate: true });
-    }
-  }, [selectedId, shops]);
+  }, [selectedShop]);
 
   const handleSelect = useCallback(
     (id: string, details: MapSelectDetails) => {
-      if (details.source === "map" && details.latlng) {
+      if (
+        details.source === "map" &&
+        details.latlng &&
+        id === selectedIdRef.current
+      ) {
         mapRef.current?.panTo(details.latlng, { animate: true });
       }
 

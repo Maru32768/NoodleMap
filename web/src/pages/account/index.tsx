@@ -7,7 +7,7 @@ import { ApiTokensSection } from "@/features/auth/api-tokens-section.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { AuthSession, useSessions } from "@/features/auth/use-sessions.ts";
 import { describeUserAgent } from "@/features/auth/user-agent.ts";
-import { BackToMapLink } from "@/features/meal-records/record-navigation.tsx";
+import { BackToMapLink } from "@/features/search/search-navigation.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { PRIVACY_PATH, SEARCH_PATH } from "@/utils/path.ts";
 import { toastApiError } from "@/utils/toast.ts";

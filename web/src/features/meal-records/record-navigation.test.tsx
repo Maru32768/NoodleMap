@@ -1,9 +1,11 @@
 import {
-  BackToMapLink,
   RecordShopLink,
   RecordVenueLink,
-  restoresSearchCamera,
 } from "@/features/meal-records/record-navigation.tsx";
+import {
+  BackToMapLink,
+  restoresSearchCamera,
+} from "@/features/search/search-navigation.tsx";
 import { stubPcWidth } from "@/test/media.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { screen } from "@testing-library/react";

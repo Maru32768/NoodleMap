@@ -27,6 +27,14 @@ type CameraDecision =
       animate: boolean;
     };
 
+export function queueSelectionPending(
+  state: SelectionCameraState,
+  id: string,
+  details: MapSelectDetails,
+): SelectionCameraState {
+  return { ...state, pending: { id, details } };
+}
+
 export function decideSelectionCamera(
   state: SelectionCameraState,
   {

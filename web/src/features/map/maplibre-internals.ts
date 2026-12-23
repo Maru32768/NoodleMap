@@ -47,18 +47,12 @@ type MapLibreInternalDragPan = {
   };
 };
 
-export function configureMousePanTolerance(map: MapLibreMap) {
+export function configureMousePanTolerance(map: MapLibreMap): boolean {
   const mousePan = (map as unknown as MapLibreInternalDragPan).dragPan
     ?._mousePan;
   if (!mousePan || typeof mousePan._clickTolerance !== "number") {
-    return;
+    return false;
   }
-  const clickSuppressTolerance = Math.max(
-    mousePan._clickTolerance,
-    MOUSE_PAN_CLICK_TOLERANCE_PX,
-  );
-  mousePan._clickTolerance = MOUSE_PAN_CLICK_TOLERANCE_PX;
-
   const origMouseDown = mousePan.mousedown;
   const origMouseMoveWindow = mousePan.mousemoveWindow;
   const origMouseUp = mousePan.mouseup;
@@ -69,8 +63,14 @@ export function configureMousePanTolerance(map: MapLibreMap) {
     typeof origMouseUp !== "function" ||
     typeof origReset !== "function"
   ) {
-    return;
+    return false;
   }
+
+  const clickSuppressTolerance = Math.max(
+    mousePan._clickTolerance,
+    MOUSE_PAN_CLICK_TOLERANCE_PX,
+  );
+  mousePan._clickTolerance = MOUSE_PAN_CLICK_TOLERANCE_PX;
 
   let startPoint: maplibregl.Point | null = null;
   let exceededClickTolerance = false;
@@ -103,4 +103,5 @@ export function configureMousePanTolerance(map: MapLibreMap) {
     exceededClickTolerance = false;
     return origReset.call(this, e);
   };
+  return true;
 }

@@ -2,12 +2,8 @@ import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import {
   useBackToMapTarget,
   useReturnToSearch,
-} from "@/features/meal-records/record-navigation.tsx";
-import {
-  ACCOUNT_PATH,
-  MEAL_RECORDS_PATH,
-  SEARCH_PATH,
-} from "@/utils/path.ts";
+} from "@/features/search/search-navigation.tsx";
+import { ACCOUNT_PATH, MEAL_RECORDS_PATH, SEARCH_PATH } from "@/utils/path.ts";
 import { Box, chakra } from "@chakra-ui/react";
 import type { ReactNode } from "react";
 import type { IconType } from "react-icons";

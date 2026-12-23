@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button.tsx";
 import { Tooltip } from "@/components/ui/tooltip.tsx";
 import { needsCheck } from "@/features/admin/meal-record-filter.ts";
 import { CategoryIcon } from "@/features/map/category-icon.tsx";
-import { favToHearts } from "@/features/search/utils.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { buildGoogleMapsUrl } from "@/features/shops/shop-actions.tsx";
+import { favToHearts } from "@/features/shops/shop-display.ts";
 import {
   shopDisplaySystemTags,
   shopStatusLabel,

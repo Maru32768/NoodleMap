@@ -1,5 +1,5 @@
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
-import { useReturnToSearch } from "@/features/meal-records/record-navigation.tsx";
+import { useReturnToSearch } from "@/features/search/search-navigation.tsx";
 import { ACCOUNT_PATH } from "@/utils/path.ts";
 import { chakra } from "@chakra-ui/react";
 import { LuUser } from "react-icons/lu";

@@ -23,7 +23,7 @@ import { useAllMealRecords } from "@/features/meal-records/api/use-meal-records.
 import { MealRecordGrid } from "@/features/meal-records/meal-record-grid.tsx";
 import { mealRecordInputProps } from "@/features/meal-records/meal-record-input-props.ts";
 import { MealRecordsLoadState } from "@/features/meal-records/meal-record-list.tsx";
-import { BackToMapLink } from "@/features/meal-records/record-navigation.tsx";
+import { BackToMapLink } from "@/features/search/search-navigation.tsx";
 import { useShops } from "@/features/shops/api/use-shops.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";

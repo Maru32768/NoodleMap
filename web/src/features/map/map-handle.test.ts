@@ -1,0 +1,95 @@
+import type { Map as MapLibreMap } from "maplibre-gl";
+import { expect, it, vi } from "vitest";
+import {
+  createMapHandle,
+  createPendingMapHandle,
+  type MapHandle,
+  type UserLocation,
+} from "./map-handle.ts";
+
+it("reads coordinates, dispatches animated and instant pans, and tracks user location once", () => {
+  const easeTo = vi.fn();
+  const jumpTo = vi.fn();
+  const beginProgrammaticMove = vi.fn();
+  const setTrackingMode = vi.fn();
+  const onFollowStarted = vi.fn();
+  const userLocationRef: { current: UserLocation | null } = { current: null };
+  const map = {
+    getCenter: () => ({ lat: 35.6, lng: 139.7 }),
+    getZoom: () => 14,
+    easeTo,
+    jumpTo,
+  } as unknown as MapLibreMap;
+
+  const handle = createMapHandle(
+    map,
+    userLocationRef,
+    setTrackingMode,
+    beginProgrammaticMove,
+    onFollowStarted,
+  );
+
+  expect(handle.getCenter()).toEqual({ lat: 35.6, lng: 139.7 });
+  expect(handle.getZoom()).toBe(14);
+  expect(handle.requestUserLocationTracking()).toBe(false);
+  expect(setTrackingMode).not.toHaveBeenCalled();
+
+  handle.panTo([35.7, 139.8], { animate: false });
+  expect(jumpTo).toHaveBeenCalledWith({ center: [139.8, 35.7] });
+
+  handle.panTo([35.8, 139.9], { duration: 250 });
+  expect(easeTo).toHaveBeenCalledWith(
+    expect.objectContaining({
+      center: [139.9, 35.8],
+      duration: 250,
+      essential: true,
+    }),
+  );
+
+  const location = { lat: 35.65, lng: 139.75 };
+  userLocationRef.current = location;
+  expect(handle.requestUserLocationTracking()).toBe(true);
+  expect(onFollowStarted).toHaveBeenCalledWith(location);
+  expect(setTrackingMode).toHaveBeenCalledWith("follow");
+  expect(easeTo).toHaveBeenCalledTimes(2);
+  expect(beginProgrammaticMove).toHaveBeenCalledTimes(3);
+});
+
+it("queues the latest pan issued before mount and flushes it once the real handle arrives", () => {
+  const realHandle: MapHandle = {
+    getCenter: vi.fn(() => ({ lat: 36, lng: 140 })),
+    getZoom: vi.fn(() => 15),
+    panTo: vi.fn(),
+    requestUserLocationTracking: vi.fn(() => true),
+  };
+  const handleRef: { current: MapHandle | null } = { current: null };
+  const pending = createPendingMapHandle(
+    handleRef,
+    { current: [35, 139] },
+    { current: 12 },
+  );
+
+  expect(pending.getCenter()).toEqual({ lat: 35, lng: 139 });
+  expect(pending.getZoom()).toBe(12);
+  expect(pending.requestUserLocationTracking()).toBe(false);
+
+  pending.panTo([35.1, 139.1], { animate: false });
+  pending.panTo([35.2, 139.2], { animate: true });
+  expect(realHandle.panTo).not.toHaveBeenCalled();
+
+  handleRef.current = realHandle;
+  pending.flush(realHandle);
+  expect(realHandle.panTo).toHaveBeenCalledOnce();
+  expect(realHandle.panTo).toHaveBeenCalledWith([35.2, 139.2], {
+    animate: true,
+  });
+
+  pending.flush(realHandle);
+  expect(realHandle.panTo).toHaveBeenCalledOnce();
+
+  pending.panTo([35.3, 139.3], { animate: false });
+  expect(realHandle.panTo).toHaveBeenCalledTimes(2);
+  expect(pending.getCenter()).toEqual({ lat: 36, lng: 140 });
+  expect(pending.getZoom()).toBe(15);
+  expect(pending.requestUserLocationTracking()).toBe(true);
+});
