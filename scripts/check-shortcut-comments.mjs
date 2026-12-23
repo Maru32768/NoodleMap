@@ -7,7 +7,6 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SELF_PATHS = new Set([
   "scripts/check-shortcut-comments.mjs",
   "scripts/check-shortcut-comments.test.mjs",
-  "scripts/check-gates.mjs",
 ]);
 const MARKER_LINE = /(?:^|\s)(#|\/\/|\/\*+|\*|--)\s*(shortcut|ponytail):(.*)$/i;
 

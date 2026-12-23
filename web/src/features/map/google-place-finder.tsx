@@ -37,7 +37,6 @@ const VIEW_OPTIONS = [
 interface PlaceOption {
   label: string;
   value: string;
-  suggestion: PlaceSuggestion;
 }
 
 // Autocomplete shown without a Google map must carry this text inside the list's container,
@@ -114,7 +113,6 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
   const options: PlaceOption[] = suggestions.map((x) => ({
     label: x.secondaryText ? `${x.mainText} ${x.secondaryText}` : x.mainText,
     value: x.placeId,
-    suggestion: x,
   }));
 
   const handleError = (error: ApiError) => {
