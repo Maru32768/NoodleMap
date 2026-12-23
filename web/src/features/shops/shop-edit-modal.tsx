@@ -6,7 +6,6 @@ import { toaster } from "@/components/ui/toaster.tsx";
 import { useRefuseFileDrop } from "@/components/use-refuse-file-drop.ts";
 import { CategorySlug } from "@/features/categories/categories.ts";
 import { CategoryIcon } from "@/features/map/category-icon.tsx";
-import type { GeocodeCandidate } from "@/features/map/geocode.ts";
 import { MealRecordEditor } from "@/features/meal-records/meal-record-editor.tsx";
 import { mealRecordInputProps } from "@/features/meal-records/meal-record-input-props.ts";
 import {
@@ -28,6 +27,11 @@ import {
   quietButtonProps,
 } from "@/features/shops/shop-form-controls.tsx";
 import {
+  sanitizeShopTagIds,
+  useShopFormDraft,
+  validateShopLinksOrToast,
+} from "@/features/shops/shop-form-draft.ts";
+import {
   ShopClassificationFields,
   ShopHoursAndLinksFields,
   ShopIdentityFields,
@@ -36,27 +40,20 @@ import {
   newLinkRow,
   ShopLinkRow,
 } from "@/features/shops/shop-links-editor.tsx";
-import {
-  findShopLinkProblem,
-  savableShopLinks,
-  ShopLinkInput,
-} from "@/features/shops/shop-links.ts";
-import { tagFitsCategory } from "@/features/shops/shop-tags.ts";
+import { savableShopLinks, ShopLinkInput } from "@/features/shops/shop-links.ts";
 import type { WishLevel } from "@/features/shops/status.ts";
 import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
-import { useShopFieldErrors } from "@/features/shops/use-shop-field-errors.ts";
 import { invalidRequestFieldErrors } from "@/utils/request.ts";
 import {
   mealRecordFieldErrorMessage,
   SHOP_ALREADY_DELETED_TITLE,
   SHOP_UPDATE_FAILED_TITLE,
-  shopLinkProblemMessage,
   toastApiError,
   toastError,
 } from "@/utils/toast.ts";
 import { Box, Field, Input, Textarea } from "@chakra-ui/react";
 import { isEqual } from "es-toolkit";
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 interface ShopEditDraft {
   id: string;
@@ -128,10 +125,6 @@ const FIELDS_WITH_INPUT: readonly UpdateShopField[] = [
   "wishLevel",
   "publicNote",
 ];
-
-function isUpdateShopField(key: string): key is UpdateShopField {
-  return (FIELDS_WITH_INPUT as readonly string[]).includes(key);
-}
 
 // A blank お気に入り度 clears it.
 const parseRate = (text: string) =>
@@ -213,7 +206,7 @@ export function ShopEditModal({
   onDeleted,
 }: ShopEditModalProps) {
   const [tab, setTab] = useState<Tab>(initialTab);
-  const [initialDraft] = useState<ShopEditState>(() => ({
+  const [initialDraft, setInitialDraft] = useState<ShopEditState>(() => ({
     id: shop.id,
     name: shop.name,
     nameKana: shop.nameKana ?? "",
@@ -233,13 +226,10 @@ export function ShopEditModal({
     // `links` is missing while an older server is still deployed.
     links: (shop.links ?? []).map(newLinkRow),
   }));
-  const [draft, setDraft] = useState(initialDraft);
   const [saving, setSaving] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   // Locks closing and saving while the DELETE is in flight.
   const [deleting, setDeleting] = useState(false);
-  // What the 気になる度 select started from: unchanged means omit (keep).
-  const [initialWishLevel] = useState<WishLevel | "">(shop.wishLevel ?? "");
   // Undefined until touched: a record saved meanwhile can change the shop's rate.
   const [rateDraft, setRateDraft] = useState<string>();
   const [rateError, setRateError] = useState<FieldErrorType>();
@@ -264,25 +254,24 @@ export function ShopEditModal({
   const rateChanged = rateDraft !== undefined && rateToSave !== savedRate;
 
   const {
+    draft,
+    setDraft,
     formRef,
     errorOf,
     clearErrors,
     resetErrors,
     showErrors,
     revealFirstError,
-  } = useShopFieldErrors({
+    set,
+    setCategory,
+    handleGeocodeApply,
+  } = useShopFormDraft<ShopEditState, UpdateShopField>({
+    initialDraft,
+    tags,
     fieldsWithInput: FIELDS_WITH_INPUT,
-    tagsAvailable: !!tags,
-    title: SHOP_UPDATE_FAILED_TITLE,
+    errorTitle: SHOP_UPDATE_FAILED_TITLE,
   });
   useRefuseFileDrop(open);
-
-  const set = <K extends keyof ShopEditState>(k: K, v: ShopEditState[K]) => {
-    setDraft((d) => ({ ...d, [k]: v }));
-    if (isUpdateShopField(k)) {
-      clearErrors([k]);
-    }
-  };
 
   const setClosure = (
     k: "closureStartsOn" | "closureReopensOn",
@@ -291,33 +280,6 @@ export function ShopEditModal({
     setDraft((d) => ({ ...d, [k]: v }));
     clearErrors(["temporaryClosure"]);
   };
-
-  const handleGeocodeApply = (candidate: GeocodeCandidate) => {
-    clearErrors(["lat", "lng"]);
-    setDraft((d) => ({
-      ...d,
-      lat: candidate.lat,
-      lng: candidate.lng,
-    }));
-  };
-
-  const draftTagIds = draft.tagIds;
-  const setCategory = useCallback(
-    (category: ShopEditDraft["category"]) => {
-      const fitsCategory = (tagId: string) => {
-        const tag = tags?.find((candidate) => candidate.id === tagId);
-        return tagFitsCategory(tag, category);
-      };
-      // Tags that do not fit stay chosen but hidden, so switching back keeps
-      // them; saving drops them, and with them their error.
-      setDraft((current) => ({ ...current, category }));
-      const cleared: UpdateShopField[] = draftTagIds.every(fitsCategory)
-        ? ["category"]
-        : ["category", "tagIds"];
-      clearErrors(cleared);
-    },
-    [tags, draftTagIds, clearErrors],
-  );
 
   const handleSave = async () => {
     const invalidRate = rateProblem(
@@ -329,28 +291,24 @@ export function ShopEditModal({
       revealFirstError();
       return;
     }
-    const problem = findShopLinkProblem(draft.links);
-    if (problem) {
-      toastError(shopLinkProblemMessage(problem));
+    const links = validateShopLinksOrToast(draft.links);
+    if (!links) {
       return;
     }
-    const links = savableShopLinks(draft.links);
     const withLinks: ShopEditDraft = {
       ...draft,
       // Sending [] for a shop cached without links would delete its links.
       links: shop.links === undefined && links.length === 0 ? undefined : links,
     };
+    const sanitizedTagIds = sanitizeShopTagIds(
+      draft.tagIds,
+      draft.category,
+      tags,
+    );
     const sanitizedDraft = tags
       ? {
           ...withLinks,
-          tagIds: Array.from(
-            new Set(
-              draft.tagIds.filter((tagId) => {
-                const tag = tags.find((candidate) => candidate.id === tagId);
-                return !!tag && tagFitsCategory(tag, draft.category);
-              }),
-            ),
-          ),
+          tagIds: sanitizedTagIds,
         }
       : withLinks;
 
@@ -361,7 +319,7 @@ export function ShopEditModal({
         shop.id,
         toUpdateCommand(
           sanitizedDraft,
-          initialWishLevel,
+          initialDraft.wishLevel,
           initialDraft.businessHours,
         ),
       );
@@ -384,6 +342,9 @@ export function ShopEditModal({
         });
         return;
       }
+      const savedDraft = { ...draft, tagIds: sanitizedDraft.tagIds };
+      setInitialDraft(savedDraft);
+      setDraft(savedDraft);
       if (rateChanged) {
         const rateResult = await setShopRate(shop.id, rateToSave);
         // Stays open: saving again converges.

@@ -925,6 +925,45 @@ describe("ShopEditModal 店舗のお気に入り度", () => {
     expect(rates).toEqual([{ rate: 95 }, { rate: 95 }]);
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("updates wishLevel and businessHours baselines after shop PUT succeeds even when rate fails", async () => {
+    let rateResponse = () =>
+      HttpResponse.json({ type: "internal_error" }, { status: 500 });
+    const initialHours = { kind: "irregular" as const, days: [] };
+    const { requests, rates, onClose } = await renderEditor(
+      makeShop({ rate: 40, wishLevel: "low", businessHours: initialHours }),
+      { rateResponse: () => rateResponse() },
+    );
+
+    await userEvent.click(screen.getByRole("radio", { name: "絶対行きたい" }));
+    await userEvent.click(screen.getByRole("radio", { name: "不明" }));
+    await userEvent.clear(rateInput());
+    await userEvent.type(rateInput(), "95");
+    await save();
+
+    expect(
+      await screen.findByText("店舗のお気に入り度を保存できませんでした"),
+    ).toBeInTheDocument();
+    expect(requests[0]).toMatchObject({ wishLevel: "high", businessHours: {} });
+
+    await userEvent.click(
+      screen.getByRole("radio", { name: "ちょっと行きたい" }),
+    );
+    await userEvent.click(screen.getByRole("radio", { name: "不定休" }));
+    rateResponse = () =>
+      new HttpResponse(null, { status: 204 }) as ReturnType<
+        typeof rateResponse
+      >;
+    await save();
+
+    expect(await screen.findByText("保存しました")).toBeInTheDocument();
+    expect(requests[1]).toMatchObject({
+      wishLevel: "low",
+      businessHours: initialHours,
+    });
+    expect(rates).toEqual([{ rate: 95 }, { rate: 95 }]);
+    expect(onClose).toHaveBeenCalled();
+  });
 });
 
 describe("ShopEditModal closing", () => {

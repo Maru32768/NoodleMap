@@ -1,7 +1,6 @@
 import { ModalDialog } from "@/components/modal-dialog.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
-import type { GeocodeCandidate } from "@/features/map/geocode.ts";
 import {
   GooglePlaceFinder,
   type PlaceSuggestion,
@@ -17,29 +16,28 @@ import type { BusinessHours } from "@/features/shops/business-hours.ts";
 import { AddShopField } from "@/features/shops/shop-field-errors.ts";
 import { quietButtonProps } from "@/features/shops/shop-form-controls.tsx";
 import {
+  sanitizeShopTagIds,
+  useShopFormDraft,
+  validateShopLinksOrToast,
+} from "@/features/shops/shop-form-draft.ts";
+import {
   ShopClassificationFields,
   ShopHoursAndLinksFields,
   ShopIdentityFields,
 } from "@/features/shops/shop-info-fields.tsx";
 import { ShopLinkRow } from "@/features/shops/shop-links-editor.tsx";
-import {
-  findShopLinkProblem,
-  savableShopLinks,
-} from "@/features/shops/shop-links.ts";
-import { tagFitsCategory } from "@/features/shops/shop-tags.ts";
-import { useShopFieldErrors } from "@/features/shops/use-shop-field-errors.ts";
 import { invalidRequestFieldErrors } from "@/utils/request.ts";
-import {
-  SHOP_ADD_FAILED_TITLE,
-  shopLinkProblemMessage,
-  toastApiError,
-  toastError,
-} from "@/utils/toast.ts";
+import { SHOP_ADD_FAILED_TITLE, toastApiError } from "@/utils/toast.ts";
 import { Box } from "@chakra-ui/react";
-import { ComponentType, useCallback, useState } from "react";
+import { ComponentType, useState } from "react";
 
-type AddDraft = Omit<AddShopCommand, "businessHours" | "links"> & {
+type AddDraft = Omit<
+  AddShopCommand,
+  "businessHours" | "links" | "tagIds" | "googlePlaceId"
+> & {
+  googlePlaceId: string;
   businessHours?: BusinessHours;
+  tagIds: string[];
   links: ShopLinkRow[];
 };
 
@@ -83,67 +81,45 @@ export function AddModal({
   initialLatLng,
   PlaceFinder = GooglePlaceFinder,
 }: AddModalProps) {
-  const [draft, setDraft] = useState<AddDraft>(() => ({
-    name: "",
-    address: "",
-    lat: initialLatLng?.lat ?? 0,
-    lng: initialLatLng?.lng ?? 0,
-    googlePlaceId: "",
-    openedAt: undefined,
-    closedAt: undefined,
-    businessHours: undefined,
-    category: "ramen",
-    tagIds: [],
-    links: [],
-  }));
   const { tags } = useTags();
   const { addShop } = useShops();
   const [saving, setSaving] = useState(false);
 
-  const { formRef, errorOf, clearErrors, resetErrors, showErrors } =
-    useShopFieldErrors({
-      fieldsWithInput: FIELDS_WITH_INPUT,
-      tagsAvailable: !!tags,
-      title: SHOP_ADD_FAILED_TITLE,
-    });
-
-  const set = <K extends keyof AddDraft>(k: K, v: AddDraft[K]) => {
-    setDraft((d) => ({ ...d, [k]: v }));
-    clearErrors([k]);
-  };
-
-  const draftTagIds = draft.tagIds;
-  const setCategory = useCallback(
-    (category: AddDraft["category"]) => {
-      const fitsCategory = (tagId: string) => {
-        const tag = tags?.find((candidate) => candidate.id === tagId);
-        return tagFitsCategory(tag, category);
-      };
-      // Tags that do not fit stay chosen but hidden, so switching back keeps
-      // them; saving drops them, and with them their error.
-      setDraft((d) => ({ ...d, category }));
-      const cleared: AddShopField[] = (draftTagIds ?? []).every(fitsCategory)
-        ? ["category"]
-        : ["category", "tagIds"];
-      clearErrors(cleared);
+  const {
+    draft,
+    setDraft,
+    formRef,
+    errorOf,
+    clearErrors,
+    resetErrors,
+    showErrors,
+    set,
+    setCategory,
+    handleGeocodeApply,
+  } = useShopFormDraft<AddDraft, AddShopField>({
+    initialDraft: {
+      name: "",
+      address: "",
+      lat: initialLatLng?.lat ?? 0,
+      lng: initialLatLng?.lng ?? 0,
+      googlePlaceId: "",
+      openedAt: undefined,
+      closedAt: undefined,
+      businessHours: undefined,
+      category: "ramen",
+      tagIds: [],
+      links: [],
     },
-    [tags, draftTagIds, clearErrors],
-  );
+    tags,
+    fieldsWithInput: FIELDS_WITH_INPUT,
+    errorTitle: SHOP_ADD_FAILED_TITLE,
+  });
 
   const handleSelectPlaceId = (res: PlaceSuggestion) => {
     clearErrors(["googlePlaceId"]);
     setDraft((d) => ({
       ...d,
       googlePlaceId: res.placeId,
-    }));
-  };
-
-  const handleGeocodeApply = (candidate: GeocodeCandidate) => {
-    clearErrors(["lat", "lng"]);
-    setDraft((d) => ({
-      ...d,
-      lat: candidate.lat,
-      lng: candidate.lng,
     }));
   };
 
@@ -156,15 +132,13 @@ export function AddModal({
     }));
   };
 
-  const placeId = draft.googlePlaceId?.trim();
+  const placeId = draft.googlePlaceId.trim();
 
   const handleSave = async () => {
-    const problem = findShopLinkProblem(draft.links);
-    if (problem) {
-      toastError(shopLinkProblemMessage(problem));
+    const links = validateShopLinksOrToast(draft.links);
+    if (!links) {
       return;
     }
-    const links = savableShopLinks(draft.links);
     resetErrors();
     setSaving(true);
     try {
@@ -172,11 +146,8 @@ export function AddModal({
       // the server stores as none; older servers still require the field.
       const result = await addShop({
         ...draft,
-        googlePlaceId: draft.googlePlaceId?.trim() ?? "",
-        tagIds: draft.tagIds?.filter((tagId) => {
-          const tag = tags?.find((candidate) => candidate.id === tagId);
-          return tagFitsCategory(tag, draft.category);
-        }),
+        googlePlaceId: draft.googlePlaceId.trim(),
+        tagIds: sanitizeShopTagIds(draft.tagIds, draft.category, tags),
         links: links.length > 0 ? links : undefined,
       });
       if (!result.ok) {
