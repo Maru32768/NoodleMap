@@ -29,13 +29,7 @@ import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { useUserGeolocation } from "@/utils/use-user-geolocation.ts";
 import { Box, Input, Span } from "@chakra-ui/react";
-import {
-  memo,
-  useCallback,
-  useDeferredValue,
-  useMemo,
-  useState,
-} from "react";
+import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { CiLocationOn, CiSearch } from "react-icons/ci";
 import { LuFileCheck, LuImagePlus, LuPlus, LuTags } from "react-icons/lu";
 
@@ -61,6 +55,7 @@ function AdminStat({
       fontSize="11px"
       color="nm.inkMuted"
       letterSpacing="0.05em"
+      whiteSpace="nowrap"
     >
       <Span
         fontFamily="display"
@@ -144,6 +139,7 @@ const AdminSearchBox = memo(function AdminSearchBox({
   return (
     <Box
       flex="1"
+      minW="120px"
       maxW="480px"
       position="relative"
       display={{ base: "none", md: "block" }}
@@ -336,10 +332,12 @@ export default function AdminPage() {
           />
         )}
 
+        {/* The topbar has room for summary counts only on wide viewports; the list pane below shows the filtered total. */}
         <Box
-          display={{ base: "none", md: "flex" }}
+          display={{ base: "none", "2xl": "flex" }}
           gap="18px"
           alignItems="baseline"
+          flexShrink="0"
         >
           <AdminStat value={total} label="店舗" />
           <AdminStat value={eatenCount} label="食べた" />
@@ -347,7 +345,13 @@ export default function AdminPage() {
           <AdminStat value={closedCount} label="閉店" />
         </Box>
 
-        <Box ml="auto" display="flex" alignItems="center" gap="8px">
+        <Box
+          ml="auto"
+          display="flex"
+          alignItems="center"
+          gap="8px"
+          flexShrink="0"
+        >
           {/* Selecting thousands of photos from a folder is a desktop job. */}
           <Button
             variant="plain"
@@ -426,7 +430,7 @@ export default function AdminPage() {
           <AccountLink />
         </Box>
 
-        <Box position="relative">
+        <Box position="relative" flexShrink="0">
           <Button
             variant="plain"
             display="flex"
