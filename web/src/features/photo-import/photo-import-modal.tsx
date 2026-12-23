@@ -6,6 +6,7 @@ import {
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { ModalDialog } from "@/components/modal-dialog.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { useRefuseFileDrop } from "@/components/use-refuse-file-drop.ts";
 import {
   GroupReviewList,
   targetName,
@@ -91,28 +92,7 @@ export function PhotoImportModal({
     setDragging(false);
   };
 
-  // A file dropped outside the drop area would make the browser open it and
-  // leave the page, mid-import too.
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const refuseFileDrop = (event: globalThis.DragEvent) => {
-      if (
-        !event.defaultPrevented &&
-        event.dataTransfer?.types.includes("Files")
-      ) {
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "none";
-      }
-    };
-    window.addEventListener("dragover", refuseFileDrop);
-    window.addEventListener("drop", refuseFileDrop);
-    return () => {
-      window.removeEventListener("dragover", refuseFileDrop);
-      window.removeEventListener("drop", refuseFileDrop);
-    };
-  }, [open]);
+  useRefuseFileDrop(open);
 
   // On the document: Safari may not send a paste to a focused element that is
   // not editable. A paste into the shop search stays text.
@@ -223,6 +203,8 @@ export function PhotoImportModal({
             <ImportHeader
               state={state}
               summary={imp.summary!}
+              collisions={imp.collisions}
+              pendingHistory={imp.pendingHistory}
               shops={shops}
               onRun={() => {
                 ran.current = true;
@@ -239,9 +221,11 @@ export function PhotoImportModal({
               shops={shops}
               readOnly={state.kind !== "review"}
               excluded={state.review.excluded}
+              uploadedPhotoIndexes={imp.uploadedPhotoIndexes}
               details={state.review.details}
               onChoose={imp.choose}
               onChooseVenue={imp.chooseVenue}
+              onRetryHistory={imp.retryTargetHistory}
               onTogglePhoto={imp.togglePhoto}
               onMovePhoto={imp.movePhoto}
               onSetDetails={imp.setDetails}
@@ -291,6 +275,8 @@ function FilesButton(
 function ImportHeader({
   state,
   summary,
+  collisions,
+  pendingHistory,
   shops,
   onRun,
   onStop,
@@ -301,6 +287,8 @@ function ImportHeader({
 }: {
   state: Extract<ImportState, { kind: "review" | "running" | "finished" }>;
   summary: PlanSummary;
+  collisions: ReadonlySet<MealRecordKey>;
+  pendingHistory: boolean;
   shops: readonly Shop[];
   onRun: () => void;
   onStop: () => void;
@@ -354,6 +342,11 @@ function ImportHeader({
         {rejected.length > 0 && (
           <Line muted>取り込めない写真: {rejected.join("、")}</Line>
         )}
+        {collisions.size > 0 && (
+          <Box role="alert" fontSize="13px" color="nm.shuDeep">
+            同じ日･同じ店舗の組み合わせの記録が重複しているため取り込めません。共同店舗の設定を見直してください
+          </Box>
+        )}
         {addHint}
         <Actions>
           <Button {...outlineButton} onClick={onReset}>
@@ -362,7 +355,9 @@ function ImportHeader({
           {addButton}
           <Button
             {...primaryButton}
-            disabled={work === 0 || !!adding}
+            disabled={
+              work === 0 || !!adding || collisions.size > 0 || pendingHistory
+            }
             onClick={onRun}
           >
             取り込む

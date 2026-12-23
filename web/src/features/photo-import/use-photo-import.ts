@@ -2,18 +2,16 @@ import {
   MealRecord,
   useRevalidateRecords,
 } from "@/features/meal-records/api/use-meal-records.ts";
+import {
+  derivePhotoImportReview,
+  type GroupRow,
+  type PlanSummary,
+  type RowTab,
+} from "@/features/photo-import/derive-review.ts";
 import { groupPhotos, PhotoGroup } from "@/features/photo-import/grouping.ts";
 import {
-  buildPlan,
-  decideAction,
-  defaultChoice,
-  EntryAction,
   MealRecordDetails,
   MealRecordKey,
-  mealRecordKey,
-  photoOrder,
-  PlanEntry,
-  recordsOf,
   RecordTarget,
   ShopChoice,
   TargetKey,
@@ -25,12 +23,8 @@ import {
   importReducer,
   INITIAL_IMPORT_STATE,
 } from "@/features/photo-import/import-state.ts";
-import {
-  Candidate,
-  Match,
-  matchShop,
-} from "@/features/photo-import/matching.ts";
-import { Photo, readPhotos } from "@/features/photo-import/photos.ts";
+import { matchShop } from "@/features/photo-import/matching.ts";
+import { readPhotos } from "@/features/photo-import/photos.ts";
 import {
   fetchTargetMealRecords,
   runImport,
@@ -41,28 +35,7 @@ import { isApiError } from "@/utils/request.ts";
 import { toastApiError, toastError } from "@/utils/toast.ts";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 
-export type RowTab = "undecided" | "ready" | "imported" | "skip";
-
-/** One review row. Derived each render from analysis + review + current shops; never stored. */
-export interface GroupRow {
-  readonly group: PhotoGroup;
-  /** The group's photos in the order they upload, which the admin may change while detailsKey is set. */
-  readonly photos: readonly Photo[];
-  readonly match: Match;
-  readonly candidates: readonly Candidate[];
-  /** review.choices.get(id) ?? defaultChoice(...) */
-  readonly choice: ShopChoice;
-  readonly tab: RowTab;
-  /** Images already on that (target, day) mealRecord; null when it has none. */
-  readonly existingImages: number | null;
-  /** Photos of its (shop, day) beyond the per-mealRecord cap. */
-  readonly overflow: number;
-  /** The (shop, day) meal record the import makes or claims, whose details the admin may write; null otherwise. */
-  readonly detailsKey: MealRecordKey | null;
-}
-
-export type PlanSummary = Record<EntryAction["kind"], number> &
-  Record<"undecided", number>;
+export type { GroupRow, PlanSummary, RowTab };
 
 const LOAD_CONCURRENCY = 4;
 
@@ -137,108 +110,24 @@ export function usePhotoImport(shops: readonly Shop[]) {
     state.kind === "select" || state.kind === "reading" ? null : state;
   const analysis = reviewed?.analysis;
   const review = reviewed?.review;
+  const uploadedPhotos = reviewed?.uploadedPhotos;
 
   const matches = useMemo(
     () => analysis?.groups.map((g) => matchShop(g.center, shops)) ?? [],
     [analysis?.groups, shops],
   );
 
-  const derived = useMemo(() => {
-    if (!analysis || !review) {
-      return {
-        rows: [],
-        summary: null,
-        plan: { entries: [] },
-        photosByKey: new Map<MealRecordKey, Photo[]>(),
-      };
-    }
-    const { groups, serverMealRecords } = analysis;
-    const choices = groups.map(
-      (group, i) =>
-        review.choices.get(group.id) ??
-        defaultChoice(group, matches[i], serverMealRecords),
-    );
-    const choiceByGroup = new Map(groups.map((g, i) => [g, choices[i]]));
-    const plan = buildPlan(
-      groups,
-      (g) => choiceByGroup.get(g)!,
-      review.excluded,
-      review.details,
-      review.order,
-    );
-    // Every photo of each (target, day), excluded ones too, in upload order: what a move reorders.
-    const photosByKey = new Map<MealRecordKey, Photo[]>();
-    groups.forEach((group, i) => {
-      const target = targetOf(choices[i]);
-      if (target) {
-        const key = mealRecordKey(target, group.day);
-        photosByKey.set(key, [
-          ...(photosByKey.get(key) ?? []),
-          ...group.photos,
-        ]);
-      }
-    });
-    for (const [key, photos] of photosByKey) {
-      photos.sort(photoOrder(review.order.get(key)));
-    }
-    const entries = new Map<string, PlanEntry>(
-      plan.entries.map((e) => [e.key, e]),
-    );
-    const actionOf = (entry: PlanEntry) =>
-      decideAction(entry, recordsOf(serverMealRecords, entry.target));
-
-    const rows: GroupRow[] = groups.map((group, i) => {
-      const match = matches[i];
-      const choice = choices[i];
-      const candidates = "candidates" in match ? match.candidates : [];
-      const target = targetOf(choice);
-      if (!target) {
-        return {
-          group,
-          photos: group.photos,
-          match,
-          candidates,
-          choice,
-          tab: choice.kind === "undecided" ? "undecided" : "skip",
-          existingImages: null,
-          overflow: 0,
-          detailsKey: null,
-        };
-      }
-      const key = mealRecordKey(target, group.day);
-      const entry = entries.get(key);
-      const own = new Set(group.photos);
-      const action = entry && actionOf(entry);
-      return {
-        group,
-        photos: photosByKey.get(key)!.filter((p) => own.has(p)),
-        match,
-        candidates,
-        choice,
-        tab: !action ? "skip" : action.kind === "done" ? "imported" : "ready",
-        // Only the record this import adds to: another shop's or a collaboration is left alone.
-        existingImages: action?.kind === "resume" ? action.uploaded : null,
-        overflow: entry?.overflow ?? 0,
-        // An existing same-day record is only added to, so what it says stays as it is.
-        detailsKey:
-          action?.kind === "create" || action?.kind === "claim"
-            ? entry!.key
-            : null,
-      };
-    });
-
-    const summary: PlanSummary = {
-      create: 0,
-      claim: 0,
-      resume: 0,
-      done: 0,
-      undecided: rows.filter((r) => r.tab === "undecided").length,
-    };
-    for (const entry of plan.entries) {
-      summary[actionOf(entry).kind]++;
-    }
-    return { rows, summary, plan, photosByKey };
-  }, [analysis, review, matches]);
+  const derived = useMemo(
+    () =>
+      derivePhotoImportReview({
+        analysis,
+        review,
+        matches,
+        shops,
+        uploadedPhotos,
+      }),
+    [analysis, review, matches, shops, uploadedPhotos],
+  );
 
   async function selectFiles(files: readonly File[]) {
     controller.current?.abort();
@@ -339,7 +228,11 @@ export function usePhotoImport(shops: readonly Shop[]) {
   }
 
   async function run() {
-    if (state.kind !== "review") {
+    if (
+      state.kind !== "review" ||
+      derived.collisions.size > 0 ||
+      derived.pendingHistory
+    ) {
       return;
     }
     const { plan } = derived;
@@ -349,6 +242,8 @@ export function usePhotoImport(shops: readonly Shop[]) {
     const outcome = await runImport(plan, {
       signal,
       onProgress: (progress) => dispatch({ type: "progress", progress }),
+      onPhotoUploaded: (key, photoIndex) =>
+        dispatch({ type: "photoUploaded", key, photoIndex }),
     });
     dispatch({ type: "finished", outcome });
     await revalidateAllMealRecords();
@@ -378,6 +273,25 @@ export function usePhotoImport(shops: readonly Shop[]) {
     }
   }
 
+  async function loadMissingTargets(targets: readonly RecordTarget[]) {
+    if (targets.length === 0) {
+      return;
+    }
+    const keys = targets.map(targetKey);
+    dispatch({ type: "targetLoading", keys });
+    // Aborted by a new selection, an append or a run, after which these records may be stale.
+    const { signal } = controller.current!;
+    try {
+      const serverMealRecords = await loadServerMealRecords(targets, signal);
+      dispatch({ type: "loaded", serverMealRecords });
+    } catch (error) {
+      if (!signal.aborted) {
+        dispatch({ type: "targetLoadFailed", keys });
+        toastFailure(error);
+      }
+    }
+  }
+
   /**
    * Takes the choice, then reads its shop's or venue's mealRecords if not read yet, so the row
    * learns whether that day's record already exists before details are written for it.
@@ -387,29 +301,28 @@ export function usePhotoImport(shops: readonly Shop[]) {
     const targets = targetsToLoad([], shops, [choice]).filter(
       (t) => !analysis?.serverMealRecords.has(targetKey(t)),
     );
-    if (targets.length === 0) {
+    await loadMissingTargets(targets);
+  }
+
+  async function retryTargetHistory(target: RecordTarget) {
+    if (state.kind !== "review") {
       return;
     }
-    // Aborted by a new selection, an append or a run, after which these records may be stale.
-    const { signal } = controller.current!;
-    try {
-      const serverMealRecords = await loadServerMealRecords(targets, signal);
-      dispatch({ type: "loaded", serverMealRecords });
-    } catch (error) {
-      if (!signal.aborted) {
-        toastFailure(error);
-      }
-    }
+    await loadMissingTargets([target]);
   }
 
   return {
     state,
     rows: derived.rows,
     summary: derived.summary,
+    collisions: derived.collisions,
+    pendingHistory: derived.pendingHistory,
+    uploadedPhotoIndexes: derived.uploadedPhotoIndexes,
     addFiles,
     /** Photos being added to the selection under review. */
     adding,
     choose,
+    retryTargetHistory,
     /** Takes the group as a shop-less record at `venueName`. */
     chooseVenue: (groupId: number, venueName: string) =>
       choose(groupId, { kind: "venue", venueName: venueName.trim() }),

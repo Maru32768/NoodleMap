@@ -88,9 +88,11 @@ export function GroupReviewList({
   shops,
   readOnly,
   excluded,
+  uploadedPhotoIndexes,
   details,
   onChoose,
   onChooseVenue,
+  onRetryHistory,
   onTogglePhoto,
   onMovePhoto,
   onSetDetails,
@@ -100,9 +102,11 @@ export function GroupReviewList({
   shops: readonly Shop[];
   readOnly: boolean;
   excluded: ReadonlySet<number>;
+  uploadedPhotoIndexes?: ReadonlySet<number>;
   details: ReadonlyMap<MealRecordKey, MealRecordDetails>;
   onChoose: (groupId: number, choice: ShopChoice) => void;
   onChooseVenue: (groupId: number, venueName: string) => Promise<void>;
+  onRetryHistory?: (target: RecordTarget) => void;
   onTogglePhoto: (photoIndex: number) => void;
   onMovePhoto: (row: GroupRow, photoIndex: number, delta: -1 | 1) => void;
   onSetDetails: (key: MealRecordKey, details: MealRecordDetails) => void;
@@ -153,11 +157,13 @@ export function GroupReviewList({
                 shops={shops}
                 readOnly={readOnly}
                 excluded={excluded}
+                uploadedPhotoIndexes={uploadedPhotoIndexes}
                 details={
                   row.detailsKey ? details.get(row.detailsKey) : undefined
                 }
                 onChoose={onChoose}
                 onChooseVenue={onChooseVenue}
+                onRetryHistory={onRetryHistory}
                 onTogglePhoto={onTogglePhoto}
                 onMovePhoto={(photoIndex, delta) =>
                   onMovePhoto(row, photoIndex, delta)
@@ -286,9 +292,11 @@ function GroupRowView({
   shops,
   readOnly,
   excluded,
+  uploadedPhotoIndexes,
   details,
   onChoose,
   onChooseVenue,
+  onRetryHistory,
   onTogglePhoto,
   onMovePhoto,
   onAddShop,
@@ -299,9 +307,11 @@ function GroupRowView({
   shops: readonly Shop[];
   readOnly: boolean;
   excluded: ReadonlySet<number>;
+  uploadedPhotoIndexes?: ReadonlySet<number>;
   details: MealRecordDetails | undefined;
   onChoose: (groupId: number, choice: ShopChoice) => void;
   onChooseVenue: (groupId: number, venueName: string) => Promise<void>;
+  onRetryHistory?: (target: RecordTarget) => void;
   onTogglePhoto: (photoIndex: number) => void;
   onMovePhoto: (photoIndex: number, delta: -1 | 1) => void;
   onAddShop: () => void;
@@ -378,6 +388,30 @@ function GroupRowView({
             既存の記録 (画像{row.existingImages}枚)
           </Box>
         )}
+        {row.hasCollision && (
+          <Box fontSize="12px" color="nm.shuDeep">
+            同じ日･同じ店舗の記録と重複しています
+          </Box>
+        )}
+        {row.historyStatus === "loading" && (
+          <Box fontSize="12px" color="nm.inkMuted">
+            履歴を確認中...
+          </Box>
+        )}
+        {row.historyStatus === "error" && (
+          <Box display="flex" alignItems="center" gap="6px" fontSize="12px" color="nm.shuDeep">
+            履歴を取得できませんでした
+            {onRetryHistory && targetOf(choice) && (
+              <Button
+                {...smallButton}
+                disabled={readOnly}
+                onClick={() => onRetryHistory(targetOf(choice)!)}
+              >
+                再試行
+              </Button>
+            )}
+          </Box>
+        )}
         {row.overflow > 0 && (
           <Box fontSize="12px" color="nm.shuDeep">
             上限{MEAL_RECORD_IMAGES_MAX}枚を超える{row.overflow}
@@ -393,7 +427,7 @@ function GroupRowView({
               photo={photo}
               label={`写真${i + 1}`}
               excluded={excluded.has(photo.index)}
-              disabled={readOnly}
+              disabled={readOnly || !!uploadedPhotoIndexes?.has(photo.index)}
               onToggle={() => onTogglePhoto(photo.index)}
             />
             {/* Only before the meal record has images: resuming counts along this order. */}

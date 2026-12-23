@@ -6,6 +6,7 @@ import type {
   ReviewState,
   ServerMealRecords,
   ShopChoice,
+  TargetKey,
 } from "@/features/photo-import/import-plan.ts";
 import type { Photo, PhotoRejection } from "@/features/photo-import/photos.ts";
 import { isEqual, uniqWith } from "es-toolkit";
@@ -16,6 +17,7 @@ export interface Analysis {
   readonly groups: readonly PhotoGroup[];
   /** MealRecords of every candidate or chosen shop with mealRecordCount > 0 and of every chosen venue. */
   readonly serverMealRecords: ServerMealRecords;
+  readonly targetLoadState?: ReadonlyMap<TargetKey, "loading" | "error">;
 }
 
 export interface RunFailure {
@@ -74,11 +76,13 @@ export type ImportState =
       readonly kind: "review";
       readonly analysis: Analysis;
       readonly review: ReviewState;
+      readonly uploadedPhotos: ReadonlyMap<MealRecordKey, readonly number[]>;
     }
   | {
       readonly kind: "running";
       readonly analysis: Analysis;
       readonly review: ReviewState;
+      readonly uploadedPhotos: ReadonlyMap<MealRecordKey, readonly number[]>;
       readonly plan: ImportPlan;
       readonly progress: RunProgress;
     }
@@ -86,6 +90,7 @@ export type ImportState =
       readonly kind: "finished";
       readonly analysis: Analysis;
       readonly review: ReviewState;
+      readonly uploadedPhotos: ReadonlyMap<MealRecordKey, readonly number[]>;
       readonly plan: ImportPlan;
       readonly outcome: RunOutcome;
     };
@@ -113,12 +118,19 @@ export type ImportAction =
     }
   | { readonly type: "start"; readonly plan: ImportPlan }
   | { readonly type: "progress"; readonly progress: RunProgress }
+  | {
+      readonly type: "photoUploaded";
+      readonly key: MealRecordKey;
+      readonly photoIndex: number;
+    }
   | { readonly type: "finished"; readonly outcome: RunOutcome }
   /** Back to review after a run, against the server's mealRecords as they are now. */
   | {
       readonly type: "refreshed";
       readonly serverMealRecords: ServerMealRecords;
     }
+  | { readonly type: "targetLoading"; readonly keys: readonly TargetKey[] }
+  | { readonly type: "targetLoadFailed"; readonly keys: readonly TargetKey[] }
   /** MealRecords read during review, such as a venue's the admin just chose. */
   | {
       readonly type: "loaded";
@@ -144,7 +156,15 @@ export function importReducer(
       return state.kind === "reading" ? { ...state, done: action.done } : state;
     case "analyzed":
       return state.kind === "reading"
-        ? { kind: "review", analysis: action.analysis, review: EMPTY_REVIEW }
+        ? {
+            kind: "review",
+            analysis: {
+              ...action.analysis,
+              targetLoadState: action.analysis.targetLoadState ?? new Map(),
+            },
+            review: EMPTY_REVIEW,
+            uploadedPhotos: new Map(),
+          }
         : state;
     case "readFailed":
       return state.kind === "reading" ? INITIAL_IMPORT_STATE : state;
@@ -159,6 +179,11 @@ export function importReducer(
     case "togglePhoto": {
       if (state.kind !== "review") {
         return state;
+      }
+      for (const indexes of state.uploadedPhotos.values()) {
+        if (indexes.includes(action.photoIndex)) {
+          return state;
+        }
       }
       const excluded = new Set(state.review.excluded);
       if (!excluded.delete(action.photoIndex)) {
@@ -188,6 +213,7 @@ export function importReducer(
             kind: "running",
             analysis: state.analysis,
             review: state.review,
+            uploadedPhotos: state.uploadedPhotos,
             plan: action.plan,
             progress: runProgressOf(action.plan),
           }
@@ -196,12 +222,25 @@ export function importReducer(
       return state.kind === "running"
         ? { ...state, progress: action.progress }
         : state;
+    case "photoUploaded": {
+      if (state.kind !== "running") {
+        return state;
+      }
+      const current = state.uploadedPhotos.get(action.key) ?? [];
+      if (current.includes(action.photoIndex)) {
+        return state;
+      }
+      const uploadedPhotos = new Map(state.uploadedPhotos);
+      uploadedPhotos.set(action.key, [...current, action.photoIndex]);
+      return { ...state, uploadedPhotos };
+    }
     case "finished":
       return state.kind === "running"
         ? {
             kind: "finished",
             analysis: state.analysis,
             review: state.review,
+            uploadedPhotos: state.uploadedPhotos,
             plan: state.plan,
             outcome: action.outcome,
           }
@@ -213,23 +252,52 @@ export function importReducer(
             analysis: {
               ...state.analysis,
               serverMealRecords: action.serverMealRecords,
+              targetLoadState: new Map(),
             },
             review: state.review,
+            uploadedPhotos: state.uploadedPhotos,
           }
         : state;
-    case "loaded":
-      return state.kind === "review"
-        ? {
-            ...state,
-            analysis: {
-              ...state.analysis,
-              serverMealRecords: new Map([
-                ...state.analysis.serverMealRecords,
-                ...action.serverMealRecords,
-              ]),
-            },
-          }
-        : state;
+    case "targetLoading": {
+      if (state.kind !== "review") {
+        return state;
+      }
+      const targetLoadState = new Map(state.analysis.targetLoadState);
+      for (const key of action.keys) {
+        targetLoadState.set(key, "loading");
+      }
+      return { ...state, analysis: { ...state.analysis, targetLoadState } };
+    }
+    case "targetLoadFailed": {
+      if (state.kind !== "review") {
+        return state;
+      }
+      const targetLoadState = new Map(state.analysis.targetLoadState);
+      for (const key of action.keys) {
+        targetLoadState.set(key, "error");
+      }
+      return { ...state, analysis: { ...state.analysis, targetLoadState } };
+    }
+    case "loaded": {
+      if (state.kind !== "review") {
+        return state;
+      }
+      const targetLoadState = new Map(state.analysis.targetLoadState);
+      for (const key of action.serverMealRecords.keys()) {
+        targetLoadState.delete(key);
+      }
+      return {
+        ...state,
+        analysis: {
+          ...state.analysis,
+          serverMealRecords: new Map([
+            ...state.analysis.serverMealRecords,
+            ...action.serverMealRecords,
+          ]),
+          targetLoadState,
+        },
+      };
+    }
     case "appended": {
       if (state.kind !== "review" && state.kind !== "finished") {
         return state;
@@ -258,20 +326,32 @@ export function importReducer(
           choices.set(group.id, choice);
         }
       }
+      const serverMealRecords =
+        state.kind === "review"
+          ? new Map([
+              ...state.analysis.serverMealRecords,
+              ...action.analysis.serverMealRecords,
+            ])
+          : action.analysis.serverMealRecords;
+      const targetLoadState = new Map(
+        state.kind === "review" ? state.analysis.targetLoadState : undefined,
+      );
+      for (const [key, status] of action.analysis.targetLoadState ?? []) {
+        targetLoadState.set(key, status);
+      }
+      for (const key of serverMealRecords.keys()) {
+        targetLoadState.delete(key);
+      }
       return {
         kind: "review",
         analysis: {
           ...action.analysis,
           // Review keeps records a choice loaded while the photos were read; after a run they are stale.
-          serverMealRecords:
-            state.kind === "review"
-              ? new Map([
-                  ...state.analysis.serverMealRecords,
-                  ...action.analysis.serverMealRecords,
-                ])
-              : action.analysis.serverMealRecords,
+          serverMealRecords,
+          targetLoadState,
         },
         review: { ...state.review, choices },
+        uploadedPhotos: state.uploadedPhotos,
       };
     }
     case "reset":

@@ -90,13 +90,21 @@ export interface PlanEntry {
  * before the meal record has images.
  */
 // shortcut: an order lost with its tab mid-run resumes in capture order and uploads the wrong rest; upgrade by remembering the order outside the tab.
-export function photoOrder(order: readonly number[] | undefined) {
+export function photoOrder(
+  order: readonly number[] | undefined,
+  uploadedPrefix?: readonly number[],
+) {
+  const uploadedRank = (p: Photo) => {
+    const i = uploadedPrefix?.indexOf(p.index) ?? -1;
+    return i === -1 ? Infinity : i;
+  };
   const rank = (p: Photo) => {
     const i = order?.indexOf(p.index) ?? -1;
     return i === -1 ? Infinity : i;
   };
-  // Infinity - Infinity is NaN, which falls through to capture order.
-  return (a: Photo, b: Photo) => rank(a) - rank(b) || byCapture(a, b);
+  // Infinity - Infinity is NaN, which falls through to the next comparator.
+  return (a: Photo, b: Photo) =>
+    uploadedRank(a) - uploadedRank(b) || rank(a) - rank(b) || byCapture(a, b);
 }
 
 /** The shops the entry's meal record is served by: its own plus any collaborating one; none for a venue. */
@@ -177,6 +185,7 @@ export function buildPlan(
   excluded: ReadonlySet<number>,
   details: ReadonlyMap<MealRecordKey, MealRecordDetails>,
   order: ReadonlyMap<MealRecordKey, readonly number[]>,
+  uploadedPhotos?: ReadonlyMap<MealRecordKey, readonly number[]>,
 ): ImportPlan {
   const merged = new Map<
     MealRecordKey,
@@ -185,11 +194,17 @@ export function buildPlan(
   for (const group of groups) {
     const choice = choiceOf(group);
     const target = targetOf(choice);
-    const photos = group.photos.filter((p) => !excluded.has(p.index));
-    if (!target || photos.length === 0) {
+    if (!target) {
       continue;
     }
     const key = mealRecordKey(target, group.day);
+    const uploadedForKey = new Set(uploadedPhotos?.get(key));
+    const photos = group.photos.filter(
+      (p) => uploadedForKey.has(p.index) || !excluded.has(p.index),
+    );
+    if (photos.length === 0) {
+      continue;
+    }
     const entry = merged.get(key) ?? {
       target,
       day: group.day,
@@ -217,7 +232,9 @@ export function buildPlan(
         ka.localeCompare(kb),
     )
     .map(([key, { target, day, photos }]) => {
-      const sorted = photos.sort(photoOrder(order.get(key)));
+      const sorted = photos.sort(
+        photoOrder(order.get(key), uploadedPhotos?.get(key)),
+      );
       return {
         key,
         target,
@@ -229,6 +246,31 @@ export function buildPlan(
       };
     });
   return { entries };
+}
+
+/** Keys of shop entries that target the exact same day and set of shops (e.g. [A,B] vs [B,A]). */
+export function findCollaborationCollisions(
+  plan: ImportPlan,
+): ReadonlySet<MealRecordKey> {
+  const bySignature = new Map<string, MealRecordKey[]>();
+  for (const entry of plan.entries) {
+    if (entry.target.kind !== "shop") {
+      continue;
+    }
+    const sig = `${entry.day}|${[...new Set(entryShopIds(entry))].sort().join(",")}`;
+    const list = bySignature.get(sig) ?? [];
+    list.push(entry.key);
+    bySignature.set(sig, list);
+  }
+  const collisions = new Set<MealRecordKey>();
+  for (const keys of bySignature.values()) {
+    if (keys.length > 1) {
+      for (const key of keys) {
+        collisions.add(key);
+      }
+    }
+  }
+  return collisions;
 }
 
 /**

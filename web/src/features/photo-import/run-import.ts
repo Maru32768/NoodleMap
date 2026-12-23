@@ -17,6 +17,7 @@ import {
   decideAction,
   entryShopIds,
   ImportPlan,
+  type MealRecordKey,
   PlanEntry,
   RecordTarget,
 } from "@/features/photo-import/import-plan.ts";
@@ -88,9 +89,13 @@ function stopOf(error: ApiError, signal: AbortSignal): Stop | typeof REENTER {
  */
 export async function runImport(
   plan: ImportPlan,
-  options: { signal: AbortSignal; onProgress: (progress: RunProgress) => void },
+  options: {
+    signal: AbortSignal;
+    onProgress: (progress: RunProgress) => void;
+    onPhotoUploaded?: (key: MealRecordKey, photoIndex: number) => void;
+  },
 ): Promise<RunOutcome> {
-  const { signal, onProgress } = options;
+  const { signal, onProgress, onPhotoUploaded } = options;
   let progress = runProgressOf(plan);
   const update = (change: Partial<RunProgress>) => {
     progress = { ...progress, ...change };
@@ -103,11 +108,15 @@ export async function runImport(
     }
     const total = entry.photos.length;
     update({ current: { key: entry.key, uploaded: 0, total } });
-    const end = await runEntry(entry, signal, (uploaded) =>
-      update({
-        uploadedImages: progress.uploadedImages + 1,
-        current: { key: entry.key, uploaded, total },
-      }),
+    const end = await runEntry(
+      entry,
+      signal,
+      (uploaded) =>
+        update({
+          uploadedImages: progress.uploadedImages + 1,
+          current: { key: entry.key, uploaded, total },
+        }),
+      (photoIndex) => onPhotoUploaded?.(entry.key, photoIndex),
     );
     if (end.kind === "stopped" || end.kind === "unauthorized") {
       return { kind: end.kind, progress };
@@ -139,6 +148,7 @@ async function runEntry(
   entry: PlanEntry,
   signal: AbortSignal,
   onUploaded: (uploaded: number) => void,
+  onPhotoUploaded: (photoIndex: number) => void,
 ): Promise<{ readonly kind: Counted } | Stop> {
   // shortcut: two tabs running at once can both see no meal record between the GET and the POST and create two, upgrade with a server idempotency key.
   // The first write this run sends decides how the entry counts, whatever a re-read finds later.
@@ -217,6 +227,7 @@ async function runEntry(
       uploaded,
       signal,
       onUploaded,
+      onPhotoUploaded,
     );
     return end === "uploaded" ? { kind: counted } : end;
   }
@@ -238,6 +249,7 @@ async function uploadFrom(
   from: number,
   signal: AbortSignal,
   onUploaded: (uploaded: number) => void,
+  onPhotoUploaded: (photoIndex: number) => void,
 ): Promise<"uploaded" | Stop> {
   let next = from < photos.length ? prepare(photos[from]) : undefined;
   for (let i = from; i < photos.length; i++) {
@@ -259,6 +271,7 @@ async function uploadFrom(
         timeoutMs: uploadTimeoutMs(prepared.data.blob.size),
       });
       if (result.ok) {
+        onPhotoUploaded(photos[i].index);
         onUploaded(i + 1);
         break;
       }
