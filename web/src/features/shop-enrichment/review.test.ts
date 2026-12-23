@@ -174,6 +174,14 @@ describe("canBulkApprove", () => {
         ready,
       ),
     ).toBe(false);
+    expect(
+      canBulkApprove(
+        link("tabelog", "https://tabelog.com/tokyo/A1/A2/1/"),
+        ready,
+        { edited: true },
+      ),
+    ).toBe(false);
+    expect(canBulkApprove(link("tabelog", "not a url"), ready)).toBe(false);
   });
 });
 

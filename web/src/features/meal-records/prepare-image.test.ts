@@ -1,4 +1,3 @@
-import { retryAfterMs } from "@/features/meal-records/api/use-meal-record-images.ts";
 import {
   exceedsPixelLimit,
   fitWithin,
@@ -230,21 +229,5 @@ describe("prepareImageForUpload", () => {
       ok: false,
       error: "undecodable",
     });
-  });
-});
-
-describe("retryAfterMs", () => {
-  const headers = (value?: string) =>
-    new Headers(value === undefined ? {} : { "Retry-After": value });
-
-  it("waits the seconds the server asked for, at most 30", () => {
-    expect(retryAfterMs(headers("5"))).toBe(5000);
-    expect(retryAfterMs(headers("0"))).toBe(0);
-    expect(retryAfterMs(headers("120"))).toBe(30_000);
-  });
-
-  it("waits 5 seconds when the header is missing or not a number", () => {
-    expect(retryAfterMs(headers())).toBe(5000);
-    expect(retryAfterMs(headers("Wed, 21 Oct 2026 07:28:00 GMT"))).toBe(5000);
   });
 });

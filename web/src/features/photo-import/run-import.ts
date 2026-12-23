@@ -1,9 +1,4 @@
-import {
-  retryAfterMs,
-  sleep,
-  uploadMealRecordImage,
-  uploadTimeoutMs,
-} from "@/features/meal-records/api/use-meal-record-images.ts";
+import { uploadMealRecordImage } from "@/features/meal-records/api/use-meal-record-images.ts";
 import {
   fetchMealRecords,
   MealRecord,
@@ -39,7 +34,7 @@ import { isUndefined, omitBy } from "es-toolkit";
 
 /** The server's own output size: no pixel beyond it survives the upload anyway. */
 export const IMPORT_MAX_EDGE = 2048;
-/** Extra tries of one photo while the server says it is busy, beyond uploadMealRecordImage's own. */
+/** Extra tries of one photo while the server says it is busy. */
 const MAX_BUSY_RETRIES = 5;
 /** Fresh looks at one entry after an outcome only the server knows: status 0, a vanished claim. */
 const MAX_REENTRIES = 2;
@@ -265,37 +260,25 @@ async function uploadFrom(
     if (!prepared.ok) {
       return failedPhoto(MEAL_RECORD_IMAGE_UNDECODABLE_MESSAGE);
     }
-    for (let busy = 0; ; busy++) {
-      const result = await uploadMealRecordImage(mealRecordId, prepared.data, {
-        signal,
-        timeoutMs: uploadTimeoutMs(prepared.data.blob.size),
-      });
-      if (result.ok) {
+    const outcome = await uploadMealRecordImage(mealRecordId, prepared.data, {
+      signal,
+      busyRetries: MAX_BUSY_RETRIES,
+    });
+    switch (outcome.kind) {
+      case "saved":
         onPhotoUploaded(photos[i].index);
         onUploaded(i + 1);
         break;
-      }
-      if (
-        result.error.type === "meal_record_image_processing_busy" &&
-        busy < MAX_BUSY_RETRIES
-      ) {
-        try {
-          await sleep(retryAfterMs(result.error.headers), signal);
-        } catch {
-          return { kind: "stopped" };
-        }
-        continue;
-      }
-      if (result.error.status === 0) {
+      case "aborted":
+        return { kind: "stopped" };
+      case "uncertain":
         // A timed-out upload may still be stored: counting now could send this photo twice.
-        return signal.aborted
-          ? { kind: "stopped" }
-          : failed(MEAL_RECORD_IMAGE_UPLOAD_UNCONFIRMED_MESSAGE, true);
-      }
-      if (result.error.status === 401) {
+        return failed(MEAL_RECORD_IMAGE_UPLOAD_UNCONFIRMED_MESSAGE, true);
+      case "unauthorized":
         return { kind: "unauthorized" };
-      }
-      return failedPhoto(mealRecordImageUploadErrorMessage(result.error));
+      case "busy":
+      case "rejected":
+        return failedPhoto(mealRecordImageUploadErrorMessage(outcome.error));
     }
   }
   return "uploaded";

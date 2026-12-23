@@ -5,6 +5,7 @@ import {
 import type { PreparedImage } from "@/features/meal-records/prepare-image.ts";
 import type { components } from "@/generated/api.ts";
 import {
+  ApiError,
   ApiErrorBodyFor,
   apiClient,
   apiError,
@@ -59,7 +60,7 @@ export function retryAfterMs(headers: Headers): number {
 }
 
 /** Waits `ms`; rejects as soon as `signal` aborts. */
-export function sleep(ms: number, signal: AbortSignal | undefined) {
+function sleep(ms: number, signal: AbortSignal | undefined) {
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason);
@@ -106,31 +107,58 @@ async function postImage(
   }
 }
 
+export type UploadMealRecordImageOutcome =
+  | { readonly kind: "saved"; readonly image: MealRecordImage }
+  | { readonly kind: "aborted" }
+  | {
+      readonly kind: "uncertain";
+      readonly error: ApiError<UploadMealRecordImageErrorBody | undefined>;
+    }
+  | {
+      readonly kind: "busy";
+      readonly error: ApiError<UploadMealRecordImageErrorBody | undefined>;
+    }
+  | {
+      readonly kind: "unauthorized";
+      readonly error: ApiError<UploadMealRecordImageErrorBody | undefined>;
+    }
+  | {
+      readonly kind: "rejected";
+      readonly error: ApiError<UploadMealRecordImageErrorBody | undefined>;
+    };
+
 export interface UploadOptions {
-  // Aborts the whole upload, the busy-server wait included.
+  // Aborts the whole upload, the busy-server waits included.
   signal?: AbortSignal;
-  // Limits each request; the busy-server wait between them does not count.
+  // Limits each request; defaults to uploadTimeoutMs(image.blob.size).
   timeoutMs?: number;
+  // Maximum extra attempts when the server returns meal_record_image_processing_busy.
+  busyRetries?: number;
 }
 
 /**
- * Adds one image at the end of the meal record's images; a busy server is retried
- * once after Retry-After. An aborted or timed-out request fails as a network
- * error (status 0): the server may still have saved the image.
+ * Adds one image at the end of the meal record's images, retrying busy-server responses
+ * after Retry-After inside a single retry loop. An aborted or timed-out request returns
+ * `aborted` (when `signal` aborted) or `uncertain` (the server may still have saved it).
  */
-export function uploadMealRecordImage(
+export async function uploadMealRecordImage(
   mealRecordId: string,
   image: PreparedImage,
   options: UploadOptions = {},
-) {
-  return withApiResult<MealRecordImage, UploadMealRecordImageErrorBody>(
-    "/api/v1/auth/meal-records/{mealRecordId}/images",
-    async () => {
-      let res = await postImage(mealRecordId, image, options);
-      if (res.error?.type === "meal_record_image_processing_busy") {
-        await sleep(retryAfterMs(res.response.headers), options.signal);
-        res = await postImage(mealRecordId, image, options);
-      }
+): Promise<UploadMealRecordImageOutcome> {
+  const effectiveTimeoutMs =
+    options.timeoutMs ?? uploadTimeoutMs(image.blob.size);
+  const maxBusyRetries = options.busyRetries ?? 1;
+
+  for (let attempt = 0; ; attempt++) {
+    const result = await withApiResult<
+      MealRecordImage,
+      UploadMealRecordImageErrorBody
+    >("/api/v1/auth/meal-records/{mealRecordId}/images", async () => {
+      const res = await postImage(mealRecordId, image, {
+        signal: options.signal,
+        timeoutMs: effectiveTimeoutMs,
+      });
       if (res.error || !res.response.ok) {
         return apiError(
           "/api/v1/auth/meal-records/{mealRecordId}/images",
@@ -139,8 +167,32 @@ export function uploadMealRecordImage(
         );
       }
       return apiOk(res.data);
-    },
-  );
+    });
+    if (result.ok) {
+      return { kind: "saved", image: result.data };
+    }
+    if (options.signal?.aborted) {
+      return { kind: "aborted" };
+    }
+    if (result.error.type === "meal_record_image_processing_busy") {
+      if (attempt < maxBusyRetries) {
+        try {
+          await sleep(retryAfterMs(result.error.headers), options.signal);
+        } catch {
+          return { kind: "aborted" };
+        }
+        continue;
+      }
+      return { kind: "busy", error: result.error };
+    }
+    if (result.error.status === 0) {
+      return { kind: "uncertain", error: result.error };
+    }
+    if (result.error.status === 401) {
+      return { kind: "unauthorized", error: result.error };
+    }
+    return { kind: "rejected", error: result.error };
+  }
 }
 
 /** The meal record's images as the server has them now; undefined when they could not be read. */

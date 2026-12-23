@@ -225,4 +225,46 @@ describe("record associations", () => {
       undefined,
     );
   });
+
+  it("marks the form dirty when toggling 店舗のお気に入り度への反映", async () => {
+    const a = makeShop({ name: "A", rate: 80 });
+    const mealRecord: MealRecord = {
+      id: "r-rate",
+      eatenOn: "2026-06-01",
+      shops: [a],
+      rate: 80,
+      menuItems: [],
+      images: [],
+    };
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [a] })),
+      http.get("/api/v1/venues", () => HttpResponse.json({ venues: [] })),
+      http.get(`/api/v1/shops/${a.id}/meal-records`, () =>
+        HttpResponse.json({ mealRecords: [mealRecord] }),
+      ),
+    );
+    const onDirtyChange = vi.fn();
+    renderWithProviders(
+      <MealRecordForm
+        scope={{ kind: "shop", shopId: a.id }}
+        mealRecord={mealRecord}
+        onSave={vi.fn(async () => null)}
+        onSaved={() => {}}
+        onCancel={() => {}}
+        onDirtyChange={onDirtyChange}
+      />,
+    );
+
+    const checkbox = await screen.findByRole("checkbox", {
+      name: "店舗のお気に入り度にも反映",
+    });
+    await waitFor(() => expect(checkbox).toBeChecked());
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+
+    await userEvent.click(checkbox);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+
+    await userEvent.click(checkbox);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  });
 });

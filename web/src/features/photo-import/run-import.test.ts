@@ -294,7 +294,7 @@ describe("runImport", () => {
         { type: "meal_record_image_processing_busy" },
         { status: 503, headers: { "Retry-After": "0" } },
       );
-    // Each try is two requests (uploadMealRecordImage retries once itself): the third try gets through.
+    // With a single retry loop (busyRetries: 5), four busy responses succeed on the fifth try.
     for (let i = 0; i < 4; i++) {
       server.use(http.post(IMAGES, busy, { once: true }));
     }

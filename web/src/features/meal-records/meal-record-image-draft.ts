@@ -1,6 +1,5 @@
 import {
   MealRecordImage,
-  uploadTimeoutMs,
   useMealRecordImageMutations,
 } from "@/features/meal-records/api/use-meal-record-images.ts";
 import type { MealRecord } from "@/features/meal-records/api/use-meal-records.ts";
@@ -301,21 +300,20 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
         updateItem(item.key, () => item);
         break;
       }
-      const result =
+      const outcome =
         storedSince.length > 0
           ? undefined
-          : await uploadImage(mealRecordId, item.prepared, {
-              timeoutMs: uploadTimeoutMs(item.prepared.blob.size),
-            });
+          : await uploadImage(mealRecordId, item.prepared);
       // Aborted or cut off: the server may still have saved the image.
-      const unconfirmed = result?.ok === false && result.error.status === 0;
+      const unconfirmed =
+        outcome?.kind === "uncertain" || outcome?.kind === "aborted";
       // Unconfirmed, the last image the server has beyond the baseline is this
       // upload, and any before it an earlier unconfirmed try: all are listed as
       // saved, so neither a retry nor a reorder works from a short baseline.
-      const stored = !result
+      const stored = !outcome
         ? storedSince
-        : result.ok
-          ? [result.data]
+        : outcome.kind === "saved"
+          ? [outcome.image]
           : unconfirmed
             ? ((await unknownImages(mealRecord)) ?? [])
             : [];
@@ -338,14 +336,15 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
           ),
           baseline: [...state.baseline, ...stored],
         }));
-      } else if (result?.ok === false) {
+      } else if (outcome && outcome.kind !== "saved") {
         complete = false;
         updateItem(item.key, () => ({
           ...item,
           status: "ready",
-          error: unconfirmed
-            ? MEAL_RECORD_IMAGE_DRAFT_UPLOAD_UNCONFIRMED_MESSAGE
-            : mealRecordImageUploadErrorMessage(result.error),
+          error:
+            outcome.kind === "uncertain" || outcome.kind === "aborted"
+              ? MEAL_RECORD_IMAGE_DRAFT_UPLOAD_UNCONFIRMED_MESSAGE
+              : mealRecordImageUploadErrorMessage(outcome.error),
         }));
       }
       if (unconfirmed) {

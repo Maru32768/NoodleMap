@@ -1,11 +1,18 @@
 import { ShopEnrichmentModal } from "@/features/shop-enrichment/shop-enrichment-modal.tsx";
-import type { Shop, Tag } from "@/features/shops/api/use-shops.ts";
+import { Shop, Tag, useShops } from "@/features/shops/api/use-shops.ts";
 import { makeShop, makeTag } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { useEffect } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 const proposalLine = (
@@ -198,6 +205,79 @@ describe("ShopEnrichmentModal", () => {
     expect(
       screen.getByRole("button", { name: "選択した 1 件を本番へ反映" }),
     ).toBeEnabled();
+  });
+
+  it("removes an edited tabelog link from bulk approval", async () => {
+    const shop = makeShop({ name: "店" });
+    shops = [shop];
+    const user = await loadFile([
+      proposalLine(shop, "plain", {
+        field: "link",
+        proposedValue: {
+          type: "tabelog",
+          url: "https://tabelog.com/tokyo/A1319/A131905/13000000/",
+          label: null,
+        },
+      }),
+    ]);
+    await screen.findByRole("group", { name: "店" });
+
+    await user.click(screen.getByRole("button", { name: "修正する" }));
+    await user.click(screen.getByLabelText("リンク: 食べログを選択"));
+    expect(
+      screen.getByRole("radio", { name: "一括可 (0)" }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "表示中の一括可を選択" }),
+    );
+    expect(screen.getByLabelText("リンク: 食べログを選択")).not.toBeChecked();
+  });
+
+  it("keeps seenCurrent from selection time even if shops revalidate in the background", async () => {
+    let mutateShops: (() => Promise<unknown>) | undefined;
+    function BackgroundRefresh({
+      onMutate,
+    }: {
+      onMutate: (mutate: () => Promise<unknown>) => void;
+    }) {
+      const { mutate } = useShops();
+      useEffect(() => {
+        onMutate(mutate);
+      }, [mutate, onMutate]);
+      return null;
+    }
+    const shop = makeShop({ name: "店" });
+    shops = [shop];
+    const user = userEvent.setup();
+    renderWithProviders(
+      <>
+        <BackgroundRefresh
+          onMutate={(mutate) => {
+            mutateShops = mutate;
+          }}
+        />
+        <ShopEnrichmentModal open onClose={() => {}} />
+      </>,
+    );
+    const picker = await screen.findByLabelText("ファイルを選ぶ");
+    await waitFor(() => expect(picker).toBeEnabled());
+    await user.upload(picker, fileOf([proposalLine(shop, "a", {})]));
+    await user.click(await screen.findByLabelText("開店日を選択"));
+
+    shops = [makeShop({ ...shop, openedAt: "2019-01-01" })];
+    await act(async () => {
+      await mutateShops?.();
+    });
+    expect(await screen.findByText("2019-01-01")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "選択した 1 件を本番へ反映" }),
+    );
+    expect(
+      await screen.findByText(/確認中に本番の値が変わったので/),
+    ).toBeInTheDocument();
+    expect(puts).toEqual([]);
   });
 
   it("shows all three values for a conflict and keeps it out of bulk selection", async () => {

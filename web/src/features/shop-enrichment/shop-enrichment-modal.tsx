@@ -99,7 +99,12 @@ const NOTICE_LABELS: Record<NoticeKind, string> = {
 };
 
 type StateFilter = "open" | "bulk" | "review" | "conflict" | "applied";
-type Row = { readonly proposal: Proposal; readonly state: ProposalState };
+type Row = {
+  readonly original: Proposal;
+  readonly proposal: Proposal;
+  readonly edited: boolean;
+  readonly state: ProposalState;
+};
 type Filters = {
   readonly state: StateFilter;
   readonly field: ProposalField | "all";
@@ -121,12 +126,14 @@ const INITIAL_FILTERS: Filters = {
 const matchesState = (row: Row, filter: StateFilter) => {
   switch (filter) {
     case "open":
-      return row.state.kind !== "applied";
+      // Keep an edited row mounted even if its typed value temporarily equals production.
+      return row.edited || row.state.kind !== "applied";
     case "bulk":
-      return canBulkApprove(row.proposal, row.state);
+      return canBulkApprove(row.proposal, row.state, { edited: row.edited });
     case "review":
       return (
-        row.state.kind === "ready" && !canBulkApprove(row.proposal, row.state)
+        row.state.kind === "ready" &&
+        !canBulkApprove(row.proposal, row.state, { edited: row.edited })
       );
     case "conflict":
       return row.state.kind === "conflict";
@@ -185,7 +192,9 @@ export function ShopEnrichmentModal({
   const { tags, mutate: mutateTags } = useTags();
   const [file, setFile] = useState<EnrichmentFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [selected, setSelected] = useState<
+    ReadonlyMap<string, ReturnType<typeof currentValueOf>>
+  >(new Map());
   const [edits, setEdits] = useState<Readonly<Record<string, Proposal>>>({});
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [run, setRun] = useState<RunState>({ kind: "idle" });
@@ -216,11 +225,17 @@ export function ShopEnrichmentModal({
   );
   const rows = useMemo<readonly Row[]>(
     () =>
-      (file?.proposals ?? []).map((proposal) => ({
-        proposal,
-        state: stateOf(proposal, shopsById.get(proposal.shopId), tags ?? []),
-      })),
-    [file, shopsById, tags],
+      (file?.proposals ?? []).map((original) => {
+        const edited = Object.prototype.hasOwnProperty.call(edits, original.id);
+        const proposal = edited ? edits[original.id] : original;
+        return {
+          original,
+          proposal,
+          edited,
+          state: stateOf(proposal, shopsById.get(original.shopId), tags ?? []),
+        };
+      }),
+    [file, edits, shopsById, tags],
   );
   const visible = rows.filter((row) => matchesFilters(row, filters));
   const rowsByShop = groupBy(visible, (row) => row.proposal.shopId);
@@ -239,12 +254,11 @@ export function ShopEnrichmentModal({
     ]),
   ];
   const chosen = rows.filter(
-    (row) => selectable(row) && selected.has(row.proposal.id),
+    (row) => (selectable(row) || row.edited) && selected.has(row.proposal.id),
   );
-  const invalidEdit = chosen.some((row) => {
-    const edit = edits[row.proposal.id];
-    return edit !== undefined && editProblem(edit) !== null;
-  });
+  const invalidEdit = chosen.some(
+    (row) => row.edited && editProblem(row.proposal) !== null,
+  );
 
   const count = (filter: StateFilter) =>
     rows.filter((row) => matchesState(row, filter)).length;
@@ -279,7 +293,7 @@ export function ShopEnrichmentModal({
       await refresh();
       setFileError(null);
       setFile(parsed.data);
-      setSelected(new Set());
+      setSelected(new Map());
       setEdits({});
       setFilters(INITIAL_FILTERS);
       setRun({ kind: "idle" });
@@ -290,9 +304,13 @@ export function ShopEnrichmentModal({
 
   const toggle = (id: string, on: boolean) =>
     setSelected((current) => {
-      const next = new Set(current);
+      const next = new Map(current);
       if (on) {
-        next.add(id);
+        if (!next.has(id)) {
+          const row = rows.find((r) => r.proposal.id === id);
+          const shop = row && shopsById.get(row.proposal.shopId);
+          next.set(id, row && shop ? currentValueOf(row.proposal, shop) : null);
+        }
       } else {
         next.delete(id);
       }
@@ -300,26 +318,30 @@ export function ShopEnrichmentModal({
     });
 
   const selectBulk = () =>
-    setSelected(
-      (current) =>
-        new Set([
-          ...current,
-          ...visible
-            .filter((row) => canBulkApprove(row.proposal, row.state))
-            .map((row) => row.proposal.id),
-        ]),
-    );
+    setSelected((current) => {
+      const next = new Map(current);
+      for (const row of visible) {
+        if (
+          canBulkApprove(row.proposal, row.state, { edited: row.edited }) &&
+          !next.has(row.proposal.id)
+        ) {
+          const shop = shopsById.get(row.proposal.shopId);
+          next.set(
+            row.proposal.id,
+            shop ? currentValueOf(row.proposal, shop) : null,
+          );
+        }
+      }
+      return next;
+    });
 
   const apply = async () => {
     const controller = new AbortController();
     abort.current = controller;
     const outcome = await applyProposals(
       chosen.map((row) => ({
-        proposal: edits[row.proposal.id] ?? row.proposal,
-        seenCurrent: currentValueOf(
-          row.proposal,
-          shopsById.get(row.proposal.shopId)!,
-        ),
+        proposal: row.proposal,
+        seenCurrent: selected.get(row.proposal.id) ?? null,
       })),
       {
         signal: controller.signal,
@@ -328,7 +350,7 @@ export function ShopEnrichmentModal({
     );
     setRun({ kind: "done", outcome });
     // A choice answers what was on screen. A refused row may now read differently, so it must be chosen again.
-    setSelected(new Set());
+    setSelected(new Map());
     await refresh();
   };
 
@@ -509,7 +531,7 @@ export function ShopEnrichmentModal({
                       <Button
                         {...outlineButton}
                         disabled={selected.size === 0}
-                        onClick={() => setSelected(new Set())}
+                        onClick={() => setSelected(new Map())}
                       >
                         選択を解除
                       </Button>
@@ -762,7 +784,7 @@ function ProposalRow({
       borderTop="1px solid"
       borderTopColor="nm.lineFaint"
     >
-      {selectable(row) ? (
+      {selectable(row) || editing ? (
         <Checkbox
           size="sm"
           checked={checked}
@@ -820,7 +842,7 @@ function ProposalRow({
             <EvidenceItem key={i} evidence={item} />
           ))}
         </Box>
-        {selectable(row) && proposal.field !== "tag" && !readOnly && (
+        {(selectable(row) || editing) && proposal.field !== "tag" && !readOnly && (
           <Box>
             <Button
               variant="plain"
@@ -830,7 +852,7 @@ function ProposalRow({
               fontSize="12px"
               textDecoration="underline"
               color="nm.inkMuted"
-              onClick={() => onEdit(editing ? undefined : proposal)}
+              onClick={() => onEdit(editing ? undefined : row.original)}
             >
               {editing ? "修正をやめる" : "修正する"}
             </Button>

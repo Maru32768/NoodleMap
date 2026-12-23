@@ -142,12 +142,28 @@ export function stateOf(
  * Only an untroubled proposal that fills or adds may be approved without reading it. The validator
  * clears only a Tabelog link, and the file comes from outside, so that rule is checked again here.
  */
-export const canBulkApprove = (proposal: Proposal, state: ProposalState) =>
-  state.kind === "ready" &&
-  proposal.reviewReasons.length === 0 &&
-  proposal.field === "link" &&
-  proposal.proposedValue.type === "tabelog" &&
-  new URL(proposal.proposedValue.url.trim()).hostname === "tabelog.com";
+export const canBulkApprove = (
+  proposal: Proposal,
+  state: ProposalState,
+  options?: { edited?: boolean },
+) => {
+  if (
+    options?.edited ||
+    state.kind !== "ready" ||
+    proposal.reviewReasons.length > 0 ||
+    proposal.field !== "link" ||
+    proposal.proposedValue.type !== "tabelog"
+  ) {
+    return false;
+  }
+  try {
+    return (
+      new URL(proposal.proposedValue.url.trim()).hostname === "tabelog.com"
+    );
+  } catch {
+    return false;
+  }
+};
 
 /** What is wrong with an edited value, or null. Edits come from a person, the file's values were parsed. */
 export function editProblem(proposal: Proposal): string | null {
