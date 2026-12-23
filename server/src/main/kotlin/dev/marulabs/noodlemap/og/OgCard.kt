@@ -132,17 +132,18 @@ internal fun lifecycleChips(
 private fun nameChar(except: String = "") = """[^\s\d０-９、,，〒\-－‐−$except]"""
 
 // Tried in order after the prefecture:
-//  1. 郡 + 町村 (余市郡余市町, 中新川郡上市町, 芳賀郡市貝町); the town may hold 市 only first or last before
-//     its 町/村, so a city such as 大和郡山市 is not read as a 郡;
-//  2. a city up to its first 市 (東村山市, 十日町市), never across a 区 (新宿区市谷), plus a designated city's ward;
-//     cities whose name already contains 市 are listed;
-//  3. a ward with no city before it (東京23区);
-//  4. a town or village written without its 郡.
-// shortcut: a town/village name containing 町 or 村 before its end (大町町) is cut short when the address omits its 郡.
+//  1. known cities whose name contains 市 or 郡 before a 町/村 (四日市市, 廿日市市, 野々市市, 蒲郡市, 小郡市, 大和郡山市);
+//  2. 郡 + 町村 (余市郡余市町, 中新川郡上市町, 芳賀郡市貝町);
+//  3. a city up to its first 市 (東村山市, 十日町市), never across a 区 (新宿区市谷), plus a designated city's ward;
+//  4. a ward with no city before it (東京23区);
+//  5. a town or village written without its 郡.
+// shortcut: regex-based extraction cuts a town/village whose name contains 町 or 村 before its end (e.g. 大町町)
+// when the address omits its 郡; replace with a municipality table if a registered shop triggers mis-extraction.
 private val AREA = Regex(
     "(東京都|北海道|(?:京都|大阪)府|${nameChar()}{2,3}県)(" +
-        "${nameChar("郡区")}+?郡(?:市${nameChar("市郡")}*?|${nameChar("市郡")}+?)市?[町村]" +
-        "|(?:四日市|廿日市|野々市|${nameChar("区")}+?)市(?:${nameChar("市")}{1,4}区)?" +
+        "(?:四日市|廿日市|野々市|蒲郡|小郡|大和郡山)市" +
+        "|${nameChar("郡区")}+?郡(?:市${nameChar("市郡")}*?|${nameChar("市郡")}+?)市?[町村]" +
+        "|${nameChar("区")}+?市(?:${nameChar("市")}{1,4}区)?" +
         "|${nameChar()}+?区" +
         "|${nameChar()}+?[町村])",
 )

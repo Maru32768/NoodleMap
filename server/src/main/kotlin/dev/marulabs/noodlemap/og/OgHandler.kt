@@ -4,7 +4,7 @@ import dev.marulabs.noodlemap.common.BitmapWorkGate
 import dev.marulabs.noodlemap.common.JST
 import dev.marulabs.noodlemap.common.retrySoon
 import dev.marulabs.noodlemap.errors.DomainException
-import dev.marulabs.noodlemap.shops.ShopHandler
+import dev.marulabs.noodlemap.shops.ShopCatalog
 import dev.marulabs.noodlemap.mealrecords.MealRecordImageStore
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -65,7 +65,7 @@ private const val MAX_COVER_FAILURES = 64
 
 /** A shop's OGP tags, which the edge Worker (`edge/og-worker.js`) puts into `/search?shop=`, and the image they point at. Public, no auth. */
 class OgHandler(
-    private val shops: ShopHandler,
+    private val shops: ShopCatalog,
     private val publicBaseUrl: String,
     /** Null renders the image on every request (local dev, tests). */
     private val store: R2OgImageStore?,
@@ -197,7 +197,7 @@ class OgHandler(
     private fun preview(call: ApplicationCall): OgPreview {
         val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             ?: throw DomainException.NotFound()
-        val record = shops.findShop(id) ?: throw DomainException.NotFound()
+        val record = shops.find(id) ?: throw DomainException.NotFound()
         return OgPreview(record, publicBaseUrl, LocalDate.now(JST))
     }
 }

@@ -17,6 +17,7 @@ import dev.marulabs.noodlemap.geocode.GeocodeHandler
 import dev.marulabs.noodlemap.og.OgHandler
 import dev.marulabs.noodlemap.og.R2OgImageStore
 import dev.marulabs.noodlemap.places.PlacesHandler
+import dev.marulabs.noodlemap.shops.ShopCatalog
 import dev.marulabs.noodlemap.shops.ShopHandler
 import dev.marulabs.noodlemap.mealrecords.LocalMealRecordImageStore
 import dev.marulabs.noodlemap.mealrecords.MealRecordImageHandler
@@ -131,7 +132,8 @@ fun testApp(
         application {
             val images = mealRecordImageStore ?: t.localMealRecordImages
             val bitmapWork = BitmapWorkGate(maxPendingBitmapWork)
-            val shopHandler = ShopHandler(t.db, t.sessions, images)
+            val shopCatalog = ShopCatalog(t.db, images)
+            val shopHandler = ShopHandler(t.db, t.sessions, shopCatalog)
             val backups = dev.marulabs.noodlemap.backup.BackupService(t.dataSource, t.config.backup)
             monitor.subscribe(io.ktor.server.application.ApplicationStopped) { backups.close() }
             installApp(
@@ -141,7 +143,7 @@ fun testApp(
                 MealRecordImageHandler(t.db, t.sessions, images, bitmapWork, t.config.publicBaseUrl),
                 PlacesHandler(t.sessions, placesApiKey, placesBaseUrl, placesHttp),
                 GeocodeHandler(t.sessions, geocodeBaseUrl, placesHttp),
-                OgHandler(shopHandler, t.config.publicBaseUrl, ogStore, images, bitmapWork, ogCoverFailureTtl),
+                OgHandler(shopCatalog, t.config.publicBaseUrl, ogStore, images, bitmapWork, ogCoverFailureTtl),
                 dev.marulabs.noodlemap.backup.BackupHandler(t.sessions, backups),
                 maxPendingJsonBodies,
                 jsonReceiveTimeoutMillis,

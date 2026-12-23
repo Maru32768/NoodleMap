@@ -34,3 +34,9 @@ WHERE id = :id;
 
 deleteTag:
 DELETE FROM tags WHERE id = ?;
+
+deleteAllTags:
+DELETE FROM tags;
+
+deleteTagsNotIn:
+DELETE FROM tags WHERE id NOT IN ?;

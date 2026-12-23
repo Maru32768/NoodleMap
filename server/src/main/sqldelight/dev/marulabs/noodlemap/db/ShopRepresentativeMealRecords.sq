@@ -7,6 +7,9 @@ CREATE TABLE shop_representative_meal_records (
 findAllRepresentativeMealRecords:
 SELECT * FROM shop_representative_meal_records;
 
+findRepresentativeMealRecordByShopId:
+SELECT meal_record_id FROM shop_representative_meal_records WHERE shop_id = ?;
+
 deleteRepresentativeMealRecord:
 DELETE FROM shop_representative_meal_records WHERE shop_id = ?;
 

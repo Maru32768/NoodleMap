@@ -1,6 +1,5 @@
 package dev.marulabs.noodlemap.mealrecords
 
-import dev.marulabs.noodlemap.db.FindAllMealRecordCovers
 import dev.marulabs.noodlemap.db.NoodleMapDb
 import java.util.UUID
 
@@ -18,14 +17,33 @@ internal fun <T> latestFirst(eatenOn: (T) -> String?, createdAt: (T) -> String, 
 fun mealRecordCountsByShop(db: NoodleMapDb): Map<UUID, Int> =
     db.mealRecordsQueries.countMealRecordsByShop().executeAsList().associate { it.shop_id to it.meal_record_count.toInt() }
 
-private val COVER_ORDER = latestFirst<FindAllMealRecordCovers>({ it.eaten_on }, { it.created_at }, { it.meal_record_id })
+fun mealRecordCountForShop(db: NoodleMapDb, shopId: UUID): Int =
+    db.mealRecordsQueries.countMealRecordsForShop(shopId).executeAsOne().toInt()
+
+private class CoverRow(val mealRecordId: UUID, val eatenOn: String?, val createdAt: String, val storageKey: String)
+
+private val COVER_ORDER = latestFirst<CoverRow>({ it.eatenOn }, { it.createdAt }, { it.mealRecordId })
+
+private fun selectCoverKey(covers: List<CoverRow>, representative: UUID?): String? =
+    if (covers.isEmpty()) {
+        null
+    } else {
+        (covers.find { it.mealRecordId == representative } ?: covers.minWith(COVER_ORDER)).storageKey
+    }
 
 /**
  * The selected record's first image, falling back to the latest record with images.
  */
-fun coverPhotoKeysByShop(db: NoodleMapDb, representatives: Map<UUID, UUID>): Map<UUID, String> {
-    return db.mealRecordImagesQueries.findAllMealRecordCovers().executeAsList().groupBy { it.shop_id }
-        .mapValues { (shopId, covers) ->
-            (covers.find { it.meal_record_id == representatives[shopId] } ?: covers.minWith(COVER_ORDER)).storage_key
-        }
+fun coverPhotoKeysByShop(db: NoodleMapDb, representatives: Map<UUID, UUID>): Map<UUID, String> =
+    db.mealRecordImagesQueries.findAllMealRecordCovers().executeAsList()
+        .groupBy(
+            keySelector = { it.shop_id },
+            valueTransform = { CoverRow(it.meal_record_id, it.eaten_on, it.created_at, it.storage_key) },
+        )
+        .mapValues { (shopId, covers) -> selectCoverKey(covers, representatives[shopId])!! }
+
+fun coverPhotoKeyForShop(db: NoodleMapDb, shopId: UUID, representative: UUID?): String? {
+    val covers = db.mealRecordImagesQueries.findMealRecordCoversByShopId(shopId).executeAsList()
+        .map { CoverRow(it.meal_record_id, it.eaten_on, it.created_at, it.storage_key) }
+    return selectCoverKey(covers, representative)
 }

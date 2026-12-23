@@ -49,6 +49,9 @@ SELECT * FROM meal_records;
 countMealRecordsByShop:
 SELECT shop_id, COUNT(*) AS meal_record_count FROM meal_record_shops GROUP BY shop_id;
 
+countMealRecordsForShop:
+SELECT COUNT(*) FROM meal_record_shops WHERE shop_id = ?;
+
 mealRecordExists:
 SELECT EXISTS (SELECT 1 FROM meal_records WHERE id = ?);
 

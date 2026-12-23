@@ -42,6 +42,26 @@ SELECT r.id,
        r.public_note
 FROM shops r;
 
+findShopById:
+SELECT r.id,
+       r.name,
+       r.name_kana,
+       r.lat,
+       r.lng,
+       r.address,
+       r.opened_at,
+       r.closed_at,
+       r.google_place_id,
+       r.category,
+       r.wish_level,
+       r.rate,
+       r.temporary_closure_starts_on,
+       r.temporary_closure_reopens_on,
+       r.business_hours,
+       r.public_note
+FROM shops r
+WHERE r.id = ?;
+
 insertShop:
 INSERT INTO shops (id, name, name_kana, lat, lng, address, opened_at, closed_at, google_place_id, category, wish_level, public_note)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);

@@ -51,6 +51,7 @@ import dev.marulabs.noodlemap.og.OgHandler
 import dev.marulabs.noodlemap.og.R2OgImageStore
 import dev.marulabs.noodlemap.og.ogRoutes
 import dev.marulabs.noodlemap.places.PlacesHandler
+import dev.marulabs.noodlemap.shops.ShopCatalog
 import dev.marulabs.noodlemap.shops.ShopHandler
 import dev.marulabs.noodlemap.mealrecords.MealRecordImageHandler
 import dev.marulabs.noodlemap.mealrecords.MealRecordHandler
@@ -80,14 +81,15 @@ fun Application.module(config: Config) {
     val bitmapWork = BitmapWorkGate(maxPending = 3)
     val mealRecordImageStore = mealRecordImageStoreFor(config)
     monitor.subscribe(ApplicationStopped) { mealRecordImageStore.close() }
-    val shopHandler = ShopHandler(db, sessions, mealRecordImageStore)
+    val shopCatalog = ShopCatalog(db, mealRecordImageStore)
+    val shopHandler = ShopHandler(db, sessions, shopCatalog)
     val mealRecordHandler = MealRecordHandler(db, sessions, mealRecordImageStore)
     val mealRecordImageHandler = MealRecordImageHandler(db, sessions, mealRecordImageStore, bitmapWork, config.publicBaseUrl)
     val placesHandler = PlacesHandler(sessions, config.googlePlacesApiKey)
     val geocodeHandler = GeocodeHandler(sessions)
     val ogStore = config.ogR2?.let(::R2OgImageStore)
     ogStore?.let { store -> monitor.subscribe(ApplicationStopped) { store.close() } }
-    val ogHandler = OgHandler(shopHandler, config.publicBaseUrl, ogStore, mealRecordImageStore, bitmapWork)
+    val ogHandler = OgHandler(shopCatalog, config.publicBaseUrl, ogStore, mealRecordImageStore, bitmapWork)
 
     val backups = BackupService(dataSource, config.backup)
     monitor.subscribe(ApplicationStopped) { backups.close() }
