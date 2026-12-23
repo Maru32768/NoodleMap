@@ -168,7 +168,7 @@ export function normalizeBusinessHours(raw) {
     byDay.set(
       row.day,
       closedWeeks.length > 0
-        ? { day: row.day, periods, closedWeeks: [...new Set(closedWeeks)].sort((a, b) => a - b) }
+        ? { day: row.day, periods, closedWeeks: [...closedWeeks].sort((a, b) => a - b) }
         : { day: row.day, periods },
     );
   }

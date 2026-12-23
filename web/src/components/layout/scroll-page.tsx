@@ -1,11 +1,5 @@
 import { Box, type BoxProps } from "@chakra-ui/react";
-import { createContext, type ReactNode, useContext, useState } from "react";
-
-const ScrollParentContext = createContext<HTMLElement | null>(null);
-
-export function useScrollParent(): HTMLElement | null {
-  return useContext(ScrollParentContext);
-}
+import { type ReactNode, useState } from "react";
 
 const OUTER_PADDING = {
   narrow: {
@@ -49,11 +43,9 @@ export function ScrollPage({
       bg="nm.bg"
       {...OUTER_PADDING[size]}
     >
-      <ScrollParentContext.Provider value={scrollParent}>
-        <Box mx="auto" {...INNER_STYLE[size]} {...contentProps}>
-          {typeof children === "function" ? children(scrollParent) : children}
-        </Box>
-      </ScrollParentContext.Provider>
+      <Box mx="auto" {...INNER_STYLE[size]} {...contentProps}>
+        {typeof children === "function" ? children(scrollParent) : children}
+      </Box>
     </Box>
   );
 }
