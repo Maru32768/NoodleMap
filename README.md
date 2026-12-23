@@ -96,16 +96,18 @@ Gradle `run` supplies the template path by default; set `DB_SEED_PATH` to an emp
 string to start a new empty local database instead. Packaged servers and E2E tests
 do not seed unless explicitly configured.
 
-### Required environment variables for local development
+### Environment variables for local development
 
-The backend now authenticates exclusively via Google Sign-In, so the following variables must be set in `.env` / `web/.env` before `./gradlew run` or `docker compose up` will work:
+Required for the backend to boot (Gradle `run` and Docker Compose supply default `DB_PATH` values):
 
+- `SERVER_PORT` (server) — HTTP listen port (e.g., `8888`).
+- `DB_PATH` (server) — path to the SQLite database file.
 - `GOOGLE_OAUTH_CLIENT_ID` (server) — OAuth 2.0 Client ID from Google Cloud Console.
-- `VITE_GOOGLE_OAUTH_CLIENT_ID` (frontend) — same value as above; the Sign-In button does not render without it.
-- `ADMIN_EMAIL` (server) — Google account email that should receive admin rights. Without it, **no user can access `/admin`**. The first Google login from this address provisions the admin account.
 
-Optional:
+Optional for boot (needed for specific features):
 
+- `ADMIN_EMAIL` (server) — Google account email that should receive admin rights. Without it, the server logs a warning and boots, but **no user can access `/admin`**. The first Google login from this address provisions the admin account.
+- `VITE_GOOGLE_OAUTH_CLIENT_ID` (frontend) — same value as `GOOGLE_OAUTH_CLIENT_ID`; the Sign-In button does not render without it.
 - `GOOGLE_PLACES_API_KEY` (server) — Places API (New) key for the admin add form's Google Place search. Without it, the search shows a fallback and shop details are entered by hand.
 
 ## API Contract Flow
@@ -159,7 +161,7 @@ Render service configuration is defined in `render.yaml`. Render deploys a commi
 - Public domains: `noodle-map.marulab.jp` and `noodle-map.marulabs.dev`.
 - API traffic from the frontend is rewritten to the Render backend.
 
-Secrets such as `GOOGLE_OAUTH_CLIENT_ID`, `ADMIN_EMAIL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `GOOGLE_PLACES_API_KEY`, and `VITE_GOOGLE_OAUTH_CLIENT_ID` are configured outside the repository.
+Secrets such as `GOOGLE_OAUTH_CLIENT_ID`, `ADMIN_EMAIL`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `GOOGLE_PLACES_API_KEY`, and `VITE_GOOGLE_OAUTH_CLIENT_ID` are configured outside the repository.
 
 ## Editing Notes
 

@@ -2,37 +2,7 @@
 
 ## Structure
 
-`web/` is a React + TypeScript frontend built with Vite.
-
-- Source lives in `src/`.
-- Pages live in `src/pages`.
-- Feature modules live in `src/features`.
-- Shared UI lives in `src/components`.
-- Generated API types live in `src/generated/api.ts`.
-- Global styling lives in `src/noodle-map.css`.
-
-Keep feature-specific code under `src/features/<domain>/`. Use PascalCase for React components, camelCase for functions and variables, and kebab-case for route or CSS-oriented filenames where already established.
-
-## Commands
-
-Run these from `web/`:
-
-- `npm run dev`: start the HTTPS Vite dev server.
-- `npm run dev:http`: start the HTTP Vite dev server.
-- `npm run build`: run TypeScript checks and the production build. It does not lint or check for mojibake.
-- `npm run check`: run mojibake checks, React Compiler audit, lint, and TypeScript checks.
-- `npm run lint`: run ESLint.
-- `npm run format`: format with Prettier.
-- `npm run check:mojibake`: check Japanese text for mojibake.
-- `npm run check:compiler`: audit React Compiler skipped functions and pruned reactive scopes.
-- `npm test`: run unit and component tests with Vitest (jsdom).
-- `npm run test:watch`: run Vitest in watch mode.
-- `npm run test:coverage`: run unit tests with V8 coverage (report in `coverage/`).
-- `npm run test:storybook`: render every story in headless Chromium and run its `play` function (needs `npx playwright install chromium` once).
-- `npm run storybook`: start Storybook on port 6006.
-- `npm run build-storybook`: build static Storybook into `storybook-static/`.
-
-Node.js is pinned in the root `.mise.toml`. Run `mise install` and use the mise-activated `node`/`npm`.
+Global styling lives in `src/index.css`. Keep feature-specific code under `src/features/<domain>/`. Use PascalCase for React components, camelCase for functions and variables, and kebab-case for route or CSS-oriented filenames where already established.
 
 ## Tests and Stories
 
@@ -48,11 +18,9 @@ API-facing types must come from `src/generated/api.ts`; do not hand-write copies
 
 Use `openapi-fetch` through `src/utils/request.ts`:
 
-- Use `apiClient.GET`, `apiClient.POST`, and `apiClient.PUT` with generated OpenAPI paths.
-- Pass request bodies as typed objects, not `JSON.stringify`.
-- Pass path parameters through `params.path`.
-- Convert failed responses with `throwApiError`.
-- Convert network failures with `withApiError`.
+- Use `apiClient.GET`, `apiClient.POST`, `apiClient.PUT`, and `apiClient.DELETE` with generated OpenAPI paths.
+- Pass request bodies as typed objects, not `JSON.stringify`, and path parameters through `params.path`.
+- Convert failed responses with `throwApiError` and network failures with `withApiError`.
 
 Do not reintroduce generic hand-written helpers such as `get<T>("/api/...")`; they lose the endpoint-to-operation type relationship.
 
@@ -80,11 +48,9 @@ Japanese UI copy must stay UTF-8. Before finishing frontend text changes, run `n
 
 ## Verification
 
-Before finishing frontend changes, run from `web/`:
+Node.js 24 is pinned in the root `.mise.toml`; see `web/package.json` for all scripts. Before finishing frontend changes, run from `web/`:
 
 - `npm run check`
 - `npm run build`
-
-`.githooks/pre-push` runs `npm run check` before each push, but only once `git config core.hooksPath .githooks` is set, and work that is never pushed skips it.
 
 For API type changes, run `npm run api:generate` from the repository root first.

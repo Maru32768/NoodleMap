@@ -1,7 +1,7 @@
 # End-to-end tests
 
 Playwright tests that drive the real stack: the Kotlin backend (`server`) and a
-production build of the frontend (`web`). Nothing in the app's API is mocked.
+production build of the frontend (`web`). The app's own API is not mocked (external third-party service endpoints such as geocode/Places are stubbed in tests that exercise them; see External services below).
 
 ## Running
 
@@ -28,10 +28,11 @@ E2E_BACKEND_PORT=28888 E2E_WEB_PORT=24180 mise exec -- npm test
 $env:E2E_BACKEND_PORT=28888; $env:E2E_WEB_PORT=24180; mise exec -- npm test
 ```
 
-The ports must be different integers from 1 to 65535. Everything a run writes
+The ports must be different integers from 1 to 65535. Runtime artifacts a run writes
 (database, mealRecord images, web and server builds, storage state, test results)
-lives under `.data/<backend port>-<web port>/`, so runs on different ports don't
-wipe each other; two runs on the same ports would.
+live under `.data/<backend port>-<web port>/`, so runs on different ports don't
+wipe each other; two runs on the same ports would. Playwright's HTML report writes
+to `e2e/playwright-report`.
 
 The suite never reuses a server that is already running, because tests write
 shops, tags and sessions.

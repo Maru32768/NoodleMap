@@ -4,15 +4,7 @@
 
 `typespec/main.tsp` is the source of truth for HTTP API shapes.
 
-When changing routes, request payloads, response payloads, error bodies, or status codes, update TypeSpec first and run `npm run api:generate` from the repository root.
-
-Generated files are:
-
-- `api/openapi.yaml`
-- `web/src/generated/api.ts`
-- `server/src/generated/kotlin/**`
-
-Do not edit generated files by hand.
+When changing routes, request payloads, response payloads, error bodies, or status codes, update TypeSpec first and run `npm run api:generate` from the repository root. Use `npm run api:check` when only verifying TypeSpec and generated API freshness. Do not edit generated files by hand.
 
 ## Error Type Design
 
@@ -34,10 +26,3 @@ This lets the frontend distinguish field-level errors from toast/snackbar errors
 - Field union values match JSON field names exactly.
 - Request and response models use PascalCase.
 - Reusable generic response wrappers are acceptable, but keep operation responses narrow enough for generated clients to be useful.
-
-## Verification
-
-Run from the repository root:
-
-- `npm run api:generate` after changing API shapes.
-- `npm run api:check` when only verifying TypeSpec and generated frontend API types.

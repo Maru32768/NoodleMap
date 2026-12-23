@@ -54,7 +54,7 @@ Generate and upload the basemap:
 ```bash
 cd ../web
 npm run basemap:extract
-npm run basemap:upload:r2
+npm run basemap:upload
 ```
 
 Then set the frontend environment variable:

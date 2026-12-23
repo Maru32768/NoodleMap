@@ -24,19 +24,21 @@ sqlite3 /work/db-data/noodle_map.db
 .tables
 
 -- テーブル定義確認
-.schema restaurants
+.schema shops
 
 -- データ確認
-SELECT * FROM restaurants LIMIT 10;
+SELECT * FROM shops LIMIT 10;
 
 -- データ修正例
-UPDATE restaurants SET closed = 1 WHERE id = 'xxx-xxx-xxx';
+UPDATE shops SET closed_at = '2026-12-31' WHERE id = 'xxx-xxx-xxx';
 
 -- 終了
 .quit
 ```
 
-> **注意**: WALモードのため、サーバーが稼働中でも安全に操作できます。ただし変更は即座に反映されるので慎重に。
+> **注意**: `server/Dockerfile`はJREベースで`sqlite3`や`aws`を事前導入していないため、実行環境にツールがあることを先に確認してください。無い場合はバックアップを取得して別環境で参照･復旧してください。
+>
+> **注意**: WALモードのため読み取りは稼働中でも行えますが、直接の書き込みはアプリと競合しアプリ側の検証も通りません。更新前にバックアップを取り、可能な限り管理画面やAPI経由で修正してください。
 
 ---
 
@@ -48,7 +50,7 @@ DB バックアップは非公開の Cloudflare R2 バケットへ保存しま�
 共通の3項目はすべて設定するか、すべて未設定にします。R2 を使う機能が1つでもあれば共通設定が必要です。
 `BACKUP_R2_PREFIX` は任意です（Render の既定値は `db-backup`）。公開ドメインは不要です。
 `BACKUP_R2_BUCKET` が未設定の場合はローカルの `BACKUP_PATH`（既定値は `DB_PATH.bak`）だけに保存します。
-アプリ用トークンはバックアップ・OGP・訪問画像の3バケットへの Object Read & Write に限定し、
+アプリ用トークンはバックアップ･OGP･食べた記録画像の3バケットへのObject Read & Writeに限定し、
 Terraform state バケットは含めません。Terraform 用の `AWS_*` 認証情報とは分けてください。
 旧 `BACKUP_R2_ENDPOINT`、`BACKUP_R2_ACCESS_KEY_ID`、`BACKUP_R2_SECRET_ACCESS_KEY` は削除してください。
 旧 `S3_BUCKET`、`S3_PREFIX`、`AWS_REGION`、AWS 認証情報はバックアップには使用しません。
@@ -84,30 +86,30 @@ aws --endpoint-url "$R2_ENDPOINT" --region auto \
 
 Renderダッシュボード → `noodle-map-backend` → **Suspend Service**
 
-> Shell はサービスが起動中にしか使えないため、**停止前に** Shell を開いておくこと。
+> Render Shellはサービス起動中にしか使えず、停止すると切断されることがあります。作業前に接続手段を確認し、可能であれば本番DBに触れる前に別コピーで復元と整合性確認を試してください。`sqlite3`と`aws`がコンテナに無い場合は、それらを備えた別環境または永続ディスクを扱える手段で実行してください。
 
-### 3. Shell でR2から復元
+### 3. ShellでR2から復元
 
 ```sh
-# 停止前に開いておいたShellで実行
+# 停止前に現在のDBとWALサイドカー(-wal/-shm)をまとめて退避
+cp /work/db-data/noodle_map.db* /work/db-data/backup-before-restore/
 
-# 現在のDBをバックアップ（念のため）
-cp /work/db-data/noodle_map.db /work/db-data/noodle_map.db.broken
-
-# R2から復元したいバックアップをダウンロード（KEY は一覧に出た実際のオブジェクトキー）
+# R2から復元したいバックアップをダウンロード(KEYは一覧に出た実際のオブジェクトキー)
 AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
 AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
 aws --endpoint-url "$R2_ENDPOINT" --region auto \
   s3 cp "s3://$BACKUP_R2_BUCKET/KEY" /work/db-data/noodle_map.db.gz
 
-# 解凍して上書き
-gunzip -c /work/db-data/noodle_map.db.gz > /work/db-data/noodle_map.db
+# 別ファイルへ解凍し、既存DBを置き換える前に整合性を確認
+gunzip -c /work/db-data/noodle_map.db.gz > /work/db-data/noodle_map.db.restored
+sqlite3 /work/db-data/noodle_map.db.restored "PRAGMA integrity_check;"
 
-# 整合性確認
-sqlite3 /work/db-data/noodle_map.db "PRAGMA integrity_check;"
+# integrity_checkがokであることを確認した後、古いWALサイドカーを消して原子的に置換
+rm -f /work/db-data/noodle_map.db-wal /work/db-data/noodle_map.db-shm
+mv /work/db-data/noodle_map.db.restored /work/db-data/noodle_map.db
 ```
 
-`integrity_check` が `ok` を返せばリストア成功。
+`integrity_check`が`ok`を返したことを確認してから`mv`で差し替えます。
 
 ### 4. サービスを再開
 
