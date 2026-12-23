@@ -19,7 +19,7 @@ import type {
 import { useSearchState } from "@/features/search/use-search-state.ts";
 import { useShopSelection } from "@/features/search/use-shop-selection.ts";
 import { filterShops, sortShops } from "@/features/search/utils.ts";
-import { useShops } from "@/features/shops/api/use-shops.ts";
+import { useShops, useTags } from "@/features/shops/api/use-shops.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
@@ -305,6 +305,8 @@ function formatMapCoordinate(n: number) {
 /** `active` is false while the page stays mounted, hidden, behind another page. */
 export default function SearchPage({ active = true }: { active?: boolean }) {
   const isPc = useIsPc();
+  const { shops } = useShops();
+  const { tags } = useTags();
   const {
     filters,
     handleFilterChange,
@@ -313,7 +315,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     initialMapView,
     mapView,
     query,
-  } = useSearchState();
+  } = useSearchState(tags);
 
   const deferredQuery = useDeferredValue(query);
   const deferredFilters = useDeferredValue(filters);
@@ -344,8 +346,6 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     },
     [handleMapViewChange],
   );
-
-  const { shops } = useShops();
 
   // 今営業中 follows the clock: the current minute, read on every render, while it is chosen.
   const followsClock = deferredFilters.openAt === "now";

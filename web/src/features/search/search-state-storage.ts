@@ -1,6 +1,7 @@
 import { SearchFilters } from "@/features/search/utils.ts";
 import {
   DEFAULT_SYSTEM_TAG_SELECTION,
+  isSystemTagSlug,
   WISH_LEVELS,
   WishLevel,
 } from "@/features/shops/status.ts";
@@ -176,6 +177,15 @@ function removeSavedSearchState() {
   } catch {
     // Storage can be unavailable in restricted browsing modes.
   }
+}
+
+export function pruneDeletedTagIds(
+  tagIds: readonly string[],
+  validTags: readonly { id: string }[],
+): string[] {
+  const validIds = new Set(validTags.map((tag) => tag.id));
+  const kept = tagIds.filter((id) => isSystemTagSlug(id) || validIds.has(id));
+  return kept.length === tagIds.length ? (tagIds as string[]) : kept;
 }
 
 export function writeSavedSearchState(

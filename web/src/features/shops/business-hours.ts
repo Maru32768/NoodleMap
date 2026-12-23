@@ -131,10 +131,20 @@ export function openIntervalAt(shop: HoursShop, at: Dayjs): Interval | null {
     return null;
   }
   const today = at.startOf("day");
+  if (!servesOn(shop, today)) {
+    return null;
+  }
+  const nextDay = today.add(1, "day");
+  const servesTomorrow = servesOn(shop, nextDay);
   // Yesterday's period past midnight may overlap today's; the later closing is the one that holds.
   const open = [today.subtract(1, "day"), today]
     .filter((date) => servesOn(shop, date))
     .flatMap((date) => intervalsOn(hours, date))
+    .map((i) =>
+      !servesTomorrow && i.closes.isAfter(nextDay)
+        ? { opens: i.opens, closes: nextDay }
+        : i,
+    )
     .filter((i) => !at.isBefore(i.opens) && at.isBefore(i.closes));
   return open.reduce<Interval | null>(
     (latest, i) => (latest && !i.closes.isAfter(latest.closes) ? latest : i),

@@ -50,4 +50,35 @@ describe("useSearchState", () => {
       mapView: { center: [35, 139], zoom: 10 },
     });
   });
+
+  it("prunes deleted user tags only once the full tags list has loaded", () => {
+    const saved = {
+      query: "",
+      filters: {
+        ...DEFAULT_FILTERS,
+        tagIds: ["system:open", "tag-kept", "tag-deleted"],
+      },
+      mapView: DEFAULT_MAP_VIEW,
+    };
+    writeSavedSearchState(saved);
+
+    const { result, rerender } = renderHook(
+      ({ tags }: { tags?: readonly { id: string }[] }) => useSearchState(tags),
+      { initialProps: { tags: undefined as readonly { id: string }[] | undefined } },
+    );
+
+    expect(result.current.filters.tagIds).toEqual([
+      "system:open",
+      "tag-kept",
+      "tag-deleted",
+    ]);
+
+    rerender({ tags: [{ id: "tag-kept" }, { id: "tag-other" }] });
+
+    expect(result.current.filters.tagIds).toEqual(["system:open", "tag-kept"]);
+    expect(readSavedSearchState()?.filters.tagIds).toEqual([
+      "system:open",
+      "tag-kept",
+    ]);
+  });
 });

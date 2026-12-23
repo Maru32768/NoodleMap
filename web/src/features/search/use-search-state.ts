@@ -2,13 +2,14 @@ import {
   DEFAULT_FILTERS,
   DEFAULT_MAP_VIEW,
   MapView,
+  pruneDeletedTagIds,
   readSavedSearchState,
   writeSavedSearchState,
 } from "@/features/search/search-state-storage.ts";
 import { SearchFilters } from "@/features/search/utils.ts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-export function useSearchState() {
+export function useSearchState(tags?: readonly { id: string }[]) {
   const savedState = useMemo(() => readSavedSearchState(), []);
   const [query, setQuery] = useState(savedState?.query ?? "");
   const [filters, setFilters] = useState<SearchFilters>(
@@ -17,13 +18,21 @@ export function useSearchState() {
   const initialMapView = savedState?.mapView ?? DEFAULT_MAP_VIEW;
   const [mapView, setMapView] = useState<MapView>(initialMapView);
 
+  const effectiveFilters = useMemo(() => {
+    if (tags === undefined) {
+      return filters;
+    }
+    const pruned = pruneDeletedTagIds(filters.tagIds, tags);
+    return pruned === filters.tagIds ? filters : { ...filters, tagIds: pruned };
+  }, [filters, tags]);
+
   useEffect(() => {
     writeSavedSearchState({
       query,
-      filters,
+      filters: effectiveFilters,
       mapView,
     });
-  }, [query, filters, mapView]);
+  }, [query, effectiveFilters, mapView]);
 
   const handleFilterChange = useCallback(
     <K extends keyof SearchFilters>(key: K, value: SearchFilters[K]) => {
@@ -37,7 +46,7 @@ export function useSearchState() {
   }, []);
 
   return {
-    filters,
+    filters: effectiveFilters,
     handleFilterChange,
     handleMapViewChange,
     handleQueryChange: setQuery,

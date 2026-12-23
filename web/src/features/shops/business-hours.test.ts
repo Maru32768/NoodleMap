@@ -95,6 +95,81 @@ describe("isOpenAt", () => {
     ).toBe(false);
   });
 
+  it.each([
+    {
+      label: "temporaryClosure starting tomorrow",
+      overrides: {
+        temporaryClosure: { startsOn: "2026-11-11", reopensOn: "2026-11-13" },
+      },
+      expectedNight: "営業中・0:00まで",
+      expectedAfterMidnightOpen: false,
+      expectedAfterMidnightHeadline: "臨時休業",
+    },
+    {
+      label: "closedAt tomorrow",
+      overrides: { closedAt: "2026-11-11" },
+      expectedNight: "営業中・0:00まで",
+      expectedAfterMidnightOpen: false,
+      expectedAfterMidnightHeadline: "営業時間外",
+    },
+    {
+      label: "openedAt tomorrow",
+      overrides: { openedAt: "2026-11-11" },
+      // 2026-11-11 is the 2nd Wednesday (closedWeeks: [2, 4]), so the first open day is Thursday.
+      expectedNight: "営業時間外・次は木 11:00",
+      expectedAfterMidnightOpen: false,
+      expectedAfterMidnightHeadline: "営業時間外・次は明日 11:00",
+    },
+    {
+      label: "regular closed week tomorrow (closedWeeks)",
+      overrides: {},
+      expectedNight: "営業中・2:00まで",
+      expectedAfterMidnightOpen: true,
+      expectedAfterMidnightHeadline: "営業中・2:00まで",
+    },
+  ])(
+    "handles overnight period across $label consistently",
+    ({
+      overrides,
+      expectedNight,
+      expectedAfterMidnightOpen,
+      expectedAfterMidnightHeadline,
+    }) => {
+      const target = makeShop({ businessHours: weekly, ...overrides });
+      // Tuesday 2026-11-10 23:00 -> Wednesday 2026-11-11 01:00 (2nd Wed is in closedWeeks: [2, 4]).
+      expect(businessHoursHeadline(target, at("2026-11-10T23:00"))).toBe(
+        expectedNight,
+      );
+      expect(isOpenAt(target, at("2026-11-11T01:00"))).toBe(
+        expectedAfterMidnightOpen,
+      );
+      expect(businessHoursHeadline(target, at("2026-11-11T01:00"))).toBe(
+        expectedAfterMidnightHeadline,
+      );
+    },
+  );
+
+  it("keeps overnight hours past midnight into a regular 定休日", () => {
+    const fridayLate = makeShop({
+      businessHours: {
+        ...weekly,
+        days: weekly.days.map((d) =>
+          d.day === "fri"
+            ? { day: "fri", periods: [{ opensAt: "18:00", closesAt: "26:00" }] }
+            : d,
+        ),
+      },
+    });
+    // Friday 2026-11-06 into Saturday 2026-11-07 (定休日).
+    expect(businessHoursHeadline(fridayLate, at("2026-11-06T23:00"))).toBe(
+      "営業中・2:00まで",
+    );
+    expect(isOpenAt(fridayLate, at("2026-11-07T01:00"))).toBe(true);
+    expect(businessHoursHeadline(fridayLate, at("2026-11-07T01:00"))).toBe(
+      "営業中・2:00まで",
+    );
+  });
+
   it("is never open for 不定休 or unknown hours", () => {
     const monday = at("2026-11-02T12:00");
     expect(

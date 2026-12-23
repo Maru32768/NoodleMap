@@ -1,5 +1,6 @@
 import {
   DEFAULT_FILTERS,
+  pruneDeletedTagIds,
   readSavedSearchState,
   writeSavedSearchState,
 } from "@/features/search/search-state-storage.ts";
@@ -139,5 +140,16 @@ describe("search state storage", () => {
     vi.spyOn(Storage.prototype, "removeItem").mockImplementation(denied);
 
     expect(readSavedSearchState()).toBeNull();
+  });
+
+  it("prunes deleted user tags while preserving system and valid tags", () => {
+    const original = ["system:open", "tag-valid"];
+    expect(pruneDeletedTagIds(original, [{ id: "tag-valid" }])).toBe(original);
+    expect(
+      pruneDeletedTagIds(
+        ["system:open", "system:new", "tag-valid", "tag-deleted"],
+        [{ id: "tag-valid" }, { id: "tag-unused" }],
+      ),
+    ).toEqual(["system:open", "system:new", "tag-valid"]);
   });
 });
