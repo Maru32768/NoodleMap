@@ -317,6 +317,21 @@ class OgApiTest {
     }
 
     @Test
+    fun `uppercase requests point at the same canonical image and stale HEAD redirects before R2 lookup`() =
+        testApp(ogStore = store, maxPendingBitmapWork = 0) { t ->
+            val shop = addShop("塩&醤油", t.adminToken())
+            val upper = shop.id.uppercase()
+            val current = client.imagePath(shop.id)
+            client.imagePath(upper) shouldBe current
+            client.get(metaPath(upper)).bodyAsText() shouldContain """href="$PUBLIC_BASE_URL/search?shop=${shop.id}""""
+
+            val response = noRedirects().head("${metaPath(upper)}/0000000000000000.png")
+            response.status shouldBe HttpStatusCode.Found
+            response.headers[HttpHeaders.Location] shouldBe current
+            s3.requests.size shouldBe 0
+        }
+
+    @Test
     fun `image HEAD never renders`() = testApp(maxPendingBitmapWork = 0) { t ->
         val shop = addShop("醤油", t.adminToken())
         // A render here would answer 503 (no render slots).

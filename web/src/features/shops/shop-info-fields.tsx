@@ -1,0 +1,265 @@
+import { FieldError, FormField } from "@/components/form-field.tsx";
+import { SegmentedPicker } from "@/components/segmented-picker.tsx";
+import { CATEGORY_OPTIONS } from "@/features/categories/categories.ts";
+import { AddressGeocodeControl } from "@/features/map/address-geocode-control.tsx";
+import type { GeocodeCandidate } from "@/features/map/geocode.ts";
+import { BusinessHoursEditor } from "@/features/shops/business-hours-editor.tsx";
+import type { BusinessHours } from "@/features/shops/business-hours.ts";
+import {
+  ShopLinkRow,
+  ShopLinksEditor,
+} from "@/features/shops/shop-links-editor.tsx";
+import { TagSelector } from "@/features/shops/tag-chips.tsx";
+import { WishLevelSelect } from "@/features/shops/wish-level-select.tsx";
+import { Box } from "@chakra-ui/react";
+import type { AddShopCommand, Tag } from "./api/use-shops.ts";
+import {
+  SHOP_NAME_KANA_MAX_LENGTH,
+  type AddShopField,
+} from "./shop-field-errors.ts";
+import { FieldLabel, FormInput } from "./shop-form-controls.tsx";
+import type { WishLevel } from "./status.ts";
+
+type ErrorOf = (field: AddShopField) => string | undefined;
+
+export function ShopClassificationFields({
+  category,
+  tags,
+  tagIds,
+  wishLevel,
+  setCategory,
+  onTagsChange,
+  onWishLevelChange,
+  errorOf,
+}: {
+  category: AddShopCommand["category"];
+  tags: Tag[] | undefined;
+  tagIds: string[];
+  wishLevel: WishLevel | "";
+  setCategory: (category: AddShopCommand["category"]) => void;
+  onTagsChange: (ids: string[]) => void;
+  onWishLevelChange: (level: WishLevel | "") => void;
+  errorOf: ErrorOf;
+}) {
+  return (
+    <>
+      <FormField
+        gridColumn="span 2"
+        label={<FieldLabel>カテゴリ</FieldLabel>}
+        error={errorOf("category")}
+      >
+        <SegmentedPicker
+          label="カテゴリ"
+          options={CATEGORY_OPTIONS}
+          value={category}
+          onChange={setCategory}
+        />
+      </FormField>
+
+      {tags && (
+        <FormField
+          gridColumn="span 2"
+          label={<FieldLabel>タグ</FieldLabel>}
+          error={errorOf("tagIds")}
+        >
+          <TagSelector
+            tags={tags}
+            selectedIds={tagIds}
+            category={category}
+            onChange={onTagsChange}
+          />
+        </FormField>
+      )}
+
+      <FormField
+        gridColumn="span 2"
+        label={<FieldLabel>気になる度</FieldLabel>}
+        error={errorOf("wishLevel")}
+      >
+        <WishLevelSelect value={wishLevel} onChange={onWishLevelChange} />
+      </FormField>
+    </>
+  );
+}
+
+type Identity = Pick<
+  AddShopCommand,
+  | "name"
+  | "nameKana"
+  | "address"
+  | "googlePlaceId"
+  | "lat"
+  | "lng"
+  | "openedAt"
+  | "closedAt"
+>;
+
+type FieldChange<Draft> = {
+  [K in keyof Draft]-?: [key: K, value: Draft[K]];
+}[keyof Draft];
+
+type FieldsProps<Draft> = {
+  draft: Draft;
+  set: (...change: FieldChange<Draft>) => void;
+  errorOf: ErrorOf;
+};
+
+export function ShopIdentityFields({
+  draft,
+  set,
+  errorOf,
+  mode,
+  onGeocodeApply,
+}: FieldsProps<Identity> & {
+  mode: "add" | "edit";
+  onGeocodeApply: (candidate: GeocodeCandidate) => void;
+}) {
+  const coordinateValue = (value: number) =>
+    mode === "add" ? value || "" : value;
+  const parseCoordinate = (value: string) =>
+    mode === "add" ? parseFloat(value) || 0 : parseFloat(value);
+  return (
+    <>
+      <FormField
+        gridColumn="span 2"
+        label={
+          <FieldLabel>
+            店名{" "}
+            <Box as="span" color="nm.shu">
+              *
+            </Box>
+          </FieldLabel>
+        }
+        error={errorOf("name")}
+      >
+        <FormInput value={draft.name} onChange={(v) => set("name", v)} />
+      </FormField>
+      <FormField
+        gridColumn="span 2"
+        label={<FieldLabel>読み（ひらがな）</FieldLabel>}
+        error={errorOf("nameKana")}
+      >
+        <FormInput
+          value={draft.nameKana ?? ""}
+          onChange={(v) => set("nameKana", v)}
+          maxLength={SHOP_NAME_KANA_MAX_LENGTH}
+        />
+      </FormField>
+      <FormField
+        gridColumn="span 2"
+        label={<FieldLabel>住所</FieldLabel>}
+        error={errorOf("address")}
+      >
+        <FormInput value={draft.address} onChange={(v) => set("address", v)} />
+        <AddressGeocodeControl
+          address={draft.address}
+          coordsKey={`${draft.lat},${draft.lng}`}
+          onApply={onGeocodeApply}
+          canPickOnMap={mode === "add"}
+        />
+      </FormField>
+      <FormField
+        gridColumn="span 2"
+        label={<FieldLabel>Google Place ID</FieldLabel>}
+        error={errorOf("googlePlaceId")}
+      >
+        <FormInput
+          value={draft.googlePlaceId ?? ""}
+          onChange={(v) => set("googlePlaceId", v)}
+          mono
+          placeholder="ChIJ..."
+        />
+      </FormField>
+      <FormField
+        label={
+          <FieldLabel>
+            緯度{" "}
+            <Box as="span" color="nm.shu">
+              *
+            </Box>
+          </FieldLabel>
+        }
+        error={errorOf("lat")}
+      >
+        <FormInput
+          value={coordinateValue(draft.lat)}
+          onChange={(v) => set("lat", parseCoordinate(v))}
+          mono
+          type="number"
+          step={0.000001}
+        />
+      </FormField>
+      <FormField
+        label={
+          <FieldLabel>
+            経度{" "}
+            <Box as="span" color="nm.shu">
+              *
+            </Box>
+          </FieldLabel>
+        }
+        error={errorOf("lng")}
+      >
+        <FormInput
+          value={coordinateValue(draft.lng)}
+          onChange={(v) => set("lng", parseCoordinate(v))}
+          mono
+          type="number"
+          step={0.000001}
+        />
+      </FormField>
+      <FormField
+        label={<FieldLabel>開店日</FieldLabel>}
+        error={errorOf("openedAt")}
+      >
+        <FormInput
+          value={draft.openedAt ?? ""}
+          onChange={(v) => set("openedAt", v || undefined)}
+          mono
+          type="date"
+        />
+      </FormField>
+      <FormField
+        label={<FieldLabel>閉店日</FieldLabel>}
+        error={errorOf("closedAt")}
+      >
+        <FormInput
+          value={draft.closedAt ?? ""}
+          onChange={(v) => set("closedAt", v || undefined)}
+          mono
+          type="date"
+        />
+      </FormField>
+    </>
+  );
+}
+
+export function ShopHoursAndLinksFields({
+  draft,
+  set,
+  errorOf,
+}: FieldsProps<{
+  businessHours?: BusinessHours;
+  links: ShopLinkRow[];
+}>) {
+  return (
+    <>
+      <Box gridColumn="span 2">
+        <FieldLabel>営業時間</FieldLabel>
+        <BusinessHoursEditor
+          value={draft.businessHours}
+          onChange={(hours) => set("businessHours", hours)}
+        />
+        <FieldError error={errorOf("businessHours")} />
+      </Box>
+      <Box gridColumn="span 2">
+        <FieldLabel>リンク（公式サイト・SNS・予約）</FieldLabel>
+        <ShopLinksEditor
+          links={draft.links}
+          onChange={(links) => set("links", links)}
+        />
+        <FieldError error={errorOf("links")} />
+      </Box>
+    </>
+  );
+}

@@ -15,6 +15,7 @@ import {
   TagInput,
   useTags,
 } from "@/features/shops/api/use-shops.ts";
+import { FieldLabel } from "@/features/shops/shop-form-controls.tsx";
 import { TagChips } from "@/features/shops/tag-chips.tsx";
 import { randomId } from "@/utils/random-id.ts";
 import { toastApiError } from "@/utils/toast.ts";
@@ -94,23 +95,6 @@ function toCommand(draft: TagDraft): Omit<TagInput, "id"> {
     color: draft.color.trim(),
     sortOrder: draft.sortOrder,
   };
-}
-
-function FieldLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <Box
-      as="label"
-      display="block"
-      fontFamily="mono"
-      fontSize="10px"
-      letterSpacing="0.15em"
-      textTransform="uppercase"
-      color="nm.inkMuted"
-      mb="5px"
-    >
-      {children}
-    </Box>
-  );
 }
 
 function FormInput({

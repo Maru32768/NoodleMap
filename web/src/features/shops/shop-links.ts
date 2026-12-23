@@ -4,7 +4,7 @@ export type ShopLink = components["schemas"]["ShopLink"];
 export type ShopLinkInput = components["schemas"]["ShopLinkInput"];
 export type ShopLinkType = components["schemas"]["ShopLinkType"];
 
-// Mirror the server limits (ShopHandler SHOP_LINKS_MAX etc.).
+// Mirror the server limits (ShopLinkValidation SHOP_LINKS_MAX etc.).
 export const SHOP_LINKS_MAX = 10;
 export const SHOP_LINK_URL_MAX_LENGTH = 2048;
 export const SHOP_LINK_LABEL_MAX_LENGTH = 100;
@@ -37,7 +37,7 @@ const DOMAIN_TYPES: ReadonlyArray<[string, ShopLinkType]> = [
 ];
 
 // WHATWG URL plus the server's extra rules: http(s) with a host, no userinfo,
-// no port 0. The server (ShopHandler isHttpUrl) is stricter in places (it
+// no port 0. The server (ShopLinkValidation isHttpUrl) is stricter in places (it
 // needs "//", has no IPv6 hosts, only dotted-decimal IPv4), so everything it
 // stores passes here, but a URL passing here can still be rejected on save.
 function parseHttpUrl(url: string): URL | null {

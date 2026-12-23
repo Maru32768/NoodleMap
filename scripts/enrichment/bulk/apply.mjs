@@ -1,5 +1,6 @@
 import { createApiClient } from '../../../mcp/src/client.mjs';
-import { buildPatchShopPayload, patchShop } from '../../../mcp/src/shop-patch.mjs';
+import { patchShop } from '../../../mcp/src/shop-patch.mjs';
+import { planShopPatch } from '../../../mcp/src/shop-patch-plan.mjs';
 import { fetchCatalog } from '../export-batch.mjs';
 import { PRODUCTION_ORIGIN } from './run-folder.mjs';
 
@@ -8,13 +9,13 @@ export function apiFromEnv() {
 }
 
 /** What each patch would change in the given catalog, without writing. */
-export function previewPatches({ shops, tags }, patches) {
+export function previewPatches({ shops, tags }, patches, options) {
   const byId = new Map(shops.map((shop) => [shop.id, shop]));
   return patches.map((patch) => {
     const shop = byId.get(patch.shopId);
     if (!shop) return { patch, name: null, changes: [], error: 'the shop is not in production any more' };
     try {
-      return { patch, name: shop.name, changes: buildPatchShopPayload(shop, patch, tags).changes, error: null };
+      return { patch, name: shop.name, changes: planShopPatch(shop, patch, tags, options).changes, error: null };
     } catch (error) {
       return { patch, name: shop.name, changes: [], error: error.message };
     }

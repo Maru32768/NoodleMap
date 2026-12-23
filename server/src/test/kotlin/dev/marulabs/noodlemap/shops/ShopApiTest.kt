@@ -393,6 +393,96 @@ class ShopApiTest {
     }
 
     @Test
+    fun `uppercase shop and tag ids update the same rows and deduplicate tags`() = testApp { t ->
+        val admin = t.adminToken()
+        val req = addShopRequest(tagIds = listOf(SHOYU))
+        val added = client.postJson("/api/v1/auth/shops", encode(req), admin).body<Shop>()
+        val update = req.toUpdate(listOf(MISO.uppercase(), SHIO.uppercase(), MISO)).copy(name = "Renamed")
+
+        client.putJson("/api/v1/auth/shops/${added.id.uppercase()}", encode(update), admin).status shouldBe HttpStatusCode.OK
+
+        val shop = client.shops().single()
+        shop.id shouldBe added.id
+        shop.name shouldBe "Renamed"
+        shop.tags.map { it.id } shouldContainExactly listOf(SHIO, MISO)
+        t.countRows("shops_tags", added.id) shouldBe 2L
+    }
+
+    @Test
+    fun `one update clears omitted dates and empty tags while keeping all other optional fields`() = testApp { t ->
+        val admin = t.adminToken()
+        val req = addShopRequest(tagIds = listOf(MISO), openedAt = "2024-01-01", closedAt = "2025-01-01").copy(
+            nameKana = "たろう", wishLevel = "high", publicNote = "限定",
+            temporaryClosure = TemporaryClosureInput("2024-02-01"), businessHours = weeklyInput,
+            links = listOf(ShopLinkInput(ShopLinkType.OFFICIAL, url = "https://example.com")),
+        )
+        val added = client.postJson("/api/v1/auth/shops", encode(req), admin).body<Shop>()
+        val update = addShopRequest(placeId = null).toUpdate()
+
+        client.putJson("/api/v1/auth/shops/${added.id}", encode(update), admin).status shouldBe HttpStatusCode.OK
+        client.shops().single() shouldBe added.copy(openedAt = null, closedAt = null, tags = emptyList())
+    }
+
+    @Test
+    fun `a missing shop takes precedence over a malformed or unknown tag`() = testApp { t ->
+        val admin = t.adminToken()
+        val url = "/api/v1/auth/shops/${UUID.randomUUID()}"
+        for (tag in listOf("bogus", UUID.randomUUID().toString())) {
+            val update = addShopRequest(tagIds = listOf(tag)).toUpdate()
+            val res = client.putJson(url, encode(update), admin)
+            res.status shouldBe HttpStatusCode.NotFound
+            res.body<ErrorBody>() shouldBe ErrorBody(ErrorType.NOT_FOUND, "not found")
+        }
+    }
+
+    @Test
+    fun `add and update report the first invalid field in the same order`() = testApp { t ->
+        val admin = t.adminToken()
+        val url = "/api/v1/auth/shops"
+        val added = client.postJson(url, encode(addShopRequest()), admin).body<Shop>()
+        val invalid = addShopRequest(placeId = "other", tagIds = listOf("bogus")).copy(
+            nameKana = "a".repeat(101), links = listOf(ShopLinkInput(ShopLinkType.OTHER, url = "invalid")),
+            wishLevel = "unknown", temporaryClosure = TemporaryClosureInput("invalid"),
+            businessHours = BusinessHoursInput(BusinessHoursKind.WEEKLY), publicNote = "a".repeat(2001),
+        )
+        val noKana = invalid.copy(nameKana = null)
+        val noLinks = noKana.copy(links = null)
+        val noWish = noLinks.copy(wishLevel = null)
+        val noClosure = noWish.copy(temporaryClosure = null)
+        val noHours = noClosure.copy(businessHours = null)
+        for ((req, field) in listOf(
+            invalid to "nameKana", noKana to "links", noLinks to "wishLevel", noWish to "temporaryClosure",
+            noClosure to "businessHours", noHours to "publicNote", noHours.copy(publicNote = null) to "tagIds",
+        )) {
+            val update = req.toUpdate().copy(
+                wishLevel = req.wishLevel, temporaryClosure = req.temporaryClosure,
+                businessHours = req.businessHours, publicNote = req.publicNote,
+            )
+            val post = client.postJson(url, encode(req), admin)
+            val put = client.putJson("$url/${added.id}", encode(update), admin)
+            for (res in listOf(post, put)) {
+                res.status shouldBe HttpStatusCode.BadRequest
+                res.body<ErrorBody>().fieldErrors?.single()?.field shouldBe field
+            }
+        }
+        client.shops().single() shouldBe added
+    }
+
+    @Test
+    fun `unrelated updates preserve unreadable business hours verbatim`() = testApp { t ->
+        val admin = t.adminToken()
+        val req = addShopRequest()
+        val added = client.postJson("/api/v1/auth/shops", encode(req), admin).body<Shop>()
+        val corrupt = """{"kind":"""
+        t.db.shopsQueries.setBusinessHours(corrupt, UUID.fromString(added.id))
+
+        val update = req.toUpdate().copy(name = "Renamed")
+        client.putJson("/api/v1/auth/shops/${added.id}", encode(update), admin).status shouldBe HttpStatusCode.OK
+        t.db.shopsQueries.findAllShops().executeAsOne().business_hours shouldBe corrupt
+        client.shops().single() shouldBe added.copy(name = "Renamed")
+    }
+
+    @Test
     fun `update with unknown tag ids rolls back the whole update`() = testApp { t ->
         val admin = t.adminToken()
         val req = addShopRequest(tagIds = listOf(SHOYU))

@@ -5,7 +5,6 @@ import dev.marulabs.noodlemap.common.JST
 import dev.marulabs.noodlemap.common.retrySoon
 import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.shops.ShopHandler
-import dev.marulabs.noodlemap.shops.ShopRecord
 import dev.marulabs.noodlemap.mealrecords.MealRecordImageStore
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -21,7 +20,6 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.head
-import io.ktor.util.escapeHTML
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -34,8 +32,6 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import org.slf4j.LoggerFactory
 
-private const val OG_SHOPS_PATH = "/api/v1/og/shops/"
-private const val SEARCH_PATH = "/search"
 private const val IMMUTABLE = "public, max-age=31536000, immutable"
 
 private val log = LoggerFactory.getLogger("Og")
@@ -87,34 +83,23 @@ class OgHandler(
 
     /** The `<head>` tags for the shop's page on the search page, as an HTML fragment. */
     suspend fun meta(call: ApplicationCall) {
-        val record = findShop(call) ?: throw DomainException.NotFound()
-        val shop = record.shop
-        val card = cardOf(record)
-        val html = ogMetaHtml(
-            card = card,
-            pageUrl = "$publicBaseUrl$SEARCH_PATH?shop=${shop.id}",
-            imageUrl = "$publicBaseUrl${imagePath(shop.id, card.hash())}",
-        )
-        call.respondText(html, ContentType.Text.Html.withCharset(Charsets.UTF_8))
+        call.respondText(preview(call).metaHtml(), ContentType.Text.Html.withCharset(Charsets.UTF_8))
     }
 
     /** HEAD never renders: it redirects to a stored image or answers with the headers a render would get. */
     suspend fun image(call: ApplicationCall, head: Boolean) {
-        val record = findShop(call) ?: throw DomainException.NotFound()
-        val shop = record.shop
-        val card = cardOf(record)
-        val hash = card.hash()
+        val preview = preview(call)
         // An old hash (the shop changed since the page was shared) gets the current image.
-        if (call.parameters["hash"] != hash) return call.respondRedirect(imagePath(shop.id, hash))
+        if (call.parameters["hash"] != preview.hash) return call.respondRedirect(preview.imagePath)
 
-        val key = "og/shops/${shop.id}/$hash.png"
+        val key = preview.storageKey
         if (store != null && storageOrNull("lookup") { store.exists(key) } == true) return call.respondRedirect(store.publicUrl(key))
         if (head) {
             call.response.header(HttpHeaders.CacheControl, IMMUTABLE)
             return call.respond(HeadOnly(ContentType.Image.PNG))
         }
 
-        val produced = produce(key, card) ?: run {
+        val produced = produce(key, preview.card) ?: run {
             call.retrySoon()
             return call.respond(HttpStatusCode.ServiceUnavailable)
         }
@@ -209,29 +194,10 @@ class OgHandler(
         null
     }
 
-    private fun findShop(call: ApplicationCall): ShopRecord? =
-        call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }?.let(shops::findShop)
-
-    private fun cardOf(record: ShopRecord) = OgCard.of(record.shop, record.coverPhotoKey, LocalDate.now(JST))
-
-    private fun imagePath(id: String, hash: String) = "$OG_SHOPS_PATH$id/$hash.png"
-}
-
-internal fun ogMetaHtml(card: OgCard, pageUrl: String, imageUrl: String): String {
-    val title = card.name.escapeHTML()
-    val description = card.description().escapeHTML()
-    val url = pageUrl.escapeHTML()
-    return """<title>$title | NoodleMap</title>
-<meta name="description" content="$description">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="NoodleMap">
-<meta property="og:title" content="$title">
-<meta property="og:description" content="$description">
-<meta property="og:url" content="$url">
-<meta property="og:image" content="${imageUrl.escapeHTML()}">
-<meta property="og:image:width" content="$OG_WIDTH">
-<meta property="og:image:height" content="$OG_HEIGHT">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="$url">
-"""
+    private fun preview(call: ApplicationCall): OgPreview {
+        val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?: throw DomainException.NotFound()
+        val record = shops.findShop(id) ?: throw DomainException.NotFound()
+        return OgPreview(record, publicBaseUrl, LocalDate.now(JST))
+    }
 }

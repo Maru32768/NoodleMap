@@ -16,12 +16,11 @@ import type {
   MapHandle,
   MapSelectDetails,
 } from "@/features/map/map.tsx";
-import { restoresSearchCamera } from "@/features/meal-records/record-navigation.tsx";
 import { useSearchState } from "@/features/search/use-search-state.ts";
+import { useShopSelection } from "@/features/search/use-shop-selection.ts";
 import { filterShops, sortShops } from "@/features/search/utils.ts";
 import { useShops } from "@/features/shops/api/use-shops.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
-import { SHOP_PARAM } from "@/utils/path.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { Box, Input } from "@chakra-ui/react";
@@ -29,11 +28,9 @@ import dayjs from "dayjs";
 import {
   lazy,
   memo,
-  SetStateAction,
   useCallback,
   useDeferredValue,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -67,9 +64,9 @@ const LazyShopEditModal = lazy(() =>
     default: m.ShopEditModal,
   })),
 );
+
 import { CiFilter } from "react-icons/ci";
 import { LuX } from "react-icons/lu";
-import { useLocation, useSearchParams } from "react-router";
 
 const DEFAULT_CENTER = { lat: 35.6895315, lng: 139.700492 } as const;
 
@@ -321,49 +318,11 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const deferredQuery = useDeferredValue(query);
   const deferredFilters = useDeferredValue(filters);
 
-  // The selected shop lives in `?shop=<id>` so the detail view is linkable.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const selectedId = searchParams.get(SHOP_PARAM);
-  // setSearchParams changes identity with every URL change; a ref keeps the
-  // select/close callbacks stable for the map and list children.
-  const setSearchParamsRef = useRef(setSearchParams);
-  useLayoutEffect(() => {
-    setSearchParamsRef.current = setSearchParams;
-  });
-  const setSelectedId = useCallback((update: SetStateAction<string | null>) => {
-    setSearchParamsRef.current(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        const id =
-          typeof update === "function" ? update(prev.get(SHOP_PARAM)) : update;
-        if (id) {
-          next.set(SHOP_PARAM, id);
-        } else {
-          next.delete(SHOP_PARAM);
-        }
-        return next;
-      },
-      { replace: true },
-    );
-  }, []);
-  const location = useLocation();
-  const handledLocationKeyRef = useRef<string | null>(
-    restoresSearchCamera(location.state) ? location.key : null,
-  );
-  const appliedSelectedIdRef = useRef<string | null>(null);
-  const pendingSelectionRef = useRef<{
-    id: string;
-    details: MapSelectDetails;
-  } | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
 
   const mapRef = useRef<MapHandle>(null);
-  const mapZoomRef = useRef(mapView.zoom);
-  useLayoutEffect(() => {
-    mapZoomRef.current = mapView.zoom;
-  });
 
   const handleMapReady = useCallback(() => {
     setMapReady(true);
@@ -422,10 +381,15 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     return sortShops(filteredShops, center);
   }, [filteredShops, mapView]);
 
-  const selectedShop = useMemo(
-    () => shops?.find((r) => r.id === selectedId) ?? undefined,
-    [shops, selectedId],
-  );
+  const { selectedId, selectedShop, select, clear, clearIfSelected } =
+    useShopSelection({
+      active,
+      shops,
+      mapReady,
+      mapRef,
+      zoom: mapView.zoom,
+      handleMapViewChange,
+    });
   useDocumentTitle(selectedShop?.name, undefined, active);
   // Keep the selected shop's pin even when the filters would hide it.
   const mapShops = useMemo(
@@ -435,60 +399,6 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
         : filteredShops,
     [filteredShops, selectedShop],
   );
-
-  useEffect(() => {
-    if (!active) {
-      return;
-    }
-    if (!selectedId) {
-      appliedSelectedIdRef.current = null;
-      return;
-    }
-    if (!shops) {
-      return;
-    }
-    if (!selectedShop) {
-      setSelectedId(null);
-      return;
-    }
-    if (!mapReady) {
-      return;
-    }
-    if (handledLocationKeyRef.current === location.key) {
-      return;
-    }
-    // Back from another page: keep the camera only if this selection was already applied.
-    if (
-      restoresSearchCamera(location.state) &&
-      appliedSelectedIdRef.current === selectedId
-    ) {
-      handledLocationKeyRef.current = location.key;
-      return;
-    }
-    const pending = pendingSelectionRef.current;
-    const animate = pending !== null || handledLocationKeyRef.current !== null;
-    handledLocationKeyRef.current = location.key;
-    appliedSelectedIdRef.current = selectedId;
-    pendingSelectionRef.current = null;
-    const center: [number, number] =
-      pending?.id === selectedId &&
-      pending.details.source === "map" &&
-      pending.details.latlng
-        ? pending.details.latlng
-        : [selectedShop.lat, selectedShop.lng];
-    handleMapViewChange({ center, zoom: mapZoomRef.current });
-    mapRef.current?.panTo(center, { animate });
-  }, [
-    active,
-    shops,
-    selectedId,
-    selectedShop,
-    mapReady,
-    setSelectedId,
-    handleMapViewChange,
-    location.key,
-    location.state,
-  ]);
 
   // Warm interaction-triggered chunks after initial paint so stale deploys or
   // flaky mobile connections do not fail on first tap.
@@ -517,18 +427,6 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     [shops, editId],
   );
 
-  const handleSelect = useCallback(
-    (id: string, details: MapSelectDetails = { source: "external" }) => {
-      pendingSelectionRef.current = { id, details };
-      setSelectedId(id);
-    },
-    [setSelectedId],
-  );
-
-  const handleClose = useCallback(() => {
-    setSelectedId(null);
-  }, [setSelectedId]);
-
   const handleEditOpen = useCallback((id: string) => {
     setEditId(id);
   }, []);
@@ -546,13 +444,6 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       setMobileFiltersOpen(details.open);
     },
     [],
-  );
-
-  const handleShopDeleted = useCallback(
-    (id: string) => {
-      setSelectedId((current) => (current === id ? null : current));
-    },
-    [setSelectedId],
   );
 
   return (
@@ -574,7 +465,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             filters={filters}
             onFilterChange={handleFilterChange}
             selectedId={selectedId}
-            onSelect={handleSelect}
+            onSelect={select}
           />
         </LazyBoundary>
       )}
@@ -598,7 +489,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           initialZoom={initialMapView.zoom}
           shops={mapShops}
           selectedId={selectedId}
-          onSelect={handleSelect}
+          onSelect={select}
           onMoveEnd={handleMoveEnd}
         />
 
@@ -608,7 +499,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             <LazyDetailPanel
               shop={selectedShop}
               onAdminEdit={handleEditOpen}
-              onClose={handleClose}
+              onClose={clear}
             />
           </LazyBoundary>
         )}
@@ -622,8 +513,8 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             shop={selectedShop}
             sortedShops={sortedShops}
             onAdminEdit={handleEditOpen}
-            onSelect={handleSelect}
-            onClose={handleClose}
+            onSelect={select}
+            onClose={clear}
           />
         </LazyBoundary>
       )}
@@ -661,7 +552,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             open={!!editId}
             initialTab="info"
             onClose={handleEditClose}
-            onDeleted={handleShopDeleted}
+            onDeleted={clearIfSelected}
           />
         </LazyBoundary>
       )}

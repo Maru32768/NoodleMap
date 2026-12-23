@@ -1,16 +1,10 @@
-import { FieldError, FormField } from "@/components/form-field.tsx";
+import { FormField } from "@/components/form-field.tsx";
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { ModalDialog } from "@/components/modal-dialog.tsx";
-import { SegmentedPicker } from "@/components/segmented-picker.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
 import { useRefuseFileDrop } from "@/components/use-refuse-file-drop.ts";
-import { useRevealFirstError } from "@/components/use-reveal-first-error.ts";
-import {
-  CATEGORY_OPTIONS,
-  CategorySlug,
-} from "@/features/categories/categories.ts";
-import { AddressGeocodeControl } from "@/features/map/address-geocode-control.tsx";
+import { CategorySlug } from "@/features/categories/categories.ts";
 import { CategoryIcon } from "@/features/map/category-icon.tsx";
 import type { GeocodeCandidate } from "@/features/map/geocode.ts";
 import { MealRecordEditor } from "@/features/meal-records/meal-record-editor.tsx";
@@ -21,42 +15,44 @@ import {
   useShops,
   useTags,
 } from "@/features/shops/api/use-shops.ts";
-import { BusinessHoursEditor } from "@/features/shops/business-hours-editor.tsx";
 import type { BusinessHours } from "@/features/shops/business-hours.ts";
 import { MiniHearts } from "@/features/shops/rating-hearts.tsx";
 import {
-  clearShopFieldErrors,
   FieldErrorType,
-  SHOP_NAME_KANA_MAX_LENGTH,
   SHOP_PUBLIC_NOTE_MAX_LENGTH,
-  ShopFieldErrors,
-  toShopFieldErrors,
   UpdateShopField,
 } from "@/features/shops/shop-field-errors.ts";
+import {
+  FieldLabel,
+  FormInput,
+  quietButtonProps,
+} from "@/features/shops/shop-form-controls.tsx";
+import {
+  ShopClassificationFields,
+  ShopHoursAndLinksFields,
+  ShopIdentityFields,
+} from "@/features/shops/shop-info-fields.tsx";
+import {
+  newLinkRow,
+  ShopLinkRow,
+} from "@/features/shops/shop-links-editor.tsx";
 import {
   findShopLinkProblem,
   savableShopLinks,
   ShopLinkInput,
 } from "@/features/shops/shop-links.ts";
-import {
-  newLinkRow,
-  ShopLinkRow,
-  ShopLinksEditor,
-} from "@/features/shops/shop-links-editor.tsx";
+import { tagFitsCategory } from "@/features/shops/shop-tags.ts";
 import type { WishLevel } from "@/features/shops/status.ts";
-import { TagSelector } from "@/features/shops/tag-chips.tsx";
 import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
-import { WishLevelSelect } from "@/features/shops/wish-level-select.tsx";
+import { useShopFieldErrors } from "@/features/shops/use-shop-field-errors.ts";
 import { invalidRequestFieldErrors } from "@/utils/request.ts";
 import {
   mealRecordFieldErrorMessage,
   SHOP_ALREADY_DELETED_TITLE,
   SHOP_UPDATE_FAILED_TITLE,
-  shopFieldErrorMessage,
   shopLinkProblemMessage,
   toastApiError,
   toastError,
-  toastShopFieldErrors,
 } from "@/utils/toast.ts";
 import { Box, Field, Input, Textarea } from "@chakra-ui/react";
 import { isEqual } from "es-toolkit";
@@ -86,85 +82,6 @@ interface ShopEditDraft {
   // Omitted when the cached shop has no `links` (older server), so saving keeps them.
   links?: ShopLinkInput[];
 }
-
-function FieldLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <Box
-      as="label"
-      display="block"
-      fontFamily="mono"
-      fontSize="10px"
-      letterSpacing="0.15em"
-      textTransform="uppercase"
-      color="nm.inkMuted"
-      mb="5px"
-    >
-      {children}
-    </Box>
-  );
-}
-
-function FormInput({
-  value,
-  onChange,
-  mono,
-  type,
-  step,
-  placeholder,
-  maxLength,
-  ariaLabel,
-}: {
-  value: string | number;
-  onChange: (v: string) => void;
-  mono?: boolean;
-  type?: string;
-  step?: number;
-  placeholder?: string;
-  maxLength?: number;
-  ariaLabel?: string;
-}) {
-  return (
-    <Input
-      aria-label={ariaLabel}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      type={type}
-      step={step}
-      placeholder={placeholder}
-      maxLength={maxLength}
-      w="100%"
-      px="12px"
-      py="8px"
-      h="auto"
-      bg="nm.bg"
-      border="1px solid"
-      borderColor="nm.line"
-      borderRadius="nmMd"
-      fontSize="13px"
-      fontFamily={mono ? "mono" : "body"}
-      color="nm.ink"
-      _focus={{ borderColor: "nm.shu", bg: "white", boxShadow: "none" }}
-      // Field.Root marks the input invalid; the borderColor above would hide it.
-      _invalid={{ borderColor: "border.error" }}
-    />
-  );
-}
-
-const quietButtonProps = {
-  variant: "plain",
-  px: "14px",
-  py: "9px",
-  h: "auto",
-  minH: "auto",
-  fontSize: "13px",
-  fontWeight: 500,
-  rounded: "nmMd",
-  bg: "nm.paper",
-  color: "nm.inkMuted",
-  border: "1px solid",
-  borderColor: "nm.line",
-  _hover: { borderColor: "nm.ink", color: "nm.ink" },
-} as const;
 
 const linkButtonProps = {
   variant: "plain",
@@ -317,9 +234,6 @@ export function ShopEditModal({
     links: (shop.links ?? []).map(newLinkRow),
   }));
   const [draft, setDraft] = useState(initialDraft);
-  const [fieldErrors, setFieldErrors] = useState<
-    ShopFieldErrors<UpdateShopField>
-  >({});
   const [saving, setSaving] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   // Locks closing and saving while the DELETE is in flight.
@@ -349,20 +263,20 @@ export function ShopEditModal({
   const rateToSave = parseRate(rateText);
   const rateChanged = rateDraft !== undefined && rateToSave !== savedRate;
 
-  const { ref: formRef, reveal: revealFirstError } =
-    useRevealFirstError<HTMLDivElement>();
-
+  const {
+    formRef,
+    errorOf,
+    clearErrors,
+    resetErrors,
+    showErrors,
+    revealFirstError,
+  } = useShopFieldErrors({
+    fieldsWithInput: FIELDS_WITH_INPUT,
+    tagsAvailable: !!tags,
+    title: SHOP_UPDATE_FAILED_TITLE,
+  });
   useRefuseFileDrop(open);
 
-  const errorOf = (field: UpdateShopField) => {
-    const type = fieldErrors[field];
-    return type && shopFieldErrorMessage(field, type);
-  };
-
-  const clearErrors = (fields: readonly UpdateShopField[]) =>
-    setFieldErrors((errors) => clearShopFieldErrors(errors, fields));
-
-  // Editing a field clears its server-side error.
   const set = <K extends keyof ShopEditState>(k: K, v: ShopEditState[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
     if (isUpdateShopField(k)) {
@@ -392,7 +306,7 @@ export function ShopEditModal({
     (category: ShopEditDraft["category"]) => {
       const fitsCategory = (tagId: string) => {
         const tag = tags?.find((candidate) => candidate.id === tagId);
-        return !tag?.category || tag.category === category;
+        return tagFitsCategory(tag, category);
       };
       // Tags that do not fit stay chosen but hidden, so switching back keeps
       // them; saving drops them, and with them their error.
@@ -400,14 +314,10 @@ export function ShopEditModal({
       const cleared: UpdateShopField[] = draftTagIds.every(fitsCategory)
         ? ["category"]
         : ["category", "tagIds"];
-      setFieldErrors((errors) => clearShopFieldErrors(errors, cleared));
+      clearErrors(cleared);
     },
-    [tags, draftTagIds],
+    [tags, draftTagIds, clearErrors],
   );
-
-  // Whether the field's input is on screen to show an error.
-  const hasInput = (field: UpdateShopField) =>
-    isUpdateShopField(field) && (field !== "tagIds" || !!tags);
 
   const handleSave = async () => {
     const invalidRate = rateProblem(
@@ -437,16 +347,14 @@ export function ShopEditModal({
             new Set(
               draft.tagIds.filter((tagId) => {
                 const tag = tags.find((candidate) => candidate.id === tagId);
-                return (
-                  !!tag && (!tag.category || tag.category === draft.category)
-                );
+                return !!tag && tagFitsCategory(tag, draft.category);
               }),
             ),
           ),
         }
       : withLinks;
 
-    setFieldErrors({});
+    resetErrors();
     setSaving(true);
     try {
       const result = await updateShop(
@@ -468,15 +376,7 @@ export function ShopEditModal({
         }
         const errors = invalidRequestFieldErrors(result.error.body);
         if (errors) {
-          const shown = errors.filter((e) => hasInput(e.field));
-          if (shown.length > 0) {
-            setFieldErrors(toShopFieldErrors(shown));
-            revealFirstError();
-          }
-          toastShopFieldErrors(
-            SHOP_UPDATE_FAILED_TITLE,
-            errors.filter((e) => !hasInput(e.field)),
-          );
+          showErrors(errors);
           return;
         }
         toastApiError(result.error, {
@@ -638,42 +538,16 @@ export function ShopEditModal({
           >
             {tab === "info" && (
               <Box display="grid" gridTemplateColumns="1fr 1fr" gap="16px">
-                <FormField
-                  gridColumn="span 2"
-                  label={<FieldLabel>カテゴリ</FieldLabel>}
-                  error={errorOf("category")}
-                >
-                  <SegmentedPicker
-                    label="カテゴリ"
-                    options={CATEGORY_OPTIONS}
-                    value={draft.category}
-                    onChange={setCategory}
-                  />
-                </FormField>
-                {tags && (
-                  <FormField
-                    gridColumn="span 2"
-                    label={<FieldLabel>タグ</FieldLabel>}
-                    error={errorOf("tagIds")}
-                  >
-                    <TagSelector
-                      tags={tags}
-                      selectedIds={draft.tagIds}
-                      category={draft.category}
-                      onChange={(ids) => set("tagIds", ids)}
-                    />
-                  </FormField>
-                )}
-                <FormField
-                  gridColumn="span 2"
-                  label={<FieldLabel>気になる度</FieldLabel>}
-                  error={errorOf("wishLevel")}
-                >
-                  <WishLevelSelect
-                    value={draft.wishLevel}
-                    onChange={(v) => set("wishLevel", v)}
-                  />
-                </FormField>
+                <ShopClassificationFields
+                  category={draft.category}
+                  tags={tags}
+                  tagIds={draft.tagIds}
+                  wishLevel={draft.wishLevel}
+                  setCategory={setCategory}
+                  onTagsChange={(ids) => set("tagIds", ids)}
+                  onWishLevelChange={(v) => set("wishLevel", v)}
+                  errorOf={errorOf}
+                />
                 <FormField
                   gridColumn="span 2"
                   label={
@@ -730,121 +604,13 @@ export function ShopEditModal({
                     誰でも読めます。おすすめのメニューなど
                   </Field.HelperText>
                 </FormField>
-                <FormField
-                  gridColumn="span 2"
-                  label={
-                    <FieldLabel>
-                      店名{" "}
-                      <Box as="span" color="nm.shu">
-                        *
-                      </Box>
-                    </FieldLabel>
-                  }
-                  error={errorOf("name")}
-                >
-                  <FormInput
-                    value={draft.name}
-                    onChange={(v) => set("name", v)}
-                  />
-                </FormField>
-                <FormField
-                  gridColumn="span 2"
-                  label={<FieldLabel>読み（ひらがな）</FieldLabel>}
-                  error={errorOf("nameKana")}
-                >
-                  <FormInput
-                    value={draft.nameKana ?? ""}
-                    onChange={(v) => set("nameKana", v)}
-                    maxLength={SHOP_NAME_KANA_MAX_LENGTH}
-                  />
-                </FormField>
-                <FormField
-                  gridColumn="span 2"
-                  label={<FieldLabel>住所</FieldLabel>}
-                  error={errorOf("address")}
-                >
-                  <FormInput
-                    value={draft.address}
-                    onChange={(v) => set("address", v)}
-                  />
-                  <AddressGeocodeControl
-                    address={draft.address}
-                    coordsKey={`${draft.lat},${draft.lng}`}
-                    onApply={handleGeocodeApply}
-                  />
-                </FormField>
-                <FormField
-                  gridColumn="span 2"
-                  label={<FieldLabel>Google Place ID</FieldLabel>}
-                  error={errorOf("googlePlaceId")}
-                >
-                  <FormInput
-                    value={draft.googlePlaceId}
-                    onChange={(v) => set("googlePlaceId", v)}
-                    mono
-                    placeholder="ChIJ..."
-                  />
-                </FormField>
-                <FormField
-                  label={
-                    <FieldLabel>
-                      緯度{" "}
-                      <Box as="span" color="nm.shu">
-                        *
-                      </Box>
-                    </FieldLabel>
-                  }
-                  error={errorOf("lat")}
-                >
-                  <FormInput
-                    value={draft.lat}
-                    onChange={(v) => set("lat", parseFloat(v))}
-                    mono
-                    type="number"
-                    step={0.000001}
-                  />
-                </FormField>
-                <FormField
-                  label={
-                    <FieldLabel>
-                      経度{" "}
-                      <Box as="span" color="nm.shu">
-                        *
-                      </Box>
-                    </FieldLabel>
-                  }
-                  error={errorOf("lng")}
-                >
-                  <FormInput
-                    value={draft.lng}
-                    onChange={(v) => set("lng", parseFloat(v))}
-                    mono
-                    type="number"
-                    step={0.000001}
-                  />
-                </FormField>
-                <FormField
-                  label={<FieldLabel>開店日</FieldLabel>}
-                  error={errorOf("openedAt")}
-                >
-                  <FormInput
-                    value={draft.openedAt ?? ""}
-                    onChange={(v) => set("openedAt", v || undefined)}
-                    mono
-                    type="date"
-                  />
-                </FormField>
-                <FormField
-                  label={<FieldLabel>閉店日</FieldLabel>}
-                  error={errorOf("closedAt")}
-                >
-                  <FormInput
-                    value={draft.closedAt ?? ""}
-                    onChange={(v) => set("closedAt", v || undefined)}
-                    mono
-                    type="date"
-                  />
-                </FormField>
+                <ShopIdentityFields
+                  draft={draft}
+                  set={set}
+                  errorOf={errorOf}
+                  mode="edit"
+                  onGeocodeApply={handleGeocodeApply}
+                />
                 <FormField
                   label={<FieldLabel>臨時休業 開始日</FieldLabel>}
                   error={errorOf("temporaryClosure")}
@@ -884,22 +650,11 @@ export function ShopEditModal({
                     )}
                   </Box>
                 </FormField>
-                <Box gridColumn="span 2">
-                  <FieldLabel>営業時間</FieldLabel>
-                  <BusinessHoursEditor
-                    value={draft.businessHours}
-                    onChange={(hours) => set("businessHours", hours)}
-                  />
-                  <FieldError error={errorOf("businessHours")} />
-                </Box>
-                <Box gridColumn="span 2">
-                  <FieldLabel>リンク（公式サイト・SNS・予約）</FieldLabel>
-                  <ShopLinksEditor
-                    links={draft.links}
-                    onChange={(links) => set("links", links)}
-                  />
-                  <FieldError error={errorOf("links")} />
-                </Box>
+                <ShopHoursAndLinksFields
+                  draft={draft}
+                  set={set}
+                  errorOf={errorOf}
+                />
               </Box>
             )}
 

@@ -190,6 +190,41 @@ test('concurrent patch_shop calls on the same shop are serialized so neither upd
   }
 });
 
+test('a failed PUT does not block the next queued patch or reuse a stale shop', async () => {
+  let shop = { id: SHOP_ID, name: '麺屋', lat: 35, lng: 139, address: '東京都', category: 'ramen', tags: [] };
+  const events = [];
+  const server = createNoodleMapMcpServer({
+    listShops: async () => {
+      events.push('read');
+      return [shop];
+    },
+    listTags: async () => TAGS,
+    updateShop: async (id, payload) => {
+      events.push(payload.closedAt);
+      if (payload.closedAt === '2025-12-31') {
+        shop = { ...shop, openedAt: '2024-01-01' };
+        throw new Error('first write failed');
+      }
+      assert.equal(payload.openedAt, '2024-01-01');
+    },
+  });
+  const client = new Client({ name: 'test-client', version: '0.1.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  try {
+    const patch = (closedAt) => client.callTool({ name: 'patch_shop', arguments: { shopId: SHOP_ID, closedAt } });
+    const [first, second] = await Promise.all([patch('2025-12-31'), patch('2026-01-01')]);
+    assert.equal(first.isError, true);
+    assert.match(first.content[0].text, /first write failed/);
+    assert.equal(second.isError, undefined);
+    assert.equal(JSON.parse(second.content[0].text).updated, true);
+    assert.deepEqual(events, ['read', '2025-12-31', 'read', '2026-01-01']);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
 test('createApiClient rejects malformed tokens and never leaks the token in error messages', async () => {
   assert.throws(
     () => createApiClient({ origin: 'https://api.example', token: 'nm_bad\nline' }),
