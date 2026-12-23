@@ -31,7 +31,11 @@ const officialEvidence = {
   note: "公式サイトのお知らせ",
 };
 
-function resultFor(shop: Shop, proposals: { field: string; value: unknown; checkField?: string }[]) {
+function resultFor(
+  shop: Shop,
+  proposals: { field: string; value: unknown; checkField?: string }[],
+  { notices = [], tagCandidates = [] }: { notices?: unknown[]; tagCandidates?: string[] } = {},
+) {
   const checks = Object.fromEntries(FIELDS.map((field) => [field, "no_evidence"]));
   for (const { field, checkField } of proposals) {
     checks[checkField ?? field] = "found";
@@ -45,8 +49,8 @@ function resultFor(shop: Shop, proposals: { field: string; value: unknown; check
       // Tabelog backs only the link to its own page.
       evidence: [checkField === "link.tabelog" ? tabelogEvidence : officialEvidence],
     })),
-    notices: [],
-    tagCandidates: [],
+    notices,
+    tagCandidates,
   });
 }
 
@@ -195,6 +199,57 @@ test("shows a shop edited after the research as a conflict and keeps the edit", 
   await dialog.getByRole("button", { name: "表示中の一括可を選択" }).click();
   await expect(dialog.getByRole("button", { name: "選択した 0 件を本番へ反映" })).toBeDisabled();
   expect((await api.getShop(shop.id)).openedAt).toBe("2019-01-01");
+});
+
+test("shows notices and tag candidates and applies closed_at and temporary_closure individually", async ({
+  page,
+  api,
+}) => {
+  const id = uid();
+  const closingShop = await api.createShop({ name: `${id} 閉店店` });
+  const pausedShop = await api.createShop({ name: `${id} 休業店` });
+  const tags = await api.listTags();
+
+  const jsonl = acceptedJsonl(
+    [closingShop, pausedShop],
+    tags,
+    new Map([
+      [
+        closingShop.id,
+        resultFor(closingShop, [{ field: "closed_at", value: "2026-10-31" }], {
+          notices: [{ kind: "address_differs", note: "番地が1つ違う", url: officialEvidence.url }],
+          tagCandidates: ["鶏清湯"],
+        }),
+      ],
+      [
+        pausedShop.id,
+        resultFor(pausedShop, [
+          { field: "temporary_closure", value: { startsOn: "2026-11-05", reopensOn: "2026-11-20" } },
+        ]),
+      ],
+    ]),
+  );
+  const dialog = await openWith(page, jsonl);
+
+  await expect(dialog.getByText("タグの候補: 鶏清湯 (1)")).toBeVisible();
+  await expect(dialog.getByText("注意のある店舗: 1 店")).toBeVisible();
+  await expect(dialog.getByText("住所が異なる")).toBeVisible();
+
+  await dialog.getByRole("button", { name: "表示中の一括可を選択" }).click();
+  await expect(dialog.getByRole("button", { name: "選択した 0 件を本番へ反映" })).toBeDisabled();
+
+  for (const label of ["閉店日を選択", "臨時休業を選択"]) {
+    await dialog.getByLabel(label).locator("xpath=..").click();
+    await expect(dialog.getByLabel(label)).toBeChecked();
+  }
+  await dialog.getByRole("button", { name: "選択した 2 件を本番へ反映" }).click();
+  await expect(dialog.getByText("反映が終わりました")).toBeVisible();
+
+  expect((await api.getShop(closingShop.id)).closedAt).toBe("2026-10-31");
+  expect((await api.getShop(pausedShop.id)).temporaryClosure).toEqual({
+    startsOn: "2026-11-05",
+    reopensOn: "2026-11-20",
+  });
 });
 
 test("refuses a file that is not a validated result", async ({ page }) => {

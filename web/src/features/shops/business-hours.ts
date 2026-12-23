@@ -12,6 +12,10 @@ export type BusinessDay = components["schemas"]["BusinessDay"];
 export type BusinessDayHours = components["schemas"]["BusinessDayHours"];
 export type BusinessPeriod = components["schemas"]["BusinessPeriod"];
 
+// Mirrors server/src/main/kotlin/dev/marulabs/noodlemap/shops/BusinessHours.kt (checked against shop-limits.json).
+export const BUSINESS_HOURS_PERIODS_MAX = 4;
+export const BUSINESS_HOURS_NOTE_MAX_LENGTH = 500;
+
 export const BUSINESS_DAYS: readonly BusinessDay[] = [
   "mon",
   "tue",

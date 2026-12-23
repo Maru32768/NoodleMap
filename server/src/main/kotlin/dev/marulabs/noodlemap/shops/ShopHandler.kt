@@ -117,7 +117,7 @@ class ShopHandler(
         call.respondTyped(catalog.find(shopId)?.shop ?: error("inserted shop $shopId missing"))
     }
 
-    override suspend fun updateShop(id: String, updateShopRequest: UpdateShopRequest, call: ApplicationCall) {
+    override suspend fun updateShop(id: String, updateShopRequest: UpdateShopRequest, call: TypedApplicationCall<Shop>) {
         // Order mirrors Gin: auth (401) -> bad id (400) -> admin (403).
         val user = sessions.requireShopEditorUser(call)
         val shopId = try {
@@ -128,7 +128,7 @@ class ShopHandler(
         if (!user.isAdmin) throw DomainException.PermissionDenied()
 
         writer.update(shopId, UpdateShopCommand(updateShopRequest))
-        call.respond(HttpStatusCode.OK)
+        call.respondTyped(catalog.find(shopId)?.shop ?: throw DomainException.NotFound())
     }
 
     override suspend fun deleteShop(id: String, call: ApplicationCall) {

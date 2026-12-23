@@ -960,7 +960,7 @@ paths:
   /api/v1/auth/shops/{id}:
     put:
       operationId: updateShop
-      description: Replaces a shop's fields (omitted optional fields keep stored values). Accepts an admin cookie session or a short-lived admin Bearer API token.
+      description: Replaces a shop's fields (omitted openedAt and closedAt clear stored dates; other omitted optional fields keep stored values). Accepts an admin cookie session or a short-lived admin Bearer API token.
       parameters:
         - name: id
           in: path
@@ -970,6 +970,10 @@ paths:
       responses:
         '200':
           description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shop'
         '400':
           description: The server could not understand the request due to invalid syntax.
           content:
@@ -2594,8 +2598,10 @@ components:
           type: string
         openedAt:
           type: string
+          description: Omit to clear the stored date (unlike other optional fields, which keep stored values when omitted).
         closedAt:
           type: string
+          description: Omit to clear the stored date (unlike other optional fields, which keep stored values when omitted).
         temporaryClosure:
           allOf:
             - $ref: '#/components/schemas/TemporaryClosureInput'

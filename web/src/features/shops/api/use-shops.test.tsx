@@ -4,7 +4,7 @@ import { makeShop, makeTag } from "@/test/fixtures.ts";
 import { renderHookWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
 import { act, screen, waitFor } from "@testing-library/react";
-import { delay, http, HttpResponse } from "msw";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
 type ApiShop = components["schemas"]["Shop"];
@@ -163,69 +163,55 @@ describe("useShops", () => {
     expect(result.current.shops?.map((shop) => shop.name)).toEqual(["kept"]);
   });
 
-  it("normalizes links in the optimistic update and keeps them when omitted", async () => {
+  it("replaces the cached shop with the PUT response without refetching", async () => {
     let gets = 0;
     server.use(
-      http.get("/api/v1/shops", async () => {
-        // Hold the revalidation so the optimistic cache stays observable.
-        if (gets++ > 0) {
-          await delay("infinite");
-        }
+      http.get("/api/v1/shops", () => {
+        gets++;
         return HttpResponse.json({
-          shops: [
-            apiShop({
-              links: [{ type: "official", url: "https://a.example/" }],
-            }),
-          ],
+          shops: [apiShop({ name: "before", googlePlaceId: "place-1" })],
         });
       }),
       http.put(
         "/api/v1/auth/shops/00000000-0000-4000-8000-0000000000a1",
-        () => new HttpResponse(null, { status: 200 }),
+        () =>
+          HttpResponse.json(
+            apiShop({
+              name: "after",
+              googlePlaceId: undefined,
+              links: [{ type: "other", label: "本店", url: "https://b.example/" }],
+              closedAt: "2000-01-01",
+            }),
+          ),
       ),
     );
     const { result } = renderHookWithProviders(() => useShops());
     await waitFor(() => expect(result.current.shops).toHaveLength(1));
-    const id = "00000000-0000-4000-8000-0000000000a1";
+    expect(gets).toBe(1);
 
     await act(async () => {
-      await result.current.updateShop(id, {
-        ...addCommand,
-        eaten: false,
-        rate: 0,
-      });
+      await result.current.updateShop(
+        "00000000-0000-4000-8000-0000000000a1",
+        addCommand,
+      );
     });
-    expect(result.current.shops?.[0].links).toEqual([
-      { type: "official", url: "https://a.example/" },
-    ]);
 
-    await act(async () => {
-      await result.current.updateShop(id, {
-        ...addCommand,
-        eaten: false,
-        rate: 0,
-        links: [
-          { type: "twitter", label: " ", url: " https://x.com/a " },
-          { type: "other", label: " 本店 ", url: "https://b.example/" },
-        ],
-      });
+    expect(gets).toBe(1);
+    expect(result.current.shops?.[0]).toMatchObject({
+      name: "after",
+      links: [{ type: "other", label: "本店", url: "https://b.example/" }],
+      lifecycleStatus: "closed",
     });
-    expect(result.current.shops?.[0].links).toStrictEqual([
-      { type: "twitter", label: undefined, url: "https://x.com/a" },
-      { type: "other", label: "本店", url: "https://b.example/" },
-    ]);
+    expect(result.current.shops?.[0].googlePlaceId).toBeUndefined();
   });
 
-  it("mirrors the server's Google Place ID rules in the optimistic update", async () => {
+  it("revalidates shops when PUT returns an empty 200 body", async () => {
     let gets = 0;
     server.use(
-      http.get("/api/v1/shops", async () => {
-        // Hold the revalidation so the optimistic cache stays observable.
-        if (gets++ > 0) {
-          await delay("infinite");
-        }
+      http.get("/api/v1/shops", () => {
+        gets++;
         return HttpResponse.json({
-          shops: [apiShop({ googlePlaceId: "place-1" })],
+          shops: [apiShop({ name: gets === 1 ? "before" : "after-reload" })],
         });
       }),
       http.put(
@@ -235,25 +221,16 @@ describe("useShops", () => {
     );
     const { result } = renderHookWithProviders(() => useShops());
     await waitFor(() => expect(result.current.shops).toHaveLength(1));
-    const id = "00000000-0000-4000-8000-0000000000a1";
-    const update = (googlePlaceId: string | undefined) =>
-      act(async () => {
-        await result.current.updateShop(id, {
-          ...addCommand,
-          googlePlaceId,
-          eaten: false,
-          rate: 0,
-        });
-      });
 
-    await update(undefined);
-    expect(result.current.shops?.[0].googlePlaceId).toBe("place-1");
+    await act(async () => {
+      await result.current.updateShop(
+        "00000000-0000-4000-8000-0000000000a1",
+        addCommand,
+      );
+    });
 
-    await update(" place-2 ");
-    expect(result.current.shops?.[0].googlePlaceId).toBe("place-2");
-
-    await update(" ");
-    expect(result.current.shops?.[0].googlePlaceId).toBeUndefined();
+    expect(gets).toBe(2);
+    expect(result.current.shops?.[0].name).toBe("after-reload");
   });
 
   it("drops a shop that the update reports as not found", async () => {

@@ -113,7 +113,7 @@ export const fetchTags = () =>
 
 /** Sends one update and leaves the SWR cache alone, for callers that update many shops. */
 export const putShop = (id: string, command: UpdateShopCommand) =>
-  withApiResult<void, UpdateShopErrorBody>(
+  withApiResult<ApiShop | undefined, UpdateShopErrorBody>(
     "/api/v1/auth/shops/{id}",
     async () => {
       const res = await apiClient.PUT("/api/v1/auth/shops/{id}", {
@@ -126,7 +126,9 @@ export const putShop = (id: string, command: UpdateShopCommand) =>
         return apiError("/api/v1/auth/shops/{id}", res.response, res.error);
       }
 
-      return apiOk(undefined);
+      // Older servers during rolling deploys answer 200 with an empty body.
+      const updated: ApiShop | undefined = res.data;
+      return apiOk(updated);
     },
   );
 
@@ -225,88 +227,16 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
         return result;
       }
 
-      mutate((current) => {
-        if (!current) {
-          return current;
-        }
-
-        const i = current.findIndex((x) => x.id === id);
-        const target = current[i];
-        if (!target) {
-          return current;
-        }
-        // tagIds is not part of the Shop shape and tags cannot be derived
-        // from ids here; the revalidation triggered below refreshes tags.
-        // eaten/rate are ignored by the server (derived from meal records).
-        const {
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          tagIds: _tagIds,
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          eaten: _eaten,
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          rate: _rate,
-          ...shopFields
-        } = command;
-        const copy = [...current];
-        // Re-decorate so the cached date timestamps reflect the edited
-        // openedAt/closedAt values, not the previous shop's.
-        copy[i] = decorateShop({
-          ...current[i],
-          ...shopFields,
-          // Mirror the server: omitted keeps the 気になる度, "" clears it.
-          wishLevel:
-            shopFields.wishLevel === undefined
-              ? current[i].wishLevel
-              : shopFields.wishLevel || undefined,
-          // Mirror the server: omitted keeps the reading, blank clears it.
-          nameKana:
-            shopFields.nameKana === undefined
-              ? current[i].nameKana
-              : shopFields.nameKana.trim() || undefined,
-          // Same for the 公開メモ.
-          publicNote:
-            shopFields.publicNote === undefined
-              ? current[i].publicNote
-              : shopFields.publicNote.trim() || undefined,
-          // Same: omitted keeps the 臨時休業; no startsOn clears it.
-          temporaryClosure:
-            shopFields.temporaryClosure === undefined
-              ? current[i].temporaryClosure
-              : shopFields.temporaryClosure.startsOn
-                ? {
-                    startsOn: shopFields.temporaryClosure.startsOn,
-                    reopensOn: shopFields.temporaryClosure.reopensOn,
-                  }
-                : undefined,
-          // Same: omitted keeps the 営業時間; no kind clears them.
-          businessHours:
-            shopFields.businessHours === undefined
-              ? current[i].businessHours
-              : shopFields.businessHours.kind
-                ? {
-                    kind: shopFields.businessHours.kind,
-                    days: shopFields.businessHours.days ?? [],
-                    note: shopFields.businessHours.note?.trim() || undefined,
-                    checkedOn: shopFields.businessHours.checkedOn || undefined,
-                  }
-                : undefined,
-          googlePlaceId:
-            shopFields.googlePlaceId === undefined
-              ? current[i].googlePlaceId
-              : shopFields.googlePlaceId.trim() || undefined,
-          // Same: omitted keeps the links; sent links are trimmed and a
-          // blank label is dropped.
-          links:
-            shopFields.links === undefined
-              ? current[i].links
-              : shopFields.links.map((link) => ({
-                  type: link.type,
-                  label: link.label?.trim() || undefined,
-                  url: link.url.trim(),
-                })),
-        });
-        return copy;
-      }, true);
+      if (result.data) {
+        const updated = decorateShop(result.data);
+        mutate(
+          (current) =>
+            current?.map((shop) => (shop.id === id ? updated : shop)),
+          false,
+        );
+      } else {
+        await mutate();
+      }
 
       return result;
     },

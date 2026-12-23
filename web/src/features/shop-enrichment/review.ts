@@ -195,6 +195,30 @@ export function editProblem(proposal: Proposal): string | null {
 const linkRank = (type: string) =>
   SHOP_LINK_TYPES.indexOf(type as (typeof SHOP_LINK_TYPES)[number]);
 
+const UPDATE_SHOP_FIELD_POLICY = {
+  name: "sent",
+  nameKana: "sent",
+  lat: "sent",
+  lng: "sent",
+  address: "sent",
+  openedAt: "sent",
+  closedAt: "sent",
+  temporaryClosure: "sent",
+  businessHours: "sent",
+  googlePlaceId: "server_kept_when_omitted",
+  category: "sent",
+  eaten: "deprecated_ignored",
+  rate: "deprecated_ignored",
+  tagIds: "sent",
+  wishLevel: "server_kept_when_omitted",
+  publicNote: "server_kept_when_omitted",
+  links: "sent",
+} as const satisfies Record<
+  keyof UpdateShopCommand,
+  "sent" | "server_kept_when_omitted" | "deprecated_ignored"
+>;
+void UPDATE_SHOP_FIELD_POLICY;
+
 /**
  * The PUT body that changes only these proposals. updateShop replaces the whole shop and clears a
  * missing openedAt or closedAt, so every other value comes from `shop`, which must be fresh.

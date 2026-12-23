@@ -818,7 +818,10 @@ model UpdateShopRequest {
   lat: float64;
   lng: float64;
   address: string;
+  @doc("Omit to clear the stored date (unlike other optional fields, which keep stored values when omitted).")
   openedAt?: string;
+
+  @doc("Omit to clear the stored date (unlike other optional fields, which keep stored values when omitted).")
   closedAt?: string;
 
   @doc("Omit to keep the stored 臨時休業 (older clients); an object without startsOn clears it.")
@@ -947,13 +950,13 @@ op addShop(
   @body body: AddShopRequest,
 ): RequestBodyErrorResponse | OkResponse<Shop> | BadRequestResponse<AddShopBadRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
-@doc("Replaces a shop's fields (omitted optional fields keep stored values). Accepts an admin cookie session or a short-lived admin Bearer API token.")
+@doc("Replaces a shop's fields (omitted openedAt and closedAt clear stored dates; other omitted optional fields keep stored values). Accepts an admin cookie session or a short-lived admin Bearer API token.")
 @put
 @route("/auth/shops/{id}")
 op updateShop(
   @path id: uuid,
   @body body: UpdateShopRequest,
-): RequestBodyErrorResponse | OkEmptyResponse | BadRequestResponse<UpdateShopBadRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+): RequestBodyErrorResponse | OkResponse<Shop> | BadRequestResponse<UpdateShopBadRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
 @doc("Deletes a shop with its tags and links. A shop with meal records cannot be deleted (409).")
 @delete

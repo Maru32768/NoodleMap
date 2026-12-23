@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { buildAddShopPayload, buildPatchShopPayload, filterShops, normalizeLinks, normalizeNameKana, patchShop } from '../src/shop-patch.mjs';
 
@@ -289,5 +290,64 @@ test('replaceTagSlugs compares tags as a set, and duplicate closedWeeks are reje
         tags,
       ),
     /Invalid closedWeeks/,
+  );
+});
+
+test('shop-fields enforces every boundary from server/src/test/resources/shop-limits.json', () => {
+  const limits = JSON.parse(
+    readFileSync(new URL('../../server/src/test/resources/shop-limits.json', import.meta.url), 'utf8'),
+  );
+  const okUrl = 'https://a.example/';
+  const week = (note, mondayPeriods = 1) => ({
+    kind: 'weekly',
+    days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((day) => ({
+      day,
+      periods:
+        day === 'mon'
+          ? Array.from({ length: mondayPeriods }, (_, i) => ({
+              opensAt: `${String(i * 2).padStart(2, '0')}:00`,
+              closesAt: `${String(i * 2 + 1).padStart(2, '0')}:00`,
+            }))
+          : [],
+    })),
+    ...(note ? { note } : {}),
+  });
+
+  assert.equal(normalizeNameKana('あ'.repeat(limits.nameKanaMaxLength)).length, limits.nameKanaMaxLength);
+  assert.throws(() => normalizeNameKana('あ'.repeat(limits.nameKanaMaxLength + 1)), /exceeds/);
+
+  buildPatchShopPayload(baseShop, { publicNote: 'あ'.repeat(limits.publicNoteMaxLength), allowOverwrite: true }, tags);
+  assert.throws(
+    () => buildPatchShopPayload(baseShop, { publicNote: 'あ'.repeat(limits.publicNoteMaxLength + 1), allowOverwrite: true }, tags),
+    /exceeds/,
+  );
+
+  buildPatchShopPayload(baseShop, { businessHours: week('あ'.repeat(limits.businessHoursNoteMaxLength)) }, tags);
+  assert.throws(
+    () => buildPatchShopPayload(baseShop, { businessHours: week('あ'.repeat(limits.businessHoursNoteMaxLength + 1)) }, tags),
+    /exceeds/,
+  );
+
+  buildPatchShopPayload(baseShop, { businessHours: week(undefined, limits.businessHoursPeriodsMax) }, tags);
+  assert.throws(
+    () => buildPatchShopPayload(baseShop, { businessHours: week(undefined, limits.businessHoursPeriodsMax + 1) }, tags),
+    /Invalid periods/,
+  );
+
+  const manyLinks = (count) => Array.from({ length: count }, (_, i) => ({ type: 'official', url: `${okUrl}${i}` }));
+  assert.equal(normalizeLinks(manyLinks(limits.linksMax)).length, limits.linksMax);
+  assert.throws(() => normalizeLinks(manyLinks(limits.linksMax + 1)), /At most/);
+
+  const maxUrl = okUrl + 'a'.repeat(limits.linkUrlMaxLength - okUrl.length);
+  assert.equal(normalizeLinks([{ type: 'official', url: maxUrl }])[0].url.length, limits.linkUrlMaxLength);
+  assert.throws(() => normalizeLinks([{ type: 'official', url: `${maxUrl}a` }]), /Invalid URL/);
+
+  assert.equal(
+    normalizeLinks([{ type: 'official', url: okUrl, label: 'あ'.repeat(limits.linkLabelMaxLength) }])[0].label.length,
+    limits.linkLabelMaxLength,
+  );
+  assert.throws(
+    () => normalizeLinks([{ type: 'official', url: okUrl, label: 'あ'.repeat(limits.linkLabelMaxLength + 1) }]),
+    /exceeds/,
   );
 });

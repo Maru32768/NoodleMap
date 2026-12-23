@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button.tsx";
 import {
   BUSINESS_DAY_LABEL,
   BUSINESS_DAYS,
+  BUSINESS_HOURS_NOTE_MAX_LENGTH,
+  BUSINESS_HOURS_PERIODS_MAX,
   BusinessDay,
   BusinessDayHours,
   BusinessHours,
@@ -32,9 +34,6 @@ const WEEK_LABELS: Record<(typeof WEEKS)[number], string> = {
   "5": "第5",
 };
 
-const PERIODS_MAX = 4;
-// Mirrors the server's NOTE_MAX_LENGTH (server/.../shops/BusinessHours.kt).
-const NOTE_MAX_LENGTH = 500;
 const COPY_TARGETS: readonly BusinessDay[] = ["tue", "wed", "thu", "fri"];
 
 const WEEKDAYS = BUSINESS_DAYS.filter((d) => d !== "holiday");
@@ -205,7 +204,7 @@ export function BusinessHoursEditor({
             aria-label="営業時間の補足"
             placeholder="補足（売り切れ次第終了、ほか不定休あり など）"
             value={value.note ?? ""}
-            maxLength={NOTE_MAX_LENGTH}
+            maxLength={BUSINESS_HOURS_NOTE_MAX_LENGTH}
             onChange={(e) =>
               change({ ...value, note: e.target.value || undefined })
             }
@@ -326,7 +325,7 @@ function DayRow({
           </Box>
         ))}
         <Box display="flex" gap="8px" flexWrap="wrap" alignItems="center">
-          {row.periods.length < PERIODS_MAX && (
+          {row.periods.length < BUSINESS_HOURS_PERIODS_MAX && (
             <Button
               {...smallButtonProps}
               aria-label={`${label} に時間帯を追加`}

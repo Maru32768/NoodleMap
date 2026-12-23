@@ -39,7 +39,7 @@ async function renderModal(deleteResponse: () => Response) {
 async function renderEditor(
   target: Shop,
   {
-    saveResponse = () => new HttpResponse(null, { status: 204 }),
+    saveResponse = () => HttpResponse.json(target),
     initialTab,
     tags = [],
     rateResponse = () => new HttpResponse(null, { status: 204 }),

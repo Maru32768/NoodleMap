@@ -101,7 +101,7 @@ async function renderMealRecords({
     }),
     http.put(`/api/v1/auth/shops/${target.id}`, async ({ request }) => {
       shopSaves.push(await request.json());
-      return new HttpResponse(null, { status: 204 });
+      return HttpResponse.json({ ...target, representativeMealRecordId, rate });
     }),
     http.delete("/api/v1/auth/meal-records/:mealRecordId", ({ params }) => {
       deleted.push(params.mealRecordId as string);

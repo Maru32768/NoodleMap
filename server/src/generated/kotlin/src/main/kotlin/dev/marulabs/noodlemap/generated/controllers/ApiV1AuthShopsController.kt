@@ -35,20 +35,22 @@ public interface ApiV1AuthShopsController {
   public suspend fun addShop(addShopRequest: AddShopRequest, call: TypedApplicationCall<Shop>)
 
   /**
-   * Replaces a shop's fields (omitted optional fields keep stored values). Accepts an admin cookie
-   * session or a short-lived admin Bearer API token.
+   * Replaces a shop's fields (omitted openedAt and closedAt clear stored dates; other omitted
+   * optional fields keep stored values). Accepts an admin cookie session or a short-lived admin Bearer
+   * API token.
    *
-   * Route is expected to respond with status 200.
-   * Use [io.ktor.server.response.respond] to send the response.
+   * Route is expected to respond with [dev.marulabs.noodlemap.generated.models.Shop].
+   * Use [dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall.respondTyped] to send
+   * the response.
    *
    * @param updateShopRequest 
    * @param id 
-   * @param call The Ktor application call
+   * @param call Decorated ApplicationCall with additional typed respond methods
    */
   public suspend fun updateShop(
     id: String,
     updateShopRequest: UpdateShopRequest,
-    call: ApplicationCall,
+    call: TypedApplicationCall<Shop>,
   )
 
   /**
@@ -68,8 +70,9 @@ public interface ApiV1AuthShopsController {
      *
      * - POST /api/v1/auth/shops Adds a shop. Accepts an admin cookie session or a short-lived admin
      * Bearer API token.
-     * - PUT /api/v1/auth/shops/{id} Replaces a shop's fields (omitted optional fields keep stored
-     * values). Accepts an admin cookie session or a short-lived admin Bearer API token.
+     * - PUT /api/v1/auth/shops/{id} Replaces a shop's fields (omitted openedAt and closedAt clear
+     * stored dates; other omitted optional fields keep stored values). Accepts an admin cookie session
+     * or a short-lived admin Bearer API token.
      * - DELETE /api/v1/auth/shops/{id} Deletes a shop with its tags and links. A shop with meal
      * records cannot be deleted (409).
      */
@@ -81,7 +84,7 @@ public interface ApiV1AuthShopsController {
       put("/api/v1/auth/shops/{id}") {
         val id = call.parameters.getTypedOrFail<kotlin.String>("id")
         val updateShopRequest = call.receive<UpdateShopRequest>()
-        controller.updateShop(id, updateShopRequest, call)
+        controller.updateShop(id, updateShopRequest, TypedApplicationCall(call))
       }
       delete("/api/v1/auth/shops/{id}") {
         val id = call.parameters.getTypedOrFail<kotlin.String>("id")

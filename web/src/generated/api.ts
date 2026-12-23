@@ -303,7 +303,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Replaces a shop's fields (omitted optional fields keep stored values). Accepts an admin cookie session or a short-lived admin Bearer API token. */
+        /** @description Replaces a shop's fields (omitted openedAt and closedAt clear stored dates; other omitted optional fields keep stored values). Accepts an admin cookie session or a short-lived admin Bearer API token. */
         put: operations["updateShop"];
         post?: never;
         /** @description Deletes a shop with its tags and links. A shop with meal records cannot be deleted (409). */
@@ -1002,7 +1002,9 @@ export interface components {
             /** Format: double */
             lng: number;
             address: string;
+            /** @description Omit to clear the stored date (unlike other optional fields, which keep stored values when omitted). */
             openedAt?: string;
+            /** @description Omit to clear the stored date (unlike other optional fields, which keep stored values when omitted). */
             closedAt?: string;
             /** @description Omit to keep the stored 臨時休業 (older clients); an object without startsOn clears it. */
             temporaryClosure?: components["schemas"]["TemporaryClosureInput"];
@@ -2444,7 +2446,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["Shop"];
+                };
             };
             /** @description The server could not understand the request due to invalid syntax. */
             400: {

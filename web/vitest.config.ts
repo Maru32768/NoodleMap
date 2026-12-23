@@ -10,6 +10,8 @@ export default defineConfig((env) => {
     { ...base, plugins: withoutAppOnlyPlugins(base.plugins) },
     {
       test: {
+        // Cap fork workers so high-core machines do not exhaust OS virtual commit memory.
+        maxWorkers: 4,
         projects: [
           {
             extends: true,

@@ -1,0 +1,9 @@
+{
+  "nameKanaMaxLength": 100,
+  "publicNoteMaxLength": 2000,
+  "businessHoursNoteMaxLength": 500,
+  "businessHoursPeriodsMax": 4,
+  "linksMax": 10,
+  "linkUrlMaxLength": 2048,
+  "linkLabelMaxLength": 100
+}

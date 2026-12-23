@@ -116,8 +116,9 @@ class ShopApiTest {
         added.nameKana shouldBe "らーめんたろう"
         client.shops().single().nameKana shouldBe "らーめんたろう"
 
-        client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(nameKana = " たろう ")), admin)
-            .status shouldBe HttpStatusCode.OK
+        val putRes = client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(nameKana = " たろう ")), admin)
+        putRes.status shouldBe HttpStatusCode.OK
+        putRes.body<Shop>().nameKana shouldBe "たろう"
         client.shops().single().nameKana shouldBe "たろう"
 
         // Older clients don't send the field; that must keep the stored reading.
@@ -160,8 +161,9 @@ class ShopApiTest {
         client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate()), admin).status shouldBe HttpStatusCode.OK
         client.shops().single().publicNote shouldBe "味噌がおすすめ\n大盛り無料"
 
-        client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(publicNote = " 塩がおすすめ ")), admin)
-            .status shouldBe HttpStatusCode.OK
+        val putRes = client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(publicNote = " 塩がおすすめ ")), admin)
+        putRes.status shouldBe HttpStatusCode.OK
+        putRes.body<Shop>().publicNote shouldBe "塩がおすすめ"
         client.shops().single().publicNote shouldBe "塩がおすすめ"
 
         client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(publicNote = " \n ")), admin)
@@ -223,9 +225,11 @@ class ShopApiTest {
         client.shops().single().links shouldBe stored
 
         val reservation = ShopLinkInput(ShopLinkType.RESERVATION, url = "https://www.tablecheck.com/x")
-        client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(links = listOf(req.links!![2], reservation))), admin)
-            .status shouldBe HttpStatusCode.OK
-        client.shops().single().links shouldBe listOf(stored[2], ShopLink(ShopLinkType.RESERVATION, url = "https://www.tablecheck.com/x"))
+        val putRes = client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(links = listOf(req.links!![2], reservation))), admin)
+        putRes.status shouldBe HttpStatusCode.OK
+        val expectedLinks = listOf(stored[2], ShopLink(ShopLinkType.RESERVATION, url = "https://www.tablecheck.com/x"))
+        putRes.body<Shop>().links shouldBe expectedLinks
+        client.shops().single().links shouldBe expectedLinks
 
         client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(links = emptyList())), admin)
             .status shouldBe HttpStatusCode.OK
@@ -419,8 +423,11 @@ class ShopApiTest {
         val added = client.postJson("/api/v1/auth/shops", encode(req), admin).body<Shop>()
         val update = addShopRequest(placeId = null).toUpdate()
 
-        client.putJson("/api/v1/auth/shops/${added.id}", encode(update), admin).status shouldBe HttpStatusCode.OK
-        client.shops().single() shouldBe added.copy(openedAt = null, closedAt = null, tags = emptyList())
+        val cleared = client.putJson("/api/v1/auth/shops/${added.id}", encode(update), admin)
+        cleared.status shouldBe HttpStatusCode.OK
+        val expected = added.copy(openedAt = null, closedAt = null, tags = emptyList())
+        cleared.body<Shop>() shouldBe expected
+        client.shops().single() shouldBe expected
     }
 
     @Test
@@ -511,7 +518,9 @@ class ShopApiTest {
         client.putJson("/api/v1/auth/shops/${added.id}", update, admin).status shouldBe HttpStatusCode.OK
         client.shops().single().wishLevel shouldBe "high"
 
-        client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(wishLevel = "low")), admin)
+        val putRes = client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(wishLevel = "low")), admin)
+        putRes.status shouldBe HttpStatusCode.OK
+        putRes.body<Shop>().wishLevel shouldBe "low"
         client.shops().single().wishLevel shouldBe "low"
 
         client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(wishLevel = "")), admin).status shouldBe HttpStatusCode.OK
@@ -552,7 +561,9 @@ class ShopApiTest {
         client.shops().single().temporaryClosure shouldBe TemporaryClosure("2026-11-10")
 
         val reopening = TemporaryClosureInput(startsOn = "2026-11-10", reopensOn = "2026-11-20")
-        client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(temporaryClosure = reopening)), admin)
+        val putRes = client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(temporaryClosure = reopening)), admin)
+        putRes.status shouldBe HttpStatusCode.OK
+        putRes.body<Shop>().temporaryClosure shouldBe TemporaryClosure("2026-11-10", "2026-11-20")
         client.shops().single().temporaryClosure shouldBe TemporaryClosure("2026-11-10", "2026-11-20")
 
         client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(temporaryClosure = TemporaryClosureInput(startsOn = " "))), admin)
@@ -636,8 +647,11 @@ class ShopApiTest {
         client.shops().single().businessHours shouldBe weeklyStored
 
         val irregular = BusinessHoursInput(kind = BusinessHoursKind.IRREGULAR, days = emptyList(), note = " 日曜のみ ")
-        client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(businessHours = irregular)), admin)
-        client.shops().single().businessHours shouldBe BusinessHours(BusinessHoursKind.IRREGULAR, emptyList(), note = "日曜のみ")
+        val putRes = client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(businessHours = irregular)), admin)
+        putRes.status shouldBe HttpStatusCode.OK
+        val expectedHours = BusinessHours(BusinessHoursKind.IRREGULAR, emptyList(), note = "日曜のみ")
+        putRes.body<Shop>().businessHours shouldBe expectedHours
+        client.shops().single().businessHours shouldBe expectedHours
 
         client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(businessHours = BusinessHoursInput())), admin)
             .status shouldBe HttpStatusCode.OK

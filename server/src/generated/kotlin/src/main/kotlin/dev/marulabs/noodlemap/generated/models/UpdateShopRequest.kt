@@ -22,8 +22,16 @@ public data class UpdateShopRequest(
   public val lng: Double,
   @SerialName("address")
   public val address: String,
+  /**
+   * Omit to clear the stored date (unlike other optional fields, which keep stored values when
+   * omitted).
+   */
   @SerialName("openedAt")
   public val openedAt: String? = null,
+  /**
+   * Omit to clear the stored date (unlike other optional fields, which keep stored values when
+   * omitted).
+   */
   @SerialName("closedAt")
   public val closedAt: String? = null,
   /**

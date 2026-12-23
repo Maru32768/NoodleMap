@@ -92,12 +92,17 @@ function serve() {
     http.put("/api/v1/auth/shops/:id", async ({ params, request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       puts.push({ id: params.id as string, body });
-      shops = shops.map((shop) =>
-        shop.id === params.id
-          ? makeShop({ ...shop, ...body, id: shop.id })
-          : shop,
-      );
-      return new HttpResponse(null, { status: 200 });
+      let updated: Shop | undefined;
+      shops = shops.map((shop) => {
+        if (shop.id !== params.id) {
+          return shop;
+        }
+        updated = makeShop({ ...shop, ...body, id: shop.id });
+        return updated;
+      });
+      return updated
+        ? HttpResponse.json(updated)
+        : new HttpResponse(null, { status: 404 });
     }),
   );
 }
@@ -417,7 +422,7 @@ describe("ShopEnrichmentModal", () => {
     server.use(
       http.put(`/api/v1/auth/shops/${shop.id}`, async () => {
         await held;
-        return new HttpResponse(null, { status: 200 });
+        return HttpResponse.json(shop);
       }),
     );
     const user = await loadFile([proposalLine(shop, "a", {})]);
@@ -695,7 +700,7 @@ describe("ShopEnrichmentModal", () => {
         http.put(`/api/v1/auth/shops/${a.id}`, async () => {
           await held;
           puts.push({ id: a.id, body: {} });
-          return new HttpResponse(null, { status: 200 });
+          return HttpResponse.json(a);
         }),
       );
       const user = await choose([a, b, c]);
