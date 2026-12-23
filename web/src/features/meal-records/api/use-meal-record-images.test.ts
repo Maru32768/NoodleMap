@@ -100,6 +100,17 @@ describe("uploadMealRecordImage", () => {
       "uncertain",
     );
 
+    let posts = 0;
+    server.use(
+      http.post(
+        IMAGES,
+        () => {
+          posts++;
+          return HttpResponse.json(savedImage);
+        },
+        { once: true },
+      ),
+    );
     const controller = new AbortController();
     controller.abort();
     expect(
@@ -109,5 +120,30 @@ describe("uploadMealRecordImage", () => {
         })
       ).kind,
     ).toBe("aborted");
+    expect(posts).toBe(0);
+  });
+
+  it("aborts promptly while waiting on a busy retry", async () => {
+    let posts = 0;
+    const controller = new AbortController();
+    server.use(
+      http.post(IMAGES, () => {
+        posts++;
+        if (posts === 1) {
+          setTimeout(() => controller.abort(), 10);
+        }
+        return HttpResponse.json(
+          { type: "meal_record_image_processing_busy" },
+          { status: 503, headers: { "Retry-After": "30" } },
+        );
+      }),
+    );
+
+    const outcome = await uploadMealRecordImage("rec-1", image, {
+      signal: controller.signal,
+      busyRetries: 3,
+    });
+    expect(outcome.kind).toBe("aborted");
+    expect(posts).toBe(1);
   });
 });

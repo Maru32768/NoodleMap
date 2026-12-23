@@ -66,11 +66,15 @@ function sleep(ms: number, signal: AbortSignal | undefined) {
       reject(signal.reason);
       return;
     }
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener("abort", () => {
+    const onAbort = () => {
       clearTimeout(timer);
-      reject(signal.reason);
-    });
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 
@@ -80,15 +84,15 @@ async function postImage(
   image: PreparedImage,
   { signal, timeoutMs }: UploadOptions,
 ) {
+  if (signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort);
   const timer =
     timeoutMs === undefined ? undefined : setTimeout(abort, timeoutMs);
   try {
-    if (signal?.aborted) {
-      abort();
-    }
     const form = new FormData();
     form.append("file", image.blob, image.fileName);
     return await apiClient.POST(
@@ -151,6 +155,11 @@ export async function uploadMealRecordImage(
   const maxBusyRetries = options.busyRetries ?? 1;
 
   for (let attempt = 0; ; attempt++) {
+    // Short-circuit before building FormData / calling fetch so an already-aborted signal
+    // avoids wasted work and Node 24 undici's extractBody closed-stream unhandled rejection.
+    if (options.signal?.aborted) {
+      return { kind: "aborted" };
+    }
     const result = await withApiResult<
       MealRecordImage,
       UploadMealRecordImageErrorBody
