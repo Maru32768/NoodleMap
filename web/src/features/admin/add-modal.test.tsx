@@ -1,6 +1,5 @@
 import { toaster } from "@/components/ui/toaster.tsx";
 import { AddModal } from "@/features/admin/add-modal.tsx";
-import type { PlaceSuggestion } from "@/features/map/google-place-finder.tsx";
 import type { Tag } from "@/features/shops/api/use-shops.ts";
 import type { components } from "@/generated/api.ts";
 import { makeShop, makeTag } from "@/test/fixtures.ts";
@@ -16,19 +15,13 @@ type AddShopRequest = components["schemas"]["AddShopRequest"];
 // The toaster store is global; clear it so one test's toast never leaks into the next.
 afterEach(() => toaster.remove());
 
-const place: PlaceSuggestion = {
-  placeId: "picked-place",
-  mainText: "麺屋ピック",
-  secondaryText: "東京都千代田区丸の内1丁目",
-};
-
 // Stands in for GooglePlaceFinder, whose WebGL map cannot render in jsdom.
 function StubPlaceFinder({
   onSelect,
   onMapClick,
   pin,
 }: {
-  onSelect: (res: PlaceSuggestion) => void;
+  onSelect: (placeId: string) => void;
   onMapClick?: (latlng: { lat: number; lng: number }) => void;
   pin?: { lat: number; lng: number } | null;
 }) {
@@ -37,7 +30,7 @@ function StubPlaceFinder({
       <span data-testid="stub-pin">
         {pin ? `${pin.lat},${pin.lng}` : "none"}
       </span>
-      <button type="button" onClick={() => onSelect(place)}>
+      <button type="button" onClick={() => onSelect("picked-place")}>
         場所を選ぶ
       </button>
       <button

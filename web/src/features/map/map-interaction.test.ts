@@ -19,14 +19,19 @@ function setup() {
   canvasContainer.append(canvas);
   const events = new Evented();
   const view = { lng: 0, zoom: 10, easing: false };
-  const stop = vi.fn(() => {
+  const cancelEasing = () => {
     if (view.easing) {
       view.easing = false;
       events.fire("moveend");
     }
+  };
+  const stop = vi.fn(cancelEasing);
+  const jumpTo = vi.fn(() => {
+    cancelEasing();
+    events.fire("moveend");
   });
-  const jumpTo = vi.fn(() => events.fire("moveend"));
   const easeTo = vi.fn((options: EaseToOptions) => {
+    cancelEasing();
     if (options.duration === 0) {
       view.zoom = options.zoom!;
       events.fire("moveend");
@@ -34,10 +39,15 @@ function setup() {
       view.easing = true;
     }
   });
+  let dblEnabled = true;
   const doubleClickZoom = {
-    isEnabled: () => true,
-    disable: vi.fn(),
-    enable: vi.fn(),
+    isEnabled: () => dblEnabled,
+    disable: vi.fn(() => {
+      dblEnabled = false;
+    }),
+    enable: vi.fn(() => {
+      dblEnabled = true;
+    }),
   };
   const query = vi.fn(() => [{}]);
   const clear = vi.fn();
@@ -313,4 +323,169 @@ it("queries only the latest hover point per frame and rechecks busy state at pai
   expect(query).toHaveBeenCalledOnce();
   events.fire("mouseout");
   expect(canvas.style.cursor).toBe("");
+});
+
+it("emits a single user moveend when window blur interrupts a trackpad pinch", () => {
+  const { events, onMoveEnd, doubleClickZoom } = setup();
+  const originalEvent = new WheelEvent("wheel", {
+    deltaY: -12,
+    ctrlKey: true,
+    cancelable: true,
+  });
+  events.fire("wheel", { originalEvent });
+  vi.advanceTimersByTime(50);
+  const blur = new FocusEvent("blur");
+  Object.defineProperty(blur, "target", { value: window });
+  window.dispatchEvent(blur);
+  vi.advanceTimersByTime(500);
+  expect(onMoveEnd.mock.calls).toEqual([["user"]]);
+  expect(doubleClickZoom.isEnabled()).toBe(true);
+});
+
+it("keeps a drag alive when a child element blurs instead of the window", () => {
+  const { pointer, events, canvas, view, easeTo, onMoveEnd } = setup();
+  pointer("pointerdown");
+  events.fire("dragstart");
+  vi.advanceTimersByTime(16);
+  view.lng = 50;
+  events.fire("drag");
+  canvas.dispatchEvent(new FocusEvent("blur"));
+  pointer("pointerup");
+  events.fire("dragend");
+  events.fire("moveend");
+  expect(easeTo).toHaveBeenCalledOnce();
+  expect(onMoveEnd).not.toHaveBeenCalled();
+  view.easing = false;
+  events.fire("moveend");
+  expect(onMoveEnd.mock.calls).toEqual([["user"]]);
+});
+
+it("does not mute doubleClickZoom on a delayed zoomstart after both fingers lift", () => {
+  const { pinch, pointer, container, events, doubleClickZoom } = setup();
+  pinch();
+  pointer("pointerup");
+  container.dispatchEvent(
+    Object.assign(new Event("touchend"), { touches: [] }),
+  );
+  expect(doubleClickZoom.isEnabled()).toBe(true);
+  events.fire("zoomstart");
+  events.fire("zoomend");
+  events.fire("moveend");
+  expect(doubleClickZoom.isEnabled()).toBe(true);
+});
+
+it("leaves no pending inertia when pointercancel is followed by delayed zoomend", () => {
+  const { pinch, pointer, events, easeTo, doubleClickZoom } = setup();
+  pinch();
+  pointer("pointercancel");
+  events.fire("zoomend");
+  events.fire("moveend");
+  expect(easeTo).not.toHaveBeenCalled();
+  expect(doubleClickZoom.isEnabled()).toBe(true);
+});
+
+function mulberry32(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+it("restores double-click zoom and gesture handling after arbitrary interrupted sequences", () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const rand = mulberry32(seed);
+    const {
+      pointer,
+      events,
+      view,
+      easeTo,
+      onMoveEnd,
+      doubleClickZoom,
+      drag,
+      handle,
+    } = setup();
+    const down = new Set<number>();
+
+    for (let step = 0; step < 30; step++) {
+      const pick = Math.floor(rand() * 11);
+      if (pick === 0 || pick === 1) {
+        const id = pick + 1;
+        if (down.has(id)) {
+          pointer(rand() < 0.7 ? "pointerup" : "pointercancel", id);
+          down.delete(id);
+        } else {
+          pointer("pointerdown", id);
+          down.add(id);
+        }
+      } else if (pick === 2) {
+        events.fire("dragstart");
+      } else if (pick === 3) {
+        view.lng += (rand() - 0.5) * 40;
+        events.fire("drag");
+      } else if (pick === 4) {
+        events.fire("dragend");
+        events.fire("moveend");
+      } else if (pick === 5) {
+        events.fire("zoomstart");
+      } else if (pick === 6) {
+        view.zoom = Math.max(0, Math.min(19, view.zoom + (rand() - 0.5)));
+        events.fire("zoom");
+      } else if (pick === 7) {
+        events.fire("zoomend");
+        events.fire("moveend");
+      } else if (pick === 8) {
+        events.fire("wheel", {
+          originalEvent: new WheelEvent("wheel", {
+            deltaY: rand() < 0.5 ? -10 : 10,
+            ctrlKey: rand() < 0.5,
+            cancelable: true,
+          }),
+        });
+      } else if (pick === 9) {
+        const blur = new FocusEvent("blur");
+        Object.defineProperty(blur, "target", { value: window });
+        window.dispatchEvent(blur);
+      } else {
+        handle.panTo([35, 139], { animate: rand() < 0.5 });
+      }
+      if (rand() < 0.5) {
+        vi.advanceTimersByTime(Math.floor(rand() * 160));
+      }
+    }
+
+    for (const id of [...down]) {
+      pointer("pointerup", id);
+      down.delete(id);
+    }
+    if (view.easing) {
+      view.easing = false;
+      events.fire("moveend");
+    }
+    vi.advanceTimersByTime(1000);
+    if (view.easing) {
+      view.easing = false;
+      events.fire("moveend");
+    }
+
+    expect(doubleClickZoom.isEnabled(), `seed=${seed}`).toBe(true);
+    easeTo.mockClear();
+    onMoveEnd.mockClear();
+    drag(view.lng + 50);
+    expect(easeTo, `seed=${seed} drag easeTo`).toHaveBeenCalledOnce();
+    expect(onMoveEnd, `seed=${seed} drag pending`).not.toHaveBeenCalled();
+    view.easing = false;
+    events.fire("moveend");
+    expect(onMoveEnd.mock.calls, `seed=${seed} drag moveend`).toEqual([
+      ["user"],
+    ]);
+
+    onMoveEnd.mockClear();
+    handle.panTo([35, 139], { animate: false });
+    expect(onMoveEnd.mock.calls, `seed=${seed} panTo`).toEqual([
+      ["programmatic"],
+    ]);
+  }
 });

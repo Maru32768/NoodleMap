@@ -1,15 +1,11 @@
+import { openEditModal } from "../../support/admin.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
 
 test("admin writes a shop's 公開メモ and the shop detail shows it", async ({ page, api }) => {
   const id = uid();
   const shop = await api.createShop({ name: `${id} 公開メモを書く店` });
 
-  await page.goto("/admin");
-  await page.getByPlaceholder("店名・読み・住所・タグで絞り込み...").filter({ visible: true }).fill(id);
-  const row = page.getByRole("row").filter({ hasText: shop.name });
-  await expect(row).toHaveCount(1);
-  await row.getByRole("button", { name: "編集" }).click();
-  const dialog = page.getByRole("dialog").filter({ hasText: shop.name });
+  const dialog = await openEditModal(page, shop.name, id);
   await dialog.getByRole("textbox", { name: "公開メモ" }).fill("  特製中華そばがおすすめ\n味玉は早めに売り切れる  ");
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
 

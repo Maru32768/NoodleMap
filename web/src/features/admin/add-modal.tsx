@@ -1,10 +1,7 @@
 import { ModalDialog } from "@/components/modal-dialog.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
-import {
-  GooglePlaceFinder,
-  type PlaceSuggestion,
-} from "@/features/map/google-place-finder.tsx";
+import { GooglePlaceFinder } from "@/features/map/google-place-finder.tsx";
 import { isValidLatLng } from "@/features/map/lat-lng.ts";
 import {
   AddShopCommand,
@@ -67,7 +64,7 @@ interface AddModalProps {
   initialLatLng?: { lat: number; lng: number };
   // Replaceable because its WebGL map cannot render in jsdom tests.
   PlaceFinder?: ComponentType<{
-    onSelect: (res: PlaceSuggestion) => void;
+    onSelect: (placeId: string) => void;
     pin?: { lat: number; lng: number } | null;
     onMapClick?: (latlng: { lat: number; lng: number }) => void;
     near?: { lat: number; lng: number };
@@ -115,11 +112,11 @@ export function AddModal({
     errorTitle: SHOP_ADD_FAILED_TITLE,
   });
 
-  const handleSelectPlaceId = (res: PlaceSuggestion) => {
+  const handleSelectPlaceId = (placeId: string) => {
     clearErrors(["googlePlaceId"]);
     setDraft((d) => ({
       ...d,
-      googlePlaceId: res.placeId,
+      googlePlaceId: placeId,
     }));
   };
 

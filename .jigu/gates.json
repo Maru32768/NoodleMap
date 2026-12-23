@@ -44,6 +44,11 @@
       "name": "agents-sync-check",
       "patterns": ["CLAUDE.md", "**/CLAUDE.md", "AGENTS.md", "**/AGENTS.md", "scripts/sync-agents.mjs"],
       "cmd": ["npm", "run", "sync-agents:check"]
+    },
+    {
+      "name": "e2e-typecheck",
+      "patterns": ["e2e/**", "web/src/generated/api.ts"],
+      "cmd": ["npm", "--prefix", "e2e", "run", "typecheck"]
     }
   ],
   "audit_paths": ["e2e/tests/**"]

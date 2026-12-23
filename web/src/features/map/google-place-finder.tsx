@@ -19,7 +19,7 @@ import { components as selectComponents, type MenuProps } from "react-select";
 import Select from "react-select/base";
 import { useDebouncedCallback } from "use-debounce";
 
-export type PlaceSuggestion = components["schemas"]["PlaceSuggestion"];
+type PlaceSuggestion = components["schemas"]["PlaceSuggestion"];
 
 const AUTOCOMPLETE = "/api/v1/auth/google-places/autocomplete";
 
@@ -82,7 +82,7 @@ function fetchSuggestions(q: string, near?: { lat: number; lng: number }) {
 }
 
 interface Props {
-  onSelect: (res: PlaceSuggestion) => void;
+  onSelect: (placeId: string) => void;
   /** Pin to show on the map (e.g. from geocoding or clicking the map). */
   pin?: { lat: number; lng: number } | null;
   /** Called when the admin clicks the map to set or fine-tune coordinates. */
@@ -175,7 +175,7 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
               setSuggestions([]);
               setInputText("");
               setIsLoading(false);
-              onSelect(x.suggestion);
+              onSelect(x.value);
               setView("map");
             }
           }}

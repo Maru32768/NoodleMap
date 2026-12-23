@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { openEditModal } from "../../support/admin.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
 
 // A 320 x 240 JPEG of a few KB.
@@ -151,15 +152,6 @@ async function addImageThroughForm(dialog: Locator, entry: Locator) {
   await expect(form.getByRole("list", { name: "記録の画像" }).getByRole("img", { name: "画像 1" })).toHaveJSProperty("naturalWidth", 320);
   await form.getByRole("button", { name: "食べた記録を保存" }).click();
   await expect(entry.getByRole("list", { name: "記録の画像" }).getByRole("listitem")).toHaveCount(1);
-}
-
-async function openEditModal(page: Page, name: string, filter: string) {
-  await page.goto("/admin");
-  await page.getByPlaceholder("店名・読み・住所・タグで絞り込み...").filter({ visible: true }).fill(filter);
-  const row = page.getByRole("row").filter({ hasText: name });
-  await expect(row).toHaveCount(1);
-  await row.getByRole("button", { name: "編集" }).click();
-  return page.getByRole("dialog").filter({ hasText: name });
 }
 
 test("admin records a meal record of two menu items that guests see without its private note", async ({ page, api, asGuest }) => {

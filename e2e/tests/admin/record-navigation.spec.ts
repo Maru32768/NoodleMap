@@ -1,4 +1,5 @@
 import { expect, test, uid } from "../../support/fixtures.ts";
+import { readSavedView } from "../../support/map.ts";
 
 test("provider links move the map and venue return preserves the route and camera without reloading", async ({
   api,
@@ -61,13 +62,10 @@ test("provider links move the map and venue return preserves the route and camer
     const canvas = guest.locator("canvas.maplibregl-canvas");
     await canvas.focus();
     await canvas.press("ArrowRight");
-    const savedCenter = () =>
-      guest.evaluate(() => {
-        const raw = localStorage.getItem("noodle-map:search-state:v1");
-        return raw
-          ? (JSON.parse(raw).mapView.center as [number, number])
-          : null;
-      });
+    const savedCenter = async () => {
+      const view = await readSavedView(guest);
+      return view ? ([view.lat, view.lng] as [number, number]) : null;
+    };
     await expect.poll(async () => (await savedCenter())?.[1]).not.toBe(a.lng);
     const beforeVenue = await savedCenter();
     expect(beforeVenue).not.toBeNull();

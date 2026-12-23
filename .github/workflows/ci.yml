@@ -188,6 +188,8 @@ jobs:
         working-directory: web
       - run: npm ci
         working-directory: e2e
+      - run: npm run typecheck
+        working-directory: e2e
       - run: npx playwright install --with-deps --only-shell chromium
         working-directory: e2e
       - run: npm test -- --fully-parallel --shard=${{ matrix.shard }}/3

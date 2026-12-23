@@ -1,5 +1,12 @@
 import { expect, test, uid } from "../../support/fixtures.ts";
-import { exposeMap, pauseMapClock } from "../../support/map.ts";
+import {
+  SEARCH_STATE_STORAGE_KEY,
+  exposeMap,
+  exposeMapHandle,
+  nextFrames,
+  pauseMapClock,
+  readSavedView,
+} from "../../support/map.ts";
 
 test("guest searches, filters and opens a shop on the search page", async ({
   page,
@@ -112,7 +119,10 @@ test("guest opens a shared shop URL even when filters hide the shop", async ({
     .click();
   await expect
     .poll(() =>
-      page.evaluate(() => localStorage.getItem("noodle-map:search-state:v1")),
+      page.evaluate(
+        (key) => localStorage.getItem(key),
+        SEARCH_STATE_STORAGE_KEY,
+      ),
     )
     .toContain('"ramen":false');
 
@@ -315,37 +325,6 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   const canvas = page.locator(".maplibregl-canvas");
   await expect(canvas).toBeVisible();
 
-  const readSavedView = () =>
-    page.evaluate(() => {
-      const raw = localStorage.getItem("noodle-map:search-state:v1");
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as {
-        mapView?: { center?: [number, number]; zoom?: number };
-      };
-      const center = parsed.mapView?.center;
-      const zoom = parsed.mapView?.zoom;
-      if (!center || typeof zoom !== "number") return null;
-      return { lat: center[0], lng: center[1], zoom };
-    });
-
-  const nextFrames = (count = 1) =>
-    page.evaluate(
-      (n) =>
-        new Promise<void>((resolve) => {
-          let left = n;
-          const step = () => {
-            left -= 1;
-            if (left <= 0) {
-              resolve();
-              return;
-            }
-            requestAnimationFrame(step);
-          };
-          requestAnimationFrame(step);
-        }),
-      count,
-    );
-
   const holdForMs = (durationMs: number) =>
     page.evaluate(
       (ms) =>
@@ -363,7 +342,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
       durationMs,
     );
 
-  await nextFrames(6);
+  await nextFrames(page, 6);
 
   const box = (await canvas.boundingBox())!;
   const mapX = Math.round(box.x + box.width * 0.65);
@@ -402,9 +381,9 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   // Long enough for the zoom to settle, short enough to flick within the 440 ms below.
   await clock.frames(19);
   await expect
-    .poll(async () => (await readSavedView())?.zoom ?? 13)
+    .poll(async () => (await readSavedView(page))?.zoom ?? 13)
     .toBeGreaterThan(13.38);
-  const afterWheelIn = (await readSavedView())!;
+  const afterWheelIn = (await readSavedView(page))!;
   expect(afterWheelIn.zoom).toBeLessThan(13.55);
   expect(afterWheelIn.lng).toBeGreaterThan(139.701);
 
@@ -430,7 +409,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   await clock.settle();
   await clock.resume();
   await expect
-    .poll(async () => (await readSavedView())?.lng ?? releaseLng)
+    .poll(async () => (await readSavedView(page))?.lng ?? releaseLng)
     .toBeLessThan(releaseLng - 0.0005);
 
   const beforeFineDragLng = await page.evaluate(
@@ -441,7 +420,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   await page.mouse.move(mapX, mapY);
   await page.mouse.down();
   await page.mouse.move(mapX - 2, mapY);
-  await nextFrames(2);
+  await nextFrames(page, 2);
   const duringFineDragShiftPx = await page.evaluate((startLng) => {
     const map = (window as unknown as Record<string, any>).__testMap;
     const currentLat = map.getCenter().lat;
@@ -453,7 +432,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   expect(duringFineDragShiftPx).toBeLessThan(-1.5);
   await holdForMs(140);
   await page.mouse.up();
-  await nextFrames(3);
+  await nextFrames(page, 3);
 
   // 3. Burst of 6 raw mousemove events within one animation frame runs at most
   // 1 queryRenderedFeatures hover check instead of 2 per event (12 total).
@@ -508,29 +487,11 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
 
   // Trigger a programmatic easeTo via sidebar re-selection after panning away,
   // interrupt it mid-flight with a wheel notch, and verify the next manual drag saves.
+  await exposeMapHandle(page);
   await page.evaluate(
     ({ x, y }) => {
       const map = (window as unknown as Record<string, any>).__testMap;
-      const el = document.querySelector(".nm-maplibre")!;
-      const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"))!;
-      let fiber = (el as unknown as Record<string, any>)[key];
-      let handle: any = null;
-      while (fiber && !handle) {
-        let hook = fiber.memoizedState;
-        while (hook) {
-          const cur = hook.memoizedState?.current;
-          if (
-            cur &&
-            typeof cur.panTo === "function" &&
-            typeof cur.requestUserLocationTracking === "function"
-          ) {
-            handle = cur;
-            break;
-          }
-          hook = hook.next;
-        }
-        fiber = fiber.return;
-      }
+      const handle = (window as unknown as Record<string, any>).__testMapHandle;
       handle.panTo([35.695, 139.71], { duration: 450 });
       map.getCanvasContainer().dispatchEvent(
         new WheelEvent("wheel", {
@@ -545,18 +506,19 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
     },
     { x: mapX, y: mapY },
   );
-  await nextFrames(16);
+  await nextFrames(page, 16);
 
-  const beforePostInterruptDrag = (await readSavedView())!;
+  const beforePostInterruptDrag = (await readSavedView(page))!;
   await page.mouse.move(mapX, mapY);
   await page.mouse.down();
   await page.mouse.move(mapX - 60, mapY);
-  await nextFrames(2);
+  await nextFrames(page, 2);
   await holdForMs(140);
   await page.mouse.up();
   await expect
     .poll(
-      async () => (await readSavedView())?.lng ?? beforePostInterruptDrag.lng,
+      async () =>
+        (await readSavedView(page))?.lng ?? beforePostInterruptDrag.lng,
     )
     .toBeGreaterThan(beforePostInterruptDrag.lng + 0.0002);
 });

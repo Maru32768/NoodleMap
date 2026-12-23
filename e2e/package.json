@@ -6,7 +6,8 @@
     "test": "playwright test",
     "test:render-counts": "node -e \"process.env.E2E_WEB_DEV='1'; import('node:child_process').then(({execFileSync}) => execFileSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--project=perf'], { stdio: 'inherit' }))\"",
     "test:ui": "playwright test --ui",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "typecheck": "node ../web/node_modules/typescript/bin/tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

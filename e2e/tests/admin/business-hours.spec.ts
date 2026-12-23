@@ -1,5 +1,5 @@
-import type { Page } from "@playwright/test";
 import type { components } from "../../../web/src/generated/api.ts";
+import { openEditModal } from "../../support/admin.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
 
 type BusinessHours = components["schemas"]["BusinessHours"];
@@ -17,15 +17,6 @@ const allDay: BusinessHours = {
 // The browser runs in Asia/Tokyo (playwright.config.ts) while CI runs Node in UTC, so today is taken in Japan.
 function todayInJapan(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
-}
-
-async function openEditModal(page: Page, name: string, filter: string) {
-  await page.goto("/admin");
-  await page.getByPlaceholder("店名・読み・住所・タグで絞り込み...").filter({ visible: true }).fill(filter);
-  const row = page.getByRole("row").filter({ hasText: name });
-  await expect(row).toHaveCount(1);
-  await row.getByRole("button", { name: "編集" }).click();
-  return page.getByRole("dialog").filter({ hasText: name });
 }
 
 test("admin enters 営業時間 in the edit modal and today's 確認日 is stored", async ({ page, api }) => {

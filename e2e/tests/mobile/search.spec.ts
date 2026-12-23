@@ -1,5 +1,10 @@
 import { expect, test, uid } from "../../support/fixtures.ts";
-import { exposeMap, pauseMapClock } from "../../support/map.ts";
+import {
+  exposeMap,
+  nextFrames,
+  pauseMapClock,
+  readSavedView,
+} from "../../support/map.ts";
 
 test("guest searches, filters and opens a shop from the mobile sheet", async ({
   page,
@@ -355,41 +360,10 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
   const canvas = page.locator(".maplibregl-canvas");
   await expect(canvas).toBeVisible();
 
-  const readSavedView = () =>
-    page.evaluate(() => {
-      const raw = localStorage.getItem("noodle-map:search-state:v1");
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as {
-        mapView?: { center?: [number, number]; zoom?: number };
-      };
-      const center = parsed.mapView?.center;
-      const zoom = parsed.mapView?.zoom;
-      if (!center || typeof zoom !== "number") return null;
-      return { lat: center[0], lng: center[1], zoom };
-    });
-
-  const readSavedLng = async () => (await readSavedView())?.lng ?? null;
-
-  const nextFrames = (count = 1) =>
-    page.evaluate(
-      (n) =>
-        new Promise<void>((resolve) => {
-          let left = n;
-          const step = () => {
-            left -= 1;
-            if (left <= 0) {
-              resolve();
-              return;
-            }
-            requestAnimationFrame(step);
-          };
-          requestAnimationFrame(step);
-        }),
-      count,
-    );
+  const readSavedLng = async () => (await readSavedView(page))?.lng ?? null;
 
   // Wait for pins to finish decoding and rendering on the WebGL canvas.
-  await nextFrames(6);
+  await nextFrames(page, 6);
   const clock = await pauseMapClock(page);
 
   const viewport = page.viewportSize()!;
@@ -481,9 +455,9 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
   await clock.settle();
 
   await expect
-    .poll(async () => (await readSavedView())?.lat ?? 0)
+    .poll(async () => (await readSavedView(page))?.lat ?? 0)
     .toBeGreaterThan(35.691);
-  const afterCatchView = (await readSavedView())!;
+  const afterCatchView = (await readSavedView(page))!;
   expect(afterCatchView.zoom).toBeCloseTo(13, 3);
   const caughtDelta = afterFlickLng - afterCatchView.lng;
   expect(caughtDelta).toBeGreaterThan(heldDelta * 1.05);
@@ -532,38 +506,7 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
   const canvas = page.locator(".maplibregl-canvas");
   await expect(canvas).toBeVisible();
 
-  const readSavedView = () =>
-    page.evaluate(() => {
-      const raw = localStorage.getItem("noodle-map:search-state:v1");
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as {
-        mapView?: { center?: [number, number]; zoom?: number };
-      };
-      const center = parsed.mapView?.center;
-      const zoom = parsed.mapView?.zoom;
-      if (!center || typeof zoom !== "number") return null;
-      return { lat: center[0], lng: center[1], zoom };
-    });
-
-  const nextFrames = (count = 1) =>
-    page.evaluate(
-      (n) =>
-        new Promise<void>((resolve) => {
-          let left = n;
-          const step = () => {
-            left -= 1;
-            if (left <= 0) {
-              resolve();
-              return;
-            }
-            requestAnimationFrame(step);
-          };
-          requestAnimationFrame(step);
-        }),
-      count,
-    );
-
-  await nextFrames(6);
+  await nextFrames(page, 6);
   await exposeMap(page);
   const clock = await pauseMapClock(page);
 
@@ -605,9 +548,9 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
 
   await clock.settle();
   await expect
-    .poll(async () => (await readSavedView())?.zoom ?? 13)
+    .poll(async () => (await readSavedView(page))?.zoom ?? 13)
     .toBeGreaterThan(13.04);
-  const afterFinePinch = (await readSavedView())!;
+  const afterFinePinch = (await readSavedView(page))!;
   expect(afterFinePinch.zoom).toBeLessThan(13.11);
 
   // 2. Brisk 2x pinch-out (120 px -> 240 px, +1.0 direct zoom) around an East-of-center
@@ -646,9 +589,9 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
 
   await clock.settle();
   await expect
-    .poll(async () => (await readSavedView())?.zoom ?? 0)
+    .poll(async () => (await readSavedView(page))?.zoom ?? 0)
     .toBeGreaterThan(afterFinePinch.zoom + 1.25);
-  const afterFlickPinchOut = (await readSavedView())!;
+  const afterFlickPinchOut = (await readSavedView(page))!;
   const fullPinchOutDelta = afterFlickPinchOut.zoom - afterFinePinch.zoom;
   expect(afterFlickPinchOut.lng).toBeGreaterThan(afterFinePinch.lng + 0.002);
 
@@ -714,10 +657,10 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
     .poll(
       async () =>
         afterFlickPinchOut.zoom -
-        ((await readSavedView())?.zoom ?? afterFlickPinchOut.zoom),
+        ((await readSavedView(page))?.zoom ?? afterFlickPinchOut.zoom),
     )
     .toBeGreaterThan(1.03);
-  const afterCaughtPinchIn = (await readSavedView())!;
+  const afterCaughtPinchIn = (await readSavedView(page))!;
   expect(afterFlickPinchOut.zoom - afterCaughtPinchIn.zoom).toBeLessThan(
     fullPinchOutDelta * 0.85,
   );
@@ -760,13 +703,13 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
   await clock.settle();
   await expect
     .poll(async () => {
-      const view = await readSavedView();
+      const view = await readSavedView(page);
       if (!view) return 0;
       const pxPerDegree = (512 * 2 ** view.zoom) / 360;
       return (afterCaughtPinchIn.lng - view.lng) * pxPerDegree;
     })
     .toBeGreaterThan(80);
-  const afterRemainingFingerPan = (await readSavedView())!;
+  const afterRemainingFingerPan = (await readSavedView(page))!;
   const heldRemainingFingerDeltaLng =
     afterCaughtPinchIn.lng - afterRemainingFingerPan.lng;
 
@@ -820,10 +763,10 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
     .poll(
       async () =>
         afterRemainingFingerPan.lng -
-        ((await readSavedView())?.lng ?? afterRemainingFingerPan.lng),
+        ((await readSavedView(page))?.lng ?? afterRemainingFingerPan.lng),
     )
     .toBeGreaterThan(heldRemainingFingerDeltaLng * 1.35);
-  const afterPostPinchPanGlide = (await readSavedView())!;
+  const afterPostPinchPanGlide = (await readSavedView(page))!;
   expect(afterPostPinchPanGlide.lng).toBeLessThan(afterRemainingFingerPan.lng);
 
   const screenshotPath = testInfo.outputPath("mobile-map-pinch.png");
@@ -855,9 +798,9 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
 
   await clock.settle();
   await expect
-    .poll(async () => (await readSavedView())?.zoom ?? 0)
+    .poll(async () => (await readSavedView(page))?.zoom ?? 0)
     .toBeGreaterThan(afterPostPinchPanGlide.zoom + 0.9);
-  expect((await readSavedView())!.zoom).toBeCloseTo(
+  expect((await readSavedView(page))!.zoom).toBeCloseTo(
     afterPostPinchPanGlide.zoom + 1,
     1,
   );

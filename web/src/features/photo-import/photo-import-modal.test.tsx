@@ -1,4 +1,3 @@
-import type { PlaceSuggestion } from "@/features/map/google-place-finder.tsx";
 import { PhotoImportModal } from "@/features/photo-import/photo-import-modal.tsx";
 import { Shop, useShops } from "@/features/shops/api/use-shops.ts";
 import type { components } from "@/generated/api.ts";
@@ -70,20 +69,14 @@ function StubPlaceFinder({
   onSelect,
   near,
 }: {
-  onSelect: (res: PlaceSuggestion) => void;
+  onSelect: (placeId: string) => void;
   near?: { lat: number; lng: number };
 }) {
   return (
     <button
       type="button"
       disabled={!near}
-      onClick={() =>
-        onSelect({
-          placeId: "new-place",
-          mainText: "麺処 しんき",
-          secondaryText: "東京都世田谷区",
-        })
-      }
+      onClick={() => onSelect("new-place")}
     >
       {near?.lat.toFixed(4)},{near?.lng.toFixed(4)} の店を選ぶ
     </button>

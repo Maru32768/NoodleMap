@@ -1,20 +1,25 @@
 import { existsSync, rmSync } from "node:fs";
 import type { Page } from "@playwright/test";
+import { openAdmin, openEditModal } from "../../support/admin.ts";
 import { seedSession } from "../../support/db.ts";
 import { ADMIN_EMAIL, BASE_URL, DB_PATH, SESSION_COOKIE } from "../../support/env.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
 
-async function openAdmin(page: Page) {
-  await page.goto("/admin");
-  await expect(page.getByText("ADMIN", { exact: true })).toBeVisible();
-}
-
-async function openEditModal(page: Page, name: string, filter: string) {
-  await page.getByPlaceholder("店名・読み・住所・タグで絞り込み...").filter({ visible: true }).fill(filter);
-  const row = page.getByRole("row").filter({ hasText: name });
-  await expect(row).toHaveCount(1);
-  await row.getByRole("button", { name: "編集" }).click();
-  return page.getByRole("dialog").filter({ hasText: name });
+function measureHeaderLayout(page: Page) {
+  return page.locator("header").evaluate((header) => {
+    const headerRect = header.getBoundingClientRect();
+    const searchInput = header.querySelector("input");
+    const searchWidth = searchInput ? searchInput.getBoundingClientRect().width : 0;
+    const verticalOverflow = [...header.children].some((child) => {
+      const rect = child.getBoundingClientRect();
+      return rect.height > 0 && (rect.top < headerRect.top - 1 || rect.bottom > headerRect.bottom + 1);
+    });
+    return {
+      horizontalOverflow: header.scrollWidth - header.clientWidth,
+      verticalOverflow,
+      searchWidth,
+    };
+  });
 }
 
 test("admin narrows by 気になる度 and × クリア clears every level", async ({ page, api }) => {
@@ -61,7 +66,7 @@ test("admin edits a shop's tags", async ({ page, api }) => {
   const shop = await api.createShop({ name: `${id} 編集する店` });
 
   await openAdmin(page);
-  const dialog = await openEditModal(page, shop.name, id);
+  const dialog = await openEditModal(page, shop.name, id, { navigate: false });
   await dialog.getByRole("button", { name: tag.label }).click();
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
 
@@ -78,7 +83,7 @@ test("admin adds a shop link that guests see in the shop detail", async ({ page,
   const url = `https://x.com/${id}`;
 
   await openAdmin(page);
-  const dialog = await openEditModal(page, shop.name, id);
+  const dialog = await openEditModal(page, shop.name, id, { navigate: false });
   await dialog.getByRole("button", { name: "＋ リンクを追加" }).click();
   const row = dialog.getByRole("group", { name: "リンク 1" });
   await row.getByRole("textbox", { name: "URL" }).fill(url);
@@ -109,7 +114,7 @@ test("admin deletes a shop from the edit modal", async ({ page, api }) => {
   const shop = await api.createShop({ name: `${id} 削除する店` });
 
   await openAdmin(page);
-  const dialog = await openEditModal(page, shop.name, id);
+  const dialog = await openEditModal(page, shop.name, id, { navigate: false });
   await dialog.getByRole("button", { name: "削除", exact: true }).click();
   const confirm = page
     .getByRole("dialog")
@@ -257,7 +262,7 @@ test("long-pressing shop name copies it in admin edit modal and public detail pa
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 
   await openAdmin(page);
-  const dialog = await openEditModal(page, shop.name, id);
+  const dialog = await openEditModal(page, shop.name, id, { navigate: false });
   const modalTitle = dialog.getByText(shop.name, { exact: true });
   const titleBox = await modalTitle.boundingBox();
   expect(titleBox).not.toBeNull();
@@ -352,7 +357,16 @@ test("add form falls back to manual entry when Google Places is not configured",
 test("admin fills Place ID from Google autocomplete and coordinates from GSI geocode", async ({ page }) => {
   await page.route("**/api/v1/auth/google-places/autocomplete?*", (route) =>
     route.fulfill({
-      json: { suggestions: [{ placeId: "e2e-place", mainText: "麺屋テスト", secondaryText: "東京都千代田区" }] },
+      json: {
+        suggestions: [
+          { placeId: "e2e-place", mainText: "麺屋テスト", secondaryText: "東京都千代田区" },
+          ...Array.from({ length: 7 }, (_, i) => ({
+            placeId: `e2e-place-${i}`,
+            mainText: `麺屋候補 ${i + 1}`,
+            secondaryText: "東京都中央区",
+          })),
+        ],
+      },
     }),
   );
   const geocodeQueries: (string | null)[] = [];
@@ -372,8 +386,16 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
   await dialog.getByRole("radio", { name: "Google Place ID検索" }).click();
   await dialog.getByRole("combobox", { name: "Google Place IDを検索" }).fill("麺屋");
   // Google's terms: predictions carry Google Maps attribution and never share the screen with the MapLibre map.
-  await expect(dialog.getByText("Google Maps", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Google Maps", { exact: true })).toHaveAttribute("translate", "no");
+  const attribution = dialog.getByText("Google Maps", { exact: true });
+  await expect(attribution).toBeVisible();
+  await expect(attribution).toHaveAttribute("translate", "no");
+  const dialogBox = await dialog.boundingBox();
+  const attributionBox = await attribution.boundingBox();
+  expect(dialogBox).not.toBeNull();
+  expect(attributionBox).not.toBeNull();
+  expect(attributionBox!.y).toBeGreaterThanOrEqual(dialogBox!.y - 1);
+  expect(attributionBox!.y + attributionBox!.height).toBeLessThanOrEqual(dialogBox!.y + dialogBox!.height + 1);
+  expect(attributionBox!.x + attributionBox!.width).toBeLessThanOrEqual(dialogBox!.x + dialogBox!.width + 1);
   await expect(dialog.locator("canvas")).toHaveCount(0);
   // Nor may the admin page's map behind show through the backdrop.
   const backdrop = page.locator('[data-scope="dialog"][data-part="backdrop"]').last();
@@ -384,6 +406,11 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
   await expect(dialog.locator('label:has-text("Google Place ID") + input')).toHaveValue("e2e-place");
   // Place ID search must not overwrite shop name or coordinates.
   await expect(dialog.locator('label:has-text("店名") + input')).toHaveValue("");
+
+  await dialog.getByRole("radio", { name: "Google Place ID検索" }).click();
+  await expect(dialog.getByRole("combobox", { name: "Google Place IDを検索" })).toHaveValue("");
+  await expect(dialog.getByText("麺屋テスト")).toHaveCount(0);
+  await dialog.getByRole("radio", { name: "地図" }).click();
 
   await dialog.locator('label:has-text("住所") + input').fill("東京都千代田区丸の内1");
   await dialog.getByRole("button", { name: "住所から座標を取得" }).click();
@@ -414,20 +441,7 @@ test("admin runs a forced DB backup from the desktop topbar and hides the button
   const backupButton = page.getByRole("button", { name: "DBバックアップ" });
   await expect(backupButton).toBeVisible();
 
-  const headerLayout = await page.locator("header").evaluate((header) => {
-    const headerRect = header.getBoundingClientRect();
-    const searchInput = header.querySelector("input");
-    const searchWidth = searchInput ? searchInput.getBoundingClientRect().width : 0;
-    const verticalOverflow = [...header.children].some((child) => {
-      const rect = child.getBoundingClientRect();
-      return rect.height > 0 && (rect.top < headerRect.top - 1 || rect.bottom > headerRect.bottom + 1);
-    });
-    return {
-      horizontalOverflow: header.scrollWidth - header.clientWidth,
-      verticalOverflow,
-      searchWidth,
-    };
-  });
+  const headerLayout = await measureHeaderLayout(page);
   expect(headerLayout.horizontalOverflow).toBeLessThanOrEqual(0);
   expect(headerLayout.verticalOverflow).toBe(false);
   expect(headerLayout.searchWidth).toBeGreaterThanOrEqual(120);
@@ -447,6 +461,10 @@ test("admin runs a forced DB backup from the desktop topbar and hides the button
 
   await page.setViewportSize({ width: 1024, height: 768 });
   await expect(backupButton).toBeHidden();
+  const compactHeaderLayout = await measureHeaderLayout(page);
+  expect(compactHeaderLayout.horizontalOverflow).toBeLessThanOrEqual(0);
+  expect(compactHeaderLayout.verticalOverflow).toBe(false);
+  expect(compactHeaderLayout.searchWidth).toBeGreaterThanOrEqual(120);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(backupButton).toBeHidden();
@@ -490,6 +508,21 @@ test("admin table keeps a minimum width on the shop name column and shows a tool
   const tooltip = page.getByRole("tooltip");
   await expect(tooltip).toBeVisible();
   await expect(tooltip).toContainText(longName);
+
+  const noteShop = await api.createShop({ name: `${id} 移転予定の店` });
+  const longNote = Array.from({ length: 12 }, (_, i) => `移転予定の案内行${i + 1}: 詳細を確認するメモ`).join("\n");
+  await api.updateShop(noteShop, { publicNote: longNote });
+  await page.goto("/admin");
+  await page.getByPlaceholder("店名・読み・住所・タグで絞り込み...").filter({ visible: true }).fill(noteShop.name);
+  const noteRow = page.getByRole("row").filter({ hasText: noteShop.name });
+  await expect(noteRow).toHaveCount(1);
+  await noteRow.getByRole("cell").nth(1).hover();
+  const noteTooltip = page.getByRole("tooltip");
+  await expect(noteTooltip).toBeVisible();
+  const noteTooltipBox = await noteTooltip.boundingBox();
+  expect(noteTooltipBox).not.toBeNull();
+  expect(noteTooltipBox!.y).toBeGreaterThanOrEqual(0);
+  expect(noteTooltipBox!.y + noteTooltipBox!.height).toBeLessThanOrEqual(768);
 });
 
 test.describe("logout", () => {
