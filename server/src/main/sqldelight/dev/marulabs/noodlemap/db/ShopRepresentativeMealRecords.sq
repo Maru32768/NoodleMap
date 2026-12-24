@@ -13,6 +13,9 @@ SELECT meal_record_id FROM shop_representative_meal_records WHERE shop_id = ?;
 deleteRepresentativeMealRecord:
 DELETE FROM shop_representative_meal_records WHERE shop_id = ?;
 
+deleteRepresentativeByMealRecordId:
+DELETE FROM shop_representative_meal_records WHERE meal_record_id = ?;
+
 setRepresentativeMealRecord:
 INSERT INTO shop_representative_meal_records (shop_id, meal_record_id) VALUES (?, ?)
 ON CONFLICT (shop_id) DO UPDATE SET meal_record_id = excluded.meal_record_id;

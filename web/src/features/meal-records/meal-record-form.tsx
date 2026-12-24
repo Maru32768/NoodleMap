@@ -8,6 +8,7 @@ import {
   MealRecordField,
   MealRecordInput,
   mealRecordInputOf,
+  MealRecordStatus,
   SaveMealRecordErrorBody,
 } from "@/features/meal-records/api/use-meal-records.ts";
 import { useVenues } from "@/features/meal-records/api/use-venues.ts";
@@ -142,10 +143,15 @@ function draftOf(input: MealRecordInput): MealRecordDraft {
 function validate(
   draft: MealRecordDraft,
   unparsable: ReadonlySet<ParsedField>,
+  targetStatus: MealRecordStatus,
 ): ShopFieldErrors<MealRecordField> {
   const errors: ShopFieldErrors<MealRecordField> = {};
-  // A record without shops is reachable only from its venue.
-  if (draft.shopIds.length === 0 && draft.venueName.trim() === "") {
+  // A published record without shops is reachable only from its venue; drafts may omit both.
+  if (
+    targetStatus === "published" &&
+    draft.shopIds.length === 0 &&
+    draft.venueName.trim() === ""
+  ) {
     errors.venueName = "required";
   }
   if (
@@ -381,12 +387,12 @@ export function MealRecordForm({
     return type && mealRecordFieldErrorMessage(field, type);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (targetStatus: MealRecordStatus = "published") => {
     const inputs = { eatenOn: eatenOnRef, rate: rateRef };
     const unparsable = new Set(
       PARSED_FIELDS.filter((k) => inputs[k].current?.validity.badInput),
     );
-    const invalid = validate(draft, unparsable);
+    const invalid = validate(draft, unparsable, targetStatus);
     const unparsablePrices = new Set(
       [...priceInputs.current]
         .filter((input) => input.validity.badInput)
@@ -405,16 +411,24 @@ export function MealRecordForm({
     }
     setSaving(true);
     try {
-      await save();
+      await save(targetStatus);
     } finally {
       setSaving(false);
     }
   };
 
-  const save = async () => {
-    const input = toInput(draft);
+  const save = async (targetStatus: MealRecordStatus) => {
+    const baseInput = toInput(draft);
+    const input: MealRecordInput =
+      targetStatus === "draft"
+        ? { ...baseInput, status: "draft" }
+        : mealRecord?.status === "draft"
+          ? { ...baseInput, status: "published" }
+          : baseInput;
     const result = await onSave(
-      input.rate === undefined || rateShopIds.length === 0
+      targetStatus === "draft" ||
+        input.rate === undefined ||
+        rateShopIds.length === 0
         ? input
         : { ...input, rateShopIds },
       savedId,
@@ -752,6 +766,27 @@ export function MealRecordForm({
         >
           キャンセル
         </Button>
+        {!importDraft && (!mealRecord || mealRecord.status === "draft") && (
+          <LoadableButton
+            disabled={(!mealRecord && !shops) || imageDraft.preparing}
+            variant="plain"
+            px="14px"
+            py="8px"
+            h="auto"
+            minH="auto"
+            fontSize="13px"
+            fontWeight={600}
+            rounded="nmMd"
+            bg="nm.paper"
+            color="nm.ink"
+            border="1px solid"
+            borderColor="nm.lineStrong"
+            _hover={{ borderColor: "nm.ink" }}
+            onClick={() => handleSave("draft")}
+          >
+            下書き保存
+          </LoadableButton>
+        )}
         <LoadableButton
           disabled={
             (!mealRecord && !importDraft && !shops) || imageDraft.preparing
@@ -767,9 +802,13 @@ export function MealRecordForm({
           bg="nm.ink"
           color="nm.paper"
           _hover={{ bg: "nm.inkSoft" }}
-          onClick={handleSave}
+          onClick={() => handleSave("published")}
         >
-          {importDraft ? "この内容にする" : "食べた記録を保存"}
+          {importDraft
+            ? "この内容にする"
+            : mealRecord?.status === "draft"
+              ? "公開して保存"
+              : "食べた記録を保存"}
         </LoadableButton>
       </Box>
     </Box>

@@ -8,18 +8,20 @@ CREATE TABLE meal_records (
     rate            REAL CHECK (rate BETWEEN 0 AND 100),
     public_note     TEXT,
     private_note    TEXT,
+    status          TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published')),
     created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now')),
     updated_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (venue_id) REFERENCES venues (id)
 );
 
 CREATE INDEX idx_meal_records_venue_id ON meal_records (venue_id);
+CREATE INDEX idx_meal_records_status ON meal_records (status);
 
 -- (modtime trigger omitted; see note in Users.sq)
 
 insertMealRecord:
-INSERT INTO meal_records (id, venue_id, eaten_on, rate, public_note, private_note)
-VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO meal_records (id, venue_id, eaten_on, rate, public_note, private_note, status)
+VALUES (?, ?, ?, ?, ?, ?, ?);
 
 updateMealRecord:
 UPDATE meal_records
@@ -27,32 +29,46 @@ SET eaten_on      = :eatenOn,
     rate            = :rate,
     venue_id        = :venueId,
     public_note     = :publicNote,
-    private_note    = :privateNote
+    private_note    = :privateNote,
+    status          = :status
 WHERE id = :id;
 
 deleteMealRecord:
 DELETE FROM meal_records WHERE id = ?;
 
 findMealRecordsByShopId:
-SELECT v.* FROM meal_records v JOIN meal_record_shops s ON s.meal_record_id = v.id WHERE s.shop_id = ?;
+SELECT v.* FROM meal_records v JOIN meal_record_shops s ON s.meal_record_id = v.id WHERE s.shop_id = ? AND v.status = 'published';
 
 findMealRecord:
 SELECT * FROM meal_records WHERE id = ?;
 
 findMealRecordsByVenueId:
-SELECT * FROM meal_records WHERE venue_id = ?;
+SELECT * FROM meal_records WHERE venue_id = ? AND status = 'published';
 
 findMealRecords:
-SELECT * FROM meal_records;
+SELECT * FROM meal_records WHERE status = 'published';
+
+findDraftMealRecords:
+SELECT * FROM meal_records WHERE status = 'draft';
 
 countMealRecordsByShop:
-SELECT shop_id, COUNT(*) AS meal_record_count FROM meal_record_shops GROUP BY shop_id;
+SELECT s.shop_id, COUNT(*) AS meal_record_count
+FROM meal_record_shops s
+JOIN meal_records v ON v.id = s.meal_record_id
+WHERE v.status = 'published'
+GROUP BY s.shop_id;
 
 countMealRecordsForShop:
-SELECT COUNT(*) FROM meal_record_shops WHERE shop_id = ?;
+SELECT COUNT(*)
+FROM meal_record_shops s
+JOIN meal_records v ON v.id = s.meal_record_id
+WHERE s.shop_id = ? AND v.status = 'published';
 
 mealRecordExists:
 SELECT EXISTS (SELECT 1 FROM meal_records WHERE id = ?);
+
+mealRecordIsPublished:
+SELECT EXISTS (SELECT 1 FROM meal_records WHERE id = ? AND status = 'published');
 
 shopHasMealRecords:
 SELECT EXISTS (SELECT 1 FROM meal_record_shops WHERE shop_id = ?);

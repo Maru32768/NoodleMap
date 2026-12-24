@@ -171,6 +171,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/meal-records/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lists the admin's draft meal records, newest first. Admin cookie session only. */
+        get: operations["listDraftMealRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/meal-records/{mealRecordId}": {
         parameters: {
             query?: never;
@@ -671,6 +688,8 @@ export interface components {
         /** @description One 食べた記録. Meal records are listed newest first: by eatenOn, those without one last, then by creation. */
         MealRecord: {
             id: components["schemas"]["uuid"];
+            /** @description Publication status. Defaults to published when omitted. */
+            status?: components["schemas"]["MealRecordStatus"];
             shops: components["schemas"]["MealRecordShop"][];
             venue?: components["schemas"]["Venue"];
             /** @description Eating date as an ISO 8601 calendar date (YYYY-MM-DD). Absent when unknown. */
@@ -778,6 +797,8 @@ export interface components {
             /** @description Shops among shopIds whose own お気に入り度 is set to this rate on save. Ignored when rate is omitted. */
             rateShopIds?: components["schemas"]["uuid"][];
             venueName?: string;
+            /** @description Publication status. Omit for published. Drafts may omit both shopIds and venueName and do not update shops' own rate. */
+            status?: components["schemas"]["MealRecordStatus"];
             publicNote?: string;
             privateNote?: string;
         };
@@ -785,6 +806,11 @@ export interface components {
             id: components["schemas"]["uuid"];
             name: string;
         };
+        /**
+         * @description Publication status of a meal record. Drafts are visible only to the admin and excluded from public shop counts, covers, and OGP.
+         * @enum {string}
+         */
+        MealRecordStatus: "draft" | "published";
         MealRecordsResponse: {
             mealRecords: components["schemas"]["MealRecord"][];
         };
@@ -1897,6 +1923,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequestBodyBusyErrorBody"];
+                };
+            };
+        };
+    };
+    listDraftMealRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealRecordsResponse"];
+                };
+            };
+            /** @description Access is unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthenticationRequiredErrorBody"];
+                };
+            };
+            /** @description Access is forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedErrorBody"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalErrorBody"];
                 };
             };
         };

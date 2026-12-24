@@ -40,6 +40,12 @@ public data class MealRecordInput(
   public val rateShopIds: List<String>? = null,
   @SerialName("venueName")
   public val venueName: String? = null,
+  /**
+   * Publication status. Omit for published. Drafts may omit both shopIds and venueName and do not
+   * update shops' own rate.
+   */
+  @SerialName("status")
+  public val status: String? = null,
   @SerialName("publicNote")
   public val publicNote: String? = null,
   @SerialName("privateNote")

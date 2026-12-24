@@ -10,6 +10,7 @@ import dev.marulabs.noodlemap.errors.FieldErrorType
 import dev.marulabs.noodlemap.generated.controllers.ApiV1VenuesController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1VenuesMealRecordsController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordsController
+import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordsDraftsController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1MealRecordsController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1ShopsMealRecordsController
 import dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall
@@ -17,6 +18,7 @@ import dev.marulabs.noodlemap.generated.models.MenuItem
 import dev.marulabs.noodlemap.generated.models.MealRecordImage
 import dev.marulabs.noodlemap.generated.models.MealRecord
 import dev.marulabs.noodlemap.generated.models.MealRecordInput
+import dev.marulabs.noodlemap.generated.models.MealRecordStatus
 import dev.marulabs.noodlemap.generated.models.MealRecordsResponse
 import dev.marulabs.noodlemap.generated.models.MealRecordShop
 import dev.marulabs.noodlemap.generated.models.Venue
@@ -45,9 +47,10 @@ internal data class MealRecordFields(
     val eatenOn: String?,
     val menuItems: List<MenuItem>,
     val rate: Double?,
-    /** Shops whose own お気に入り度 becomes [rate]; empty when the record is not rated. */
+    /** Shops whose own お気に入り度 becomes [rate]; empty when the record is not rated or is a draft. */
     val rateShopIds: List<UUID>,
     val venueName: String?,
+    val status: MealRecordStatus,
     val publicNote: String?,
     val privateNote: String?,
 )
@@ -105,28 +108,38 @@ internal fun normalizeMealRecord(input: MealRecordInput, today: LocalDate): Meal
     if (rateShopIds.size != input.rateShopIds.orEmpty().size || !shopIds.containsAll(rateShopIds)) {
         errors += FieldError("rateShopIds", FieldErrorType.INVALID_FORMAT)
     }
+    val status = input.status?.let { raw ->
+        MealRecordStatus.fromValue(raw) ?: run {
+            errors += FieldError("status", FieldErrorType.INVALID_FORMAT)
+            MealRecordStatus.PUBLISHED
+        }
+    } ?: MealRecordStatus.PUBLISHED
     val fields = MealRecordFields(
         shopIds = shopIds,
         eatenOn = eatenOn,
         menuItems = items,
         rate = input.rate,
-        rateShopIds = if (input.rate == null) emptyList() else rateShopIds.distinct(),
+        rateShopIds = if (input.rate == null || status == MealRecordStatus.DRAFT) emptyList() else rateShopIds.distinct(),
         venueName = text("venueName", input.venueName, EVENT_NAME_MAX_LENGTH),
+        status = status,
         publicNote = text("publicNote", input.publicNote, NOTE_MAX_LENGTH),
         privateNote = text("privateNote", input.privateNote, NOTE_MAX_LENGTH),
     )
-    // A record with no shop is reachable only from its venue.
-    if (input.shopIds.isEmpty() && fields.venueName == null) errors += FieldError("venueName", FieldErrorType.REQUIRED)
+    // A published record with no shop is reachable only from its venue; drafts may omit both.
+    if (status == MealRecordStatus.PUBLISHED && input.shopIds.isEmpty() && fields.venueName == null) {
+        errors += FieldError("venueName", FieldErrorType.REQUIRED)
+    }
     if (errors.isNotEmpty()) throw DomainException.InvalidRequestWithFields("invalid meal record", errors)
     return fields
 }
 
-/** 食べた記録 endpoints: anyone reads a shop's mealRecords, only the admin writes them or sees 非公開メモ. */
+/** 食べた記録 endpoints: anyone reads published mealRecords, only the admin writes them, sees drafts, or sees 非公開メモ. */
 class MealRecordHandler(
     private val db: NoodleMapDb,
     private val sessions: SessionService,
     private val images: MealRecordImageStore,
-) : ApiV1ShopsMealRecordsController, ApiV1MealRecordsController, ApiV1AuthMealRecordsController, ApiV1VenuesController, ApiV1VenuesMealRecordsController {
+) : ApiV1ShopsMealRecordsController, ApiV1MealRecordsController, ApiV1AuthMealRecordsController,
+    ApiV1AuthMealRecordsDraftsController, ApiV1VenuesController, ApiV1VenuesMealRecordsController {
 
     override suspend fun listMealRecords(id: String, call: TypedApplicationCall<MealRecordsResponse>) {
         val shopId = uuidOrNull(id) ?: throw DomainException.NotFound()
@@ -144,8 +157,16 @@ class MealRecordHandler(
 
     override suspend fun getMealRecord(mealRecordId: String, call: TypedApplicationCall<MealRecord>) {
         val id = uuidOrNull(mealRecordId) ?: throw DomainException.NotFound()
+        val isAdmin = sessions.authenticate(call)?.isAdmin == true
         val row = db.mealRecordsQueries.findMealRecord(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
-        call.respondTyped(toApi(listOf(row), sessions.authenticate(call)?.isAdmin == true).single())
+        if (row.status != MealRecordStatus.PUBLISHED.value && !isAdmin) throw DomainException.NotFound()
+        call.respondTyped(toApi(listOf(row), isAdmin).single())
+    }
+
+    override suspend fun listDraftMealRecords(call: TypedApplicationCall<MealRecordsResponse>) {
+        sessions.requireAdmin(call)
+        val rows = db.mealRecordsQueries.findDraftMealRecords().executeAsList().sortedWith(MEAL_RECORD_ORDER)
+        call.respondTyped(MealRecordsResponse(mealRecords = toApi(rows, includePrivateNote = true)))
     }
 
     override suspend fun listVenues(call: TypedApplicationCall<VenuesResponse>) {
@@ -166,7 +187,9 @@ class MealRecordHandler(
         // The menu items point at the log inserted just before, so a violation means the shop does not exist.
         notFoundOnForeignKeyViolation {
             db.transaction {
-                db.mealRecordsQueries.insertMealRecord(mealRecordId, venueId(v.venueName), v.eatenOn, v.rate, v.publicNote, v.privateNote)
+                db.mealRecordsQueries.insertMealRecord(
+                    mealRecordId, venueId(v.venueName), v.eatenOn, v.rate, v.publicNote, v.privateNote, v.status.value,
+                )
                 insertShops(mealRecordId, v.shopIds)
                 insertMenuItems(mealRecordId, v.menuItems)
                 setShopRates(v)
@@ -184,9 +207,12 @@ class MealRecordHandler(
             db.transaction {
                 val updated = db.mealRecordsQueries.updateMealRecord(
                     eatenOn = v.eatenOn, rate = v.rate, venueId = venueId(v.venueName), publicNote = v.publicNote,
-                    privateNote = v.privateNote, id = id,
+                    privateNote = v.privateNote, status = v.status.value, id = id,
                 ).value
                 if (updated == 0L) throw DomainException.NotFound()
+                if (v.status == MealRecordStatus.DRAFT) {
+                    db.shopRepresentativeMealRecordsQueries.deleteRepresentativeByMealRecordId(id)
+                }
                 db.mealRecordShopsQueries.deleteRemovedMealRecordShops(id, v.shopIds)
                 insertShops(id, v.shopIds)
                 db.mealRecordMenuItemsQueries.deleteMealRecordMenuItemsByMealRecordId(id)
@@ -261,11 +287,16 @@ class MealRecordHandler(
         val shops = db.mealRecordShopsQueries.findShopsByMealRecordIds(ids).executeAsList().groupBy(
             { it.meal_record_id }, { MealRecordShop(it.id.toString(), it.name) },
         )
-        val venues = db.venuesQueries.findVenues().executeAsList().associateBy { it.id }
+        val venueIds = rows.mapNotNull { it.venue_id }.distinct()
+        val venues = if (venueIds.isEmpty()) emptyMap() else {
+            db.venuesQueries.findVenuesByIds(venueIds).executeAsList().associateBy { it.id }
+        }
         return rows.map { row ->
             val items = menuItems[row.id].orEmpty()
             MealRecord(
-                id = row.id.toString(), shops = shops[row.id].orEmpty(),
+                id = row.id.toString(),
+                status = (MealRecordStatus.fromValue(row.status) ?: MealRecordStatus.PUBLISHED).value,
+                shops = shops[row.id].orEmpty(),
                 venue = venues[row.venue_id]?.let { Venue(it.id.toString(), it.name) },
                 eatenOn = row.eaten_on, menuItems = items, totalPrice = totalPrice(items), rate = row.rate,
                 publicNote = row.public_note, privateNote = row.private_note.takeIf { includePrivateNote },

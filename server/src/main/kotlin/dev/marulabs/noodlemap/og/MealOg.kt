@@ -93,6 +93,7 @@ internal data class MealOgCard(
 
 internal fun loadMealOgCard(db: NoodleMapDb, id: UUID): MealOgCard? {
     val row = db.mealRecordsQueries.findMealRecord(id).executeAsOneOrNull() ?: return null
+    if (row.status != "published") return null
     val shops = db.mealRecordShopsQueries.findShopsByMealRecordIds(listOf(id)).executeAsList()
     val venue = row.venue_id?.let { db.venuesQueries.findVenue(it).executeAsOneOrNull() }
     val menuItems = db.mealRecordMenuItemsQueries.findMealRecordMenuItemsByMealRecordIds(listOf(id)).executeAsList()

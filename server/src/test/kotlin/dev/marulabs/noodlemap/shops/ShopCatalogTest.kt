@@ -24,8 +24,8 @@ class ShopCatalogTest {
         ) { it }
         val olderRecordId = UUID.randomUUID()
         val chosenRecordId = UUID.randomUUID()
-        t.db.mealRecordsQueries.insertMealRecord(olderRecordId, null, "2026-10-01", 80.0, null, null)
-        t.db.mealRecordsQueries.insertMealRecord(chosenRecordId, null, "2026-09-01", 75.0, null, null)
+        t.db.mealRecordsQueries.insertMealRecord(olderRecordId, null, "2026-10-01", 80.0, null, null, "published")
+        t.db.mealRecordsQueries.insertMealRecord(chosenRecordId, null, "2026-09-01", 75.0, null, null, "published")
         t.db.mealRecordShopsQueries.insertMealRecordShop(olderRecordId, shopId, 0)
         t.db.mealRecordShopsQueries.insertMealRecordShop(chosenRecordId, shopId, 0)
         t.db.mealRecordImagesQueries.appendMealRecordImage(UUID.randomUUID(), olderRecordId, "covers/older.jpg", "covers/older-thumb.jpg", 800, 600)

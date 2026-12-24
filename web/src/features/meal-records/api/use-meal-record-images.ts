@@ -204,27 +204,15 @@ export async function uploadMealRecordImage(
 }
 
 /** The meal record's images as the server has them now; undefined when they could not be read. */
-async function readMealRecordImages({
-  id,
-  shops,
-  venue,
-}: Pick<MealRecord, "id" | "shops" | "venue">) {
-  // There is no read of one meal record: list its first shop's, or its venue's
-  // (a record without shops always has one).
+async function readMealRecordImages({ id }: Pick<MealRecord, "id">) {
   const signal = AbortSignal.timeout(UPLOAD_TIMEOUT_BASE_MS);
-  const read =
-    shops.length > 0
-      ? apiClient.GET("/api/v1/shops/{id}/meal-records", {
-          params: { path: { id: shops[0].id } },
-          signal,
-        })
-      : venue &&
-        apiClient.GET("/api/v1/venues/{venueId}/meal-records", {
-          params: { path: { venueId: venue.id } },
-          signal,
-        });
-  const res = await read?.catch(() => undefined);
-  return res?.data?.mealRecords.find((record) => record.id === id)?.images;
+  const res = await apiClient
+    .GET("/api/v1/meal-records/{mealRecordId}", {
+      params: { path: { mealRecordId: id } },
+      signal,
+    })
+    .catch(() => undefined);
+  return res?.data?.images;
 }
 
 /**

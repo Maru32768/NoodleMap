@@ -34,6 +34,7 @@ import dev.marulabs.noodlemap.generated.controllers.ApiV1VenuesController.Compan
 import dev.marulabs.noodlemap.generated.controllers.ApiV1VenuesMealRecordsController.Companion.apiV1VenuesMealRecordsRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordImagesController.Companion.apiV1AuthMealRecordImagesRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordsController.Companion.apiV1AuthMealRecordsRoutes
+import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordsDraftsController.Companion.apiV1AuthMealRecordsDraftsRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1MealRecordsController.Companion.apiV1MealRecordsRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordsImagesOrderController.Companion.apiV1AuthMealRecordsImagesOrderRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthTagsController.Companion.apiV1AuthTagsRoutes
@@ -136,6 +137,7 @@ fun Application.installApp(
         apiV1MealRecordsRoutes(mealRecordHandler)
         apiV1VenuesRoutes(mealRecordHandler)
         apiV1VenuesMealRecordsRoutes(mealRecordHandler)
+        apiV1AuthMealRecordsDraftsRoutes(mealRecordHandler)
         apiV1AuthMealRecordsRoutes(mealRecordHandler)
         apiV1AuthMealRecordsImagesOrderRoutes(mealRecordImageHandler)
         apiV1AuthMealRecordImagesRoutes(mealRecordImageHandler)

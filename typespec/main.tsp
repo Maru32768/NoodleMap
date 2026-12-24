@@ -508,9 +508,18 @@ model SetRepresentativeMealRecordRequest {
   mealRecordId?: uuid;
 }
 
+@doc("Publication status of a meal record. Drafts are visible only to the admin and excluded from public shop counts, covers, and OGP.")
+enum MealRecordStatus {
+  draft: "draft",
+  published: "published",
+}
+
 @doc("One 食べた記録. Meal records are listed newest first: by eatenOn, those without one last, then by creation.")
 model MealRecord {
   id: uuid;
+
+  @doc("Publication status. Defaults to published when omitted.")
+  status?: MealRecordStatus;
   shops: MealRecordShop[];
   venue?: Venue;
 
@@ -631,6 +640,9 @@ model MealRecordInput {
 
   @maxLength(100)
   venueName?: string;
+
+  @doc("Publication status. Omit for published. Drafts may omit both shopIds and venueName and do not update shops' own rate.")
+  status?: MealRecordStatus;
 
   @maxLength(2000)
   publicNote?: string;
@@ -1004,6 +1016,11 @@ op listAllMealRecords(): OkResponse<MealRecordsResponse> | InternalServerErrorRe
 op getMealRecord(
   @path mealRecordId: uuid,
 ): OkResponse<MealRecord> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Lists the admin's draft meal records, newest first. Admin cookie session only.")
+@get
+@route("/auth/meal-records/drafts")
+op listDraftMealRecords(): OkResponse<MealRecordsResponse> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
 @post
 @route("/auth/meal-records")

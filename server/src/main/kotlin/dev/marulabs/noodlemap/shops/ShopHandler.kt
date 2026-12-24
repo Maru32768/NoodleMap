@@ -57,7 +57,10 @@ class ShopHandler(
             db.shopRepresentativeMealRecordsQueries.deleteRepresentativeMealRecord(shopId)
             if (!db.shopsQueries.shopExists(shopId).executeAsOne()) throw DomainException.NotFound()
             if (recordId != null) {
-                if (!db.mealRecordShopsQueries.mealRecordShopExists(recordId, shopId).executeAsOne()) {
+                if (
+                    !db.mealRecordShopsQueries.mealRecordShopExists(recordId, shopId).executeAsOne() ||
+                    !db.mealRecordsQueries.mealRecordIsPublished(recordId).executeAsOne()
+                ) {
                     throw DomainException.NotFound()
                 }
                 db.shopRepresentativeMealRecordsQueries.setRepresentativeMealRecord(shopId, recordId)

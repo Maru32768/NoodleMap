@@ -1,8 +1,15 @@
 import { Button } from "@/components/ui/button.tsx";
 import { AddModal } from "@/features/admin/add-modal.tsx";
 import { AdminFilters } from "@/features/admin/admin-filters.tsx";
+import {
+  AdminInboxView,
+  buildAdminInbox,
+} from "@/features/admin/admin-inbox-view.tsx";
 import { AdminMap } from "@/features/admin/admin-map.tsx";
+import { AdminSettingsView } from "@/features/admin/admin-settings-view.tsx";
 import { AdminTable } from "@/features/admin/admin-table.tsx";
+import { AdminTodayView } from "@/features/admin/admin-today-view.tsx";
+import { DraftMealRecordDialog } from "@/features/admin/draft-meal-record-dialog.tsx";
 import { ForceBackupButton } from "@/features/admin/force-backup-button.tsx";
 import {
   matchesMealRecordFilter,
@@ -12,6 +19,11 @@ import { MobileShopList } from "@/features/admin/mobile-shop-list.tsx";
 import { TagManagementModal } from "@/features/admin/tag-management-modal.tsx";
 import { AccountLink } from "@/features/auth/account-link.tsx";
 import type { CategoryType } from "@/features/categories/categories.ts";
+import { AddMealRecordDialog } from "@/features/meal-records/add-meal-record-dialog.tsx";
+import {
+  type MealRecord,
+  useDraftMealRecords,
+} from "@/features/meal-records/api/use-meal-records.ts";
 import { PhotoImportModal } from "@/features/photo-import/photo-import-modal.tsx";
 import { DEFAULT_MAP_VIEW } from "@/features/search/search-state-storage.ts";
 import {
@@ -31,9 +43,21 @@ import { useUserGeolocation } from "@/utils/use-user-geolocation.ts";
 import { Box, Input, Span } from "@chakra-ui/react";
 import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { CiLocationOn, CiSearch } from "react-icons/ci";
-import { LuFileCheck, LuImagePlus, LuPlus, LuTags } from "react-icons/lu";
+import {
+  LuBookOpen,
+  LuCamera,
+  LuFileCheck,
+  LuImagePlus,
+  LuInbox,
+  LuList,
+  LuMap,
+  LuPlus,
+  LuSettings,
+  LuTags,
+} from "react-icons/lu";
 
-type MobileAdminView = "list" | "map";
+type MobileLedgerView = "list" | "map";
+type AdminSection = "today" | "inbox" | "ledger" | "settings";
 
 const DEFAULT_ORIGIN = {
   lat: DEFAULT_MAP_VIEW.center[0],
@@ -153,6 +177,13 @@ export default function AdminPage() {
   useDocumentTitle(undefined, `${SITE_TITLE} Admin`);
   const isPc = useIsPc();
   const { shops, mutate: mutateShops } = useShops();
+  const { data: drafts } = useDraftMealRecords();
+
+  const [desktopSection, setDesktopSection] = useState<
+    Exclude<AdminSection, "settings">
+  >("ledger");
+  const [mobileSection, setMobileSection] = useState<AdminSection>("today");
+  const activeSection: AdminSection = isPc ? desktopSection : mobileSection;
 
   const [keyword, setKeyword] = useState("");
   const deferredKeyword = useDeferredValue(keyword);
@@ -162,10 +193,13 @@ export default function AdminPage() {
   const [wishLevels, setWishLevels] = useState<WishLevel[]>([]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [mobileView, setMobileView] = useState<MobileAdminView>("list");
+  const [mobileLedgerView, setMobileLedgerView] =
+    useState<MobileLedgerView>("list");
   const [editId, setEditId] = useState<string | null>(null);
   const [editTab, setEditTab] = useState<"info" | "mealRecord">("info");
+  const [editingDraft, setEditingDraft] = useState<MealRecord | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [showAddMealRecord, setShowAddMealRecord] = useState(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showTagManagement, setShowTagManagement] = useState(false);
   const [showPhotoImport, setShowPhotoImport] = useState(false);
@@ -181,13 +215,16 @@ export default function AdminPage() {
   const { coords } = useUserGeolocation({ watchPosition: false });
   const userLat = coords?.latitude;
   const userLng = coords?.longitude;
-  const origin = useMemo(
+  const userLocation = useMemo(
     () =>
       userLat !== undefined && userLng !== undefined
         ? { lat: userLat, lng: userLng }
-        : DEFAULT_ORIGIN,
+        : null,
     [userLat, userLng],
   );
+  const origin = userLocation ?? DEFAULT_ORIGIN;
+
+  const inbox = useMemo(() => buildAdminInbox(shops, drafts), [shops, drafts]);
 
   const filtered = useMemo(() => {
     const matchesKeyword = createQueryMatcher(deferredKeyword);
@@ -226,7 +263,7 @@ export default function AdminPage() {
   ).length;
   const editShop = shops?.find((shop) => shop.id === editId);
   const mapPaneDisplay = {
-    base: mobileView === "map" ? "block" : "none",
+    base: mobileLedgerView === "map" ? "block" : "none",
     lg: "block",
   };
 
@@ -237,7 +274,7 @@ export default function AdminPage() {
 
   const handleSelect = useCallback((id: string) => {
     setSelectedId(id);
-    setMobileView("list");
+    setMobileLedgerView("list");
   }, []);
 
   const handleShopDeleted = useCallback((id: string) => {
@@ -535,7 +572,9 @@ export default function AdminPage() {
                   onClick={() => {
                     setShowAddMenu(false);
                     setAddingMode(true);
-                    setMobileView("map");
+                    setDesktopSection("ledger");
+                    setMobileSection("ledger");
+                    setMobileLedgerView("map");
                   }}
                 >
                   <Box
@@ -570,93 +609,270 @@ export default function AdminPage() {
         </Box>
       </Box>
 
-      {/* Main */}
+      {/* Workspace container: optional desktop section sub-bar + active section */}
       <Box
         display="grid"
-        gridTemplateColumns={{ base: "1fr", lg: "minmax(380px, 0.9fr) 1.6fr" }}
+        gridTemplateRows={{ base: "1fr", md: "38px 1fr" }}
         h="100%"
         minH="0"
         overflow="hidden"
       >
-        {shops ? (
-          <AdminMap
+        {/* Desktop workspace switcher (keeps topbar compact for existing layout contracts) */}
+        <Box
+          display={{ base: "none", md: "flex" }}
+          alignItems="center"
+          gap="4px"
+          px="18px"
+          bg="nm.bgSoft"
+          borderBottom="1px solid"
+          borderBottomColor="nm.line"
+          role="tablist"
+          aria-label="管理ワークスペース"
+        >
+          {(
+            [
+              { id: "ledger", label: "店舗台帳", icon: LuBookOpen, badge: 0 },
+              {
+                id: "today",
+                label: "今日",
+                icon: LuCamera,
+                badge: drafts?.length ?? 0,
+              },
+              {
+                id: "inbox",
+                label: "整理する",
+                icon: LuInbox,
+                badge: inbox.totalCount,
+              },
+            ] as const
+          ).map(({ id, label, icon: Icon, badge }) => {
+            const active = desktopSection === id;
+            return (
+              <Button
+                key={id}
+                role="tab"
+                aria-selected={active}
+                variant="plain"
+                minW="auto"
+                minH="auto"
+                h="28px"
+                px="10px"
+                rounded="nmSm"
+                fontSize="12px"
+                fontWeight={active ? 700 : 500}
+                bg={active ? "nm.paper" : "transparent"}
+                color={active ? "nm.ink" : "nm.inkMuted"}
+                border="1px solid"
+                borderColor={active ? "nm.line" : "transparent"}
+                _hover={{ color: "nm.ink" }}
+                onClick={() => setDesktopSection(id)}
+              >
+                <Icon size={13} aria-hidden="true" />
+                {label}
+                {badge > 0 && (
+                  <Box
+                    as="span"
+                    ml="2px"
+                    px="5px"
+                    rounded="full"
+                    fontFamily="mono"
+                    fontSize="10px"
+                    bg={id === "today" ? "nm.shu" : "nm.bg"}
+                    color={id === "today" ? "nm.paper" : "nm.inkSoft"}
+                  >
+                    {badge}
+                  </Box>
+                )}
+              </Button>
+            );
+          })}
+        </Box>
+
+        {activeSection === "today" ? (
+          <AdminTodayView
             shops={shops}
-            filtered={filtered}
-            selectedId={selectedId}
-            onSelect={handleSelect}
-            addingMode={addingMode}
-            onMapClick={handleMapClick}
-            draftLatLng={draftLatLng}
-            display={mapPaneDisplay}
+            drafts={drafts}
+            inboxCount={inbox.totalCount}
+            userLocation={userLocation}
+            onEditDraft={setEditingDraft}
+            onOpenAddMealRecord={() => setShowAddMealRecord(true)}
+            onOpenAddShop={() => setShowAdd(true)}
+            onGoInbox={() => {
+              setDesktopSection("inbox");
+              setMobileSection("inbox");
+            }}
+            onGoLedger={() => {
+              setDesktopSection("ledger");
+              setMobileSection("ledger");
+            }}
+          />
+        ) : activeSection === "inbox" ? (
+          <AdminInboxView
+            inbox={inbox}
+            onEditDraft={setEditingDraft}
+            onEditShop={handleEdit}
+            onOpenPhotoImport={() => setShowPhotoImport(true)}
+            onOpenShopEnrichment={() => setShowShopEnrichment(true)}
+          />
+        ) : activeSection === "settings" ? (
+          <AdminSettingsView
+            shopsLoaded={Boolean(shops)}
+            onOpenTagManagement={() => setShowTagManagement(true)}
+            onOpenPhotoImport={() => setShowPhotoImport(true)}
+            onOpenShopEnrichment={() => setShowShopEnrichment(true)}
           />
         ) : (
-          <Box display={mapPaneDisplay} bg="nm.bgSoft">
-            {/* On lg+ the list pane beside it already shows the load state. */}
-            <Box hideFrom="lg">
-              <ShopsLoadState />
+          <Box
+            display="grid"
+            gridTemplateColumns={{
+              base: "1fr",
+              lg: "minmax(380px, 0.9fr) 1.6fr",
+            }}
+            gridTemplateRows={{ base: "auto 1fr", lg: "1fr" }}
+            h="100%"
+            minH="0"
+            overflow="hidden"
+          >
+            {/* Mobile ledger sub-switch: リスト / 地図 */}
+            {!isPc && (
+              <Box
+                display="flex"
+                gap="6px"
+                px="12px"
+                py="6px"
+                bg="nm.bgSoft"
+                borderBottom="1px solid"
+                borderBottomColor="nm.line"
+              >
+                <Button
+                  variant="plain"
+                  flex="1"
+                  h="30px"
+                  minH="30px"
+                  rounded="nmSm"
+                  fontSize="12px"
+                  fontWeight={mobileLedgerView === "list" ? 700 : 500}
+                  bg={mobileLedgerView === "list" ? "nm.paper" : "transparent"}
+                  color={
+                    mobileLedgerView === "list" ? "nm.ink" : "nm.inkMuted"
+                  }
+                  border="1px solid"
+                  borderColor={
+                    mobileLedgerView === "list" ? "nm.line" : "transparent"
+                  }
+                  aria-label="リストを表示"
+                  onClick={() => setMobileLedgerView("list")}
+                >
+                  <LuList size={13} aria-hidden="true" />
+                  リスト
+                </Button>
+                <Button
+                  variant="plain"
+                  flex="1"
+                  h="30px"
+                  minH="30px"
+                  rounded="nmSm"
+                  fontSize="12px"
+                  fontWeight={mobileLedgerView === "map" ? 700 : 500}
+                  bg={mobileLedgerView === "map" ? "nm.paper" : "transparent"}
+                  color={mobileLedgerView === "map" ? "nm.ink" : "nm.inkMuted"}
+                  border="1px solid"
+                  borderColor={
+                    mobileLedgerView === "map" ? "nm.line" : "transparent"
+                  }
+                  aria-label="地図を表示"
+                  onClick={() => setMobileLedgerView("map")}
+                >
+                  <LuMap size={13} aria-hidden="true" />
+                  地図
+                </Button>
+              </Box>
+            )}
+            {shops ? (
+              <AdminMap
+                shops={shops}
+                filtered={filtered}
+                selectedId={selectedId}
+                onSelect={handleSelect}
+                addingMode={addingMode}
+                onMapClick={handleMapClick}
+                draftLatLng={draftLatLng}
+                display={mapPaneDisplay}
+              />
+            ) : (
+              <Box display={mapPaneDisplay} bg="nm.bgSoft">
+                {/* On lg+ the list pane beside it already shows the load state. */}
+                <Box hideFrom="lg">
+                  <ShopsLoadState />
+                </Box>
+              </Box>
+            )}
+
+            {/* List pane */}
+            <Box
+              display={{
+                base: mobileLedgerView === "list" ? "grid" : "none",
+                lg: "grid",
+              }}
+              gridTemplateRows={{
+                base: "auto auto 1fr",
+                md: "auto 1fr",
+              }}
+              minH="0"
+              bg="nm.paper"
+              h="100%"
+              overflow="hidden"
+              pb={{ base: "70px", md: 0 }}
+            >
+              {!isPc && (
+                <AdminSearchBox
+                  keyword={keyword}
+                  onKeywordChange={setKeyword}
+                  placement="mobile"
+                />
+              )}
+              <AdminFilters
+                categoryFilter={categoryFilter}
+                setCategoryFilter={setCategoryFilter}
+                mealRecordFilter={mealRecordFilter}
+                setMealRecordFilter={setMealRecordFilter}
+                wishLevels={wishLevels}
+                setWishLevels={setWishLevels}
+                filteredCount={shops && filtered.length}
+                totalCount={total}
+                onClearAll={() => {
+                  setCategoryFilter("all");
+                  setMealRecordFilter("all");
+                  setWishLevels([]);
+                }}
+              />
+              <ShopsLoadState>
+                <Box h="100%" minH="0" overflow="hidden">
+                  {isPc ? (
+                    <AdminTable
+                      shops={sorted}
+                      selectedId={selectedId}
+                      onSelect={setSelectedId}
+                      onEdit={handleEdit}
+                    />
+                  ) : (
+                    <MobileShopList
+                      shops={sorted}
+                      selectedId={selectedId}
+                      onEdit={handleEdit}
+                    />
+                  )}
+                </Box>
+              </ShopsLoadState>
             </Box>
           </Box>
         )}
-
-        {/* List pane */}
-        <Box
-          display={{
-            base: mobileView === "list" ? "grid" : "none",
-            lg: "grid",
-          }}
-          gridTemplateRows={{ base: "auto auto auto 1fr", md: "auto auto 1fr" }}
-          minH="0"
-          bg="nm.paper"
-          h="100%"
-          overflow="hidden"
-          pb={{ base: "70px", md: 0 }}
-        >
-          {!isPc && (
-            <AdminSearchBox
-              keyword={keyword}
-              onKeywordChange={setKeyword}
-              placement="mobile"
-            />
-          )}
-          <AdminFilters
-            categoryFilter={categoryFilter}
-            setCategoryFilter={setCategoryFilter}
-            mealRecordFilter={mealRecordFilter}
-            setMealRecordFilter={setMealRecordFilter}
-            wishLevels={wishLevels}
-            setWishLevels={setWishLevels}
-            filteredCount={shops && filtered.length}
-            totalCount={total}
-            onClearAll={() => {
-              setCategoryFilter("all");
-              setMealRecordFilter("all");
-              setWishLevels([]);
-            }}
-          />
-          <ShopsLoadState>
-            <Box h="100%" minH="0" overflow="hidden">
-              {isPc ? (
-                <AdminTable
-                  shops={sorted}
-                  selectedId={selectedId}
-                  onSelect={setSelectedId}
-                  onEdit={handleEdit}
-                />
-              ) : (
-                <MobileShopList
-                  shops={sorted}
-                  selectedId={selectedId}
-                  onEdit={handleEdit}
-                />
-              )}
-            </Box>
-          </ShopsLoadState>
-        </Box>
       </Box>
 
-      {/* Mobile bottom nav */}
+      {/* Mobile bottom nav (Astra field PWA: 今日 / 整理する / 店舗台帳 / 設定) */}
       <Box
         as="nav"
+        aria-label="管理ナビゲーション"
         position="fixed"
         bottom="0"
         left="0"
@@ -668,98 +884,70 @@ export default function AdminPage() {
         zIndex="700"
         p="6px 8px calc(6px + env(safe-area-inset-bottom))"
       >
-        <Button
-          variant="plain"
-          flex="1"
-          display="flex"
-          flexDirection="column"
-          alignItems="center"
-          gap="2px"
-          py="8px"
-          px="0"
-          fontSize="10px"
-          fontFamily="mono"
-          letterSpacing="0.05em"
-          textTransform="uppercase"
-          aria-label="リストを表示"
-          aria-current={mobileView === "list" ? "page" : undefined}
-          color={mobileView === "list" ? "nm.ink" : "nm.inkMuted"}
-          _icon={{
-            w: "20px",
-            h: "20px",
-            color: mobileView === "list" ? "nm.shu" : "nm.inkMuted",
-          }}
-          onClick={() => setMobileView("list")}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.8}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-            <polyline points="9 22 9 12 15 12 15 22" />
-          </svg>
-          リスト
-        </Button>
-        <Button
-          variant="plain"
-          flex="0 0 56px"
-          w="56px"
-          h="56px"
-          rounded="full"
-          bg="nm.shu"
-          color="white"
-          display="grid"
-          placeItems="center"
-          mt="-16px"
-          mx="4px"
-          boxShadow="0 6px 18px rgba(140, 46, 33, 0.4)"
-          _hover={{ bg: "nm.shuDeep" }}
-          _icon={{ w: "24px", h: "24px" }}
-          onClick={() => setShowAdd(true)}
-        >
-          <LuPlus />
-        </Button>
-        <Button
-          variant="plain"
-          flex="1"
-          display="flex"
-          flexDirection="column"
-          alignItems="center"
-          gap="2px"
-          py="8px"
-          px="0"
-          fontSize="10px"
-          fontFamily="mono"
-          letterSpacing="0.05em"
-          textTransform="uppercase"
-          aria-label="地図を表示"
-          aria-current={mobileView === "map" ? "page" : undefined}
-          color={mobileView === "map" ? "nm.ink" : "nm.inkMuted"}
-          _icon={{
-            w: "20px",
-            h: "20px",
-            color: mobileView === "map" ? "nm.shu" : "nm.inkMuted",
-          }}
-          onClick={() => setMobileView("map")}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.8}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <line x1="2" y1="12" x2="22" y2="12" />
-            <path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />
-          </svg>
-          地図
-        </Button>
+        {(
+          [
+            {
+              id: "today",
+              label: "今日",
+              icon: LuCamera,
+              badge: drafts?.length ?? 0,
+            },
+            {
+              id: "inbox",
+              label: "整理する",
+              icon: LuInbox,
+              badge: drafts?.length ?? 0,
+            },
+            { id: "ledger", label: "店舗台帳", icon: LuBookOpen, badge: 0 },
+            { id: "settings", label: "設定", icon: LuSettings, badge: 0 },
+          ] as const
+        ).map(({ id, label, icon: Icon, badge }) => {
+          const active = mobileSection === id;
+          return (
+            <Button
+              key={id}
+              variant="plain"
+              flex="1"
+              position="relative"
+              display="flex"
+              flexDirection="column"
+              alignItems="center"
+              gap="2px"
+              py="6px"
+              px="0"
+              h="auto"
+              minH="auto"
+              fontSize="10px"
+              fontWeight={active ? 700 : 500}
+              aria-current={active ? "page" : undefined}
+              color={active ? "nm.shu" : "nm.inkMuted"}
+              onClick={() => setMobileSection(id)}
+            >
+              <Icon size={19} aria-hidden="true" />
+              {label}
+              {id === "inbox" && badge > 0 && (
+                <Box
+                  as="span"
+                  position="absolute"
+                  top="2px"
+                  right="18%"
+                  px="4px"
+                  minW="15px"
+                  h="15px"
+                  rounded="full"
+                  bg="nm.shu"
+                  color="nm.paper"
+                  fontFamily="mono"
+                  fontSize="9px"
+                  display="grid"
+                  placeItems="center"
+                >
+                  {badge}
+                </Box>
+              )}
+            </Button>
+          );
+        })}
       </Box>
 
       {editShop && (
@@ -800,6 +988,22 @@ export default function AdminPage() {
         <ShopEnrichmentModal
           open={true}
           onClose={() => setShowShopEnrichment(false)}
+        />
+      )}
+
+      {editingDraft && (
+        <DraftMealRecordDialog
+          key={editingDraft.id}
+          draft={editingDraft}
+          open={true}
+          onClose={() => setEditingDraft(null)}
+        />
+      )}
+
+      {showAddMealRecord && (
+        <AddMealRecordDialog
+          open={true}
+          onClose={() => setShowAddMealRecord(false)}
         />
       )}
 

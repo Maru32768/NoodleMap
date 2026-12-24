@@ -19,6 +19,7 @@ import useSWR, { SWRResponse, useSWRConfig } from "swr";
 
 export type MealRecord = components["schemas"]["MealRecord"];
 export type MealRecordInput = components["schemas"]["MealRecordInput"];
+export type MealRecordStatus = components["schemas"]["MealRecordStatus"];
 export type MealRecordField = components["schemas"]["MealRecordField"];
 export type MenuItem = components["schemas"]["MenuItem"];
 export type MenuItemInput = components["schemas"]["MenuItemInput"];
@@ -69,6 +70,7 @@ export const mealRecordsKey = (
 export const VENUES_PATH = "/api/v1/venues";
 export const VENUE_MEAL_RECORDS_PATH = "/api/v1/venues/{venueId}/meal-records";
 const ALL_MEAL_RECORDS_PATH = "/api/v1/meal-records";
+const DRAFT_MEAL_RECORDS_PATH = "/api/v1/auth/meal-records/drafts";
 const SINGLE_MEAL_RECORD_PATH = "/api/v1/meal-records/{mealRecordId}";
 const isRecordKey = (key: unknown) =>
   Array.isArray(key) &&
@@ -77,6 +79,7 @@ const isRecordKey = (key: unknown) =>
     VENUES_PATH,
     VENUE_MEAL_RECORDS_PATH,
     ALL_MEAL_RECORDS_PATH,
+    DRAFT_MEAL_RECORDS_PATH,
     SINGLE_MEAL_RECORD_PATH,
   ].includes(key[0]);
 
@@ -92,6 +95,24 @@ export function useAllMealRecords() {
         const res = await apiClient.GET(ALL_MEAL_RECORDS_PATH);
         if (res.error || !res.response.ok) {
           throwApiError(ALL_MEAL_RECORDS_PATH, res.response, res.error);
+        }
+        return res.data.mealRecords;
+      }),
+    { revalidateOnFocus: false, revalidateOnReconnect: false },
+  );
+}
+
+/** Admin-only draft meal records, newest first. */
+export function useDraftMealRecords(enabled = true) {
+  const user = useCurrentUser();
+  const shouldFetch = enabled && user.type === "admin";
+  return useSWR(
+    shouldFetch ? ([DRAFT_MEAL_RECORDS_PATH, user.id] as const) : null,
+    () =>
+      withApiError(DRAFT_MEAL_RECORDS_PATH, async () => {
+        const res = await apiClient.GET(DRAFT_MEAL_RECORDS_PATH);
+        if (res.error || !res.response.ok) {
+          throwApiError(DRAFT_MEAL_RECORDS_PATH, res.response, res.error);
         }
         return res.data.mealRecords;
       }),
@@ -190,6 +211,7 @@ export function mealRecordInputOf(mealRecord: MealRecord): MealRecordInput {
       // Keeping a record leaves the shops' own お気に入り度 alone.
       rateShopIds: undefined,
       venueName: mealRecord.venue?.name,
+      status: mealRecord.status,
       publicNote: mealRecord.publicNote,
       privateNote: mealRecord.privateNote,
     };

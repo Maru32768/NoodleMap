@@ -75,12 +75,14 @@ SELECT s.shop_id, v.id AS meal_record_id, v.eaten_on, v.created_at, i.storage_ke
 FROM meal_record_images i
 JOIN meal_records v ON v.id = i.meal_record_id
 JOIN meal_record_shops s ON s.meal_record_id = v.id
-WHERE i.sort_order = (SELECT min(sort_order) FROM meal_record_images WHERE meal_record_id = i.meal_record_id);
+WHERE v.status = 'published'
+  AND i.sort_order = (SELECT min(sort_order) FROM meal_record_images WHERE meal_record_id = i.meal_record_id);
 
 findMealRecordCoversByShopId:
 SELECT s.shop_id, v.id AS meal_record_id, v.eaten_on, v.created_at, i.storage_key, i.thumb_storage_key
 FROM meal_record_images i
 JOIN meal_records v ON v.id = i.meal_record_id
 JOIN meal_record_shops s ON s.meal_record_id = v.id
-WHERE i.sort_order = (SELECT min(sort_order) FROM meal_record_images WHERE meal_record_id = i.meal_record_id)
+WHERE v.status = 'published'
+  AND i.sort_order = (SELECT min(sort_order) FROM meal_record_images WHERE meal_record_id = i.meal_record_id)
   AND s.shop_id = ?;

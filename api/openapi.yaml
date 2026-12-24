@@ -571,6 +571,36 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MealRecordInput'
+  /api/v1/auth/meal-records/drafts:
+    get:
+      operationId: listDraftMealRecords
+      description: Lists the admin's draft meal records, newest first. Admin cookie session only.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordsResponse'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
   /api/v1/auth/meal-records/{mealRecordId}:
     put:
       operationId: updateMealRecord
@@ -1880,6 +1910,10 @@ components:
       properties:
         id:
           $ref: '#/components/schemas/uuid'
+        status:
+          allOf:
+            - $ref: '#/components/schemas/MealRecordStatus'
+          description: Publication status. Defaults to published when omitted.
         shops:
           type: array
           items:
@@ -2089,6 +2123,10 @@ components:
         venueName:
           type: string
           maxLength: 100
+        status:
+          allOf:
+            - $ref: '#/components/schemas/MealRecordStatus'
+          description: Publication status. Omit for published. Drafts may omit both shopIds and venueName and do not update shops' own rate.
         publicNote:
           type: string
           maxLength: 2000
@@ -2108,6 +2146,12 @@ components:
           $ref: '#/components/schemas/uuid'
         name:
           type: string
+    MealRecordStatus:
+      type: string
+      enum:
+        - draft
+        - published
+      description: Publication status of a meal record. Drafts are visible only to the admin and excluded from public shop counts, covers, and OGP.
     MealRecordsResponse:
       type: object
       required:
