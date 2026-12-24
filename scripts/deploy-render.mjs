@@ -9,29 +9,39 @@ const SERVICES = [
 ];
 
 /**
- * The services whose files differ between `base`, the last released commit, and `head`. Comparing
- * with the last release rather than the last push also picks up changes that failed runs held back.
+ * Whether `head` must be deployed for the service in `dir`. `last` is the service's newest deploy
+ * record. Comparing with it rather than with the previous push also picks up changes that failed
+ * runs held back.
  */
-export function servicesToDeploy(base, head, cwd = process.cwd()) {
-  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-  // Rerunning an old run after a newer release must not roll production back.
-  if (git("merge-base", base, head) === git("rev-parse", head)) {
-    return [];
+export function needsDeploy(last, head, dir, cwd = process.cwd()) {
+  if (!last) {
+    return true;
   }
-  return SERVICES.filter(({ dir }) => git("diff", "--name-only", base, head, "--", dir) !== "");
+  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  // Rerunning an old run after a newer deploy must not roll production back.
+  if (last.sha !== head && git("merge-base", last.sha, head) === head) {
+    return false;
+  }
+  // Render may or may not have taken an unfinished deploy, so its commit is no basis for a diff.
+  return !last.succeeded || git("diff", "--name-only", last.sha, head, "--", dir) !== "";
 }
 
-function lastReleasedCommit() {
-  const out = execFileSync(
-    "gh",
-    ["run", "list", "--workflow", "ci.yml", "--branch", "master", "--event", "push",
-      "--status", "success", "--limit", "1", "--json", "headSha", "--jq", ".[0].headSha"],
-    { encoding: "utf8" },
-  ).trim();
-  if (!out) {
-    throw new Error("No successful CI run on master to compare with");
+function github(path, body) {
+  const args = ["api", `repos/${process.env.GITHUB_REPOSITORY}/${path}`];
+  const out = execFileSync("gh", body ? [...args, "--input", "-"] : args, {
+    encoding: "utf8",
+    input: body && JSON.stringify(body),
+  });
+  return JSON.parse(out);
+}
+
+function lastDeploy(name) {
+  const [deployment] = github(`deployments?environment=${name}&per_page=1`);
+  if (!deployment) {
+    return undefined;
   }
-  return out;
+  const [status] = github(`deployments/${deployment.id}/statuses?per_page=1`);
+  return { sha: deployment.sha, succeeded: status?.state === "success" };
 }
 
 async function deploy({ name, hookEnv }, sha) {
@@ -39,6 +49,14 @@ async function deploy({ name, hookEnv }, sha) {
   if (!hook) {
     throw new Error(`${hookEnv} is not set`);
   }
+  // Recorded before the request, so a run that dies in between is not mistaken for the older deploy.
+  const { id } = github("deployments", {
+    ref: sha,
+    environment: name,
+    auto_merge: false,
+    // This job is itself one of the commit's unfinished checks.
+    required_contexts: [],
+  });
   const url = new URL(hook);
   // Without ref, Render deploys the newest commit on master, which may not have passed CI.
   url.searchParams.set("ref", sha);
@@ -46,18 +64,18 @@ async function deploy({ name, hookEnv }, sha) {
   if (!res.ok) {
     throw new Error(`Render refused to deploy ${name}: HTTP ${res.status}`);
   }
+  github(`deployments/${id}/statuses`, { state: "success" });
   console.log(`${name}: deploy of ${sha} requested (HTTP ${res.status})`);
 }
 
 async function main() {
   const sha = process.env.GITHUB_SHA;
-  const manual = process.env.GITHUB_EVENT_NAME === "workflow_dispatch";
-  const services = manual ? SERVICES : servicesToDeploy(lastReleasedCommit(), sha);
-  if (services.length === 0) {
-    console.log("Nothing to deploy");
-  }
-  for (const service of services) {
-    await deploy(service, sha);
+  for (const service of SERVICES) {
+    if (needsDeploy(lastDeploy(service.name), sha, service.dir)) {
+      await deploy(service, sha);
+    } else {
+      console.log(`${service.name}: nothing to deploy`);
+    }
   }
 }
 

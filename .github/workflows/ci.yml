@@ -4,11 +4,9 @@ on:
   push:
     branches: [master]
   pull_request:
-  # On master, deploys every service after CI, changed or not.
-  workflow_dispatch:
 
 concurrency:
-  # The deploy job compares with the last successful run, so master runs queue up in
+  # The deploy job compares with the last deployed commit, so master runs queue up in
   # order and none is cancelled. Pull request runs don't wait for each other.
   group: ci-${{ github.event_name == 'pull_request' && github.run_id || github.ref }}
   queue: max
@@ -218,7 +216,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      actions: read
+      deployments: write
     steps:
       - uses: actions/checkout@v5
         with:

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { servicesToDeploy } from "./deploy-render.mjs";
+import { needsDeploy } from "./deploy-render.mjs";
 
 function makeRepo(t) {
   const cwd = mkdtempSync(join(tmpdir(), "deploy-render-"));
@@ -23,29 +23,43 @@ function makeRepo(t) {
     git("commit", "-qm", file);
     return git("rev-parse", "HEAD");
   };
-  const deployed = (base, head) => servicesToDeploy(base, head, cwd).map((s) => s.dir);
-  return { commit, deployed };
+  const needs = (last, head, dir, succeeded = true) =>
+    needsDeploy(last && { sha: last, succeeded }, head, dir, cwd);
+  return { commit, needs };
 }
 
-test("deploys only the services that changed since the last release", (t) => {
-  const { commit, deployed } = makeRepo(t);
-  const base = commit("README.md");
-  const server = commit("server/a.kt");
-  assert.deepEqual(deployed(base, server), ["server"]);
-  const web = commit("web/a.ts");
-  assert.deepEqual(deployed(server, web), ["web"]);
-  assert.deepEqual(deployed(web, commit("e2e/a.ts")), []);
+test("deploys a service that has no record", (t) => {
+  const { commit, needs } = makeRepo(t);
+  assert.equal(needs(undefined, commit("README.md"), "server"), true);
+});
+
+test("deploys only the service that changed", (t) => {
+  const { commit, needs } = makeRepo(t);
+  const last = commit("README.md");
+  const head = commit("server/a.kt");
+  assert.equal(needs(last, head, "server"), true);
+  assert.equal(needs(last, head, "web"), false);
+  assert.equal(needs(head, head, "server"), false);
 });
 
 test("a fix that touches only web also releases the server change a failed run held back", (t) => {
-  const { commit, deployed } = makeRepo(t);
-  const released = commit("README.md");
+  const { commit, needs } = makeRepo(t);
+  const last = commit("README.md");
   commit("server/a.kt");
-  assert.deepEqual(deployed(released, commit("web/a.test.ts")), ["server", "web"]);
+  assert.equal(needs(last, commit("web/a.test.ts"), "server"), true);
 });
 
-test("rerunning a run older than the last release deploys nothing", (t) => {
-  const { commit, deployed } = makeRepo(t);
+test("an unfinished deploy is repeated, even with nothing changed since", (t) => {
+  const { commit, needs } = makeRepo(t);
+  const last = commit("server/a.kt");
+  assert.equal(needs(last, last, "server", false), true);
+  assert.equal(needs(last, commit("README.md"), "server", false), true);
+});
+
+test("rerunning a run older than the last deploy deploys nothing", (t) => {
+  const { commit, needs } = makeRepo(t);
   const old = commit("server/a.kt");
-  assert.deepEqual(deployed(commit("server/a.kt"), old), []);
+  const last = commit("server/a.kt");
+  assert.equal(needs(last, old, "server"), false);
+  assert.equal(needs(last, old, "server", false), false);
 });

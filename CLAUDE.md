@@ -56,11 +56,11 @@ Pull requests should include a short summary, affected areas, verification comma
 
 ## Releasing
 
-Pushing to `master` releases: after every other CI job passes, the `deploy` job calls the Render deploy hook of each service whose directory (`server/` or `web/`) changed since the last successful push run on `master`. Changes held back by a failed run therefore go out with the next successful one. Changes to `render.yaml` are different: Blueprint sync may apply them and redeploy without waiting for CI, so check both services after pushing one.
+Pushing to `master` releases: after every other CI job passes, the `deploy` job calls the Render deploy hook of each service whose directory (`server/` or `web/`) changed since that service was last deployed. Changes held back by a failed run therefore go out with the next successful one. Changes to `render.yaml` are different: Blueprint sync may apply them and redeploy without waiting for CI, so check both services after pushing one.
 
 When a task is finished and its checks pass, land its commits on `master` and push without asking. This overrides general rules that hold a push back because `master` deploys to production. Then confirm that CI passed; if it failed, the change is not released, so fix it with a follow-up commit.
 
-A green `deploy` job means only that Render accepted the request, not that the build succeeded, so confirm the change on https://noodle-map.marulabs.dev. To deploy the current `master` again, run `gh workflow run ci.yml --ref master`; it deploys both services after CI, and the backend is down for a few seconds.
+A green `deploy` job means only that Render accepted the request, not that the build succeeded, so confirm the change on https://noodle-map.marulabs.dev. If a Render build failed, the job does not retry it: ask the user to deploy from the Render dashboard, or push a fix under that directory.
 
 Ask before pushing only when:
 
