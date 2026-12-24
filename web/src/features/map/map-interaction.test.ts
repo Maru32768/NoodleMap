@@ -510,3 +510,62 @@ it("restores double-click zoom and gesture handling after arbitrary interrupted 
     ]);
   }
 });
+
+it("lets plain wheel events scroll the page when cooperativeWheelZoom is enabled, while Ctrl+wheel still zooms", () => {
+  const container = document.createElement("div");
+  const canvasContainer = document.createElement("div");
+  const canvas = document.createElement("canvas");
+  container.append(canvasContainer);
+  canvasContainer.append(canvas);
+  const events = new Evented();
+  const easeTo = vi.fn();
+  const map = Object.assign(events, {
+    getCanvas: () => canvas,
+    getCanvasContainer: () => canvasContainer,
+    getZoom: () => 13,
+    getMinZoom: () => 0,
+    getMaxZoom: () => 19,
+    getCenter: () => ({ lat: 35.68, lng: 139.76 }),
+    getLayer: () => undefined,
+    isZooming: () => false,
+    isMoving: () => false,
+    isEasing: () => false,
+    doubleClickZoom: {
+      isEnabled: () => true,
+      disable: vi.fn(),
+      enable: vi.fn(),
+    },
+    handlers: { _inertia: { clear: vi.fn() } },
+    stop: vi.fn(),
+    easeTo,
+    jumpTo: vi.fn(),
+    unproject: () => ({ lat: 35.68, lng: 139.76 }),
+  }) as unknown as MapLibreMap;
+
+  const controller = createMapInteractionController({
+    map,
+    isMapDisposed: () => false,
+    isSourceReady: () => false,
+    onMoveEnd: vi.fn(),
+    stopTracking: vi.fn(),
+    cooperativeWheelZoom: true,
+  });
+  const detach = controller.attach({ container, handleMapClick: vi.fn() });
+  onTestFinished(detach);
+
+  const plainWheel = new WheelEvent("wheel", {
+    deltaY: 120,
+    cancelable: true,
+  });
+  events.fire("wheel", { originalEvent: plainWheel });
+  expect(plainWheel.defaultPrevented).toBe(false);
+  expect(easeTo).not.toHaveBeenCalled();
+
+  const pinchWheel = new WheelEvent("wheel", {
+    deltaY: -120,
+    ctrlKey: true,
+    cancelable: true,
+  });
+  events.fire("wheel", { originalEvent: pinchWheel });
+  expect(pinchWheel.defaultPrevented).toBe(true);
+});

@@ -173,3 +173,70 @@ it("attaches interaction listeners before flushing a queued instant pan so the n
 
   expect(onMoveEnd.mock.calls).toEqual([["programmatic"], ["user"]]);
 });
+
+it("dispatches fitBounds with [west,south]/[east,north] coordinates and marks the move programmatic", () => {
+  const fitBounds = vi.fn();
+  const beginProgrammaticMove = vi.fn();
+  const map = {
+    getCenter: () => ({ lat: 35.6, lng: 139.7 }),
+    getZoom: () => 12,
+    easeTo: vi.fn(),
+    jumpTo: vi.fn(),
+    fitBounds,
+  } as unknown as MapLibreMap;
+
+  const handle = createMapHandle(
+    map,
+    { current: null },
+    vi.fn(),
+    beginProgrammaticMove,
+  );
+
+  handle.fitBounds?.(
+    { north: 35.8, south: 35.5, east: 139.9, west: 139.6 },
+    { padding: 44, maxZoom: 14, animate: false },
+  );
+  expect(beginProgrammaticMove).toHaveBeenCalledOnce();
+  expect(fitBounds).toHaveBeenCalledWith(
+    [
+      [139.6, 35.5],
+      [139.9, 35.8],
+    ],
+    { padding: 44, maxZoom: 14, animate: false, duration: 0 },
+  );
+});
+
+it("queues fitBounds before mount and keeps the latest move when panTo and fitBounds interleave", () => {
+  const realHandle: MapHandle = {
+    getCenter: vi.fn(() => ({ lat: 36, lng: 140 })),
+    getZoom: vi.fn(() => 15),
+    panTo: vi.fn(),
+    fitBounds: vi.fn(),
+    requestUserLocationTracking: vi.fn(() => true),
+  };
+  const handleRef: { current: MapHandle | null } = { current: null };
+  const pending = createPendingMapHandle(
+    handleRef,
+    { current: [35, 139] },
+    { current: 12 },
+  );
+
+  const bounds = { north: 35.8, south: 35.5, east: 139.9, west: 139.6 };
+  pending.panTo([35.1, 139.1], { animate: false });
+  pending.fitBounds?.(bounds, { maxZoom: 14, animate: false });
+  expect(realHandle.panTo).not.toHaveBeenCalled();
+  expect(realHandle.fitBounds).not.toHaveBeenCalled();
+
+  handleRef.current = realHandle;
+  pending.flush(realHandle);
+  expect(realHandle.panTo).not.toHaveBeenCalled();
+  expect(realHandle.fitBounds).toHaveBeenCalledOnce();
+  expect(realHandle.fitBounds).toHaveBeenCalledWith(bounds, {
+    maxZoom: 14,
+    animate: false,
+  });
+
+  // Subsequent fitBounds forwards directly after mount.
+  pending.fitBounds?.(bounds, { padding: 32 });
+  expect(realHandle.fitBounds).toHaveBeenCalledTimes(2);
+});

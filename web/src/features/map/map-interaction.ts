@@ -100,6 +100,7 @@ export function createMapInteractionController({
   onMoveEnd,
   stopTracking,
   onHoverChange,
+  cooperativeWheelZoom = false,
 }: {
   map: MapLibreMap;
   isMapDisposed: () => boolean;
@@ -107,6 +108,7 @@ export function createMapInteractionController({
   onMoveEnd: (source: "user" | "programmatic") => void;
   stopTracking: () => void;
   onHoverChange?: (hoveredId: string | null) => void;
+  cooperativeWheelZoom?: boolean;
 }) {
   let pendingProgrammaticMoveEnds = 0;
   let glideState: DragGlideState = { type: "idle" };
@@ -702,6 +704,15 @@ export function createMapInteractionController({
   };
 
   const handleWheel = (e: maplibregl.MapWheelEvent) => {
+    // Embedded maps inside scrollable pages let plain wheel scroll the page;
+    // pinch-to-zoom (ctrlKey) and Ctrl/Cmd+wheel still zoom the map.
+    if (
+      cooperativeWheelZoom &&
+      !e.originalEvent.ctrlKey &&
+      !e.originalEvent.metaKey
+    ) {
+      return;
+    }
     e.originalEvent.preventDefault();
     if (activePointers.size > 0) {
       return;

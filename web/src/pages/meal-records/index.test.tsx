@@ -16,44 +16,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { InitialEntry, MemoryRouter, useLocation } from "react-router";
 import { VirtuosoGridMockContext } from "react-virtuoso";
-import { forwardRef, useImperativeHandle } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("@/features/map/map.tsx", () => ({
-  Map: forwardRef(function MockMap(
-    {
-      shops,
-      selectedId,
-      onSelect,
-    }: {
-      shops: { id: string; name: string }[];
-      selectedId: string | null;
-      onSelect: (id: string, details: { source: "map" }) => void;
-    },
-    ref,
-  ) {
-    useImperativeHandle(ref, () => ({
-      getCenter: () => ({ lat: 35.68, lng: 139.76 }),
-      getZoom: () => 12,
-      panTo: () => {},
-      fitBounds: () => {},
-      requestUserLocationTracking: () => false,
-    }));
-    return (
-      <div data-testid="mock-meal-map" data-selected-id={selectedId ?? ""}>
-        {shops.map((shop) => (
-          <button
-            key={shop.id}
-            type="button"
-            onClick={() => onSelect(shop.id, { source: "map" })}
-          >
-            pin:{shop.name}
-          </button>
-        ))}
-      </div>
-    );
-  }),
-}));
 
 const ramen = makeShop({ name: "ラーメン店", category: "ramen" });
 const udon = makeShop({ name: "うどん店", category: "udon" });
@@ -359,7 +322,7 @@ describe("MealRecordsPage", () => {
     ).toHaveAttribute("href", `/search?shop=${ramen.id}`);
   });
 
-  it("filters records by keyword across menu, notes, and venue, and syncs ?q= in the URL", async () => {
+  it("filters records by keyword across menu, notes, and venue, syncs ?q= in the URL, and composes rapid filter updates", async () => {
     const user = userEvent.setup();
     renderPage("/meal-records", admin);
     await cardShopNames();
@@ -371,36 +334,39 @@ describe("MealRecordsPage", () => {
       "?q=%E7%85%AE%E5%B9%B2%E3%81%97",
     );
 
+    await user.click(screen.getByRole("radio", { name: "ラーメン" }));
+    expect(screen.getByTestId("search")).toHaveTextContent(
+      "?q=%E7%85%AE%E5%B9%B2%E3%81%97&category=ramen",
+    );
+
     await user.click(screen.getByRole("button", { name: "検索語をクリア" }));
+    expect(search).toHaveFocus();
     expect(await cardShopNames()).toEqual([
       "ラーメン店",
       "ラーメン店 × うどん店",
-      "うどん店",
     ]);
 
+    await user.click(screen.getByRole("radio", { name: "すべて" }));
     await user.type(search, "裏メニュー");
     expect(await cardShopNames()).toEqual(["ラーメン店"]);
   });
 
-  it("opens the interactive map, filters records by clicked shop pin while keeping all pins visible, and clears selection", async () => {
+  it("filters by ?shop= in the URL, preserves returnToSearch on 店舗を見る, and clears the shop filter", async () => {
     const user = userEvent.setup();
-    renderPage();
-    await cardShopNames();
+    const state = {
+      returnToSearch: {
+        pathname: "/search",
+        search: `?shop=${ramen.id}&custom=one`,
+        hash: "#details",
+        state: null,
+      },
+    };
+    renderPage({ pathname: "/meal-records", search: `?shop=${udon.id}`, state });
 
-    await user.click(screen.getByRole("button", { name: "地図" }));
-    const map = await screen.findByTestId("mock-meal-map");
-    expect(screen.getByTestId("search")).toHaveTextContent("?map=1");
-    expect(within(map).getByRole("button", { name: "pin:ラーメン店" })).toBeInTheDocument();
-    expect(within(map).getByRole("button", { name: "pin:うどん店" })).toBeInTheDocument();
-
-    await user.click(within(map).getByRole("button", { name: "pin:うどん店" }));
     expect(await cardShopNames()).toEqual(["ラーメン店 × うどん店", "うどん店"]);
-    expect(screen.getByTestId("search")).toHaveTextContent(`?map=1&shop=${udon.id}`);
-    // All matching shops stay on the map so the user can switch pins directly.
-    expect(within(map).getByRole("button", { name: "pin:ラーメン店" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "店舗を見る" })).toHaveAttribute(
       "href",
-      `/search?shop=${udon.id}`,
+      `/search?shop=${udon.id}&custom=one#details`,
     );
 
     await user.click(screen.getByRole("button", { name: "絞り込み解除" }));
@@ -409,10 +375,55 @@ describe("MealRecordsPage", () => {
       "ラーメン店 × うどん店",
       "うどん店",
     ]);
-    expect(screen.getByTestId("search")).toHaveTextContent("?map=1");
+    expect(screen.getByTestId("search")).toHaveTextContent("");
+  });
 
-    await user.click(screen.getByRole("button", { name: "地図を閉じる" }));
-    expect(screen.queryByTestId("mock-meal-map")).not.toBeInTheDocument();
+  it("toggles ?map=1 and shows retry state when shops fail to load while map is open", async () => {
+    const user = userEvent.setup();
+    let failShops = true;
+    server.use(
+      http.get("/api/v1/meal-records", () =>
+        HttpResponse.json({ mealRecords: [ramenOnly, collab, udonUndated] }),
+      ),
+      http.get("/api/v1/shops", () =>
+        failShops
+          ? HttpResponse.json({ type: "internal_error" }, { status: 500 })
+          : HttpResponse.json({ shops: [ramen, udon] }),
+      ),
+      http.get("/api/v1/venues", () =>
+        HttpResponse.json({ venues: [fair, fes] }),
+      ),
+    );
+    renderWithProviders(
+      <MemoryRouter initialEntries={["/meal-records"]}>
+        <VirtuosoGridMockContext.Provider
+          value={{
+            viewportHeight: 2000,
+            viewportWidth: 1000,
+            itemHeight: 300,
+            itemWidth: 250,
+          }}
+        >
+          <MealRecordsPage />
+          <Search />
+        </VirtuosoGridMockContext.Provider>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("3件");
+    const mapToggle = screen.getByRole("button", { name: "地図" });
+    expect(mapToggle).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(mapToggle);
+    expect(mapToggle).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("search")).toHaveTextContent("?map=1");
+    expect(
+      await screen.findByText("店舗の位置情報を読み込めませんでした"),
+    ).toBeInTheDocument();
+
+    failShops = false;
+    await user.click(mapToggle);
+    expect(mapToggle).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByTestId("search")).toHaveTextContent("");
   });
 });

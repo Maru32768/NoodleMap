@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { LuMaximize2, LuX } from "react-icons/lu";
 
 const noopMoveEnd = () => {};
+const FIT_BOUNDS_OPTIONS = { padding: 44, maxZoom: 14 } as const;
 
 interface MealRecordsMapProps {
   shops: Shop[];
@@ -25,31 +26,35 @@ export function MealRecordsMap({
 }: MealRecordsMapProps) {
   const mapRef = useRef<MapHandle | null>(null);
   const viewport = useMemo(() => computeShopsMapViewport(shops), [shops]);
-  const shopKey = useMemo(() => shops.map((s) => s.id).join(","), [shops]);
+  // Order-independent key so reversing the sort order keeps the user's map view.
+  const shopKey = useMemo(
+    () =>
+      shops
+        .map((s) => s.id)
+        .toSorted()
+        .join(","),
+    [shops],
+  );
   const prevShopKeyRef = useRef<string | null>(null);
 
   const selectedShop = useMemo(
-    () => (selectedShopId ? shops.find((s) => s.id === selectedShopId) : undefined),
+    () =>
+      selectedShopId ? shops.find((s) => s.id === selectedShopId) : undefined,
     [shops, selectedShopId],
   );
 
   const fitAllShops = useCallback(
     (animate: boolean) => {
       const handle = mapRef.current;
-      if (!handle) {
+      if (!handle || !viewport.bounds) {
         return;
       }
-      if (shops.length === 1) {
-        handle.panTo([shops[0].lat, shops[0].lng], { animate });
-      } else if (shops.length > 1 && viewport.bounds) {
-        handle.fitBounds?.(viewport.bounds, {
-          padding: 44,
-          maxZoom: 14,
-          animate,
-        });
-      }
+      handle.fitBounds?.(viewport.bounds, {
+        ...FIT_BOUNDS_OPTIONS,
+        animate,
+      });
     },
-    [shops, viewport.bounds],
+    [viewport.bounds],
   );
 
   useEffect(() => {
@@ -61,11 +66,17 @@ export function MealRecordsMap({
       return;
     }
     prevShopKeyRef.current = shopKey;
-    // On first mount with a pre-selected shop, center on it instead of zooming out to all shops.
+    // On first mount with a pre-selected shop, focus it at street zoom rather than zooming out to all shops.
     if (isInitial && selectedShop) {
-      mapRef.current?.panTo([selectedShop.lat, selectedShop.lng], {
-        animate: false,
-      });
+      mapRef.current?.fitBounds?.(
+        {
+          north: selectedShop.lat,
+          south: selectedShop.lat,
+          east: selectedShop.lng,
+          west: selectedShop.lng,
+        },
+        { ...FIT_BOUNDS_OPTIONS, animate: false },
+      );
       return;
     }
     fitAllShops(!isInitial);
@@ -88,7 +99,9 @@ export function MealRecordsMap({
 
   return (
     <Box
-      mb="20px"
+      role="region"
+      aria-label="食べた記録の地図"
+      mb="16px"
       border="1px solid"
       borderColor="nm.line"
       borderRadius="nmMd"
@@ -121,8 +134,8 @@ export function MealRecordsMap({
           {venueOnlyCount > 0 && (
             <Box as="span">催事など店舗なし{venueOnlyCount}件</Box>
           )}
-          {!selectedShop && shops.length > 0 && (
-            <Box as="span">ピンをタップするとその店の記録で絞り込みます</Box>
+          {shops.length > 0 && (
+            <Box as="span">ピンを選択すると店舗で絞り込み</Box>
           )}
         </Box>
         <Box display="flex" alignItems="center" gap="6px">
@@ -137,12 +150,7 @@ export function MealRecordsMap({
               全体を表示
             </Button>
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={onClose}
-          >
+          <Button type="button" variant="ghost" size="xs" onClick={onClose}>
             <LuX aria-hidden="true" />
             地図を閉じる
           </Button>
@@ -158,6 +166,7 @@ export function MealRecordsMap({
           selectedId={selectedShopId}
           onSelect={handleMapSelect}
           onMoveEnd={noopMoveEnd}
+          cooperativeWheelZoom
         />
         {shops.length === 0 && (
           <Box
@@ -165,7 +174,8 @@ export function MealRecordsMap({
             inset={0}
             display="grid"
             placeItems="center"
-            bg="rgba(247, 244, 236, 0.78)"
+            bg="nm.bg"
+            opacity={0.9}
             pointerEvents="none"
             px="16px"
             textAlign="center"

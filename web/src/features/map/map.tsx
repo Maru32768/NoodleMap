@@ -62,6 +62,7 @@ interface Props {
   onMapClick?: (latlng: { lat: number; lng: number }) => void;
   draftLatLng?: { lat: number; lng: number } | null;
   onLocationTrackingModeChange?: (mode: LocationTrackingMode) => void;
+  cooperativeWheelZoom?: boolean;
 }
 
 export const Map = memo(
@@ -76,6 +77,7 @@ export const Map = memo(
       onMapClick,
       draftLatLng,
       onLocationTrackingModeChange,
+      cooperativeWheelZoom = false,
     },
     ref,
   ) {
@@ -92,6 +94,7 @@ export const Map = memo(
     > | null>(null);
     const initialCenterRef = useRef(initialCenter);
     const initialZoomRef = useRef(initialZoom);
+    const cooperativeWheelZoomRef = useRef(cooperativeWheelZoom);
     const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
     const userLocationRef = useRef<UserLocation | null>(null);
     const syncedFollowLocationRef = useRef<UserLocation | null>(null);
@@ -207,6 +210,7 @@ export const Map = memo(
         isMapDisposed,
         isSourceReady: layers.isReady,
         onHoverChange: layers.setHovered,
+        cooperativeWheelZoom: cooperativeWheelZoomRef.current,
         onMoveEnd: (source) => {
           if (handleRef.current) {
             onMoveEndEvent(handleRef.current, source);
