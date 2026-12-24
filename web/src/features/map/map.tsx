@@ -241,7 +241,9 @@ export const Map = memo(
               selectedId: selectedIdRef.current,
             });
             photoMarkers.setSelected(selectedIdRef.current);
-            photoMarkers.setShops(shopsRef.current);
+            photoMarkers.setShops(
+              handlersRef.current.onMapClick ? [] : shopsRef.current,
+            );
             if (handleRef.current) {
               onMoveEndEvent(handleRef.current, "programmatic");
             }
@@ -299,10 +301,11 @@ export const Map = memo(
       });
     }, [coords]);
 
+    const disablePhotoPins = Boolean(onMapClick);
     useEffect(() => {
       layersRef.current?.setShops(shops);
-      photoMarkersRef.current?.setShops(shops);
-    }, [shops]);
+      photoMarkersRef.current?.setShops(disablePhotoPins ? [] : shops);
+    }, [shops, disablePhotoPins]);
 
     useEffect(() => {
       layersRef.current?.setDraft(draftLatLng ?? null);

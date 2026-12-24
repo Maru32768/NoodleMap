@@ -85,11 +85,13 @@ export function selectVisiblePhotoShops(
 
 interface MarkerRecord {
   marker: maplibregl.Marker;
+  wrapper: HTMLDivElement;
   button: HTMLButtonElement;
   img: HTMLImageElement;
   scoreEl: HTMLSpanElement;
   catEl: HTMLSpanElement;
   photoUrl: string;
+  broken: boolean;
   selected: boolean;
   lat: number;
   lng: number;
@@ -108,11 +110,11 @@ function readMapBounds(map: MapLibreMap): MapBounds | null {
   };
 }
 
-function formatScore(rate: number | undefined): string {
+export function formatPhotoPinScore(rate: number | undefined): string {
   if (rate === undefined) {
     return "";
   }
-  return Number.isInteger(rate) ? String(rate) : rate.toFixed(0);
+  return Number.isInteger(rate) ? String(rate) : rate.toFixed(1);
 }
 
 export function createPhotoMarkersController(
@@ -130,11 +132,18 @@ export function createPhotoMarkersController(
     selected: boolean,
   ) => {
     const nextUrl = shopPhotoPinUrl(shop) ?? "";
+    if (rec.photoUrl !== nextUrl) {
+      rec.photoUrl = nextUrl;
+      rec.broken = false;
+      rec.img.src = nextUrl;
+    }
+
     const isUdon = shop.category === "udon";
     rec.button.className = [
       "nm-photo-pin",
       isUdon ? "nm-photo-pin--udon" : "nm-photo-pin--ramen",
       selected ? "nm-photo-pin--selected" : "",
+      rec.broken ? "nm-photo-pin--broken" : "",
     ]
       .filter(Boolean)
       .join(" ");
@@ -144,29 +153,28 @@ export function createPhotoMarkersController(
     );
     rec.button.title = shop.name;
 
-    const scoreText = formatScore(shop.rate);
+    const scoreText = formatPhotoPinScore(shop.rate);
     rec.scoreEl.textContent = scoreText;
     rec.scoreEl.style.display = scoreText ? "inline-flex" : "none";
 
     rec.catEl.textContent = isUdon ? "う" : "麺";
     rec.catEl.style.display = isUdon ? "inline-flex" : "none";
 
-    if (rec.photoUrl !== nextUrl) {
-      rec.photoUrl = nextUrl;
-      rec.button.classList.remove("nm-photo-pin--broken");
-      rec.img.src = nextUrl;
-    }
     if (rec.lat !== shop.lat || rec.lng !== shop.lng) {
       rec.lat = shop.lat;
       rec.lng = shop.lng;
       rec.marker.setLngLat([shop.lng, shop.lat]);
     }
     rec.selected = selected;
-    const wrapper = rec.marker.getElement();
-    wrapper.style.zIndex = selected ? "20" : shop.favorite ? "10" : "5";
+    rec.wrapper.style.zIndex = selected ? "20" : shop.favorite ? "10" : "5";
   };
 
   const createRecord = (shop: Shop, selected: boolean): MarkerRecord => {
+    // MapLibre owns classes, position, and translate transform on the marker
+    // root element, so keep an untouched wrapper around the interactive button.
+    const wrapper = document.createElement("div");
+    wrapper.className = "nm-photo-pin-wrap";
+
     const button = document.createElement("button");
     button.type = "button";
 
@@ -175,9 +183,6 @@ export function createPhotoMarkersController(
     img.alt = "";
     img.decoding = "async";
     img.loading = "lazy";
-    img.addEventListener("error", () => {
-      button.classList.add("nm-photo-pin--broken");
-    });
 
     const scoreEl = document.createElement("span");
     scoreEl.className = "nm-photo-pin__score";
@@ -186,29 +191,39 @@ export function createPhotoMarkersController(
     catEl.className = "nm-photo-pin__cat";
 
     button.append(img, scoreEl, catEl);
-    button.addEventListener("click", (e) => {
-      e.stopPropagation();
-      onPinClick(shop.id, [rec.lat, rec.lng]);
-    });
+    wrapper.append(button);
 
     const marker = new maplibregl.Marker({
-      element: button,
+      element: wrapper,
       anchor: "center",
+      offset: [0, -18],
     })
       .setLngLat([shop.lng, shop.lat])
       .addTo(map);
 
     const rec: MarkerRecord = {
       marker,
+      wrapper,
       button,
       img,
       scoreEl,
       catEl,
       photoUrl: "",
+      broken: false,
       selected,
       lat: shop.lat,
       lng: shop.lng,
     };
+
+    img.addEventListener("error", () => {
+      rec.broken = true;
+      button.classList.add("nm-photo-pin--broken");
+    });
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      onPinClick(shop.id, [rec.lat, rec.lng]);
+    });
+
     applyMarkerState(rec, shop, selected);
     return rec;
   };

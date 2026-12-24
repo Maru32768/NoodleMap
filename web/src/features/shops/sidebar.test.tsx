@@ -109,7 +109,7 @@ describe("Sidebar quick lenses, viewport sync, and thumbnails", () => {
       http.get("/api/v1/tags", () => HttpResponse.json({ tags: [] })),
     );
 
-    renderWithProviders(
+    const { container } = renderWithProviders(
       <MemoryRouter initialEntries={["/search"]}>
         <VirtuosoMockContext.Provider
           value={{ viewportHeight: 800, itemHeight: 100 }}
@@ -131,14 +131,14 @@ describe("Sidebar quick lenses, viewport sync, and thumbnails", () => {
       </MemoryRouter>,
     );
 
-    expect(
-      await screen.findByRole("img", {
-        hidden: true,
-        name: "麺笑巧真の代表写真",
-      }),
-    ).toHaveAttribute("src", "https://img.example/thumb.jpg");
+    expect(await screen.findByText("麺笑巧真")).toBeInTheDocument();
+    const thumb = container.querySelector(
+      'img[src="https://img.example/thumb.jpg"]',
+    );
+    expect(thumb).toBeInTheDocument();
+    expect(thumb).toHaveAttribute("alt", "");
     expect(screen.getByText("推し90")).toBeInTheDocument();
-    expect(screen.getByText("77杯")).toBeInTheDocument();
+    expect(screen.getByText("77件の記録")).toBeInTheDocument();
 
     const quickBar = screen.getByRole("group", {
       hidden: true,

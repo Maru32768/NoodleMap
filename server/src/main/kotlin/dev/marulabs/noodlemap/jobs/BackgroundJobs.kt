@@ -10,8 +10,10 @@ import dev.marulabs.noodlemap.mealrecords.deleteStoredMealRecordImages
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageThumbKey
 import io.ktor.server.application.Application
 import java.time.Duration
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -24,10 +26,12 @@ private val BACKUP_INTERVAL = Duration.ofMinutes(30)
 private val THUMB_BACKFILL_INTERVAL = Duration.ofMinutes(5)
 private const val THUMB_BACKFILL_BATCH_SIZE = 20L
 private const val THUMB_BACKFILL_PAUSE_MS = 100L
+private val THUMB_BACKFILL_RETRY_COOLDOWN_MS = Duration.ofHours(6).toMillis()
 
 /**
  * Generates missing 400 px thumbnails for images uploaded before thumbnail derivation existed.
- * Runs behind [bitmapWork] so live uploads and OGP renders stay bounded within container memory.
+ * Walks pages with a keyset cursor so unreadable rows never starve older images, and skips
+ * recently failed ids until [retryCooldownMillis] elapses.
  */
 internal suspend fun backfillMealRecordImageThumbnails(
     db: NoodleMapDb,
@@ -35,34 +39,72 @@ internal suspend fun backfillMealRecordImageThumbnails(
     bitmapWork: BitmapWorkGate,
     batchSize: Long = THUMB_BACKFILL_BATCH_SIZE,
     pauseMillis: Long = THUMB_BACKFILL_PAUSE_MS,
+    failedUntil: MutableMap<UUID, Long> = mutableMapOf(),
+    nowMillis: () -> Long = System::currentTimeMillis,
+    retryCooldownMillis: Long = THUMB_BACKFILL_RETRY_COOLDOWN_MS,
 ): Int {
     if (!store.acceptsUploads) return 0
-    val pending = withContext(Dispatchers.IO) {
-        db.mealRecordImagesQueries.findMealRecordImagesWithoutThumb(batchSize).executeAsList()
-    }
+    val now = nowMillis()
+    failedUntil.entries.removeIf { it.value <= now }
+
     var generated = 0
-    for (row in pending) {
-        try {
-            val thumbBytes = bitmapWork.withSlotOrNull {
-                val fullBytes = store.read(row.storage_key)
-                bitmapWork.exclusive { createThumbnailJpeg(fullBytes) }
-            } ?: break
-            val thumbKey = mealRecordImageThumbKey(row.meal_record_id, row.id)
-            store.put(thumbKey, thumbBytes)
-            val updated = withContext(Dispatchers.IO) {
-                db.mealRecordImagesQueries.setMealRecordImageThumbKey(thumbKey, row.id).value
-            }
-            if (updated == 0L) {
-                deleteStoredMealRecordImages(store, listOf(thumbKey))
+    var cursorCreatedAt: String? = null
+    var cursorId: UUID? = null
+    var attempted = 0L
+
+    while (attempted < batchSize) {
+        val page = withContext(Dispatchers.IO) {
+            if (cursorCreatedAt == null || cursorId == null) {
+                db.mealRecordImagesQueries.findMealRecordImagesWithoutThumb(batchSize).executeAsList()
+                    .map { Triple(it.id, it.meal_record_id, it.storage_key to it.created_at) }
             } else {
-                generated++
+                db.mealRecordImagesQueries.findMealRecordImagesWithoutThumbBefore(cursorCreatedAt, cursorId, batchSize).executeAsList()
+                    .map { Triple(it.id, it.meal_record_id, it.storage_key to it.created_at) }
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            log.warn("thumbnail backfill failed for image {}", row.id, e)
         }
-        if (pauseMillis > 0) delay(pauseMillis)
+        if (page.isEmpty()) break
+
+        for ((id, mealRecordId, keyAndCreated) in page) {
+            val (storageKey, createdAt) = keyAndCreated
+            cursorCreatedAt = createdAt
+            cursorId = id
+            if ((failedUntil[id] ?: 0L) > now) continue
+            if (attempted >= batchSize) break
+            attempted++
+
+            try {
+                val thumbBytes = bitmapWork.withSlotOrNull {
+                    val fullBytes = store.read(storageKey)
+                    bitmapWork.exclusive { createThumbnailJpeg(fullBytes) }
+                } ?: return generated
+                val thumbKey = mealRecordImageThumbKey(mealRecordId, id)
+                store.put(thumbKey, thumbBytes)
+                val updated = withContext(Dispatchers.IO) {
+                    db.mealRecordImagesQueries.setMealRecordImageThumbKey(thumbKey, id).value
+                }
+                if (updated == 0L) {
+                    // Only remove the uploaded thumb if the image row was deleted; if another
+                    // worker already populated the same deterministic thumbKey, keep it intact.
+                    val stillExists = withContext(Dispatchers.IO) {
+                        db.mealRecordImagesQueries.findMealRecordImage(id).executeAsOneOrNull() != null
+                    }
+                    if (!stillExists) {
+                        withContext(NonCancellable) {
+                            deleteStoredMealRecordImages(store, listOf(thumbKey))
+                        }
+                    }
+                } else {
+                    generated++
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failedUntil[id] = nowMillis() + retryCooldownMillis
+                log.warn("thumbnail backfill failed for image {}: {}", id, e.message)
+            }
+            if (pauseMillis > 0) delay(pauseMillis)
+        }
+        if (page.size < batchSize) break
     }
     return generated
 }
@@ -101,9 +143,10 @@ fun Application.startBackgroundJobs(
     }
     if (db != null && mealRecordImages != null && bitmapWork != null) {
         launch {
+            val failedUntil = mutableMapOf<UUID, Long>()
             while (isActive) {
                 val generated = try {
-                    backfillMealRecordImageThumbnails(db, mealRecordImages, bitmapWork)
+                    backfillMealRecordImageThumbnails(db, mealRecordImages, bitmapWork, failedUntil = failedUntil)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

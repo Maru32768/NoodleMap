@@ -527,6 +527,32 @@ class MealRecordImageApiTest {
         backfillMealRecordImageThumbnails(t.db, r2, BitmapWorkGate(maxPending = 2), pauseMillis = 0) shouldBe 0
     }
 
+    @Test
+    fun `background backfill skips unreadable images without starving older rows`() = testApp(mealRecordImageStore = r2) { t ->
+        val admin = t.adminToken()
+        val (_, mealRecordId) = addMealRecord(admin)
+        val broken = client.uploadOk(mealRecordId, jpeg(halves(800, 400)), admin)
+        val healthy = client.uploadOk(mealRecordId, jpeg(halves(800, 400)), admin)
+        s3.objects.remove("/images/meal-records/$mealRecordId/${broken.id}.jpg")
+        s3.objects.remove("/images/meal-records/$mealRecordId/${broken.id}-thumb.jpg")
+        s3.objects.remove("/images/meal-records/$mealRecordId/${healthy.id}-thumb.jpg")
+        t.dataSource.connection.use { c ->
+            c.createStatement().use {
+                it.executeUpdate("UPDATE meal_record_images SET thumb_storage_key = NULL")
+                it.executeUpdate("UPDATE meal_record_images SET created_at = '2026-01-02 00:00:00' WHERE id = '${broken.id}'")
+                it.executeUpdate("UPDATE meal_record_images SET created_at = '2026-01-01 00:00:00' WHERE id = '${healthy.id}'")
+            }
+        }
+
+        val failedUntil = mutableMapOf<UUID, Long>()
+        // With batchSize = 1, the first pass fails on `broken`; the second pass skips it and backfills `healthy`.
+        backfillMealRecordImageThumbnails(t.db, r2, BitmapWorkGate(maxPending = 2), batchSize = 1, pauseMillis = 0, failedUntil = failedUntil) shouldBe 0
+        backfillMealRecordImageThumbnails(t.db, r2, BitmapWorkGate(maxPending = 2), batchSize = 1, pauseMillis = 0, failedUntil = failedUntil) shouldBe 1
+        s3.objects.containsKey("/images/meal-records/$mealRecordId/${healthy.id}-thumb.jpg") shouldBe true
+        // Re-running while broken is still in cooldown does not starve or error.
+        backfillMealRecordImageThumbnails(t.db, r2, BitmapWorkGate(maxPending = 2), batchSize = 1, pauseMillis = 0, failedUntil = failedUntil) shouldBe 0
+    }
+
     /** A small progressive JPEG whose frame header claims [width] x [height]. */
     private fun progressiveJpegClaiming(width: Int, height: Int): ByteArray {
         val writer = ImageIO.getImageWritersByFormatName("jpeg").next()

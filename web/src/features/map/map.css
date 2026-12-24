@@ -4,8 +4,14 @@
   width: 100%;
 }
 
+.nm-photo-pin-wrap {
+  display: block;
+  pointer-events: none;
+}
+
 .nm-photo-pin {
   position: relative;
+  pointer-events: auto;
   width: 36px;
   height: 36px;
   padding: 0;
@@ -79,7 +85,7 @@
 }
 
 .nm-photo-pin--udon .nm-photo-pin__score {
-  background: #b88947;
+  background: #7c5823;
 }
 
 .nm-photo-pin__cat {
@@ -90,7 +96,7 @@
   height: 15px;
   border-radius: 4px;
   border: 1px solid #faf6ec;
-  background: #b88947;
+  background: #7c5823;
   color: #faf6ec;
   font-family: "Shippori Mincho", serif;
   font-size: 9px;

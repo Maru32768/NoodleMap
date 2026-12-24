@@ -143,11 +143,7 @@ const MobileListItem = memo(function MobileListItem({
         catType={shop.category}
         closed={shop.lifecycleStatus === "closed"}
         size="md"
-        photo={
-          thumbUrl
-            ? { url: thumbUrl, alt: `${shop.name}の代表写真` }
-            : undefined
-        }
+        photo={thumbUrl ? { url: thumbUrl, alt: "" } : undefined}
       />
       <Box flex="1" minWidth="0">
         <Box
@@ -174,7 +170,7 @@ const MobileListItem = memo(function MobileListItem({
               fontSize="0.6875rem"
               color="nm.inkMuted"
             >
-              {shop.mealRecordCount}杯
+              {shop.mealRecordCount}件の記録
             </Box>
           </Box>
         )}
@@ -197,7 +193,6 @@ export const MobileSheet = memo(function MobileSheet({
   hidden = false,
   shop,
   sortedShops,
-  totalFilteredCount,
   inViewport = false,
   onInViewportChange,
   onAdminEdit,
@@ -438,7 +433,7 @@ export const MobileSheet = memo(function MobileSheet({
                           fontSize="0.6875rem"
                           color="nm.inkMuted"
                         >
-                          {shop.mealRecordCount}杯
+                          {shop.mealRecordCount}件の記録
                         </Box>
                       </Box>
                     )}
@@ -614,18 +609,25 @@ export const MobileSheet = memo(function MobileSheet({
             ) : (
               <ShopsLoadState>
                 <Box
-                  px="1.125rem"
+                  px="0.875rem"
                   pb="0.625rem"
                   display="flex"
-                  alignItems="baseline"
+                  alignItems="center"
+                  flexWrap="nowrap"
                   gap="0.375rem"
                   borderBottom="1px solid"
                   borderBottomColor="nm.lineFaint"
                 >
-                  <Box display="flex" alignItems="baseline" gap="0.375rem">
+                  <Box
+                    display="flex"
+                    alignItems="baseline"
+                    gap="0.25rem"
+                    whiteSpace="nowrap"
+                    flexShrink={0}
+                  >
                     <Box
                       fontFamily="display"
-                      fontSize="1.375rem"
+                      fontSize="1.25rem"
                       fontWeight={700}
                       color="nm.ink"
                       lineHeight="1"
@@ -633,30 +635,23 @@ export const MobileSheet = memo(function MobileSheet({
                       {sortedShops.length}
                     </Box>
                     <Box
-                      fontSize="0.6875rem"
+                      fontSize="0.625rem"
                       color="nm.inkMuted"
-                      letterSpacing="0.1em"
+                      letterSpacing="0.06em"
                     >
                       件 / SHOPS
                     </Box>
-                    {totalFilteredCount !== undefined &&
-                      totalFilteredCount !== sortedShops.length && (
-                        <Box
-                          fontFamily="mono"
-                          fontSize="0.625rem"
-                          color="nm.inkFaint"
-                        >
-                          / {totalFilteredCount}
-                        </Box>
-                      )}
                   </Box>
                   <Box
                     ml="auto"
                     display="flex"
                     alignItems="center"
-                    gap="0.5rem"
-                    fontSize="0.6875rem"
+                    flexWrap="nowrap"
+                    gap="0.375rem"
+                    fontSize="0.625rem"
                     color="nm.inkMuted"
+                    whiteSpace="nowrap"
+                    flexShrink={0}
                     // Keep tapping the controls from bubbling into revealList on the sheet container.
                     onPointerDown={(e) => e.stopPropagation()}
                   >
@@ -668,16 +663,18 @@ export const MobileSheet = memo(function MobileSheet({
                         px="0.5rem"
                         py="0.1875rem"
                         borderRadius="full"
-                        fontSize="0.6875rem"
+                        fontSize="0.625rem"
                         fontWeight={600}
+                        whiteSpace="nowrap"
                         bg={inViewport ? "nm.bgSoft" : "transparent"}
                         border="1px solid"
                         borderColor={inViewport ? "nm.lineStrong" : "nm.line"}
                         color={inViewport ? "nm.ink" : "nm.inkMuted"}
+                        aria-label="この地図範囲内"
                         aria-pressed={inViewport}
                         onClick={() => onInViewportChange(!inViewport)}
                       >
-                        この地図範囲内
+                        地図範囲内
                       </Button>
                     )}
                     <PrivacyPolicyLink />

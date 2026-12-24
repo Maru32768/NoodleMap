@@ -97,7 +97,7 @@ function addShopLayers(map: MapLibreMap, initialSelectedId: string | null) {
       "circle-radius": 23,
       "circle-stroke-color": "#f6b552",
       "circle-stroke-width": 3,
-      "circle-translate": [0, -20],
+      "circle-translate": [0, -18],
     },
   });
 

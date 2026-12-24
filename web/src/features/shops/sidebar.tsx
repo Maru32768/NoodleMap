@@ -109,11 +109,7 @@ const ShopCard = memo(function ShopCard({
         catType={shop.category}
         closed={shop.lifecycleStatus === "closed"}
         size="md"
-        photo={
-          thumbUrl
-            ? { url: thumbUrl, alt: `${shop.name}の代表写真` }
-            : undefined
-        }
+        photo={thumbUrl ? { url: thumbUrl, alt: "" } : undefined}
       />
 
       <Box flex="1" minWidth="0">
@@ -155,7 +151,7 @@ const ShopCard = memo(function ShopCard({
               fontSize="0.6875rem"
               color="nm.inkMuted"
             >
-              {shop.mealRecordCount}杯
+              {shop.mealRecordCount}件の記録
             </Box>
           </Box>
         )}
@@ -989,11 +985,11 @@ export const Sidebar = memo(function Sidebar({
           alignItems="center"
           gap="0.25rem"
           aria-expanded={filtersOpen}
-          aria-label="詳細フィルター"
+          aria-controls="sidebar-filters-panel"
           onClick={() => setFiltersOpen((open) => !open)}
         >
           <LuSlidersHorizontal size={12} aria-hidden="true" />
-          絞込
+          絞り込み
           {activeFilterCount > 0 && (
             <Box
               as="span"
@@ -1014,6 +1010,7 @@ export const Sidebar = memo(function Sidebar({
       {/* Kept mounted while collapsed so toggling filters never loses state and
           typing in SidebarSearchInput keeps its zero-render isolation contract. */}
       <Box
+        id="sidebar-filters-panel"
         display={filtersOpen ? "block" : "none"}
         maxHeight="46vh"
         overflowY="auto"

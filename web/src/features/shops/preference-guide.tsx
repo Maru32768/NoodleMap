@@ -67,7 +67,7 @@ export const PREFERENCE_GUIDE_ROWS: ReadonlyArray<{
   },
   {
     key: "other",
-    label: "40以下",
+    label: "50未満",
     description: "自分の好みとは少し方向性が違った一杯",
   },
 ];
@@ -162,14 +162,14 @@ export function preferenceBadgeStyles(key: PreferenceTierKey) {
     case "base":
       return {
         bg: "transparent",
-        color: "nm.inkMuted",
+        color: "#4f453b",
         border: "1px solid",
         borderColor: "transparent",
       };
     case "other":
       return {
         bg: "transparent",
-        color: "nm.inkFaint",
+        color: "nm.inkMuted",
         border: "1px solid",
         borderColor: "transparent",
       };
@@ -187,10 +187,10 @@ export function PreferenceGuideButton() {
         <Button
           variant="plain"
           size="xs"
-          minW="18px"
-          minH="18px"
-          w="18px"
-          h="18px"
+          minW="28px"
+          minH="28px"
+          w="28px"
+          h="28px"
           p="0"
           borderRadius="full"
           color="nm.inkMuted"
@@ -198,11 +198,11 @@ export function PreferenceGuideButton() {
           aria-label="お気に入り度のめやす"
           title="お気に入り度のめやす"
         >
-          <LuCircleHelp size={13} aria-hidden="true" />
+          <LuCircleHelp size={14} aria-hidden="true" />
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        w="300px"
+        w="332px"
         maxW="calc(100vw - 2rem)"
         bg="nm.paper"
         border="1px solid"
@@ -227,7 +227,7 @@ export function PreferenceGuideButton() {
             この地図のお気に入り度について
           </PopoverTitle>
         </PopoverHeader>
-        <PopoverBody px="0.875rem" py="0.75rem">
+        <PopoverBody px="0.875rem" pt="0.75rem" pb="0.875rem">
           <Box
             fontSize="0.75rem"
             color="nm.inkSoft"

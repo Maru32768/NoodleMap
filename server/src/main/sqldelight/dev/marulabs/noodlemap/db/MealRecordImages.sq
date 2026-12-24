@@ -25,11 +25,19 @@ FROM meal_record_images
 WHERE meal_record_id = :mealRecordId;
 
 findMealRecordImagesWithoutThumb:
-SELECT id, meal_record_id, storage_key
+SELECT id, meal_record_id, storage_key, created_at
 FROM meal_record_images
 WHERE thumb_storage_key IS NULL
 ORDER BY created_at DESC, id DESC
 LIMIT ?;
+
+findMealRecordImagesWithoutThumbBefore:
+SELECT id, meal_record_id, storage_key, created_at
+FROM meal_record_images
+WHERE thumb_storage_key IS NULL
+  AND (created_at < :createdAt OR (created_at = :createdAt AND id < :id))
+ORDER BY created_at DESC, id DESC
+LIMIT :limit;
 
 setMealRecordImageThumbKey:
 UPDATE meal_record_images

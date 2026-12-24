@@ -34,6 +34,8 @@ import io.ktor.utils.io.readRemaining
 import java.net.URI
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.io.readByteArray
 import org.slf4j.LoggerFactory
 import org.sqlite.SQLiteErrorCode
@@ -156,11 +158,6 @@ class MealRecordImageHandler(
         store.put(key, image.jpeg)
         try {
             store.put(thumbKey, image.thumbJpeg)
-        } catch (e: Exception) {
-            deleteStoredMealRecordImages(store, listOf(key))
-            throw e
-        }
-        try {
             db.transaction {
                 db.mealRecordImagesQueries.appendMealRecordImage(imageId, mealRecordId, key, thumbKey, image.width.toLong(), image.height.toLong())
                 // Counted again after the write: a concurrent upload may have taken the last slot.
@@ -169,7 +166,9 @@ class MealRecordImageHandler(
                 }
             }
         } catch (e: Exception) {
-            deleteStoredMealRecordImages(store, listOf(key, thumbKey))
+            withContext(NonCancellable) {
+                deleteStoredMealRecordImages(store, listOf(key, thumbKey))
+            }
             // meal_record_id is the only foreign key: the meal record was deleted meanwhile.
             if (e is SQLiteException && e.resultCode == SQLiteErrorCode.SQLITE_CONSTRAINT_FOREIGNKEY) throw DomainException.NotFound()
             throw e

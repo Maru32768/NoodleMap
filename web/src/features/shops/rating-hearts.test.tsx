@@ -66,5 +66,6 @@ describe("PreferenceGuideButton", () => {
     expect(await screen.findByText(PREFERENCE_GUIDE_INTRO)).toBeInTheDocument();
     expect(screen.getByText("最推し100")).toBeInTheDocument();
     expect(screen.getByText("50(基準)")).toBeInTheDocument();
+    expect(screen.getByText("50未満")).toBeInTheDocument();
   });
 });

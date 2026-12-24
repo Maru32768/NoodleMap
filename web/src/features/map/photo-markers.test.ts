@@ -1,6 +1,11 @@
 import { makeShop } from "@/test/fixtures.ts";
-import { describe, expect, it } from "vitest";
-import { selectVisiblePhotoShops } from "./photo-markers.ts";
+import maplibregl, { type Map as MapLibreMap } from "maplibre-gl";
+import { describe, expect, it, vi } from "vitest";
+import {
+  createPhotoMarkersController,
+  formatPhotoPinScore,
+  selectVisiblePhotoShops,
+} from "./photo-markers.ts";
 
 describe("selectVisiblePhotoShops", () => {
   const bounds = { north: 35.7, south: 35.68, east: 139.71, west: 139.69 };
@@ -94,5 +99,94 @@ describe("selectVisiblePhotoShops", () => {
         (s) => s.id,
       ),
     ).toEqual(["far", "in-high"]);
+  });
+});
+
+describe("formatPhotoPinScore", () => {
+  it("keeps integer scores compact and preserves one decimal place like PreferenceBadge", () => {
+    expect(formatPhotoPinScore(undefined)).toBe("");
+    expect(formatPhotoPinScore(80)).toBe("80");
+    expect(formatPhotoPinScore(79.5)).toBe("79.5");
+  });
+});
+
+describe("createPhotoMarkersController", () => {
+  it("preserves MapLibre marker root classes and keeps broken photo markers hidden across syncs", () => {
+    const container = document.createElement("div");
+    const fakeMap = {
+      getContainer: () => container,
+      getBounds: () => ({
+        getNorth: () => 35.7,
+        getSouth: () => 35.68,
+        getEast: () => 139.71,
+        getWest: () => 139.69,
+      }),
+      project: () => new maplibregl.Point(100, 100),
+      transform: {
+        locationPoint: () => new maplibregl.Point(100, 100),
+        elevation: () => 0,
+      },
+      _getMapId: () => 1,
+      on: vi.fn(),
+      off: vi.fn(),
+    } as unknown as MapLibreMap;
+
+    const addToSpy = vi
+      .spyOn(maplibregl.Marker.prototype, "addTo")
+      .mockImplementation(function (this: maplibregl.Marker) {
+        const el = this.getElement();
+        el.classList.add("maplibregl-marker");
+        container.appendChild(el);
+        return this;
+      });
+    const removeSpy = vi
+      .spyOn(maplibregl.Marker.prototype, "remove")
+      .mockImplementation(function (this: maplibregl.Marker) {
+        this.getElement().remove();
+        return this;
+      });
+
+    try {
+      const controller = createPhotoMarkersController(fakeMap, vi.fn());
+      const shop = makeShop({
+        id: "fav-1",
+        name: "テスト麺",
+        lat: 35.69,
+        lng: 139.7,
+        rate: 89.5,
+        favorite: true,
+        coverThumbUrl: "https://img.example/broken.jpg",
+      });
+
+      controller.setShops([shop]);
+
+      const wrapper = container.firstElementChild as HTMLDivElement;
+      const button = wrapper.querySelector("button") as HTMLButtonElement;
+      const img = wrapper.querySelector("img") as HTMLImageElement;
+
+      expect(wrapper.classList.contains("maplibregl-marker")).toBe(true);
+      expect(wrapper.classList.contains("nm-photo-pin-wrap")).toBe(true);
+      expect(button.textContent).toContain("89.5");
+
+      img.dispatchEvent(new Event("error"));
+      expect(button.classList.contains("nm-photo-pin--broken")).toBe(true);
+
+      // Re-syncing with the same URL must keep both MapLibre's root class and --broken.
+      controller.setSelected("fav-1");
+      expect(wrapper.classList.contains("maplibregl-marker")).toBe(true);
+      expect(button.classList.contains("nm-photo-pin--broken")).toBe(true);
+      expect(button.classList.contains("nm-photo-pin--selected")).toBe(true);
+
+      // Updating the URL clears the broken state for a fresh load.
+      controller.setShops([
+        { ...shop, coverThumbUrl: "https://img.example/fixed.jpg" },
+      ]);
+      expect(button.classList.contains("nm-photo-pin--broken")).toBe(false);
+
+      controller.dispose();
+    } finally {
+      addToSpy.mockRestore();
+      removeSpy.mockRestore();
+    }
   });
 });
