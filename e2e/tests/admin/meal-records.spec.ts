@@ -203,8 +203,12 @@ test("admin records a meal record of two menu items that guests see without its 
 
   await asGuest(async (guestPage) => {
     await guestPage.goto(`/search?shop=${shop.id}`);
-    await expect(guestPage.getByText("お気に入り度 - Favorite")).toBeVisible();
-    await expect(guestPage.locator("#root").getByText("1件の記録")).toBeVisible();
+    const detail = guestPage
+      .locator("#root")
+      .getByRole("button", { name: "閉じる" })
+      .locator("..");
+    await expect(detail.getByText("お気に入り度 - Favorite")).toBeVisible();
+    await expect(detail.getByText("1件の記録")).toBeVisible();
     const mealRecords = guestPage.getByRole("list", { name: "食べた記録" }).filter({ visible: true });
     await expect(mealRecords).toContainText(publicNote);
     await expect(mealRecords).toContainText("85");
