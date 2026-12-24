@@ -8,9 +8,8 @@ import {
   withLinkUrl,
 } from "@/features/shops/shop-links.ts";
 import { Box, Input, NativeSelect } from "@chakra-ui/react";
-import { useEffect, useRef } from "react";
 
-// Editor rows carry a stable id so React keys survive reordering.
+// Editor rows carry a stable id so React keys survive deleting a row.
 export type ShopLinkRow = ShopLinkInput & { rowId: number };
 
 let nextLinkRowId = 0;
@@ -18,8 +17,6 @@ export const newLinkRow = (link: ShopLinkInput): ShopLinkRow => ({
   ...link,
   rowId: nextLinkRowId++,
 });
-
-type MoveDirection = "up" | "down";
 
 const linkButtonProps = {
   variant: "plain",
@@ -58,46 +55,14 @@ export function ShopLinksEditor({
   links: ShopLinkRow[];
   onChange: (links: ShopLinkRow[]) => void;
 }) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const pendingFocus = useRef<{ rowId: number; dir: MoveDirection } | null>(
-    null,
-  );
-  // Keep focus on the moved link; at the top/bottom its pressed arrow is
-  // disabled, so fall back to the other one.
-  useEffect(() => {
-    const target = pendingFocus.current;
-    if (!target) {
-      return;
-    }
-    pendingFocus.current = null;
-    const row = listRef.current?.querySelector(
-      `[data-row-id="${target.rowId}"]`,
-    );
-    const same = row?.querySelector<HTMLButtonElement>(
-      `[data-move="${target.dir}"]`,
-    );
-    const other = row?.querySelector<HTMLButtonElement>(
-      `[data-move="${target.dir === "up" ? "down" : "up"}"]`,
-    );
-    (same && !same.disabled ? same : other)?.focus();
-  });
-
   const update = (i: number, link: ShopLinkRow) =>
     onChange(links.map((l, j) => (j === i ? link : l)));
-  const move = (i: number, dir: MoveDirection) => {
-    const to = dir === "up" ? i - 1 : i + 1;
-    const next = [...links];
-    [next[i], next[to]] = [next[to], next[i]];
-    pendingFocus.current = { rowId: links[i].rowId, dir };
-    onChange(next);
-  };
 
   return (
-    <Box ref={listRef} display="flex" flexDirection="column" gap="8px">
+    <Box display="flex" flexDirection="column" gap="8px">
       {links.map((link, i) => (
         <Box
           key={link.rowId}
-          data-row-id={link.rowId}
           role="group"
           aria-label={`リンク ${i + 1}`}
           display="flex"
@@ -142,24 +107,6 @@ export function ShopLinksEditor({
               placeholder="表示名（任意）"
             />
           </Box>
-          <Button
-            {...linkButtonProps}
-            aria-label="上へ"
-            data-move="up"
-            disabled={i === 0}
-            onClick={() => move(i, "up")}
-          >
-            ↑
-          </Button>
-          <Button
-            {...linkButtonProps}
-            aria-label="下へ"
-            data-move="down"
-            disabled={i === links.length - 1}
-            onClick={() => move(i, "down")}
-          >
-            ↓
-          </Button>
           <Button
             {...linkButtonProps}
             aria-label="リンクを削除"

@@ -76,8 +76,8 @@ public data class UpdateShopRequest(
   @SerialName("publicNote")
   public val publicNote: String? = null,
   /**
-   * Omit to keep the stored links (older clients); an array replaces them all, in array order. At
-   * most 10.
+   * Omit to keep the stored links (older clients); an array replaces them all. Array order only
+   * matters among links of the same type. At most 10.
    */
   @SerialName("links")
   public val links: List<ShopLinkInput>? = null,

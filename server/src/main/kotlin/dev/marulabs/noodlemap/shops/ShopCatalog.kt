@@ -145,6 +145,6 @@ class ShopCatalog(
             valueTransform = {
                 ShopLink(type = ShopLinkType.fromValue(it.type) ?: ShopLinkType.OTHER, label = it.label, url = it.url)
             },
-        )
+        ).mapValues { (_, links) -> links.sortedBy { it.type } }
     }
 }

@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 public data class ShopLink(
+  /**
+   * The kind of a shop link. The order here is the display order of a shop's links.
+   */
   @SerialName("type")
   public val type: ShopLinkType,
   /**

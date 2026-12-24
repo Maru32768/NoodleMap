@@ -283,7 +283,7 @@ describe("shopUpdateOf", () => {
     expect(command.name).toBe("新しい店");
   });
 
-  it("places a new link by type and leaves existing links in their order", () => {
+  it("adds a new link after the existing ones", () => {
     const command = shopUpdateOf(
       shop,
       [],
@@ -291,8 +291,8 @@ describe("shopUpdateOf", () => {
     );
     expect(command.links?.map((l) => l.type)).toEqual([
       "official",
-      "tabelog",
       "reservation",
+      "tabelog",
     ]);
   });
 
@@ -307,8 +307,8 @@ describe("shopUpdateOf", () => {
       shopUpdateOf(shop, [], [pasted, pasted]).links?.map((l) => l.url),
     ).toEqual([
       "https://example.com/",
-      "https://tabelog.com/x/",
       "https://reserve.example.com/",
+      "https://tabelog.com/x/",
     ]);
   });
 

@@ -498,7 +498,7 @@ export interface components {
             wishLevel?: components["schemas"]["WishLevel"];
             /** @description 公開メモ, trimmed. Omit (or send a blank string) for none. */
             publicNote?: string;
-            /** @description At most 10 links, stored in array order. Omit for none. */
+            /** @description At most 10 links. Array order only matters among links of the same type. Omit for none. */
             links?: components["schemas"]["ShopLinkInput"][];
         };
         /** @description A short-lived admin Bearer token scoped to shop registration and updates. `id` is not the raw token. */
@@ -901,7 +901,7 @@ export interface components {
             publicNote?: string;
             category: components["schemas"]["CategorySlug"];
             tags: components["schemas"]["Tag"][];
-            /** @description External links (official site, SNS, ...) in display order. */
+            /** @description External links (official site, SNS, ...) in display order: by type, in ShopLinkType order; links of one type keep the order they were sent in. */
             links: components["schemas"]["ShopLink"][];
             /** @description The selected representative meal record of this shop. Absent for automatic selection. */
             representativeMealRecordId?: components["schemas"]["uuid"];
@@ -926,7 +926,10 @@ export interface components {
             label?: string;
             url: string;
         };
-        /** @enum {string} */
+        /**
+         * @description The kind of a shop link. The order here is the display order of a shop's links.
+         * @enum {string}
+         */
         ShopLinkType: "official" | "twitter" | "instagram" | "facebook" | "tabelog" | "reservation" | "other";
         ShopsResponse: {
             shops: components["schemas"]["Shop"][];
@@ -1025,7 +1028,7 @@ export interface components {
             wishLevel?: components["schemas"]["WishLevel"] | "";
             /** @description 公開メモ, trimmed. Omit to keep the stored one (older clients); a blank string clears it. */
             publicNote?: string;
-            /** @description Omit to keep the stored links (older clients); an array replaces them all, in array order. At most 10. */
+            /** @description Omit to keep the stored links (older clients); an array replaces them all. Array order only matters among links of the same type. At most 10. */
             links?: components["schemas"]["ShopLinkInput"][];
         };
         UploadMealRecordImageRequest: {

@@ -201,18 +201,20 @@ class ShopApiTest {
     }
 
     @Test
-    fun `links keep their order, are kept when omitted on update, and replaced when sent`() = testApp { t ->
+    fun `links are ordered by type then as sent, are kept when omitted on update, and replaced when sent`() = testApp { t ->
         val admin = t.adminToken()
         val req = addShopRequest().copy(
             links = listOf(
                 ShopLinkInput(ShopLinkType.TWITTER, url = " https://x.com/taro "),
+                ShopLinkInput(ShopLinkType.TWITTER, url = "https://x.com/another"),
                 ShopLinkInput(ShopLinkType.OFFICIAL, label = " 本店 ", url = "https://taro.example/"),
                 ShopLinkInput(ShopLinkType.OTHER, label = " ", url = "http://blog.example/ラーメン"),
             ),
         )
         val stored = listOf(
-            ShopLink(ShopLinkType.TWITTER, url = "https://x.com/taro"),
             ShopLink(ShopLinkType.OFFICIAL, label = "本店", url = "https://taro.example/"),
+            ShopLink(ShopLinkType.TWITTER, url = "https://x.com/taro"),
+            ShopLink(ShopLinkType.TWITTER, url = "https://x.com/another"),
             ShopLink(ShopLinkType.OTHER, url = "http://blog.example/ラーメン"),
         )
         val added = client.postJson("/api/v1/auth/shops", encode(req), admin).body<Shop>()
@@ -225,9 +227,9 @@ class ShopApiTest {
         client.shops().single().links shouldBe stored
 
         val reservation = ShopLinkInput(ShopLinkType.RESERVATION, url = "https://www.tablecheck.com/x")
-        val putRes = client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(links = listOf(req.links!![2], reservation))), admin)
+        val putRes = client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(links = listOf(req.links!!.last(), reservation))), admin)
         putRes.status shouldBe HttpStatusCode.OK
-        val expectedLinks = listOf(stored[2], ShopLink(ShopLinkType.RESERVATION, url = "https://www.tablecheck.com/x"))
+        val expectedLinks = listOf(ShopLink(ShopLinkType.RESERVATION, url = "https://www.tablecheck.com/x"), stored.last())
         putRes.body<Shop>().links shouldBe expectedLinks
         client.shops().single().links shouldBe expectedLinks
 

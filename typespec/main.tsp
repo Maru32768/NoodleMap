@@ -67,6 +67,7 @@ union CategorySlug {
   "udon",
 }
 
+@doc("The kind of a shop link. The order here is the display order of a shop's links.")
 union ShopLinkType {
   "official",
   "twitter",
@@ -482,7 +483,7 @@ model Shop {
   category: CategorySlug;
   tags: Tag[];
 
-  @doc("External links (official site, SNS, ...) in display order.")
+  @doc("External links (official site, SNS, ...) in display order: by type, in ShopLinkType order; links of one type keep the order they were sent in.")
   links: ShopLink[];
 
   @doc("The selected representative meal record of this shop. Absent for automatic selection.")
@@ -804,7 +805,7 @@ model AddShopRequest {
   @maxLength(2000)
   publicNote?: string;
 
-  @doc("At most 10 links, stored in array order. Omit for none.")
+  @doc("At most 10 links. Array order only matters among links of the same type. Omit for none.")
   @maxItems(10)
   links?: ShopLinkInput[];
 }
@@ -850,7 +851,7 @@ model UpdateShopRequest {
   @maxLength(2000)
   publicNote?: string;
 
-  @doc("Omit to keep the stored links (older clients); an array replaces them all, in array order. At most 10.")
+  @doc("Omit to keep the stored links (older clients); an array replaces them all. Array order only matters among links of the same type. At most 10.")
   @maxItems(10)
   links?: ShopLinkInput[];
 }

@@ -4,6 +4,9 @@ import kotlin.String
 import kotlin.collections.Map
 import kotlinx.serialization.SerialName
 
+/**
+ * The kind of a shop link. The order here is the display order of a shop's links.
+ */
 public enum class ShopLinkType(
   public val `value`: String,
 ) {

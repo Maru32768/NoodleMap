@@ -313,7 +313,6 @@ describe("ShopEditModal links", () => {
       within(row).getByRole("textbox", { name: "表示名（任意）" }),
       "インスタ",
     );
-    await userEvent.click(within(row).getByRole("button", { name: "上へ" }));
     // An empty row is dropped on save.
     await userEvent.click(
       screen.getByRole("button", { name: "＋ リンクを追加" }),
@@ -322,12 +321,12 @@ describe("ShopEditModal links", () => {
 
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0].links).toEqual([
+      { type: "official", url: "https://aoba.example/" },
       {
         type: "instagram",
         label: "インスタ",
         url: "https://www.instagram.com/aoba",
       },
-      { type: "official", url: "https://aoba.example/" },
     ]);
   });
 
@@ -345,34 +344,6 @@ describe("ShopEditModal links", () => {
     expect(type).toHaveValue("other");
     await userEvent.type(url, "m");
     expect(type).toHaveValue("twitter");
-  });
-
-  it("keeps focus on a link moved with the arrows", async () => {
-    await renderEditor(
-      makeShop({
-        links: [
-          { type: "official", url: "https://a.example/" },
-          { type: "other", url: "https://b.example/" },
-        ],
-      }),
-    );
-    const row = (n: number) =>
-      screen.getByRole("group", { name: `リンク ${n}` });
-
-    await userEvent.click(within(row(2)).getByRole("button", { name: "上へ" }));
-
-    // The moved link is now first; its 上へ is disabled, so focus is on 下へ.
-    expect(within(row(1)).getByRole("textbox", { name: "URL" })).toHaveValue(
-      "https://b.example/",
-    );
-    expect(within(row(1)).getByRole("button", { name: "下へ" })).toHaveFocus();
-
-    await userEvent.click(within(row(1)).getByRole("button", { name: "下へ" }));
-
-    expect(within(row(2)).getByRole("textbox", { name: "URL" })).toHaveValue(
-      "https://b.example/",
-    );
-    expect(within(row(2)).getByRole("button", { name: "上へ" })).toHaveFocus();
   });
 
   it("blocks saving a link that has a label but no URL", async () => {

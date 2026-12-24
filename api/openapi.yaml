@@ -1496,7 +1496,7 @@ components:
           items:
             $ref: '#/components/schemas/ShopLinkInput'
           maxItems: 10
-          description: At most 10 links, stored in array order. Omit for none.
+          description: At most 10 links. Array order only matters among links of the same type. Omit for none.
     ApiToken:
       type: object
       required:
@@ -2346,7 +2346,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ShopLink'
-          description: External links (official site, SNS, ...) in display order.
+          description: 'External links (official site, SNS, ...) in display order: by type, in ShopLinkType order; links of one type keep the order they were sent in.'
         representativeMealRecordId:
           allOf:
             - $ref: '#/components/schemas/uuid'
@@ -2404,6 +2404,7 @@ components:
         - tabelog
         - reservation
         - other
+      description: The kind of a shop link. The order here is the display order of a shop's links.
     ShopsResponse:
       type: object
       required:
@@ -2642,7 +2643,7 @@ components:
           items:
             $ref: '#/components/schemas/ShopLinkInput'
           maxItems: 10
-          description: Omit to keep the stored links (older clients); an array replaces them all, in array order. At most 10.
+          description: Omit to keep the stored links (older clients); an array replaces them all. Array order only matters among links of the same type. At most 10.
     UploadMealRecordImageRequest:
       type: object
       properties:

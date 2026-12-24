@@ -52,7 +52,7 @@ public data class AddShopRequest(
   @SerialName("publicNote")
   public val publicNote: String? = null,
   /**
-   * At most 10 links, stored in array order. Omit for none.
+   * At most 10 links. Array order only matters among links of the same type. Omit for none.
    */
   @SerialName("links")
   public val links: List<ShopLinkInput>? = null,

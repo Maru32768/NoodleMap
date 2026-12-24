@@ -95,7 +95,8 @@ public data class Shop(
   @SerialName("tags")
   public val tags: List<Tag>,
   /**
-   * External links (official site, SNS, ...) in display order.
+   * External links (official site, SNS, ...) in display order: by type, in ShopLinkType order;
+   * links of one type keep the order they were sent in.
    */
   @SerialName("links")
   public val links: List<ShopLink>,

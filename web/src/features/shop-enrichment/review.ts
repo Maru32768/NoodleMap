@@ -1,6 +1,6 @@
 import type { Tag, UpdateShopCommand } from "@/features/shops/api/use-shops.ts";
 import type { BusinessHours } from "@/features/shops/business-hours.ts";
-import { isHttpUrl, SHOP_LINK_TYPES } from "@/features/shops/shop-links.ts";
+import { isHttpUrl } from "@/features/shops/shop-links.ts";
 import type { components } from "@/generated/api.ts";
 import type { ClosureValue, Proposal } from "./proposal-file.ts";
 import { isCalendarDate } from "./proposal-file.ts";
@@ -208,9 +208,6 @@ export function editProblem(proposal: Proposal): string | null {
   }
 }
 
-const linkRank = (type: string) =>
-  SHOP_LINK_TYPES.indexOf(type as (typeof SHOP_LINK_TYPES)[number]);
-
 const UPDATE_SHOP_FIELD_POLICY = {
   name: "sent",
   nameKana: "sent",
@@ -290,19 +287,12 @@ export function shopUpdateOf(
       case "link": {
         links ??= [...shop.links];
         const { type, url, label } = proposal.proposedValue;
-        // After its own type's links, so the admin's existing order stays as it is.
         if (
           links.some((link) => link.type === type && link.url === url.trim())
         ) {
           break;
         }
-        const rank = linkRank(type);
-        const at = links.findLastIndex((link) => linkRank(link.type) <= rank);
-        links.splice(at + 1, 0, {
-          type,
-          url: url.trim(),
-          label: label ?? undefined,
-        });
+        links.push({ type, url: url.trim(), label: label ?? undefined });
         break;
       }
     }
