@@ -1,5 +1,5 @@
 import { distanceM } from "@/features/map/lat-lng.ts";
-import type { MapBounds } from "@/features/map/map-handle.ts";
+import { isInBounds } from "@/features/map/map-handle.ts";
 import {
   getShopSearchFields,
   normalizeForSearch,
@@ -16,7 +16,7 @@ import {
 } from "@/features/shops/status.ts";
 import dayjs, { Dayjs } from "dayjs";
 
-export { normalizeForSearch };
+export { isInBounds, normalizeForSearch };
 
 export type FilterToggles = {
   // Meal record facet (OR within).
@@ -167,18 +167,6 @@ export function createQueryMatcher(query: string): (shop: Shop) => boolean {
       fields.some((field) => field.includes(token)),
     );
   };
-}
-
-export function isInBounds(
-  point: { lat: number; lng: number },
-  bounds: MapBounds,
-): boolean {
-  return (
-    point.lat >= bounds.south &&
-    point.lat <= bounds.north &&
-    point.lng >= bounds.west &&
-    point.lng <= bounds.east
-  );
 }
 
 export function sortShops(

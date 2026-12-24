@@ -1,4 +1,8 @@
-import type { MapBounds } from "@/features/map/map-handle.ts";
+import {
+  isInBounds,
+  readMapBounds,
+  type MapBounds,
+} from "@/features/map/map-handle.ts";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
 import maplibregl, { type Map as MapLibreMap } from "maplibre-gl";
 
@@ -14,18 +18,6 @@ function expandBounds(bounds: MapBounds, ratio: number): MapBounds {
     east: bounds.east + lngPad,
     west: bounds.west - lngPad,
   };
-}
-
-function pointInBounds(
-  shop: Pick<Shop, "lat" | "lng">,
-  bounds: MapBounds,
-): boolean {
-  return (
-    shop.lat >= bounds.south &&
-    shop.lat <= bounds.north &&
-    shop.lng >= bounds.west &&
-    shop.lng <= bounds.east
-  );
 }
 
 export function shopPhotoPinUrl(
@@ -57,7 +49,7 @@ export function selectVisiblePhotoShops(
     if (!isSelected && !shop.favorite) {
       return false;
     }
-    if (padded && !isSelected && !pointInBounds(shop, padded)) {
+    if (padded && !isSelected && !isInBounds(shop, padded)) {
       return false;
     }
     return true;
@@ -95,19 +87,6 @@ interface MarkerRecord {
   selected: boolean;
   lat: number;
   lng: number;
-}
-
-function readMapBounds(map: MapLibreMap): MapBounds | null {
-  const bounds = map.getBounds?.();
-  if (!bounds) {
-    return null;
-  }
-  return {
-    north: bounds.getNorth(),
-    south: bounds.getSouth(),
-    east: bounds.getEast(),
-    west: bounds.getWest(),
-  };
 }
 
 export function formatPhotoPinScore(rate: number | undefined): string {

@@ -8,6 +8,31 @@ export interface MapBounds {
   west: number;
 }
 
+export function isInBounds(
+  point: { lat: number; lng: number },
+  bounds: MapBounds,
+): boolean {
+  return (
+    point.lat >= bounds.south &&
+    point.lat <= bounds.north &&
+    point.lng >= bounds.west &&
+    point.lng <= bounds.east
+  );
+}
+
+export function readMapBounds(map: MapLibreMap): MapBounds | null {
+  const bounds = map.getBounds?.();
+  if (!bounds) {
+    return null;
+  }
+  return {
+    north: bounds.getNorth(),
+    south: bounds.getSouth(),
+    east: bounds.getEast(),
+    west: bounds.getWest(),
+  };
+}
+
 export interface MapHandle {
   getCenter: () => { lat: number; lng: number };
   getZoom: () => number;
@@ -59,18 +84,7 @@ export function createMapHandle(
       return { lat: center.lat, lng: center.lng };
     },
     getZoom: () => map.getZoom(),
-    getBounds: () => {
-      const bounds = map.getBounds?.();
-      if (!bounds) {
-        return null;
-      }
-      return {
-        north: bounds.getNorth(),
-        south: bounds.getSouth(),
-        east: bounds.getEast(),
-        west: bounds.getWest(),
-      };
-    },
+    getBounds: () => readMapBounds(map),
     panTo: (center, options) => {
       beginProgrammaticMove();
       if (options?.animate === false) {
