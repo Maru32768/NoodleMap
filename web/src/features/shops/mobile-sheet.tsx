@@ -1,6 +1,8 @@
 import { CategoryBadge } from "@/components/category-badge.tsx";
 import { LazyBoundary } from "@/components/chunk-error-boundary.tsx";
+import { LoadableButton } from "@/components/loadable-button.tsx";
 import { ShopThumb } from "@/components/shop-thumb.tsx";
+import { Button } from "@/components/ui/button.tsx";
 import { CloseButton } from "@/components/ui/close-button.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
@@ -9,9 +11,10 @@ import { Shop } from "@/features/shops/api/use-shops.ts";
 import { BusinessHoursSummary } from "@/features/shops/business-hours-summary.tsx";
 import { MiniHearts } from "@/features/shops/rating-hearts.tsx";
 import {
-  ShopActions,
+  GoogleMapsButton,
   ShopAddressLink,
   buildGoogleMapsUrl,
+  shareShop,
 } from "@/features/shops/shop-actions.tsx";
 import { stationLabel } from "@/features/shops/shop-display.ts";
 import { ShopLinkList } from "@/features/shops/shop-link-list.tsx";
@@ -35,6 +38,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { LuSettings, LuShare2 } from "react-icons/lu";
 import { Sheet, type SheetRef } from "react-modal-sheet";
 import { Virtuoso } from "react-virtuoso";
 
@@ -86,6 +90,18 @@ const SHEET_CONTAINER_STYLE = {
   borderTopRightRadius: "var(--chakra-radii-nmLg)",
   boxShadow: "0 -10px 40px rgba(26,22,20,0.18)",
   overflow: "hidden",
+} as const;
+const headerButtonProps = {
+  w: "30px",
+  h: "30px",
+  minW: "30px",
+  minH: "30px",
+  p: "0",
+  borderRadius: "full",
+  bg: "nm.bg",
+  display: "grid",
+  placeItems: "center",
+  flexShrink: 0,
 } as const;
 const SHEET_CONTENT_STYLE = { paddingBottom: "var(--nm-footer-h)" } as const;
 const VIRTUOSO_STYLE = {
@@ -408,20 +424,31 @@ export const MobileSheet = memo(function MobileSheet({
                     )}
                   </Box>
 
-                  <CloseButton
-                    w="30px"
-                    h="30px"
-                    minW="30px"
-                    minH="30px"
-                    p="0"
-                    borderRadius="full"
-                    bg="nm.bg"
-                    display="grid"
-                    placeItems="center"
-                    flexShrink={0}
-                    onClick={handleClose}
-                    aria-label="閉じる"
-                  />
+                  <Box display="flex" gap="0.5rem" flexShrink={0}>
+                    <LoadableButton
+                      {...headerButtonProps}
+                      variant="ghost"
+                      onClick={() => shareShop(shop)}
+                      aria-label="共有"
+                    >
+                      <LuShare2 aria-hidden="true" />
+                    </LoadableButton>
+                    {currentUser.type === "admin" && (
+                      <Button
+                        {...headerButtonProps}
+                        variant="ghost"
+                        onClick={() => onAdminEdit(shop.id)}
+                        aria-label="編集"
+                      >
+                        <LuSettings aria-hidden="true" />
+                      </Button>
+                    )}
+                    <CloseButton
+                      {...headerButtonProps}
+                      onClick={handleClose}
+                      aria-label="閉じる"
+                    />
+                  </Box>
                 </Box>
 
                 {shop.publicNote && (
@@ -489,6 +516,10 @@ export const MobileSheet = memo(function MobileSheet({
                   <ShopLinkList links={shop.links} />
                 </Box>
 
+                <Box display="flex" mt="0.875rem">
+                  <GoogleMapsButton mapsUrl={mapsUrl} label="Google Maps" />
+                </Box>
+
                 <Box mt="0.875rem" fontSize="0.8125rem">
                   {[
                     {
@@ -547,19 +578,6 @@ export const MobileSheet = memo(function MobileSheet({
                     </LazyBoundary>
                   </Box>
                 )}
-
-                <Box display="flex" gap="0.5rem" mt="1rem">
-                  <ShopActions
-                    shop={shop}
-                    mapsUrl={mapsUrl}
-                    mapsLabel="Google Maps"
-                    onAdminClick={
-                      currentUser.type === "admin"
-                        ? () => onAdminEdit(shop.id)
-                        : undefined
-                    }
-                  />
-                </Box>
               </Box>
             ) : (
               <ShopsLoadState>

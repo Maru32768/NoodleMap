@@ -104,6 +104,20 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
     await page.goto(`/search?shop=${shop.id}`);
     const header = page.locator(".react-modal-sheet-header-container");
     await expect(header).toBeVisible();
+    const scroller = page.locator(".react-modal-sheet-content-scroller");
+    const share = scroller.getByRole("button", { name: "共有" });
+    // Reachable at the peek, without lifting or scrolling the sheet.
+    const footer = page.getByRole("navigation", { name: "メインメニュー" });
+    await expect
+      .poll(async () => {
+        const bounds = await share.boundingBox();
+        const footerTop = (await footer.boundingBox())!.y;
+        return bounds === null ? Infinity : bounds.y + bounds.height - footerTop;
+      })
+      .toBeLessThanOrEqual(0);
+    await page.screenshot({
+      path: testInfo.outputPath(`peek-${height}.png`),
+    });
     const handle = await header.boundingBox();
     expect(handle).not.toBeNull();
     await page.mouse.move(195, handle!.y + handle!.height / 2);
@@ -111,8 +125,6 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
     await page.mouse.move(195, height * 0.12, { steps: 30 });
     await page.mouse.up();
 
-    const scroller = page.locator(".react-modal-sheet-content-scroller");
-    const share = scroller.getByRole("button", { name: "共有" });
     await expect(share).toBeVisible();
     await expect(scroller).toHaveCSS("overflow-y", "auto");
     await expect
@@ -123,25 +135,20 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
         return bounds === null ? 0 : bounds.y + bounds.height;
       })
       .toBeCloseTo(height, 0);
+    const mealRecords = scroller.getByRole("list", { name: "食べた記録" });
     await expect
       .poll(async () => {
         await scroller.evaluate((el) => {
           el.scrollTop = el.scrollHeight;
         });
-        const bounds = await share.boundingBox();
-        return (
-          bounds !== null && bounds.y >= 0 && bounds.y + bounds.height <= height
-        );
+        const bounds = await mealRecords.boundingBox();
+        return bounds !== null && bounds.y + bounds.height <= height;
       })
       .toBe(true);
-    await expect(
-      scroller.getByRole("link", { name: "Google Maps", exact: true }),
-    ).toBeInViewport({ ratio: 1 });
-    await expect(
-      scroller
-        .getByRole("link", { name: "Google Maps", exact: true })
-        .locator('svg[aria-hidden="true"]'),
-    ).toHaveCount(1);
+    const maps = scroller.getByRole("link", { name: "Google Maps", exact: true });
+    await maps.scrollIntoViewIfNeeded();
+    await expect(maps).toBeInViewport({ ratio: 1 });
+    await expect(maps.locator('svg[aria-hidden="true"]')).toHaveCount(1);
     await page.screenshot({
       path: testInfo.outputPath(`maps-actions-${height}.png`),
     });
@@ -228,8 +235,8 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
     await expect
       .poll(async () => (await header.boundingBox())?.y ?? 0)
       .toBeGreaterThan(height * 0.7);
-    await expect(share).toBeAttached();
-    await expect(share).not.toBeInViewport();
+    await expect(share).toBeInViewport({ ratio: 1 });
+    await expect(maps).not.toBeInViewport();
 
     // Grabbing the sheet while its snap animation still runs leaves it collapsed.
     let previousY: number | undefined;
