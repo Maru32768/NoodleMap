@@ -151,7 +151,7 @@ describe("Sidebar quick lenses, viewport sync, and thumbnails", () => {
     expect(onFilterChange).toHaveBeenCalledWith("favMin", 80);
 
     await userEvent.click(
-      screen.getByRole("button", { hidden: true, name: "この地図範囲内" }),
+      screen.getByRole("button", { hidden: true, name: "この地図の範囲内" }),
       { pointerEventsCheck: 0 },
     );
     expect(onInViewportChange).toHaveBeenCalledWith(false);

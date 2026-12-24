@@ -1104,7 +1104,7 @@ export const Sidebar = memo(function Sidebar({
             aria-pressed={inViewport}
             onClick={() => onInViewportChange(!inViewport)}
           >
-            この地図範囲内
+            この地図の範囲内
           </Button>
         )}
       </Box>
@@ -1141,7 +1141,7 @@ export const Sidebar = memo(function Sidebar({
               </Box>
               <Box>
                 {inViewport && (totalFilteredCount ?? 0) > 0
-                  ? "地図を動かすか｢この地図範囲内｣を外してみてください"
+                  ? "地図を動かすか｢この地図の範囲内｣を外してみてください"
                   : "条件を変えて再度お試しください"}
               </Box>
             </Box>

@@ -28,6 +28,7 @@ export type SavedSearchState = {
   query: string;
   filters: SearchFilters;
   mapView: MapView;
+  inViewport: boolean;
 };
 
 export const DEFAULT_FILTERS: SearchFilters = {
@@ -149,6 +150,9 @@ function normalizeSavedSearchState(value: unknown): SavedSearchState | null {
       openAt: null,
     },
     mapView: candidate.mapView,
+    // Absent in states saved before この地図の範囲内 was persisted.
+    inViewport:
+      typeof candidate.inViewport === "boolean" ? candidate.inViewport : true,
   };
 }
 

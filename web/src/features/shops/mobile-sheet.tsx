@@ -196,6 +196,7 @@ export const MobileSheet = memo(function MobileSheet({
   hidden = false,
   shop,
   sortedShops,
+  totalFilteredCount,
   unknownHoursCount = 0,
   onClearOpenAt,
   inViewport = false,
@@ -676,11 +677,10 @@ export const MobileSheet = memo(function MobileSheet({
                         border="1px solid"
                         borderColor={inViewport ? "nm.lineStrong" : "nm.line"}
                         color={inViewport ? "nm.ink" : "nm.inkMuted"}
-                        aria-label="この地図範囲内"
                         aria-pressed={inViewport}
                         onClick={() => onInViewportChange(!inViewport)}
                       >
-                        地図範囲内
+                        この地図の範囲内
                       </Button>
                     )}
                     <PrivacyPolicyLink />
@@ -708,7 +708,11 @@ export const MobileSheet = memo(function MobileSheet({
                     >
                       該当なし
                     </Box>
-                    <Box>条件を変えて再度お試しください</Box>
+                    <Box>
+                      {inViewport && (totalFilteredCount ?? 0) > 0
+                        ? "地図を動かすか｢この地図の範囲内｣を外してみてください"
+                        : "条件を変えて再度お試しください"}
+                    </Box>
                   </Box>
                 ) : listRevealed ? (
                   <Virtuoso

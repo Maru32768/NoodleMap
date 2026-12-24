@@ -13,6 +13,7 @@ const state = {
   query: "醤油",
   filters: { ...DEFAULT_FILTERS, favMin: 60, tagIds: ["system:open"] },
   mapView: { center: [34.7, 135.5] as [number, number], zoom: 15 },
+  inViewport: false,
 };
 
 describe("search state storage", () => {
@@ -83,6 +84,18 @@ describe("search state storage", () => {
     expect(
       readWithFilters({ wish: false, ...wishFields })?.filters.wishLevels,
     ).toEqual([]);
+  });
+
+  it("defaults inViewport to true when absent in an older saved state", () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        version: 6,
+        ...omit(state, ["inViewport"]),
+      }),
+    );
+
+    expect(readSavedSearchState()?.inViewport).toBe(true);
   });
 
   it("returns null when nothing is saved", () => {

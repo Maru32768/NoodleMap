@@ -18,6 +18,7 @@ export function useSearchState(tags?: readonly { id: string }[]) {
   );
   const initialMapView = savedState?.mapView ?? DEFAULT_MAP_VIEW;
   const [mapView, setMapView] = useState<MapView>(initialMapView);
+  const [inViewport, setInViewport] = useState(savedState?.inViewport ?? true);
 
   const effectiveFilters = useMemo(() => {
     if (tags === undefined) {
@@ -32,8 +33,9 @@ export function useSearchState(tags?: readonly { id: string }[]) {
       query,
       filters: effectiveFilters,
       mapView,
+      inViewport,
     });
-  }, [query, effectiveFilters, mapView]);
+  }, [query, effectiveFilters, mapView, inViewport]);
 
   const handleFilterChange = useCallback(
     <K extends keyof SearchFilters>(key: K, value: SearchFilters[K]) => {
@@ -49,8 +51,10 @@ export function useSearchState(tags?: readonly { id: string }[]) {
   return {
     filters: effectiveFilters,
     handleFilterChange,
+    handleInViewportChange: setInViewport,
     handleMapViewChange,
     handleQueryChange: setQuery,
+    inViewport,
     initialMapView,
     mapView,
     query,

@@ -16,6 +16,7 @@ describe("useSearchState", () => {
     expect(result.current.filters).toEqual(DEFAULT_FILTERS);
     expect(result.current.mapView).toEqual(DEFAULT_MAP_VIEW);
     expect(result.current.initialMapView).toEqual(DEFAULT_MAP_VIEW);
+    expect(result.current.inViewport).toBe(true);
   });
 
   it("restores the previously saved state", () => {
@@ -23,6 +24,7 @@ describe("useSearchState", () => {
       query: "うどん",
       filters: { ...DEFAULT_FILTERS, ramen: false },
       mapView: { center: [34.3, 134.0] as [number, number], zoom: 12 },
+      inViewport: false,
     };
     writeSavedSearchState(saved);
 
@@ -31,6 +33,7 @@ describe("useSearchState", () => {
     expect(result.current.query).toBe(saved.query);
     expect(result.current.filters).toEqual(saved.filters);
     expect(result.current.initialMapView).toEqual(saved.mapView);
+    expect(result.current.inViewport).toBe(false);
   });
 
   it("persists changes so the next meal record restores them", () => {
@@ -40,14 +43,17 @@ describe("useSearchState", () => {
       result.current.handleQueryChange("味噌");
       result.current.handleFilterChange("favMin", 80);
       result.current.handleMapViewChange({ center: [35, 139], zoom: 10 });
+      result.current.handleInViewportChange(false);
     });
 
     expect(result.current.filters).toEqual({ ...DEFAULT_FILTERS, favMin: 80 });
+    expect(result.current.inViewport).toBe(false);
     expect(readSavedSearchState()).toEqual({
       version: 6,
       query: "味噌",
       filters: { ...DEFAULT_FILTERS, favMin: 80 },
       mapView: { center: [35, 139], zoom: 10 },
+      inViewport: false,
     });
   });
 
@@ -59,6 +65,7 @@ describe("useSearchState", () => {
         tagIds: ["system:open", "tag-kept", "tag-deleted"],
       },
       mapView: DEFAULT_MAP_VIEW,
+      inViewport: true,
     };
     writeSavedSearchState(saved);
 

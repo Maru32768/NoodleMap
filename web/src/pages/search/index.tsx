@@ -319,8 +319,10 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const {
     filters,
     handleFilterChange,
+    handleInViewportChange,
     handleMapViewChange,
     handleQueryChange,
+    inViewport,
     initialMapView,
     mapView,
     query,
@@ -333,7 +335,6 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [mapBounds, setMapBounds] = useState<MapBounds | null>(null);
-  const [inViewport, setInViewport] = useState(true);
 
   const mapRef = useRef<MapHandle>(null);
 
@@ -506,7 +507,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             unknownHoursCount={unknownHoursCount}
             onClearOpenAt={handleClearOpenAt}
             inViewport={inViewport}
-            onInViewportChange={setInViewport}
+            onInViewportChange={handleInViewportChange}
             query={query}
             onQueryChange={handleQueryChange}
             filters={filters}
@@ -560,7 +561,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             unknownHoursCount={unknownHoursCount}
             onClearOpenAt={handleClearOpenAt}
             inViewport={inViewport}
-            onInViewportChange={setInViewport}
+            onInViewportChange={handleInViewportChange}
             onAdminEdit={handleEditOpen}
             onSelect={select}
             onClose={clear}
