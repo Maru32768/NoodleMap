@@ -60,6 +60,12 @@ Pushing to `master` releases: Render deploys a commit after all of its CI checks
 
 When a task is finished and its checks pass, land its commits on `master` and push without asking. This overrides general rules that hold a push back because `master` deploys to production. Then confirm that CI passed; if it failed, the change is not released, so fix it with a follow-up commit.
 
+A follow-up commit does not always release what the failed one held back. Render deploys a service only when the commit changes files under its `rootDir` (`server/` or `web/`), so a fix that touches only `web/` or `e2e/` leaves the failed commit's `server/` changes undeployed even though CI is green. After a failed run on `master`:
+
+- If the failure was a flaky test, rerun the failed jobs (`gh run rerun <run-id> --failed`) and let that commit deploy before pushing the fix for the test.
+- Otherwise, ask the user to deploy each service the fix does not touch from the Render dashboard (Manual Deploy) once CI passes.
+- Confirm on https://noodle-map.marulabs.dev that every service the failed commit changed is updated; green CI does not show it.
+
 Ask before pushing only when:
 
 - reverting the commit would not undo the change, such as a migration that drops or rewrites data (the server never migrates down);
