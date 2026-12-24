@@ -154,7 +154,7 @@ Applying changes requires valid Cloudflare/R2 credentials in the environment. `.
 
 ## Deployment Notes
 
-Render service configuration is defined in `render.yaml`. Render deploys a commit on `master` after all of its CI checks pass; if any check fails, that commit is not deployed.
+Render service configuration is defined in `render.yaml`. Render's own auto-deploy is off. The CI `deploy` job (`scripts/deploy-render.mjs`) deploys the services changed since the last successful run on `master`, using the deploy hook URLs in the GitHub Actions secrets `RENDER_DEPLOY_HOOK_BACKEND` and `RENDER_DEPLOY_HOOK_FRONT`.
 
 - Backend: Docker web service with a persistent disk for SQLite data.
 - Frontend: Render static site.

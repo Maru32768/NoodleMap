@@ -56,15 +56,11 @@ Pull requests should include a short summary, affected areas, verification comma
 
 ## Releasing
 
-Pushing to `master` releases: Render deploys a commit after all of its CI checks pass, and does not deploy a commit with a failed check. Changes to `render.yaml` are different: Blueprint sync may apply them and redeploy without waiting for CI, so check both services after pushing one.
+Pushing to `master` releases: after every other CI job passes, the `deploy` job calls the Render deploy hook of each service whose directory (`server/` or `web/`) changed since the last successful push run on `master`. Changes held back by a failed run therefore go out with the next successful one. Changes to `render.yaml` are different: Blueprint sync may apply them and redeploy without waiting for CI, so check both services after pushing one.
 
 When a task is finished and its checks pass, land its commits on `master` and push without asking. This overrides general rules that hold a push back because `master` deploys to production. Then confirm that CI passed; if it failed, the change is not released, so fix it with a follow-up commit.
 
-A follow-up commit does not always release what the failed one held back. Render deploys a service only when the commit changes files under its `rootDir` (`server/` or `web/`), so a fix that touches only `web/` or `e2e/` leaves the failed commit's `server/` changes undeployed even though CI is green. After a failed run on `master`:
-
-- If the failure was a flaky test, rerun the failed jobs (`gh run rerun <run-id> --failed`) and let that commit deploy before pushing the fix for the test.
-- Otherwise, ask the user to deploy each service the fix does not touch from the Render dashboard (Manual Deploy) once CI passes.
-- Confirm on https://noodle-map.marulabs.dev that every service the failed commit changed is updated; green CI does not show it.
+A green `deploy` job means only that Render accepted the request, not that the build succeeded, so confirm the change on https://noodle-map.marulabs.dev. To deploy the current `master` again, run `gh workflow run ci.yml --ref master`; it deploys both services after CI, and the backend is down for a few seconds.
 
 Ask before pushing only when:
 

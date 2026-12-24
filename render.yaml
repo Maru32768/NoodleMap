@@ -8,7 +8,8 @@ services:
     branch: master
     region: oregon
     plan: starter
-    autoDeployTrigger: checksPass
+    # The CI deploy job deploys instead (scripts/deploy-render.mjs).
+    autoDeployTrigger: "off"
     healthCheckPath: /health
     pullRequestPreviewsEnabled: false
     disk:
@@ -61,7 +62,8 @@ services:
     buildCommand: npm run build
     staticPublishPath: build/client
     branch: master
-    autoDeployTrigger: checksPass
+    # The CI deploy job deploys instead (scripts/deploy-render.mjs).
+    autoDeployTrigger: "off"
     pullRequestPreviewsEnabled: false
     domains:
       - noodle-map.marulab.jp
