@@ -24,16 +24,20 @@ export function DraftList({
   const [deleteTarget, setDeleteTarget] = useState<MealRecordDraft | null>(
     null,
   );
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const handleDelete = async (target: MealRecordDraft) => {
     const res = await deleteDraft(target.id);
     if (!res.ok) {
+      if (res.error.type === "not_found") {
+        setDeleteOpen(false);
+      }
       toastApiError(res.error, {
         fallbackTitle: "下書きを削除できませんでした",
       });
       return;
     }
-    setDeleteTarget(null);
+    setDeleteOpen(false);
     toaster.success({ description: "下書きを削除しました" });
   };
 
@@ -170,7 +174,10 @@ export function DraftList({
                   color="nm.inkMuted"
                   _hover={{ color: "nm.shu", bg: "nm.paper" }}
                   aria-label="下書きを削除"
-                  onClick={() => setDeleteTarget(draft)}
+                  onClick={() => {
+                    setDeleteTarget(draft);
+                    setDeleteOpen(true);
+                  }}
                 >
                   <LuTrash2 size={13} aria-hidden="true" />
                 </Button>
@@ -181,14 +188,19 @@ export function DraftList({
       </Box>
 
       <ModalDialog
-        open={!!deleteTarget}
-        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
         width="100%"
         maxWidth="400px"
         title="下書きを削除"
       >
         <Box fontSize="13px" color="nm.ink">
-          {deleteTarget && formatMealRecordDate(deleteTarget.eatenOn)}
+          {deleteTarget &&
+            `${
+              deleteTarget.shops.map((s) => s.name).join(" × ") ||
+              deleteTarget.venueName ||
+              "店舗未設定"
+            }(${formatMealRecordDate(deleteTarget.eatenOn)})`}
           の下書きを削除しますか?添付した画像もあわせて削除されます。この操作は取り消せません。
         </Box>
         <Box display="flex" justifyContent="flex-end" gap="8px" mt="18px">
@@ -204,7 +216,7 @@ export function DraftList({
             color="nm.inkMuted"
             border="1px solid"
             borderColor="nm.line"
-            onClick={() => setDeleteTarget(null)}
+            onClick={() => setDeleteOpen(false)}
           >
             キャンセル
           </Button>

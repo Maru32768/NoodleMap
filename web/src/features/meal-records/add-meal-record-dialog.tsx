@@ -51,9 +51,14 @@ export function AddMealRecordDialog({
           savedDraftId ? updateDraft(savedDraftId, input) : createDraft(input)
         }
         onPublishDraft={publishDraft}
-        onSaved={() => {
+        onSaved={(mode) => {
           onClose();
-          toaster.success({ description: "食べた記録を保存しました" });
+          toaster.success({
+            description:
+              mode === "draft"
+                ? "下書きを保存しました"
+                : "食べた記録を保存しました",
+          });
         }}
       />
     </ModalDialog>

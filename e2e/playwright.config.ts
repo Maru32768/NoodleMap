@@ -101,6 +101,7 @@ export default defineConfig({
         PUBLIC_BASE_URL: BASE_URL,
         MEAL_RECORD_IMAGES_R2_BUCKET: "",
         MEAL_RECORD_IMAGES_R2_PUBLIC_BASE_URL: "",
+        MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET: "",
         // OGP images are rendered per request instead of cached in R2.
         OG_R2_BUCKET: "",
         OG_R2_PUBLIC_BASE_URL: "",

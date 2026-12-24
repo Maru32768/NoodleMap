@@ -149,4 +149,33 @@ class ConfigTest {
         shouldThrow<IllegalStateException> { load("BACKUP_R2_BUCKET" to "backups") }
             .message shouldContain "requires R2_ENDPOINT, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY"
     }
+
+    @Test
+    fun `draft images bucket requires shared connection and rejects collision with public buckets`() {
+        val cfg = load(
+            *sharedR2,
+            "OG_R2_BUCKET" to "og", "OG_R2_PUBLIC_BASE_URL" to "https://og.example",
+            "MEAL_RECORD_IMAGES_R2_BUCKET" to "images", "MEAL_RECORD_IMAGES_R2_PUBLIC_BASE_URL" to "https://images.example",
+            "MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET" to " draft-images ",
+        )
+        cfg.mealRecordDraftImagesR2 shouldBe Config.PrivateR2Config("draft-images", connection)
+        cfg.mealRecordDraftImagesR2.toString() shouldNotContain "r2-secret"
+
+        shouldThrow<IllegalStateException> { load("MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET" to "draft-images") }
+            .message shouldContain "requires R2_ENDPOINT, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY"
+        shouldThrow<IllegalStateException> {
+            load(
+                *sharedR2,
+                "MEAL_RECORD_IMAGES_R2_BUCKET" to "images", "MEAL_RECORD_IMAGES_R2_PUBLIC_BASE_URL" to "https://images.example",
+                "MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET" to "images",
+            )
+        }.message shouldContain "dedicated private bucket"
+        shouldThrow<IllegalStateException> {
+            load(
+                *sharedR2,
+                "OG_R2_BUCKET" to "og", "OG_R2_PUBLIC_BASE_URL" to "https://og.example",
+                "MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET" to "og",
+            )
+        }.message shouldContain "dedicated private bucket"
+    }
 }

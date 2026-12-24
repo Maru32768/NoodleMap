@@ -10,6 +10,7 @@ CREATE TABLE meal_record_drafts (
     rate_shop_ids TEXT NOT NULL DEFAULT '[]',
     public_note   TEXT,
     private_note  TEXT,
+    version       INTEGER NOT NULL DEFAULT 0,
     created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now')),
     updated_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -48,16 +49,48 @@ BEGIN
 END;
 -- +goose StatementEnd
 
-INSERT INTO meal_record_drafts (id, venue_name, eaten_on, rate, public_note, private_note, created_at, updated_at)
-SELECT r.id, v.name, r.eaten_on, r.rate, r.public_note, r.private_note, r.created_at, r.updated_at
+-- Migrate any legacy 00026 status='draft' rows with their ordered shops and menu items.
+INSERT INTO meal_record_drafts (id, shop_ids, venue_name, eaten_on, menu_items, rate, public_note, private_note, created_at, updated_at)
+SELECT
+    r.id,
+    COALESCE(
+        (SELECT json_group_array(s.shop_id) FROM (SELECT shop_id FROM meal_record_shops WHERE meal_record_id = r.id ORDER BY sort_order) s),
+        '[]'
+    ),
+    v.name,
+    r.eaten_on,
+    COALESCE(
+        (SELECT json_group_array(
+            CASE
+                WHEN m.price IS NOT NULL THEN json_object('name', m.name, 'isLimited', CASE WHEN m.is_limited != 0 THEN json('true') ELSE json('false') END, 'price', m.price)
+                ELSE json_object('name', m.name, 'isLimited', CASE WHEN m.is_limited != 0 THEN json('true') ELSE json('false') END)
+            END
+        ) FROM (SELECT name, is_limited, price FROM meal_record_menu_items WHERE meal_record_id = r.id ORDER BY sort_order) m),
+        '[]'
+    ),
+    r.rate,
+    r.public_note,
+    r.private_note,
+    r.created_at,
+    r.updated_at
 FROM meal_records r
 LEFT JOIN venues v ON v.id = r.venue_id
 WHERE r.status = 'draft';
+
+CREATE TEMP TABLE _migrated_draft_venue_ids (id TEXT PRIMARY KEY);
+INSERT OR IGNORE INTO _migrated_draft_venue_ids (id)
+SELECT venue_id FROM meal_records WHERE status = 'draft' AND venue_id IS NOT NULL;
 
 DELETE FROM meal_record_images WHERE meal_record_id IN (SELECT id FROM meal_records WHERE status = 'draft');
 DELETE FROM meal_record_menu_items WHERE meal_record_id IN (SELECT id FROM meal_records WHERE status = 'draft');
 DELETE FROM meal_record_shops WHERE meal_record_id IN (SELECT id FROM meal_records WHERE status = 'draft');
 DELETE FROM meal_records WHERE status = 'draft';
+
+-- Remove draft-only venue rows so unpublished venue names are not exposed via /api/v1/venues/{id}.
+DELETE FROM venues
+WHERE id IN (SELECT id FROM _migrated_draft_venue_ids)
+  AND id NOT IN (SELECT venue_id FROM meal_records WHERE venue_id IS NOT NULL);
+DROP TABLE _migrated_draft_venue_ids;
 
 DROP INDEX idx_meal_records_status;
 ALTER TABLE meal_records DROP COLUMN status;

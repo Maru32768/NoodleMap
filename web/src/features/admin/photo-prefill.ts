@@ -18,10 +18,7 @@ function pickNearestShopId(
   }
   if (exifLoc) {
     const matched = matchShop(exifLoc, shops);
-    if (matched.kind === "auto") {
-      return matched.candidates[0]?.shop.id;
-    }
-    if (matched.kind === "ambiguous") {
+    if (matched.kind === "auto" || matched.kind === "ambiguous") {
       return matched.candidates[0]?.shop.id;
     }
   }

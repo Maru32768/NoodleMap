@@ -213,7 +213,7 @@ describe("AccountPage", () => {
     );
 
     const back = await screen.findByRole("link", { name: "管理画面に戻る" });
-    expect(back).toHaveAttribute("href", ADMIN_PATH);
+    expect(back).toHaveAttribute("href", `${ADMIN_PATH}/`);
   });
 
   it("hides temporary API token controls for non-admin users", async () => {

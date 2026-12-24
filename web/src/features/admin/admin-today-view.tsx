@@ -40,9 +40,14 @@ export function AdminTodayView({
   onGoLedger: () => void;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const readGenRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const [readingExif, setReadingExif] = useState(false);
+
+  const cancelExifRead = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setReadingExif(false);
+  };
 
   useEffect(() => {
     return () => {
@@ -58,7 +63,6 @@ export function AdminTodayView({
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    const gen = ++readGenRef.current;
     setReadingExif(true);
     const prefill = await buildPhotoPrefill(
       files,
@@ -66,7 +70,7 @@ export function AdminTodayView({
       userLocation,
       controller.signal,
     );
-    if (readGenRef.current !== gen || controller.signal.aborted) {
+    if (controller.signal.aborted) {
       return;
     }
     setReadingExif(false);
@@ -88,7 +92,6 @@ export function AdminTodayView({
         flexDirection="column"
         gap="16px"
       >
-        {/* Primary field capture card: pick photos -> EXIF prefill -> full meal record modal */}
         <Box
           bg="nm.paper"
           border="1px solid"
@@ -176,7 +179,11 @@ export function AdminTodayView({
               fontSize="13px"
               fontWeight={600}
               _hover={{ borderColor: "nm.ink" }}
-              onClick={() => onOpenAddMealRecord()}
+              disabled={readingExif}
+              onClick={() => {
+                cancelExifRead();
+                onOpenAddMealRecord();
+              }}
             >
               <LuUtensils size={15} aria-hidden="true" />
               写真なしで記録する
@@ -184,7 +191,6 @@ export function AdminTodayView({
           </Box>
         </Box>
 
-        {/* Secondary field shortcuts */}
         <Box
           display="grid"
           gridTemplateColumns={{ base: "repeat(3, 1fr)" }}
@@ -206,7 +212,10 @@ export function AdminTodayView({
             fontWeight={600}
             color="nm.ink"
             _hover={{ borderColor: "nm.shu" }}
-            onClick={onOpenAddShop}
+            onClick={() => {
+              cancelExifRead();
+              onOpenAddShop();
+            }}
           >
             <LuPlus size={14} aria-hidden="true" />
             気になる店を追加
@@ -227,7 +236,10 @@ export function AdminTodayView({
             fontWeight={600}
             color="nm.ink"
             _hover={{ borderColor: "nm.shu" }}
-            onClick={onGoInbox}
+            onClick={() => {
+              cancelExifRead();
+              onGoInbox();
+            }}
           >
             <LuInbox size={14} aria-hidden="true" />
             整理する({inboxCount})
@@ -248,14 +260,16 @@ export function AdminTodayView({
             fontWeight={600}
             color="nm.ink"
             _hover={{ borderColor: "nm.shu" }}
-            onClick={onGoLedger}
+            onClick={() => {
+              cancelExifRead();
+              onGoLedger();
+            }}
           >
             <LuBookOpen size={14} aria-hidden="true" />
             店舗台帳を開く
           </Button>
         </Box>
 
-        {/* Pending drafts */}
         <Box
           bg="nm.paper"
           border="1px solid"
@@ -314,7 +328,13 @@ export function AdminTodayView({
               下書きはありません。記録フォームから｢下書き保存｣するとここに並びます。
             </Box>
           ) : (
-            <DraftList drafts={drafts} onEditDraft={onEditDraft} />
+            <DraftList
+              drafts={drafts}
+              onEditDraft={(draft) => {
+                cancelExifRead();
+                onEditDraft(draft);
+              }}
+            />
           )}
         </Box>
       </Box>

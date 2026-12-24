@@ -127,8 +127,11 @@ function toDraft(
         ? draftRecord.menuItems.map(newMenuItemRow)
         : [newMenuItemRow()],
       rate: draftRecord.rate?.toString() ?? "",
+      // A shop-less draft has no shop ticks yet; leaving rateShopIds undefined lets adding a shop auto-tick it.
       rateShopIds:
-        draftRecord.rate === undefined ? undefined : draftRecord.rateShopIds,
+        draftRecord.rate === undefined || draftRecord.shops.length === 0
+          ? undefined
+          : draftRecord.rateShopIds,
       venueName: draftRecord.venueName ?? "",
       publicNote: draftRecord.publicNote ?? "",
       privateNote: draftRecord.privateNote ?? "",
@@ -282,7 +285,11 @@ export function MealRecordForm({
   onDirtyChange,
   onBusyChange,
 }: (
-  | { scope: RecordScope; importDraft?: undefined; onSaved: () => void }
+  | {
+      scope: RecordScope;
+      importDraft?: undefined;
+      onSaved: (mode: "draft" | "publish") => void;
+    }
   | {
       scope?: undefined;
       // Its images come from the photos; its `onSave` resolves to null.
@@ -498,6 +505,7 @@ export function MealRecordForm({
         showSaveError(draftResult.error);
         return;
       }
+      // Commit draft image edits (especially deletions) before publish so a failed image delete never exposes removed photos.
       if (!(await imageDraft.commit(draftResult.data, draftImageMutations))) {
         const savedDraftState =
           baseInput.rate === undefined ? draft : { ...draft, rateShopIds };
@@ -525,7 +533,7 @@ export function MealRecordForm({
           return;
         }
       }
-      onSaved?.();
+      onSaved?.(mode);
       return;
     }
 
@@ -558,7 +566,7 @@ export function MealRecordForm({
       reveal();
       return;
     }
-    onSaved?.();
+    onSaved?.("publish");
   };
 
   const showSaveError = (
@@ -602,10 +610,11 @@ export function MealRecordForm({
   const rate = draft.rate.trim() === "" ? undefined : Number(draft.rate);
   const options = [
     ...new Map(
-      [...(mealRecord?.shops ?? []), ...(shops ?? [])].map((shop) => [
-        shop.id,
-        { value: shop.id, label: shop.name },
-      ]),
+      [
+        ...(draftRecord?.shops ?? []),
+        ...(mealRecord?.shops ?? []),
+        ...(shops ?? []),
+      ].map((shop) => [shop.id, { value: shop.id, label: shop.name }]),
     ).values(),
   ];
 
@@ -616,9 +625,11 @@ export function MealRecordForm({
       aria-label={
         importDraft
           ? "取り込む食べた記録の内容"
-          : mealRecord
-            ? "食べた記録を編集"
-            : "食べた記録を追加"
+          : draftRecord
+            ? "下書きを編集"
+            : mealRecord
+              ? "食べた記録を編集"
+              : "食べた記録を追加"
       }
       bg="nm.bg"
       borderRadius="nmMd"

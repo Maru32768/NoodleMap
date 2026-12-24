@@ -29,7 +29,9 @@ function formatTime(iso: string) {
 export default function AccountPage() {
   useDocumentTitle("マイページ");
   const currentUser = useCurrentUser();
-  const isAdminRoute = useLocation().pathname === ADMIN_ACCOUNT_PATH;
+  const { pathname } = useLocation();
+  const isAdminRoute =
+    pathname === ADMIN_ACCOUNT_PATH || pathname === `${ADMIN_ACCOUNT_PATH}/`;
   const {
     sessions,
     error,
@@ -79,7 +81,8 @@ export default function AccountPage() {
     >
       {isAdminRoute ? (
         <Button asChild variant="outline" size="sm" alignSelf="flex-start">
-          <Link to={ADMIN_PATH}>
+          {/* Trailing slash keeps navigation inside admin-manifest.webmanifest's "/admin/" scope. */}
+          <Link to={`${ADMIN_PATH}/`}>
             <LuArrowLeft aria-hidden="true" />
             管理画面に戻る
           </Link>

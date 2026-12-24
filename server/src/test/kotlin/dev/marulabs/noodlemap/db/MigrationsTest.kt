@@ -419,6 +419,29 @@ class MigrationsTest {
     }
 
     @Test
+    fun `00027 migrates legacy status=draft rows with shops and menu items and removes draft-only venues`() {
+        withPooledDb { conn ->
+            migrate(conn, loadMigrations().filter { it.version <= 26 })
+            conn.createStatement().use { st ->
+                st.executeUpdate("INSERT INTO shops (id, name, lat, lng, address) VALUES ('s1', '店A', 35.6, 139.7, '東京')")
+                st.executeUpdate("INSERT INTO venues (id, name) VALUES ('v-draft', '下書き専用催事'), ('v-pub', '公開催事')")
+                st.executeUpdate("INSERT INTO meal_records (id, venue_id, eaten_on, rate, public_note, private_note, status) VALUES ('r-pub', 'v-pub', '2026-03-01', 80, '公開', NULL, 'published')")
+                st.executeUpdate("INSERT INTO meal_records (id, venue_id, eaten_on, rate, public_note, private_note, status) VALUES ('r-draft', 'v-draft', '2026-03-02', 90, '下書き公開メモ', '下書き非公開', 'draft')")
+                st.executeUpdate("INSERT INTO meal_record_shops (meal_record_id, shop_id, sort_order) VALUES ('r-draft', 's1', 0)")
+                st.executeUpdate("INSERT INTO meal_record_menu_items (id, meal_record_id, name, is_limited, price, sort_order) VALUES ('m1', 'r-draft', '特製塩', 1, 1200, 0)")
+            }
+
+            migrate(conn, loadMigrations())
+
+            conn.strings("SELECT name FROM pragma_table_info('meal_records') WHERE name = 'status'") shouldBe emptyList()
+            conn.strings("SELECT id FROM meal_records") shouldBe listOf("r-pub")
+            conn.strings("SELECT id || '|' || shop_ids || '|' || venue_name || '|' || menu_items FROM meal_record_drafts") shouldBe
+                listOf("""r-draft|["s1"]|下書き専用催事|[{"name":"特製塩","isLimited":true,"price":1200}]""")
+            conn.strings("SELECT id FROM venues") shouldBe listOf("v-pub")
+        }
+    }
+
+    @Test
     fun `failed migration rolls back its statements and is not recorded`() {
         withDb { conn ->
             val broken = Migration(1, listOf("CREATE TABLE half_done (id TEXT)", "NOT VALID SQL"), useTransaction = true)

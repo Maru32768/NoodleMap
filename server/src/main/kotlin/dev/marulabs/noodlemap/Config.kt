@@ -98,8 +98,11 @@ data class Config(
             if (ogR2 == null) log.info("OG_R2_* not set; OGP images are rendered on every request")
             val mealRecordImagesR2 = r2(env, "MEAL_RECORD_IMAGES_R2_", r2Connection)
             if (mealRecordImagesR2 == null) log.info("MEAL_RECORD_IMAGES_R2_* not set; mealRecord images are stored on local disk")
-            val mealRecordDraftImagesR2 = env("MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET")?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                PrivateR2Config(it, requireR2Connection(r2Connection, "MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET"))
+            val mealRecordDraftImagesR2 = env("MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET")?.trim()?.takeIf { it.isNotEmpty() }?.let { bucket ->
+                if (bucket == mealRecordImagesR2?.bucket || bucket == ogR2?.bucket) {
+                    error("MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET must be a dedicated private bucket, not shared with public buckets: $bucket")
+                }
+                PrivateR2Config(bucket, requireR2Connection(r2Connection, "MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET"))
             }
             if (mealRecordDraftImagesR2 == null) log.info("MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET not set; draft images use local disk on http or are disabled on https")
 

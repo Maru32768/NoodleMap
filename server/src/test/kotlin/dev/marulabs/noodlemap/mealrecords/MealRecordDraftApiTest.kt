@@ -168,13 +168,27 @@ class MealRecordDraftApiTest {
                     admin,
                 ).status shouldBe HttpStatusCode.OK
 
-                // Public APIs (meal records, shops, venues, OGP) see ZERO traces of drafts.
+                // Legacy 00026 clients sending status="draft" to the published endpoint must be rejected (never silently published).
+                client.postJson(
+                    "/api/v1/auth/meal-records",
+                    """{"shopIds":["${shop.id}"],"status":"draft","privateNote":"legacy draft"}""",
+                    admin,
+                ).status shouldBe HttpStatusCode.BadRequest
+
+                // Public APIs (meal records, shops, venues, OGP, representative) see ZERO traces of drafts.
                 client.get("/api/v1/meal-records").body<MealRecordsResponse>().mealRecords.shouldBeEmpty()
+                client.get("/api/v1/shops/${shop.id}/meal-records").body<MealRecordsResponse>().mealRecords.shouldBeEmpty()
                 client.get("/api/v1/venues").body<VenuesResponse>().venues.shouldBeEmpty()
                 client.get("/api/v1/meal-records/${draft.id}").status shouldBe HttpStatusCode.NotFound
                 client.get("/api/v1/og/meal-records/${draft.id}").status shouldBe HttpStatusCode.NotFound
+                client.putJson(
+                    "/api/v1/auth/shops/${shop.id}/representative-meal-record",
+                    """{"mealRecordId":"${draft.id}"}""",
+                    admin,
+                ).status shouldBe HttpStatusCode.NotFound
                 val shopBeforePublish = client.get("/api/v1/shops").body<ShopsResponse>()
                     .shops.single { it.id == shop.id }
+                shopBeforePublish.eaten shouldBe false
                 shopBeforePublish.mealRecordCount shouldBe 0
                 shopBeforePublish.rate shouldBe null
                 shopBeforePublish.coverPhotoUrl shouldBe null
@@ -201,9 +215,11 @@ class MealRecordDraftApiTest {
                 fakeS3.objects.keys.any { it.startsWith("/private-draft-images/drafts/${draft.id}/") } shouldBe false
                 fakeS3.objects.keys.count { it.startsWith("/public-images/meal-records/${published.id}/") } shouldBe 4
 
-                // Shop aggregates now reflect the published record and rateShopIds.
+                // Shop aggregates & OGP now reflect the published record and rateShopIds.
+                client.get("/api/v1/og/meal-records/${published.id}").status shouldBe HttpStatusCode.OK
                 val shopAfterPublish = client.get("/api/v1/shops").body<ShopsResponse>()
                     .shops.single { it.id == shop.id }
+                shopAfterPublish.eaten shouldBe true
                 shopAfterPublish.mealRecordCount shouldBe 1
                 shopAfterPublish.rate shouldBe 95.0
                 shopAfterPublish.coverPhotoUrl shouldContain "https://images.example/meal-records/${published.id}/"

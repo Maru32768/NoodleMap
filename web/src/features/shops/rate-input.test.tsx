@@ -19,9 +19,11 @@ describe("RateInput", () => {
     renderWithProviders(<Harness />);
     const slider = screen.getByRole("slider", { name: "お気に入り度スライダー" });
     expect(slider).toHaveAttribute("step", "5");
+    expect(slider).toHaveAttribute("aria-valuetext", "未設定");
 
     fireEvent.change(slider, { target: { value: "85" } });
     expect(screen.getByTestId("val")).toHaveTextContent("85");
+    expect(slider).toHaveAttribute("aria-valuetext", "85点");
 
     fireEvent.click(screen.getByRole("button", { name: "お気に入り度を5上げる" }));
     expect(screen.getByTestId("val")).toHaveTextContent("90");
@@ -31,5 +33,23 @@ describe("RateInput", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "お気に入り度をクリア" }));
     expect(screen.getByTestId("val")).toHaveTextContent("");
+  });
+
+  it("handles unset, decimal, and out-of-range values predictably on -5/+5", () => {
+    renderWithProviders(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "お気に入り度を5上げる" }));
+    expect(screen.getByTestId("val")).toHaveTextContent("80");
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "お気に入り度" }), {
+      target: { value: "82.5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "お気に入り度を5上げる" }));
+    expect(screen.getByTestId("val")).toHaveTextContent("85");
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "お気に入り度" }), {
+      target: { value: "150" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "お気に入り度を5下げる" }));
+    expect(screen.getByTestId("val")).toHaveTextContent("50");
   });
 });

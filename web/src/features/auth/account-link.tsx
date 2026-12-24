@@ -7,7 +7,7 @@ import { Link, useLocation } from "react-router";
 
 const ChakraLink = chakra(Link);
 
-/** Icon link to マイページ; renders nothing for guests. Stays under /admin/ when opened from the admin PWA. */
+/** Icon link to マイページ; renders nothing for guests. 地図に戻る there returns to this map view; from /admin it stays under /admin/ scope. */
 export function AccountLink() {
   const currentUser = useCurrentUser();
   const returnToSearch = useReturnToSearch();

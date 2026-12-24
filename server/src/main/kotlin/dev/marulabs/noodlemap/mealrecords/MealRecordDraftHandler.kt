@@ -208,10 +208,11 @@ class MealRecordDraftHandler(
             LocalDate.now(JST),
         )
         verifyShopsExist(validated.shopIds)
-        if (storedImages.isNotEmpty() && !publicImages.acceptsUploads) {
+        if (storedImages.isNotEmpty() && (!publicImages.acceptsUploads || !draftImages.acceptsUploads)) {
             throw DomainException.MealRecordImagesStorageUnconfigured()
         }
 
+        val expectedVersion = draft.version
         val mealRecordId = UUID.randomUUID()
         data class PromotedImage(
             val id: UUID,
@@ -220,13 +221,13 @@ class MealRecordDraftHandler(
             val width: Long,
             val height: Long,
             val caption: String?,
-            val sortOrder: Long,
         )
 
         val promoted = mutableListOf<PromotedImage>()
         val writtenPublicKeys = mutableListOf<String>()
-        try {
-            // Copy private draft images to the public store before mutating SQLite; if anything fails, clean up public copies.
+        val draftKeysToDelete = try {
+            // Copy private draft images to the public store before mutating SQLite; register each key before
+            // putting so a timeout or cancellation mid-put still cleans up any written object.
             for (img in storedImages) {
                 val origBytes = draftImages.readOrNull(img.storage_key)
                     ?: throw IllegalStateException("draft image object ${img.storage_key} is missing")
@@ -234,11 +235,11 @@ class MealRecordDraftHandler(
                 val newImageId = UUID.randomUUID()
                 val newKey = mealRecordImageKey(mealRecordId, newImageId)
                 val newThumbKey = thumbBytes?.let { mealRecordImageThumbKey(mealRecordId, newImageId) }
-                publicImages.put(newKey, origBytes)
                 writtenPublicKeys += newKey
+                publicImages.put(newKey, origBytes)
                 if (newThumbKey != null) {
-                    publicImages.put(newThumbKey, thumbBytes)
                     writtenPublicKeys += newThumbKey
+                    publicImages.put(newThumbKey, thumbBytes)
                 }
                 promoted += PromotedImage(
                     id = newImageId,
@@ -247,14 +248,16 @@ class MealRecordDraftHandler(
                     width = img.width,
                     height = img.height,
                     caption = img.caption,
-                    sortOrder = img.sort_order,
                 )
             }
 
-            val draftKeysToDelete = db.transactionWithResult {
-                val removedImageRows = db.mealRecordDraftImagesQueries.deleteDraftImagesByDraftId(id).executeAsList()
-                // Guards against concurrent double-publish: only the transaction that deletes the draft row wins.
-                if (db.mealRecordDraftsQueries.deleteDraft(id).value == 0L) {
+            db.transactionWithResult<List<String>> {
+                // Guards against concurrent double-publish AND edits/image changes while R2 copies ran.
+                val removedImageRows = db.mealRecordDraftImagesQueries.findDraftImagesByDraftIds(listOf(id)).executeAsList()
+                if (db.mealRecordDraftsQueries.deleteDraftIfVersion(id = id, version = expectedVersion).value == 0L) {
+                    if (db.mealRecordDraftsQueries.draftExists(id).executeAsOne()) {
+                        throw DomainException.InvalidRequest("draft was modified while publishing; please retry")
+                    }
                     throw DomainException.NotFound()
                 }
                 val venueId = validated.venueName?.let { name ->
@@ -285,8 +288,6 @@ class MealRecordDraftHandler(
                 }
                 removedImageRows.flatMap { listOfNotNull(it.storage_key, it.thumb_storage_key) }
             }
-
-            deleteStoredDraftImages(draftImages, draftKeysToDelete)
         } catch (e: Exception) {
             withContext(NonCancellable) {
                 deleteStoredMealRecordImages(publicImages, writtenPublicKeys)
@@ -297,6 +298,8 @@ class MealRecordDraftHandler(
             throw e
         }
 
+        // Outside the public-copy rollback catch: once SQLite commits, never delete committed public images.
+        deleteStoredDraftImages(draftImages, draftKeysToDelete)
         call.respondTyped(mealRecords.loadPublishedMealRecord(mealRecordId, includePrivateNote = true))
     }
 
@@ -334,8 +337,8 @@ class MealRecordDraftHandler(
         val imageId = UUID.randomUUID()
         val key = draftImageKey(draftId, imageId)
         val thumbKey = draftImageThumbKey(draftId, imageId)
-        draftImages.put(key, image.jpeg)
         try {
+            draftImages.put(key, image.jpeg)
             draftImages.put(thumbKey, image.thumbJpeg)
             db.transaction {
                 db.mealRecordDraftImagesQueries.appendDraftImage(
@@ -344,6 +347,7 @@ class MealRecordDraftHandler(
                 if (db.mealRecordDraftImagesQueries.countDraftImages(draftId).executeAsOne() > MEAL_RECORD_IMAGES_PER_MEAL_RECORD_MAX) {
                     throw DomainException.MealRecordImageLimitReached()
                 }
+                db.mealRecordDraftsQueries.bumpDraftVersion(draftId)
             }
         } catch (e: Exception) {
             withContext(NonCancellable) {
@@ -396,6 +400,7 @@ class MealRecordDraftHandler(
             if (updated != imageIds.size.toLong() || db.mealRecordDraftImagesQueries.countDraftImages(id).executeAsOne() != updated) {
                 throw DomainException.InvalidRequestWithFields("image ids mismatch", listOf(FieldError("imageIds", FieldErrorType.UNKNOWN)))
             }
+            db.mealRecordDraftsQueries.bumpDraftVersion(id)
         }
         val imgs = db.mealRecordDraftImagesQueries.findDraftImagesByDraftIds(listOf(id)).executeAsList().map { it.toApi(draftImages) }
         call.respondTyped(MealRecordImagesResponse(images = imgs))
@@ -412,16 +417,25 @@ class MealRecordDraftHandler(
         if (caption != null && caption.codePointCount(0, caption.length) > CAPTION_MAX_LENGTH) {
             throw DomainException.InvalidRequestWithFields("caption too long", listOf(FieldError("caption", FieldErrorType.TOO_LONG)))
         }
-        if (db.mealRecordDraftImagesQueries.updateDraftImageCaption(caption, id).value == 0L) throw DomainException.NotFound()
-        val row = db.mealRecordDraftImagesQueries.findDraftImage(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
+        val row = db.transactionWithResult {
+            if (db.mealRecordDraftImagesQueries.updateDraftImageCaption(caption, id).value == 0L) throw DomainException.NotFound()
+            val updated = db.mealRecordDraftImagesQueries.findDraftImage(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
+            db.mealRecordDraftsQueries.bumpDraftVersion(updated.draft_id)
+            updated
+        }
         call.respondTyped(row.toApi(draftImages))
     }
 
     override suspend fun deleteMealRecordDraftImage(imageId: String, call: ApplicationCall) {
         sessions.requireAdmin(call)
         val id = uuidOrNull(imageId) ?: throw DomainException.NotFound()
-        val row = db.mealRecordDraftImagesQueries.deleteDraftImage(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
-        deleteStoredDraftImages(draftImages, listOfNotNull(row.storage_key, row.thumb_storage_key))
+        val keys = db.transactionWithResult {
+            val existing = db.mealRecordDraftImagesQueries.findDraftImage(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
+            val row = db.mealRecordDraftImagesQueries.deleteDraftImage(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
+            db.mealRecordDraftsQueries.bumpDraftVersion(existing.draft_id)
+            listOfNotNull(row.storage_key, row.thumb_storage_key)
+        }
+        deleteStoredDraftImages(draftImages, keys)
         call.respond(HttpStatusCode.NoContent)
     }
 

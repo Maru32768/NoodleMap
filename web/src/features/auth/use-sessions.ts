@@ -1,6 +1,6 @@
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import type { components } from "@/generated/api.ts";
-import { ACCOUNT_PATH, LOGIN_PATH } from "@/utils/path.ts";
+import { ACCOUNT_PATH, ADMIN_ACCOUNT_PATH, LOGIN_PATH } from "@/utils/path.ts";
 import {
   ApiError,
   ApiErrorBodyFor,
@@ -29,9 +29,12 @@ type RevokeOtherSessionsErrorBody = ApiErrorBodyFor<
 // re-resolves auth, so the user lands on login instead of a page stuck on a
 // dead session.
 function redirectToLogin() {
-  window.location.replace(
-    `${LOGIN_PATH}?redirectTo=${encodeURIComponent(ACCOUNT_PATH)}`,
-  );
+  const path = window.location.pathname;
+  const target =
+    path === ADMIN_ACCOUNT_PATH || path === `${ADMIN_ACCOUNT_PATH}/`
+      ? ADMIN_ACCOUNT_PATH
+      : ACCOUNT_PATH;
+  window.location.replace(`${LOGIN_PATH}?redirectTo=${encodeURIComponent(target)}`);
 }
 
 function createSessionsReturn<TActions extends Record<string, unknown>>(

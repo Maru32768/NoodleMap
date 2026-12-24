@@ -2,6 +2,7 @@ package dev.marulabs.noodlemap.http
 
 import dev.marulabs.noodlemap.common.retrySoon
 import dev.marulabs.noodlemap.errors.DomainException
+import dev.marulabs.noodlemap.generated.models.MealRecordInput
 import io.ktor.http.content.MultiPartData
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCallPipeline
@@ -16,6 +17,10 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeout
 import kotlinx.io.readByteArray
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 const val JSON_BODY_MAX_BYTES = 256L * 1024
 private val BODY_SLOT = AttributeKey<Unit>("request-body-slot")
@@ -55,6 +60,17 @@ fun Application.installRequestBodyLimits(maxPending: Int = 8, receiveTimeoutMill
         if (bytes.size > JSON_BODY_MAX_BYTES) {
             channel.cancel(null)
             throw DomainException.RequestBodyTooLarge()
+        }
+        // Reject legacy 00026 clients that send status="draft" to the published meal-record endpoint,
+        // so ignoreUnknownKeys never silently publishes an intended draft.
+        if (call.receiveType.type == MealRecordInput::class) {
+            val status = runCatching {
+                (Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject)
+                    ?.get("status")?.jsonPrimitive?.contentOrNull
+            }.getOrNull()
+            if (status.equals("draft", ignoreCase = true)) {
+                throw DomainException.InvalidRequest("draft meal records use /api/v1/auth/meal-record-drafts")
+            }
         }
         proceedWith(ByteReadChannel(bytes))
     }

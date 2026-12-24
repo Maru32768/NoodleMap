@@ -42,9 +42,12 @@ export function DraftMealRecordDialog({
         onCancel={onClose}
         onSaveDraft={(input) => updateDraft(draft.id, input)}
         onPublishDraft={publishDraft}
-        onSaved={() => {
+        onSaved={(mode) => {
           onClose();
-          toaster.success({ description: "食べた記録を保存しました" });
+          toaster.success({
+            description:
+              mode === "draft" ? "下書きを保存しました" : "下書きを公開しました",
+          });
         }}
       />
     </ModalDialog>

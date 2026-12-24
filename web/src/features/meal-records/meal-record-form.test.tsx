@@ -1,3 +1,4 @@
+import { MealRecordDraft } from "@/features/meal-records/api/use-meal-record-drafts.ts";
 import { MealRecord } from "@/features/meal-records/api/use-meal-records.ts";
 import { MealRecordForm } from "@/features/meal-records/meal-record-form.tsx";
 import { makeShop } from "@/test/fixtures.ts";
@@ -426,5 +427,112 @@ describe("record associations", () => {
       URL.createObjectURL = origCreateObjectURL;
       URL.revokeObjectURL = origRevokeObjectURL;
     }
+  });
+
+  it("saves a shop-less draft and reports mode=draft via onSaved", async () => {
+    const a = makeShop({ name: "甲" });
+    const savedDraft: MealRecordDraft = {
+      id: "draft-1",
+      eatenOn: "2026-06-02",
+      shops: [],
+      rateShopIds: [],
+      menuItems: [],
+      images: [],
+      privateNote: "あとで書く",
+    };
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [a] })),
+      http.get("/api/v1/venues", () => HttpResponse.json({ venues: [] })),
+    );
+    const onSaveDraft = vi.fn(async () => apiOk(savedDraft));
+    const onSaved = vi.fn();
+    renderWithProviders(
+      <MealRecordForm
+        scope={{ kind: "all" }}
+        onSave={vi.fn(async () => apiOk({ id: "unused", shops: [], menuItems: [], images: [] }))}
+        onSaveDraft={onSaveDraft}
+        onSaved={onSaved}
+        onCancel={() => {}}
+      />,
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "メモ（自分用）" }),
+      "あとで書く",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "下書き保存" }));
+    await waitFor(() => expect(onSaveDraft).toHaveBeenCalledTimes(1));
+    expect(onSaveDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shopIds: [],
+        privateNote: "あとで書く",
+      }),
+      undefined,
+    );
+    expect(onSaved).toHaveBeenCalledWith("draft");
+  });
+
+  it("saves and publishes an existing draft in order, auto-syncing rate to its shop", async () => {
+    const a = makeShop({ name: "甲", rate: undefined });
+    const draft: MealRecordDraft = {
+      id: "draft-2",
+      eatenOn: "2026-06-03",
+      shops: [a],
+      rate: 90,
+      rateShopIds: [a.id],
+      menuItems: [{ name: "醤油らぁ麺", isLimited: false, price: 1100 }],
+      images: [],
+    };
+    const published: MealRecord = {
+      id: "pub-2",
+      eatenOn: "2026-06-03",
+      shops: [a],
+      rate: 90,
+      menuItems: [{ name: "醤油らぁ麺", isLimited: false, price: 1100 }],
+      images: [],
+    };
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [a] })),
+      http.get("/api/v1/venues", () => HttpResponse.json({ venues: [] })),
+      http.get(`/api/v1/shops/${a.id}/meal-records`, () =>
+        HttpResponse.json({ mealRecords: [] }),
+      ),
+    );
+    const callOrder: string[] = [];
+    const onSaveDraft = vi.fn(async () => {
+      callOrder.push("saveDraft");
+      return apiOk(draft);
+    });
+    const onPublishDraft = vi.fn(async () => {
+      callOrder.push("publishDraft");
+      return apiOk(published);
+    });
+    const onSaved = vi.fn();
+    renderWithProviders(
+      <MealRecordForm
+        scope={{ kind: "all" }}
+        draftRecord={draft}
+        onSave={vi.fn(async () => apiOk(published))}
+        onSaveDraft={onSaveDraft}
+        onPublishDraft={onPublishDraft}
+        onSaved={onSaved}
+        onCancel={() => {}}
+      />,
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "店舗のお気に入り度にも反映" }),
+    ).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "公開する" }));
+    await waitFor(() => expect(onPublishDraft).toHaveBeenCalledTimes(1));
+    expect(callOrder).toEqual(["saveDraft", "publishDraft"]);
+    expect(onSaveDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shopIds: [a.id],
+        rate: 90,
+        rateShopIds: [a.id],
+      }),
+      draft.id,
+    );
+    expect(onPublishDraft).toHaveBeenCalledWith(draft.id);
+    expect(onSaved).toHaveBeenCalledWith("publish");
   });
 });

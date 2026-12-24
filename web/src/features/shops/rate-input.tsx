@@ -42,8 +42,7 @@ export function RateInput({
   disabled?: boolean;
 }) {
   const parsed = parseValidRate(value);
-  const sliderValue =
-    parsed !== undefined ? Math.round(parsed / 5) * 5 : 0;
+  const sliderValue = parsed !== undefined ? Math.round(parsed / 5) * 5 : 0;
 
   return (
     <Box display="flex" flexDirection="column" gap="6px">
@@ -110,28 +109,47 @@ export function RateInput({
           max={100}
           step={5}
           aria-label={`${label}スライダー`}
+          aria-valuetext={parsed === undefined ? "未設定" : `${parsed}点`}
           value={sliderValue}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
           w="full"
-          h="20px"
+          h="32px"
           accentColor="var(--chakra-colors-nm-shu)"
           cursor="pointer"
           opacity={parsed === undefined ? 0.5 : 1}
         />
         <Box
-          display="flex"
-          justifyContent="space-between"
+          position="relative"
+          h="14px"
           fontFamily="mono"
           fontSize="10px"
           color="nm.inkFaint"
           userSelect="none"
+          aria-hidden="true"
         >
-          <span>0</span>
-          <span>50</span>
-          <span>80再訪</span>
-          <span>90推し</span>
-          <span>100</span>
+          <Box as="span" position="absolute" left="0%">
+            0
+          </Box>
+          <Box
+            as="span"
+            position="absolute"
+            left="50%"
+            transform="translateX(-50%)"
+          >
+            50
+          </Box>
+          <Box
+            as="span"
+            position="absolute"
+            left="80%"
+            transform="translateX(-50%)"
+          >
+            80再訪
+          </Box>
+          <Box as="span" position="absolute" right="0%">
+            100
+          </Box>
         </Box>
       </Box>
     </Box>
