@@ -140,6 +140,7 @@ class ShopCatalog(
 
     private fun linksByShopIds(ids: List<UUID>): Map<UUID, List<ShopLink>> {
         if (ids.isEmpty()) return emptyMap()
+        // The declaration order of ShopLinkType (typespec/main.tsp) is the display order.
         return db.shopLinksQueries.findShopLinksByShopIds(ids).executeAsList().groupBy(
             keySelector = { it.shop_id },
             valueTransform = {
