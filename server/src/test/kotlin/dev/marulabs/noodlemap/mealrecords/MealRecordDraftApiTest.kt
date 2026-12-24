@@ -5,6 +5,7 @@ import dev.marulabs.noodlemap.addShopRequest
 import dev.marulabs.noodlemap.body
 import dev.marulabs.noodlemap.encode
 import dev.marulabs.noodlemap.generated.models.MealRecord
+import dev.marulabs.noodlemap.generated.models.MealRecordImage
 import dev.marulabs.noodlemap.generated.models.MealRecordInput
 import dev.marulabs.noodlemap.generated.models.MealRecordStatus
 import dev.marulabs.noodlemap.generated.models.MealRecordsResponse
@@ -83,7 +84,7 @@ class MealRecordDraftApiTest {
                 admin,
             ).body<MealRecord>()
 
-            client.submitFormWithBinaryData(
+            val uploadedImg = client.submitFormWithBinaryData(
                 url = "/api/v1/auth/meal-records/${linkedDraft.id}/images",
                 formData = formData {
                     append(
@@ -98,12 +99,35 @@ class MealRecordDraftApiTest {
             ) {
                 session(admin)
                 header(HttpHeaders.Origin, PUBLIC_BASE_URL)
-            }.status shouldBe HttpStatusCode.OK
+            }.let { res ->
+                res.status shouldBe HttpStatusCode.OK
+                res.body<MealRecordImage>()
+            }
 
-            // Admin sees both drafts in /drafts; public endpoints see none
+            // Local draft image URL is blocked for anonymous guests and readable by admin.
+            val imgPath = uploadedImg.url.removePrefix(PUBLIC_BASE_URL)
+            client.get(imgPath).status shouldBe HttpStatusCode.NotFound
+            client.get(imgPath) { session(admin) }.status shouldBe HttpStatusCode.OK
+
+            // A draft-only venue is hidden from public venue reads.
+            val venueDraft = client.postJson(
+                "/api/v1/auth/meal-records",
+                encode(
+                    MealRecordInput(
+                        shopIds = emptyList(),
+                        venueName = "非公開下書き催事",
+                        status = MealRecordStatus.DRAFT.value,
+                    ),
+                ),
+                admin,
+            ).body<MealRecord>()
+            client.get("/api/v1/venues/${venueDraft.venue!!.id}/meal-records").status shouldBe HttpStatusCode.NotFound
+            client.get("/api/v1/venues/${venueDraft.venue.id}/meal-records") { session(admin) }.status shouldBe HttpStatusCode.OK
+
+            // Admin sees all 3 drafts in /drafts; public endpoints see none
             val drafts = client.get("/api/v1/auth/meal-records/drafts") { session(admin) }
                 .body<MealRecordsResponse>().mealRecords
-            drafts shouldHaveSize 2
+            drafts shouldHaveSize 3
 
             client.get("/api/v1/meal-records").body<MealRecordsResponse>().mealRecords.shouldBeEmpty()
             client.get("/api/v1/shops/${shop.id}/meal-records").body<MealRecordsResponse>().mealRecords.shouldBeEmpty()
@@ -145,7 +169,7 @@ class MealRecordDraftApiTest {
             published.status shouldBe MealRecordStatus.PUBLISHED.value
 
             client.get("/api/v1/auth/meal-records/drafts") { session(admin) }
-                .body<MealRecordsResponse>().mealRecords shouldHaveSize 1
+                .body<MealRecordsResponse>().mealRecords shouldHaveSize 2
             client.get("/api/v1/meal-records").body<MealRecordsResponse>().mealRecords shouldHaveSize 1
             client.get("/api/v1/meal-records/${linkedDraft.id}").status shouldBe HttpStatusCode.OK
             client.get("/api/v1/og/meal-records/${linkedDraft.id}").status shouldBe HttpStatusCode.OK

@@ -6,6 +6,7 @@ import {
   type MealRecordInput,
   type MealRecordStatus,
   postMealRecord,
+  putMealRecord,
   useRevalidateRecords,
 } from "@/features/meal-records/api/use-meal-records.ts";
 import { uploadMealRecordImage } from "@/features/meal-records/api/use-meal-record-images.ts";
@@ -18,7 +19,7 @@ import type { Shop } from "@/features/shops/api/use-shops.ts";
 import { toastApiError, toastError } from "@/utils/toast.ts";
 import { Box, chakra, Image, Input, Textarea } from "@chakra-ui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuCamera, LuMapPin, LuSend, LuSave, LuX } from "react-icons/lu";
+import { LuCamera, LuMapPin, LuSave, LuSend, LuX } from "react-icons/lu";
 
 const QUICK_SCORES = [60, 70, 80, 90, 100] as const;
 const MAX_QUICK_PHOTOS = 10;
@@ -66,11 +67,13 @@ function findShopCandidates(
     .slice(0, 4);
 }
 
-async function readFirstPhotoExif(files: readonly File[]) {
+async function readFirstPhotoExif(
+  files: readonly File[],
+  signal: AbortSignal,
+) {
   try {
-    const controller = new AbortController();
     const { photos } = await readPhotos(files, {
-      signal: controller.signal,
+      signal,
       onProgress: () => {},
     });
     return photos[0] ?? null;
@@ -82,20 +85,20 @@ async function readFirstPhotoExif(files: readonly File[]) {
 async function uploadQuickPhotos(
   mealRecordId: string,
   photos: readonly SelectedPhoto[],
-): Promise<number> {
-  let failedImages = 0;
+): Promise<SelectedPhoto[]> {
+  const failed: SelectedPhoto[] = [];
   for (const item of photos) {
     const prepared = await prepareImageForUpload(item.file);
     if (!prepared.ok) {
-      failedImages++;
+      failed.push(item);
       continue;
     }
     const uploaded = await uploadMealRecordImage(mealRecordId, prepared.data);
     if (uploaded.kind !== "saved") {
-      failedImages++;
+      failed.push(item);
     }
   }
-  return failedImages;
+  return failed;
 }
 
 export function QuickCaptureCard({
@@ -108,6 +111,8 @@ export function QuickCaptureCard({
   const revalidate = useRevalidateRecords().all;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewUrlsRef = useRef<Set<string>>(new Set());
+  const exifGenRef = useRef(0);
+  const exifAbortRef = useRef<AbortController | null>(null);
 
   const [photos, setPhotos] = useState<SelectedPhoto[]>([]);
   const [exifLocation, setExifLocation] = useState<{
@@ -122,10 +127,13 @@ export function QuickCaptureCard({
   const [note, setNote] = useState("");
   const [readingExif, setReadingExif] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Kept when some photos fail upload so retrying appends to the same record instead of duplicating it.
+  const [pendingRecordId, setPendingRecordId] = useState<string | null>(null);
 
   useEffect(() => {
     const urls = previewUrlsRef.current;
     return () => {
+      exifAbortRef.current?.abort();
       for (const url of urls) {
         URL.revokeObjectURL(url);
       }
@@ -168,17 +176,25 @@ export function QuickCaptureCard({
     });
     setPhotos((prev) => [...prev, ...added]);
 
-    // Extract EXIF date and GPS from the newly added photos to auto-suggest shop/date.
+    exifAbortRef.current?.abort();
+    const controller = new AbortController();
+    exifAbortRef.current = controller;
+    const gen = ++exifGenRef.current;
+
     setReadingExif(true);
-    const first = await readFirstPhotoExif(incoming);
+    const first = await readFirstPhotoExif(incoming, controller.signal);
+    if (gen !== exifGenRef.current) {
+      return;
+    }
     if (first) {
       setEatenOn(japanDate(first.capturedAt));
       if (first.location) {
         setExifLocation(first.location);
-        if (shops && !selectedShopId) {
+        if (shops) {
           const matched = matchShop(first.location, shops);
           if (matched.kind === "auto") {
-            setSelectedShopId(matched.candidates[0].shop.id);
+            const matchedId = matched.candidates[0].shop.id;
+            setSelectedShopId((cur) => cur ?? matchedId);
           }
         }
       }
@@ -190,17 +206,18 @@ export function QuickCaptureCard({
   };
 
   const removePhoto = (id: string) => {
-    setPhotos((prev) => {
-      const target = prev.find((p) => p.id === id);
-      if (target) {
-        URL.revokeObjectURL(target.previewUrl);
-        previewUrlsRef.current.delete(target.previewUrl);
-      }
-      return prev.filter((p) => p.id !== id);
-    });
+    const target = photos.find((p) => p.id === id);
+    if (target) {
+      URL.revokeObjectURL(target.previewUrl);
+      previewUrlsRef.current.delete(target.previewUrl);
+    }
+    setPhotos((prev) => prev.filter((p) => p.id !== id));
   };
 
   const resetForm = () => {
+    exifGenRef.current++;
+    exifAbortRef.current?.abort();
+    setReadingExif(false);
     for (const p of photos) {
       URL.revokeObjectURL(p.previewUrl);
       previewUrlsRef.current.delete(p.previewUrl);
@@ -213,9 +230,13 @@ export function QuickCaptureCard({
     setRate(null);
     setMenuName("");
     setNote("");
+    setPendingRecordId(null);
   };
 
   const handleSubmit = async (status: MealRecordStatus) => {
+    if (saving) {
+      return;
+    }
     if (status === "published" && !selectedShopId) {
       toastError({
         title: "店舗を選んでください",
@@ -237,6 +258,7 @@ export function QuickCaptureCard({
     setSaving(true);
     const cleanMenu = menuName.trim();
     const cleanNote = note.trim();
+    // Quick Capture memo always saves to privateNote so counter notes are never published accidentally.
     const input: MealRecordInput = {
       shopIds: selectedShopId ? [selectedShopId] : [],
       eatenOn: eatenOn || undefined,
@@ -247,35 +269,51 @@ export function QuickCaptureCard({
           ? [selectedShopId]
           : undefined,
       status,
-      publicNote: status === "published" && cleanNote ? cleanNote : undefined,
-      privateNote: status === "draft" && cleanNote ? cleanNote : undefined,
+      privateNote: cleanNote || undefined,
     };
-    const res = await postMealRecord(input);
+
+    const res = pendingRecordId
+      ? await putMealRecord(pendingRecordId, input)
+      : await postMealRecord(input);
     if (!res.ok) {
       setSaving(false);
       toastApiError(res.error, { fallbackTitle: "記録を保存できませんでした" });
       return;
     }
 
-    const failedImages = await uploadQuickPhotos(res.data.id, photos);
+    const failedPhotos = await uploadQuickPhotos(res.data.id, photos);
     await revalidate();
-    resetForm();
-    setSaving(false);
-    if (failedImages > 0) {
+
+    if (failedPhotos.length > 0) {
+      // Keep only the failed photos and record id so retrying finishes without duplicating the record.
+      const failedIds = new Set(failedPhotos.map((p) => p.id));
+      for (const p of photos) {
+        if (!failedIds.has(p.id)) {
+          URL.revokeObjectURL(p.previewUrl);
+          previewUrlsRef.current.delete(p.previewUrl);
+        }
+      }
+      setPhotos(failedPhotos);
+      setPendingRecordId(res.data.id);
+      setSaving(false);
       toastError({
         title:
           status === "draft"
             ? "下書きを保存しましたが、一部の画像をアップロードできませんでした"
             : "記録を保存しましたが、一部の画像をアップロードできませんでした",
+        description: "そのままもう一度保存を押すと残りの画像を再送信します",
       });
-    } else {
-      toaster.success({
-        description:
-          status === "draft"
-            ? "下書きを保存しました(あとで｢整理する｣から仕上げられます)"
-            : "食べた記録を公開保存しました",
-      });
+      return;
     }
+
+    resetForm();
+    setSaving(false);
+    toaster.success({
+      description:
+        status === "draft"
+          ? "下書きを保存しました(あとで｢整理する｣から仕上げられます)"
+          : "食べた記録を公開保存しました",
+    });
   };
 
   return (
@@ -339,7 +377,7 @@ export function QuickCaptureCard({
 
       {photos.length > 0 && (
         <Box display="flex" gap="8px" overflowX="auto" pb="2px">
-          {photos.map((p) => (
+          {photos.map((p, index) => (
             <Box
               key={p.id}
               position="relative"
@@ -363,18 +401,18 @@ export function QuickCaptureCard({
                 position="absolute"
                 top="2px"
                 right="2px"
-                w="20px"
-                h="20px"
-                minW="20px"
-                minH="20px"
+                w="24px"
+                h="24px"
+                minW="24px"
+                minH="24px"
                 p="0"
                 rounded="full"
-                bg="rgba(26,22,20,0.72)"
+                bg="rgba(26,22,20,0.75)"
                 color="white"
-                aria-label="写真を外す"
+                aria-label={`写真${index + 1}を外す`}
                 onClick={() => removePhoto(p.id)}
               >
-                <LuX size={11} aria-hidden="true" />
+                <LuX size={12} aria-hidden="true" />
               </Button>
             </Box>
           ))}
@@ -485,6 +523,7 @@ export function QuickCaptureCard({
               size="sm"
               bg="nm.bg"
               borderColor="nm.line"
+              aria-label="店舗を名前で検索"
               placeholder="店名で検索して選択..."
               value={shopSearch}
               onChange={(e) => setShopSearch(e.target.value)}
@@ -540,7 +579,7 @@ export function QuickCaptureCard({
       {/* Score quick chips */}
       <Box display="flex" alignItems="center" gap="6px" flexWrap="wrap">
         <Box as="span" fontSize="11px" color="nm.inkMuted" mr="2px">
-          好み度
+          お気に入り度
         </Box>
         {QUICK_SCORES.map((score) => {
           const active = rate === score;
@@ -570,7 +609,7 @@ export function QuickCaptureCard({
         })}
       </Box>
 
-      {/* Quick 1-line menu + memo */}
+      {/* Quick 1-line menu + private memo */}
       <Box
         display="grid"
         gridTemplateColumns={{ base: "1fr", md: "1fr 1fr" }}
@@ -580,6 +619,7 @@ export function QuickCaptureCard({
           size="sm"
           bg="nm.bg"
           borderColor="nm.line"
+          aria-label="メニュー名"
           placeholder="メニュー名(任意･例: 特製醤油)"
           value={menuName}
           onChange={(e) => setMenuName(e.target.value)}
@@ -589,7 +629,8 @@ export function QuickCaptureCard({
           rows={1}
           bg="nm.bg"
           borderColor="nm.line"
-          placeholder="ひとことメモ(任意)"
+          aria-label="自分用メモ(非公開)"
+          placeholder="自分用メモ(非公開･任意)"
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
@@ -609,7 +650,7 @@ export function QuickCaptureCard({
           borderColor="nm.lineStrong"
           fontSize="12px"
           fontWeight={600}
-          disabled={saving}
+          disabled={saving || readingExif}
           onClick={() => handleSubmit("draft")}
         >
           <LuSave size={13} aria-hidden="true" />
@@ -627,7 +668,7 @@ export function QuickCaptureCard({
           fontSize="12px"
           fontWeight={600}
           _hover={{ bg: "nm.inkSoft" }}
-          disabled={saving || !selectedShopId}
+          disabled={saving || readingExif || !selectedShopId}
           onClick={() => handleSubmit("published")}
         >
           <LuSend size={13} aria-hidden="true" />

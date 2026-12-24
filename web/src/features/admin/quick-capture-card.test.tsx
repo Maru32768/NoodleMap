@@ -41,7 +41,7 @@ describe("QuickCaptureCard", () => {
       screen.getByRole("button", { name: "今すぐ公開保存" }),
     ).toBeDisabled();
 
-    fireEvent.change(screen.getByPlaceholderText("ひとことメモ(任意)"), {
+    fireEvent.change(screen.getByPlaceholderText("自分用メモ(非公開･任意)"), {
       target: { value: "スープ熱々" },
     });
     fireEvent.click(screen.getByRole("button", { name: "下書き保存" }));

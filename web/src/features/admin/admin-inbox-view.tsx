@@ -70,12 +70,18 @@ const SHOP_LIST_LIMIT = 25;
 
 export function AdminInboxView({
   inbox,
+  draftsLoaded = true,
+  draftsError,
+  onRetryDrafts,
   onEditDraft,
   onEditShop,
   onOpenPhotoImport,
   onOpenShopEnrichment,
 }: {
   inbox: AdminInboxBuckets;
+  draftsLoaded?: boolean;
+  draftsError?: unknown;
+  onRetryDrafts?: () => void;
   onEditDraft: (draft: MealRecord) => void;
   onEditShop: (shopId: string, tab?: "mealRecord") => void;
   onOpenPhotoImport: () => void;
@@ -184,14 +190,19 @@ export function AdminInboxView({
         </Box>
 
         {/* Filter pills */}
-        <Box display="flex" flexWrap="wrap" gap="6px" role="tablist">
+        <Box
+          display="flex"
+          flexWrap="wrap"
+          gap="6px"
+          role="group"
+          aria-label="受信箱の絞り込み"
+        >
           {tabs.map((t) => {
             const active = tab === t.id;
             return (
               <Button
                 key={t.id}
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 variant="plain"
                 minW="auto"
                 minH="auto"
@@ -237,9 +248,35 @@ export function AdminInboxView({
               color="nm.ink"
               mb="8px"
             >
-              下書きの食べた記録({inbox.drafts.length}件)
+              下書きの食べた記録({draftsLoaded ? `${inbox.drafts.length}件` : "–"})
             </Box>
-            {inbox.drafts.length === 0 ? (
+            {draftsError ? (
+              <Box
+                role="alert"
+                display="flex"
+                alignItems="center"
+                justifyContent="space-between"
+                gap="8px"
+                fontSize="12px"
+                color="nm.shuDeep"
+              >
+                <span>下書きを読み込めませんでした。</span>
+                {onRetryDrafts && (
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    borderColor="nm.lineStrong"
+                    onClick={onRetryDrafts}
+                  >
+                    再試行
+                  </Button>
+                )}
+              </Box>
+            ) : !draftsLoaded ? (
+              <Box fontSize="12px" color="nm.inkMuted">
+                下書きを読み込み中...
+              </Box>
+            ) : inbox.drafts.length === 0 ? (
               <Box fontSize="12px" color="nm.inkMuted">
                 未公開の下書きはありません。
               </Box>

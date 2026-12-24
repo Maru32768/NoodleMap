@@ -307,7 +307,12 @@ export function MealRecordForm({
       return [];
     }
     const selected = new Set(
-      d.rateShopIds ?? defaultRateShopIds(d, mealRecord, shops),
+      d.rateShopIds ??
+        defaultRateShopIds(
+          d,
+          mealRecord?.status === "draft" ? undefined : mealRecord,
+          shops,
+        ),
     );
     return d.shopIds.filter((id) => selected.has(id));
   };
@@ -388,6 +393,9 @@ export function MealRecordForm({
   };
 
   const handleSave = async (targetStatus: MealRecordStatus = "published") => {
+    if (saving) {
+      return;
+    }
     const inputs = { eatenOn: eatenOnRef, rate: rateRef };
     const unparsable = new Set(
       PARSED_FIELDS.filter((k) => inputs[k].current?.validity.badInput),
@@ -419,18 +427,28 @@ export function MealRecordForm({
 
   const save = async (targetStatus: MealRecordStatus) => {
     const baseInput = toInput(draft);
-    const input: MealRecordInput =
-      targetStatus === "draft"
+    const publishingDraftWithImages =
+      mealRecord?.status === "draft" &&
+      targetStatus === "published" &&
+      imageDraft.changed;
+
+    // Commit image edits (especially deletions) while the record is still a draft so
+    // a failed image delete never exposes removed photos publicly.
+    const initialStatus: MealRecordStatus = publishingDraftWithImages
+      ? "draft"
+      : targetStatus;
+    const initialInput: MealRecordInput =
+      initialStatus === "draft"
         ? { ...baseInput, status: "draft" }
         : mealRecord?.status === "draft"
           ? { ...baseInput, status: "published" }
           : baseInput;
     const result = await onSave(
-      targetStatus === "draft" ||
-        input.rate === undefined ||
+      initialStatus === "draft" ||
+        initialInput.rate === undefined ||
         rateShopIds.length === 0
-        ? input
-        : { ...input, rateShopIds },
+        ? initialInput
+        : { ...initialInput, rateShopIds },
       savedId,
     );
     if (!result) {
@@ -440,25 +458,36 @@ export function MealRecordForm({
       showSaveError(result.error);
       return;
     }
-    if (await imageDraft.commit(result.data)) {
-      onSaved?.();
+    if (!(await imageDraft.commit(result.data))) {
+      // The fields are saved: only the images are left, and a retry sends the
+      // same 店舗のお気に入り度 ticks even though the shops' rates have moved.
+      const savedDraft =
+        initialInput.rate === undefined ? draft : { ...draft, rateShopIds };
+      setSavedId(result.data.id);
+      setInitialDraft(savedDraft);
+      if (initialInput.rate !== undefined) {
+        setDraft((current) =>
+          current.rateShopIds === draft.rateShopIds
+            ? { ...current, rateShopIds }
+            : current,
+        );
+      }
+      toastError({ title: MEAL_RECORD_IMAGES_PARTLY_SAVED_TITLE });
+      reveal();
       return;
     }
-    // The fields are saved: only the images are left, and a retry sends the
-    // same 店舗のお気に入り度 ticks even though the shops' rates have moved.
-    const savedDraft =
-      input.rate === undefined ? draft : { ...draft, rateShopIds };
-    setSavedId(result.data.id);
-    setInitialDraft(savedDraft);
-    if (input.rate !== undefined) {
-      setDraft((current) =>
-        current.rateShopIds === draft.rateShopIds
-          ? { ...current, rateShopIds }
-          : current,
-      );
+    if (publishingDraftWithImages) {
+      const publishInput: MealRecordInput =
+        baseInput.rate === undefined || rateShopIds.length === 0
+          ? { ...baseInput, status: "published" }
+          : { ...baseInput, status: "published", rateShopIds };
+      const published = await onSave(publishInput, result.data.id);
+      if (published && !published.ok) {
+        showSaveError(published.error);
+        return;
+      }
     }
-    toastError({ title: MEAL_RECORD_IMAGES_PARTLY_SAVED_TITLE });
-    reveal();
+    onSaved?.();
   };
 
   const showSaveError = (
@@ -768,7 +797,7 @@ export function MealRecordForm({
         </Button>
         {!importDraft && (!mealRecord || mealRecord.status === "draft") && (
           <LoadableButton
-            disabled={(!mealRecord && !shops) || imageDraft.preparing}
+            disabled={saving || (!mealRecord && !shops) || imageDraft.preparing}
             variant="plain"
             px="14px"
             py="8px"
@@ -789,7 +818,9 @@ export function MealRecordForm({
         )}
         <LoadableButton
           disabled={
-            (!mealRecord && !importDraft && !shops) || imageDraft.preparing
+            saving ||
+            (!mealRecord && !importDraft && !shops) ||
+            imageDraft.preparing
           }
           variant="plain"
           px="18px"

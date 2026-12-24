@@ -1971,6 +1971,7 @@ components:
         - rate
         - rateShopIds
         - venueName
+        - status
         - publicNote
         - privateNote
       description: '`menuItems` covers the list and each item; the message names the item (`menuItems[0].name`).'
@@ -2126,7 +2127,7 @@ components:
         status:
           allOf:
             - $ref: '#/components/schemas/MealRecordStatus'
-          description: Publication status. Omit for published. Drafts may omit both shopIds and venueName and do not update shops' own rate.
+          description: Publication status. Omit for published. Drafts may pass an empty shopIds array without venueName and do not update shops' own rate.
         publicNote:
           type: string
           maxLength: 2000

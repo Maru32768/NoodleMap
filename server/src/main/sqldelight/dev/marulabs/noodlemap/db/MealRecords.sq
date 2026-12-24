@@ -70,5 +70,8 @@ SELECT EXISTS (SELECT 1 FROM meal_records WHERE id = ?);
 mealRecordIsPublished:
 SELECT EXISTS (SELECT 1 FROM meal_records WHERE id = ? AND status = 'published');
 
+venueHasDraftMealRecords:
+SELECT EXISTS (SELECT 1 FROM meal_records WHERE venue_id = ? AND status = 'draft');
+
 shopHasMealRecords:
 SELECT EXISTS (SELECT 1 FROM meal_record_shops WHERE shop_id = ?);

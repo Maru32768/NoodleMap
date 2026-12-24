@@ -175,9 +175,14 @@ class MealRecordHandler(
 
     override suspend fun listVenueMealRecords(venueId: String, call: TypedApplicationCall<VenueMealRecordsResponse>) {
         val id = uuidOrNull(venueId) ?: throw DomainException.NotFound()
+        val isAdmin = sessions.authenticate(call)?.isAdmin == true
         val venue = db.venuesQueries.findVenue(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
         val rows = db.mealRecordsQueries.findMealRecordsByVenueId(id).executeAsList().sortedWith(MEAL_RECORD_ORDER)
-        call.respondTyped(VenueMealRecordsResponse(Venue(venue.id.toString(), venue.name), toApi(rows, sessions.authenticate(call)?.isAdmin == true)))
+        // Do not reveal venue names that exist only on unpublished drafts to non-admins.
+        if (rows.isEmpty() && !isAdmin && db.mealRecordsQueries.venueHasDraftMealRecords(id).executeAsOne()) {
+            throw DomainException.NotFound()
+        }
+        call.respondTyped(VenueMealRecordsResponse(Venue(venue.id.toString(), venue.name), toApi(rows, isAdmin)))
     }
 
     override suspend fun addMealRecord(mealRecordInput: MealRecordInput, call: TypedApplicationCall<MealRecord>) {

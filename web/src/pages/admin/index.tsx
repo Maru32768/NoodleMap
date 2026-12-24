@@ -177,7 +177,11 @@ export default function AdminPage() {
   useDocumentTitle(undefined, `${SITE_TITLE} Admin`);
   const isPc = useIsPc();
   const { shops, mutate: mutateShops } = useShops();
-  const { data: drafts } = useDraftMealRecords();
+  const {
+    data: drafts,
+    error: draftsError,
+    mutate: mutateDrafts,
+  } = useDraftMealRecords();
 
   const [desktopSection, setDesktopSection] = useState<
     Exclude<AdminSection, "settings">
@@ -619,6 +623,7 @@ export default function AdminPage() {
       >
         {/* Desktop workspace switcher (keeps topbar compact for existing layout contracts) */}
         <Box
+          as="nav"
           display={{ base: "none", md: "flex" }}
           alignItems="center"
           gap="4px"
@@ -626,7 +631,6 @@ export default function AdminPage() {
           bg="nm.bgSoft"
           borderBottom="1px solid"
           borderBottomColor="nm.line"
-          role="tablist"
           aria-label="管理ワークスペース"
         >
           {(
@@ -650,8 +654,7 @@ export default function AdminPage() {
             return (
               <Button
                 key={id}
-                role="tab"
-                aria-selected={active}
+                aria-current={active ? "page" : undefined}
                 variant="plain"
                 minW="auto"
                 minH="auto"
@@ -692,6 +695,8 @@ export default function AdminPage() {
           <AdminTodayView
             shops={shops}
             drafts={drafts}
+            draftsError={draftsError}
+            onRetryDrafts={() => void mutateDrafts()}
             inboxCount={inbox.totalCount}
             userLocation={userLocation}
             onEditDraft={setEditingDraft}
@@ -709,6 +714,9 @@ export default function AdminPage() {
         ) : activeSection === "inbox" ? (
           <AdminInboxView
             inbox={inbox}
+            draftsLoaded={drafts !== undefined}
+            draftsError={draftsError}
+            onRetryDrafts={() => void mutateDrafts()}
             onEditDraft={setEditingDraft}
             onEditShop={handleEdit}
             onOpenPhotoImport={() => setShowPhotoImport(true)}
@@ -733,61 +741,57 @@ export default function AdminPage() {
             minH="0"
             overflow="hidden"
           >
-            {/* Mobile ledger sub-switch: リスト / 地図 */}
-            {!isPc && (
-              <Box
-                display="flex"
-                gap="6px"
-                px="12px"
-                py="6px"
-                bg="nm.bgSoft"
-                borderBottom="1px solid"
-                borderBottomColor="nm.line"
+            {/* Narrow-viewport ledger sub-switch: リスト / 地図 (matches lg split breakpoint) */}
+            <Box
+              display={{ base: "flex", lg: "none" }}
+              gap="6px"
+              px="12px"
+              py="6px"
+              bg="nm.bgSoft"
+              borderBottom="1px solid"
+              borderBottomColor="nm.line"
+            >
+              <Button
+                variant="plain"
+                flex="1"
+                h="30px"
+                minH="30px"
+                rounded="nmSm"
+                fontSize="12px"
+                fontWeight={mobileLedgerView === "list" ? 700 : 500}
+                bg={mobileLedgerView === "list" ? "nm.paper" : "transparent"}
+                color={mobileLedgerView === "list" ? "nm.ink" : "nm.inkMuted"}
+                border="1px solid"
+                borderColor={
+                  mobileLedgerView === "list" ? "nm.line" : "transparent"
+                }
+                aria-label="リストを表示"
+                onClick={() => setMobileLedgerView("list")}
               >
-                <Button
-                  variant="plain"
-                  flex="1"
-                  h="30px"
-                  minH="30px"
-                  rounded="nmSm"
-                  fontSize="12px"
-                  fontWeight={mobileLedgerView === "list" ? 700 : 500}
-                  bg={mobileLedgerView === "list" ? "nm.paper" : "transparent"}
-                  color={
-                    mobileLedgerView === "list" ? "nm.ink" : "nm.inkMuted"
-                  }
-                  border="1px solid"
-                  borderColor={
-                    mobileLedgerView === "list" ? "nm.line" : "transparent"
-                  }
-                  aria-label="リストを表示"
-                  onClick={() => setMobileLedgerView("list")}
-                >
-                  <LuList size={13} aria-hidden="true" />
-                  リスト
-                </Button>
-                <Button
-                  variant="plain"
-                  flex="1"
-                  h="30px"
-                  minH="30px"
-                  rounded="nmSm"
-                  fontSize="12px"
-                  fontWeight={mobileLedgerView === "map" ? 700 : 500}
-                  bg={mobileLedgerView === "map" ? "nm.paper" : "transparent"}
-                  color={mobileLedgerView === "map" ? "nm.ink" : "nm.inkMuted"}
-                  border="1px solid"
-                  borderColor={
-                    mobileLedgerView === "map" ? "nm.line" : "transparent"
-                  }
-                  aria-label="地図を表示"
-                  onClick={() => setMobileLedgerView("map")}
-                >
-                  <LuMap size={13} aria-hidden="true" />
-                  地図
-                </Button>
-              </Box>
-            )}
+                <LuList size={13} aria-hidden="true" />
+                リスト
+              </Button>
+              <Button
+                variant="plain"
+                flex="1"
+                h="30px"
+                minH="30px"
+                rounded="nmSm"
+                fontSize="12px"
+                fontWeight={mobileLedgerView === "map" ? 700 : 500}
+                bg={mobileLedgerView === "map" ? "nm.paper" : "transparent"}
+                color={mobileLedgerView === "map" ? "nm.ink" : "nm.inkMuted"}
+                border="1px solid"
+                borderColor={
+                  mobileLedgerView === "map" ? "nm.line" : "transparent"
+                }
+                aria-label="地図を表示"
+                onClick={() => setMobileLedgerView("map")}
+              >
+                <LuMap size={13} aria-hidden="true" />
+                地図
+              </Button>
+            </Box>
             {shops ? (
               <AdminMap
                 shops={shops}
@@ -886,12 +890,7 @@ export default function AdminPage() {
       >
         {(
           [
-            {
-              id: "today",
-              label: "今日",
-              icon: LuCamera,
-              badge: drafts?.length ?? 0,
-            },
+            { id: "today", label: "今日", icon: LuCamera, badge: 0 },
             {
               id: "inbox",
               label: "整理する",
@@ -925,7 +924,7 @@ export default function AdminPage() {
             >
               <Icon size={19} aria-hidden="true" />
               {label}
-              {id === "inbox" && badge > 0 && (
+              {badge > 0 && (
                 <Box
                   as="span"
                   position="absolute"

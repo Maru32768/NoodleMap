@@ -41,8 +41,8 @@ public data class MealRecordInput(
   @SerialName("venueName")
   public val venueName: String? = null,
   /**
-   * Publication status. Omit for published. Drafts may omit both shopIds and venueName and do not
-   * update shops' own rate.
+   * Publication status. Omit for published. Drafts may pass an empty shopIds array without
+   * venueName and do not update shops' own rate.
    */
   @SerialName("status")
   public val status: String? = null,

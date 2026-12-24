@@ -22,6 +22,8 @@ public enum class MealRecordField(
   RATE_SHOP_IDS("rateShopIds"),
   @SerialName("venueName")
   VENUE_NAME("venueName"),
+  @SerialName("status")
+  STATUS("status"),
   @SerialName("publicNote")
   PUBLIC_NOTE("publicNote"),
   @SerialName("privateNote")

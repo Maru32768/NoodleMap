@@ -113,6 +113,7 @@ union MealRecordField {
   "rate",
   "rateShopIds",
   "venueName",
+  "status",
   "publicNote",
   "privateNote",
 }
@@ -641,7 +642,7 @@ model MealRecordInput {
   @maxLength(100)
   venueName?: string;
 
-  @doc("Publication status. Omit for published. Drafts may omit both shopIds and venueName and do not update shops' own rate.")
+  @doc("Publication status. Omit for published. Drafts may pass an empty shopIds array without venueName and do not update shops' own rate.")
   status?: MealRecordStatus;
 
   @maxLength(2000)

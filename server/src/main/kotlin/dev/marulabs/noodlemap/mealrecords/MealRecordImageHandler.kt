@@ -211,9 +211,20 @@ class MealRecordImageHandler(
 
     /** Images of the local-disk store; 404 for anything else, and always when images live in R2. */
     suspend fun serveLocal(call: ApplicationCall) {
-        val key = call.parameters.getAll("key")?.joinToString("/") ?: throw DomainException.NotFound()
+        val parts = call.parameters.getAll("key") ?: throw DomainException.NotFound()
+        val key = parts.joinToString("/")
         val file = (store as? LocalMealRecordImageStore)?.file(key) ?: throw DomainException.NotFound()
-        call.response.header(HttpHeaders.CacheControl, MEAL_RECORD_IMAGE_CACHE_CONTROL)
+        // Keys live under `meal-records/<mealRecordId>/<file>`; block anonymous reads of draft images.
+        val recordId = parts.takeIf { it.size >= 2 && it[0] == "meal-records" }?.get(1)?.let(::uuidOrNull)
+        val isDraft = recordId != null &&
+            db.mealRecordsQueries.mealRecordExists(recordId).executeAsOne() &&
+            !db.mealRecordsQueries.mealRecordIsPublished(recordId).executeAsOne()
+        if (isDraft) {
+            if (sessions.authenticate(call)?.isAdmin != true) throw DomainException.NotFound()
+            call.response.header(HttpHeaders.CacheControl, "private, no-store")
+        } else {
+            call.response.header(HttpHeaders.CacheControl, MEAL_RECORD_IMAGE_CACHE_CONTROL)
+        }
         call.respond(LocalPathContent(file, ContentType.Image.JPEG))
     }
 

@@ -108,6 +108,11 @@ async function renderModal({
       recordFetches.push(traffic.length);
       return HttpResponse.json({ mealRecords: mealRecords ?? [record] });
     }),
+    http.get(`/api/v1/meal-records/${RECORD_ID}`, () =>
+      HttpResponse.json(
+        (mealRecords ?? [record]).find((r) => r.id === RECORD_ID) ?? record,
+      ),
+    ),
     http.post("/api/v1/auth/meal-records", async ({ request }) => {
       const input = (await request.json()) as MealRecordInput;
       traffic.push("post record");
@@ -566,17 +571,13 @@ describe("MealRecordImageEditor saving", () => {
     // The re-read right after the lost response comes before the server has it.
     let storing = true;
     server.use(
-      http.get(`/api/v1/shops/${shop.id}/meal-records`, () =>
+      http.get(`/api/v1/meal-records/${RECORD_ID}`, () =>
         storing
           ? HttpResponse.json({
-              mealRecords: [
-                {
-                  id: RECORD_ID,
-                  shops: [shop],
-                  menuItems: [],
-                  images: [image(1)],
-                },
-              ],
+              id: RECORD_ID,
+              shops: [shop],
+              menuItems: [],
+              images: [image(1)],
             })
           : undefined,
       ),
@@ -606,17 +607,13 @@ describe("MealRecordImageEditor saving", () => {
     await openEditForm();
     let reachable = true;
     server.use(
-      http.get(`/api/v1/shops/${shop.id}/meal-records`, () =>
+      http.get(`/api/v1/meal-records/${RECORD_ID}`, () =>
         reachable
           ? HttpResponse.json({
-              mealRecords: [
-                {
-                  id: RECORD_ID,
-                  shops: [shop],
-                  menuItems: [],
-                  images: [image(1)],
-                },
-              ],
+              id: RECORD_ID,
+              shops: [shop],
+              menuItems: [],
+              images: [image(1)],
             })
           : HttpResponse.error(),
       ),

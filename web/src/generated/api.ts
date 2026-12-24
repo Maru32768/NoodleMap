@@ -722,7 +722,7 @@ export interface components {
          * @description `menuItems` covers the list and each item; the message names the item (`menuItems[0].name`).
          * @enum {string}
          */
-        MealRecordField: "shopIds" | "eatenOn" | "menuItems" | "rate" | "rateShopIds" | "venueName" | "publicNote" | "privateNote";
+        MealRecordField: "shopIds" | "eatenOn" | "menuItems" | "rate" | "rateShopIds" | "venueName" | "status" | "publicNote" | "privateNote";
         MealRecordFieldError: {
             field: components["schemas"]["MealRecordField"];
             type: components["schemas"]["FieldErrorType"];
@@ -797,7 +797,7 @@ export interface components {
             /** @description Shops among shopIds whose own お気に入り度 is set to this rate on save. Ignored when rate is omitted. */
             rateShopIds?: components["schemas"]["uuid"][];
             venueName?: string;
-            /** @description Publication status. Omit for published. Drafts may omit both shopIds and venueName and do not update shops' own rate. */
+            /** @description Publication status. Omit for published. Drafts may pass an empty shopIds array without venueName and do not update shops' own rate. */
             status?: components["schemas"]["MealRecordStatus"];
             publicNote?: string;
             privateNote?: string;
