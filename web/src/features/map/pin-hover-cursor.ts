@@ -1,10 +1,11 @@
 import type { Map as MapLibreMap, MapMouseEvent, Point } from "maplibre-gl";
+import type { HoveredPin } from "./hover-pin-overlay.ts";
 import { SHOP_PINS_LAYER_ID } from "./shop-layers.ts";
 
 export function createPinHoverCursor(
   map: MapLibreMap,
   isBusy: () => boolean,
-  onHoverChange?: (hoveredId: string | null) => void,
+  onHoverChange?: (hovered: HoveredPin | null) => void,
 ) {
   const canvas = map.getCanvas();
   let isHoveringPin = false;
@@ -13,14 +14,15 @@ export function createPinHoverCursor(
   let pendingHoverPoint: Point | null = null;
   let hoverCursorRafId: number | null = null;
 
-  const setPinHoverState = (hovering: boolean, shopId: string | null) => {
+  const setPinHoverState = (hovering: boolean, hovered: HoveredPin | null) => {
     if (isHoveringPin !== hovering) {
       isHoveringPin = hovering;
       canvas.style.cursor = hovering ? "pointer" : "";
     }
-    if (hoveredShopId !== shopId) {
-      hoveredShopId = shopId;
-      onHoverChange?.(shopId);
+    const nextId = hovered?.id ?? null;
+    if (hoveredShopId !== nextId) {
+      hoveredShopId = nextId;
+      onHoverChange?.(hovered);
     }
   };
 
@@ -55,9 +57,19 @@ export function createPinHoverCursor(
       const features = map.queryRenderedFeatures(queryPoint, {
         layers: [SHOP_PINS_LAYER_ID],
       });
-      const rawId = features[0]?.properties?.id;
-      const nextHoveredId = typeof rawId === "string" ? rawId : null;
-      setPinHoverState(features.length > 0, nextHoveredId);
+      const top = features[0];
+      const rawId = top?.properties?.id;
+      const rawIcon = top?.properties?.icon;
+      let nextHovered: HoveredPin | null = null;
+      if (
+        typeof rawId === "string" &&
+        typeof rawIcon === "string" &&
+        top?.geometry.type === "Point"
+      ) {
+        const [lng, lat] = top.geometry.coordinates;
+        nextHovered = { id: rawId, icon: rawIcon, lngLat: [lng, lat] };
+      }
+      setPinHoverState(features.length > 0, nextHovered);
     });
   };
 

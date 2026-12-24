@@ -18,6 +18,7 @@ import {
   DRAG_PAN_INERTIA_OPTIONS,
   TOUCH_PINCH_ZOOM_THRESHOLD,
 } from "./drag-inertia.ts";
+import { createHoverPinOverlay } from "./hover-pin-overlay.ts";
 import {
   createMapHandle,
   createPendingMapHandle,
@@ -205,13 +206,16 @@ export const Map = memo(
       });
       photoMarkersRef.current = photoMarkers;
 
+      const hoverOverlay = createHoverPinOverlay(map);
+
       const interaction = createMapInteractionController({
         map,
         isMapDisposed,
         isSourceReady: layers.isReady,
-        onHoverChange: layers.setHovered,
+        onHoverChange: hoverOverlay.setHovered,
         cooperativeWheelZoom: cooperativeWheelZoomRef.current,
         onMoveEnd: (source) => {
+          photoMarkers.sync();
           if (handleRef.current) {
             onMoveEndEvent(handleRef.current, source);
           }
@@ -266,6 +270,7 @@ export const Map = memo(
       pendingHandleRef.current?.flush(handleRef.current);
       return () => {
         disposed = true;
+        hoverOverlay.dispose();
         photoMarkers.dispose();
         photoMarkersRef.current = null;
         layers.dispose();

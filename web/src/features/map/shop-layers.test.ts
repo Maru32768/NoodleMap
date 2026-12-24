@@ -78,33 +78,39 @@ function createFakeMap() {
   };
 }
 
-it("projects shops in order with the matching icon and distance", () => {
-  const shops = [
-    makeShop({ lat: 35, lng: 139 }),
-    makeShop({
-      lat: 36,
-      lng: 139,
-      category: "udon",
-      eaten: false,
-      wishLevel: "high",
-      temporaryClosure: { startsOn: "2020-01-01" },
-    }),
-    makeShop({ lat: 37, lng: 139, closedAt: "2020-01-01" }),
-    makeShop({ lat: 38, lng: 139, eaten: false }),
-  ];
+it("projects shops sorted in draw order (closed to accent) with the matching icon and distance", () => {
+  const eatenAccent = makeShop({ lat: 35, lng: 139, rate: 85, favorite: true });
+  const wishAccent = makeShop({
+    lat: 36,
+    lng: 139,
+    category: "udon",
+    eaten: false,
+    wishLevel: "high",
+    temporaryClosure: { startsOn: "2020-01-01" },
+  });
+  const closed = makeShop({ lat: 37, lng: 139, closedAt: "2020-01-01" });
+  const wishNormal = makeShop({ lat: 38, lng: 139, eaten: false });
+  const shops = [eatenAccent, wishAccent, closed, wishNormal];
   const { features } = toShopsGeoJson(shops);
-  expect(features.map((f) => f.id)).toEqual(shops.map((s) => s.id));
+  expect(features.map((f) => f.id)).toEqual([
+    closed.id,
+    wishNormal.id,
+    wishAccent.id,
+    eatenAccent.id,
+  ]);
   expect(features.map((f) => f.properties.icon)).toEqual([
-    "shop-pin-eaten-ramen-accent",
-    "shop-pin-wish-udon-accent-paused",
     "shop-pin-closed-ramen-normal",
     "shop-pin-wish-ramen-normal",
+    "shop-pin-wish-udon-accent-paused",
+    "shop-pin-eaten-ramen-accent",
   ]);
-  expect(features[0]).toMatchObject({
+  expect(features[3]).toMatchObject({
     geometry: { coordinates: [139, 35] },
-    properties: { id: shops[0].id, name: shops[0].name, nearestKm: 111 },
+    properties: { id: eatenAccent.id, name: eatenAccent.name, nearestKm: 111 },
   });
-  expect(toShopsGeoJson([shops[0]]).features[0].properties.nearestKm).toBe(99);
+  expect(toShopsGeoJson([eatenAccent]).features[0].properties.nearestKm).toBe(
+    99,
+  );
   expect(toShopsGeoJson([]).features).toEqual([]);
 });
 
@@ -140,7 +146,6 @@ it("installs sources before layers in paint order, updates sources and selection
     "user-location",
     "shop-selected",
     "shop-pins",
-    "shop-hover",
     "shop-labels",
     "draft-shop-pin",
     "user-location-halo",
@@ -172,18 +177,6 @@ it("installs sources before layers in paint order, updates sources and selection
 
   controller.setSelected(null);
   expect(fake.setFilter).toHaveBeenCalledWith("shop-selected", [
-    "==",
-    ["get", "id"],
-    "",
-  ]);
-  controller.setHovered(shop.id);
-  expect(fake.setFilter).toHaveBeenCalledWith("shop-hover", [
-    "==",
-    ["get", "id"],
-    shop.id,
-  ]);
-  controller.setHovered(null);
-  expect(fake.setFilter).toHaveBeenCalledWith("shop-hover", [
     "==",
     ["get", "id"],
     "",

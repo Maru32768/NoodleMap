@@ -26,6 +26,18 @@ export function shopPhotoPinUrl(
   return shop.coverThumbUrl ?? shop.coverPhotoUrl;
 }
 
+function comparePhotoShopPriority(a: Shop, b: Shop): number {
+  const rateDiff = (b.rate ?? 0) - (a.rate ?? 0);
+  if (rateDiff !== 0) {
+    return rateDiff;
+  }
+  const countDiff = b.mealRecordCount - a.mealRecordCount;
+  if (countDiff !== 0) {
+    return countDiff;
+  }
+  return a.id.localeCompare(b.id);
+}
+
 /**
  * Picks shops that get a DOM photo marker: favorite (80+) shops and the
  * currently selected shop when open and photographed, culled to the padded
@@ -61,15 +73,7 @@ export function selectVisiblePhotoShops(
     if (aSel !== bSel) {
       return bSel - aSel;
     }
-    const rateDiff = (b.rate ?? 0) - (a.rate ?? 0);
-    if (rateDiff !== 0) {
-      return rateDiff;
-    }
-    const countDiff = b.mealRecordCount - a.mealRecordCount;
-    if (countDiff !== 0) {
-      return countDiff;
-    }
-    return a.id.localeCompare(b.id);
+    return comparePhotoShopPriority(a, b);
   });
 
   return eligible.slice(0, maxMarkers);
@@ -86,6 +90,12 @@ interface MarkerRecord {
   selected: boolean;
   lat: number;
   lng: number;
+  className: string;
+  ariaLabel: string;
+  title: string;
+  scoreText: string;
+  scoreDisplay: string;
+  zIndex: string;
 }
 
 export function formatPhotoPinScore(rate: number | undefined): string {
@@ -100,9 +110,34 @@ export function createPhotoMarkersController(
   onPinClick: (id: string, latlng: [number, number]) => void,
 ) {
   let disposed = false;
-  let latestShops: Shop[] = [];
+  let sortedFavoritePhotoShops: Shop[] = [];
+  const photoShopById = new globalThis.Map<string, Shop>();
   let latestSelectedId: string | null = null;
   const active = new globalThis.Map<string, MarkerRecord>();
+
+  const pickVisible = (bounds: MapBounds | null): Shop[] => {
+    const padded = bounds ? expandBounds(bounds, VIEWPORT_PADDING_RATIO) : null;
+    const visible: Shop[] = [];
+    if (latestSelectedId) {
+      const selected = photoShopById.get(latestSelectedId);
+      if (selected) {
+        visible.push(selected);
+      }
+    }
+    for (const shop of sortedFavoritePhotoShops) {
+      if (visible.length >= DEFAULT_MAX_PHOTO_MARKERS) {
+        break;
+      }
+      if (shop.id === latestSelectedId) {
+        continue;
+      }
+      if (padded && !isInBounds(shop, padded)) {
+        continue;
+      }
+      visible.push(shop);
+    }
+    return visible;
+  };
 
   const applyMarkerState = (
     rec: MarkerRecord,
@@ -117,7 +152,7 @@ export function createPhotoMarkersController(
     }
 
     const isUdon = shop.category === "udon";
-    rec.button.className = [
+    const nextClassName = [
       "nm-photo-pin",
       isUdon ? "nm-photo-pin--udon" : "nm-photo-pin--ramen",
       selected ? "nm-photo-pin--selected" : "",
@@ -125,15 +160,31 @@ export function createPhotoMarkersController(
     ]
       .filter(Boolean)
       .join(" ");
-    rec.button.setAttribute(
-      "aria-label",
-      `${shop.name}(${isUdon ? "うどん" : "ラーメン"})`,
-    );
-    rec.button.title = shop.name;
+    if (rec.className !== nextClassName) {
+      rec.className = nextClassName;
+      rec.button.className = nextClassName;
+    }
+
+    const nextAriaLabel = `${shop.name}(${isUdon ? "うどん" : "ラーメン"})`;
+    if (rec.ariaLabel !== nextAriaLabel) {
+      rec.ariaLabel = nextAriaLabel;
+      rec.button.setAttribute("aria-label", nextAriaLabel);
+    }
+    if (rec.title !== shop.name) {
+      rec.title = shop.name;
+      rec.button.title = shop.name;
+    }
 
     const scoreText = formatPhotoPinScore(shop.rate);
-    rec.scoreEl.textContent = scoreText;
-    rec.scoreEl.style.display = scoreText ? "inline-flex" : "none";
+    if (rec.scoreText !== scoreText) {
+      rec.scoreText = scoreText;
+      rec.scoreEl.textContent = scoreText;
+    }
+    const scoreDisplay = scoreText ? "inline-flex" : "none";
+    if (rec.scoreDisplay !== scoreDisplay) {
+      rec.scoreDisplay = scoreDisplay;
+      rec.scoreEl.style.display = scoreDisplay;
+    }
 
     if (rec.lat !== shop.lat || rec.lng !== shop.lng) {
       rec.lat = shop.lat;
@@ -141,7 +192,11 @@ export function createPhotoMarkersController(
       rec.marker.setLngLat([shop.lng, shop.lat]);
     }
     rec.selected = selected;
-    rec.wrapper.style.zIndex = selected ? "20" : shop.favorite ? "10" : "5";
+    const nextZIndex = selected ? "20" : shop.favorite ? "10" : "5";
+    if (rec.zIndex !== nextZIndex) {
+      rec.zIndex = nextZIndex;
+      rec.wrapper.style.zIndex = nextZIndex;
+    }
   };
 
   const createRecord = (shop: Shop, selected: boolean): MarkerRecord => {
@@ -184,11 +239,18 @@ export function createPhotoMarkersController(
       selected,
       lat: shop.lat,
       lng: shop.lng,
+      className: "",
+      ariaLabel: "",
+      title: "",
+      scoreText: "",
+      scoreDisplay: "",
+      zIndex: "",
     };
 
     img.addEventListener("error", () => {
       rec.broken = true;
       button.classList.add("nm-photo-pin--broken");
+      rec.className = button.className;
     });
     button.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -203,11 +265,7 @@ export function createPhotoMarkersController(
     if (disposed) {
       return;
     }
-    const visible = selectVisiblePhotoShops(
-      latestShops,
-      latestSelectedId,
-      readMapBounds(map),
-    );
+    const visible = pickVisible(readMapBounds(map));
     const keepIds = new Set(visible.map((s) => s.id));
 
     for (const [id, rec] of active) {
@@ -228,15 +286,23 @@ export function createPhotoMarkersController(
     }
   };
 
-  const handleMoveEnd = () => {
-    sync();
-  };
-
-  map.on("moveend", handleMoveEnd);
-
+  // Callers trigger sync() on settled moves instead of raw map `moveend`, because
+  // wheelZoom emits synchronous `moveend` on every rAF step via animate:false easeTo.
   return {
     setShops(shops: Shop[]) {
-      latestShops = shops;
+      photoShopById.clear();
+      const favorites: Shop[] = [];
+      for (const shop of shops) {
+        if (shop.lifecycleStatus === "closed" || !shopPhotoPinUrl(shop)) {
+          continue;
+        }
+        photoShopById.set(shop.id, shop);
+        if (shop.favorite) {
+          favorites.push(shop);
+        }
+      }
+      favorites.sort(comparePhotoShopPriority);
+      sortedFavoritePhotoShops = favorites;
       sync();
     },
     setSelected(selectedId: string | null) {
@@ -246,11 +312,12 @@ export function createPhotoMarkersController(
     sync,
     dispose() {
       disposed = true;
-      map.off("moveend", handleMoveEnd);
       for (const rec of active.values()) {
         rec.marker.remove();
       }
       active.clear();
+      photoShopById.clear();
+      sortedFavoritePhotoShops = [];
     },
   };
 }

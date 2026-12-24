@@ -20,6 +20,7 @@ import {
   TWO_FINGER_TAP_MUTE_ZOOM_DELTA,
 } from "@/features/map/drag-inertia.ts";
 import maplibregl, { type Map as MapLibreMap } from "maplibre-gl";
+import type { HoveredPin } from "./hover-pin-overlay.ts";
 import { clearBuiltinInertia } from "./maplibre-internals.ts";
 import { createPinHoverCursor } from "./pin-hover-cursor.ts";
 
@@ -107,7 +108,7 @@ export function createMapInteractionController({
   isSourceReady: () => boolean;
   onMoveEnd: (source: "user" | "programmatic") => void;
   stopTracking: () => void;
-  onHoverChange?: (hoveredId: string | null) => void;
+  onHoverChange?: (hovered: HoveredPin | null) => void;
   cooperativeWheelZoom?: boolean;
 }) {
   let pendingProgrammaticMoveEnds = 0;

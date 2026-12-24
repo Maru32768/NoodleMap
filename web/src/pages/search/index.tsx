@@ -34,6 +34,7 @@ import dayjs from "dayjs";
 import {
   lazy,
   memo,
+  startTransition,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -349,19 +350,20 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const handleMoveEnd: MapEventHandler = useCallback(
     (map, source) => {
       const bounds = map.getBounds?.() ?? null;
-      if (bounds) {
-        setMapBounds(bounds);
-      }
-      if (source === "programmatic") {
-        return;
-      }
-
-      const center = map.getCenter();
-      const lat = formatMapCoordinate(center.lat);
-      const lng = formatMapCoordinate(center.lng);
-      handleMapViewChange({
-        center: [Number(lat), Number(lng)],
-        zoom: map.getZoom(),
+      const center = source === "programmatic" ? null : map.getCenter();
+      const zoom = source === "programmatic" ? null : map.getZoom();
+      startTransition(() => {
+        if (bounds) {
+          setMapBounds(bounds);
+        }
+        if (center && zoom !== null) {
+          const lat = formatMapCoordinate(center.lat);
+          const lng = formatMapCoordinate(center.lng);
+          handleMapViewChange({
+            center: [Number(lat), Number(lng)],
+            zoom,
+          });
+        }
       });
     },
     [handleMapViewChange],
@@ -396,18 +398,16 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     });
   }, [shops, deferredQuery, deferredFilters, now]);
 
-  const sortedShops = useMemo(() => {
-    const center = { lat: mapView.center[0], lng: mapView.center[1] };
-    return sortShops(filteredShops, center);
-  }, [filteredShops, mapView]);
-
   const hasQuery = deferredQuery.trim().length > 0;
+  const centerLat = mapView.center[0];
+  const centerLng = mapView.center[1];
   const listShops = useMemo(() => {
-    if (!inViewport || !mapBounds || hasQuery) {
-      return sortedShops;
-    }
-    return sortedShops.filter((shop) => isInBounds(shop, mapBounds));
-  }, [sortedShops, inViewport, mapBounds, hasQuery]);
+    const scope =
+      inViewport && mapBounds && !hasQuery
+        ? filteredShops.filter((shop) => isInBounds(shop, mapBounds))
+        : filteredShops;
+    return sortShops(scope, { lat: centerLat, lng: centerLng });
+  }, [filteredShops, inViewport, mapBounds, hasQuery, centerLat, centerLng]);
 
   const unknownHoursCount = useMemo(
     () =>
@@ -503,7 +503,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           <LazySidebar
             allShops={shops}
             sortedShops={listShops}
-            totalFilteredCount={sortedShops.length}
+            totalFilteredCount={filteredShops.length}
             unknownHoursCount={unknownHoursCount}
             onClearOpenAt={handleClearOpenAt}
             inViewport={inViewport}
@@ -557,7 +557,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             hidden={!active}
             shop={selectedShop}
             sortedShops={listShops}
-            totalFilteredCount={sortedShops.length}
+            totalFilteredCount={filteredShops.length}
             unknownHoursCount={unknownHoursCount}
             onClearOpenAt={handleClearOpenAt}
             inViewport={inViewport}

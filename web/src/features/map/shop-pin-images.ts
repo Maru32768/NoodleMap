@@ -3,9 +3,9 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 type State = "eaten" | "wish" | "closed";
 
 export const DRAFT_IMAGE_ID = "draft-shop-pin-image";
-const PIN_IMAGE_PIXEL_RATIO = 2;
-const PIN_IMAGE_WIDTH = 38;
-const PIN_IMAGE_HEIGHT = 46;
+export const PIN_IMAGE_PIXEL_RATIO = 2;
+export const PIN_IMAGE_WIDTH = 38;
+export const PIN_IMAGE_HEIGHT = 46;
 
 export function getPinImageId(
   state: State,
@@ -254,6 +254,11 @@ function yieldToMain(): Promise<void> {
 
 let cachedPinImagesPromise: Promise<globalThis.Map<string, ImageData>> | null =
   null;
+let resolvedPinImages: globalThis.Map<string, ImageData> | null = null;
+
+export function getCachedPinImage(id: string): ImageData | undefined {
+  return resolvedPinImages?.get(id);
+}
 
 function getPinImages(): Promise<globalThis.Map<string, ImageData>> {
   if (!cachedPinImagesPromise) {
@@ -308,6 +313,7 @@ function getPinImages(): Promise<globalThis.Map<string, ImageData>> {
       }
 
       images.set(DRAFT_IMAGE_ID, createDraftPinImage(canvas, ctx));
+      resolvedPinImages = images;
       return images;
     })().catch((err) => {
       cachedPinImagesPromise = null;

@@ -183,6 +183,9 @@ describe("createPhotoMarkersController", () => {
       ]);
       expect(button.classList.contains("nm-photo-pin--broken")).toBe(false);
 
+      // Does not subscribe directly to raw map moveend (wheelZoom fires it per frame).
+      expect(fakeMap.on).not.toHaveBeenCalled();
+
       controller.dispose();
     } finally {
       addToSpy.mockRestore();

@@ -9,7 +9,6 @@ import { DRAFT_IMAGE_ID, getPinImageId } from "./shop-pin-images.ts";
 
 const SHOPS_SOURCE_ID = "shops";
 export const SHOP_PINS_LAYER_ID = "shop-pins";
-const SHOP_HOVER_LAYER_ID = "shop-hover";
 const SHOP_LABELS_LAYER_ID = "shop-labels";
 const SHOP_SELECTED_LAYER_ID = "shop-selected";
 const DRAFT_SOURCE_ID = "draft-shop";
@@ -24,42 +23,47 @@ export type MapPoint = { lat: number; lng: number };
 
 export function toShopsGeoJson(shops: Shop[]) {
   const nearestKmMap = buildNearestKmMap(shops);
+  const features = shops.map((shop) => {
+    const nearestKm = nearestKmMap.get(shop.id) ?? 99;
+    const state =
+      shop.lifecycleStatus === "closed"
+        ? "closed"
+        : shop.eatenStatus === "eaten"
+          ? "eaten"
+          : "wish";
+    const accent =
+      state === "eaten"
+        ? shop.favorite
+        : state === "wish" && shop.wishLevel === "high";
+    const paused = shop.closureStatus === "temporarilyClosed";
+    const sortKey =
+      state === "closed" ? -100 : (shop.rate ?? 0) + (accent ? 100 : 0);
+
+    return {
+      type: "Feature" as const,
+      id: shop.id,
+      properties: {
+        id: shop.id,
+        name: shop.name,
+        nearestKm,
+        catType: shop.category,
+        state,
+        accent,
+        sortKey,
+        icon: getPinImageId(state, shop.category, accent, paused),
+      },
+      geometry: {
+        type: "Point" as const,
+        coordinates: [shop.lng, shop.lat],
+      },
+    };
+  });
+  // Pre-sort once so MapLibre paints higher-priority pins on top without per-frame
+  // symbol-sort-key bucket partitioning during pan/zoom placement.
+  features.sort((a, b) => a.properties.sortKey - b.properties.sortKey);
   return {
     type: "FeatureCollection" as const,
-    features: shops.map((shop) => {
-      const nearestKm = nearestKmMap.get(shop.id) ?? 99;
-      const state =
-        shop.lifecycleStatus === "closed"
-          ? "closed"
-          : shop.eatenStatus === "eaten"
-            ? "eaten"
-            : "wish";
-      const accent =
-        state === "eaten"
-          ? shop.favorite
-          : state === "wish" && shop.wishLevel === "high";
-      const paused = shop.closureStatus === "temporarilyClosed";
-
-      return {
-        type: "Feature" as const,
-        id: shop.id,
-        properties: {
-          id: shop.id,
-          name: shop.name,
-          nearestKm,
-          catType: shop.category,
-          state,
-          accent,
-          sortKey:
-            state === "closed" ? -100 : (shop.rate ?? 0) + (accent ? 100 : 0),
-          icon: getPinImageId(state, shop.category, accent, paused),
-        },
-        geometry: {
-          type: "Point" as const,
-          coordinates: [shop.lng, shop.lat],
-        },
-      };
-    }),
+    features,
   };
 }
 
@@ -112,23 +116,6 @@ function addShopLayers(map: MapLibreMap, initialSelectedId: string | null) {
       "icon-size": 1,
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
-      "symbol-sort-key": ["get", "sortKey"],
-    },
-  });
-
-  // MapLibre layout `icon-size` does not accept feature-state expressions, so a
-  // filtered overlay symbol layer scales the hovered pin above its neighbors.
-  map.addLayer({
-    id: SHOP_HOVER_LAYER_ID,
-    type: "symbol",
-    source: SHOPS_SOURCE_ID,
-    filter: selectedShopFilter(null),
-    layout: {
-      "icon-image": ["get", "icon"],
-      "icon-anchor": "bottom",
-      "icon-size": 1.15,
-      "icon-allow-overlap": true,
-      "icon-ignore-placement": true,
     },
   });
 
@@ -136,6 +123,7 @@ function addShopLayers(map: MapLibreMap, initialSelectedId: string | null) {
     id: SHOP_LABELS_LAYER_ID,
     type: "symbol",
     source: SHOPS_SOURCE_ID,
+    minzoom: 9,
     layout: {
       "text-field": [
         "step",
@@ -248,7 +236,6 @@ export function createShopLayersController(
   let latestDraft: MapPoint | null = null;
   let latestUserLocation: MapPoint | null = null;
   let latestSelectedId: string | null = null;
-  let latestHoveredId: string | null = null;
 
   const setGeoJsonData = (
     sourceId: string,
@@ -306,6 +293,8 @@ export function createShopLayersController(
 
     map.addSource(SHOPS_SOURCE_ID, {
       type: "geojson",
+      // Zoom 15 gives ~0.3m tile precision and avoids re-tiling points at zooms 16–19.
+      maxzoom: 15,
       data: toShopsGeoJson(latestShops),
     });
     map.addSource(DRAFT_SOURCE_ID, {
@@ -358,17 +347,6 @@ export function createShopLayersController(
     map.setFilter(SHOP_SELECTED_LAYER_ID, selectedShopFilter(selectedId));
   };
 
-  const setHovered = (hoveredId: string | null) => {
-    if (hoveredId === latestHoveredId) {
-      return;
-    }
-    latestHoveredId = hoveredId;
-    if (!ready || disposed || !map.getLayer(SHOP_HOVER_LAYER_ID)) {
-      return;
-    }
-    map.setFilter(SHOP_HOVER_LAYER_ID, selectedShopFilter(hoveredId));
-  };
-
   const setDraft = (point: MapPoint | null) => {
     latestDraft = point;
     if (!ready || disposed) {
@@ -400,7 +378,6 @@ export function createShopLayersController(
     isReady: () => ready && !disposed,
     setShops,
     setSelected,
-    setHovered,
     setDraft,
     setUserLocation,
     dispose,
