@@ -32,7 +32,7 @@ const mf = new Miniflare({
         headers: { "content-type": "text/html", etag: '"abc"', "last-modified": LAST_MODIFIED },
       });
     }
-    backendCalls.push(url.pathname);
+    backendCalls.push(url.pathname + url.search);
     return backend();
   },
 });
@@ -121,4 +121,35 @@ test("a revalidation still gets the shop's tags, and the page carries no validat
   assert.equal(res.headers.get("etag"), null);
   assert.equal(res.headers.get("last-modified"), null);
   assert.ok((await res.text()).includes(META));
+});
+
+test("a live zine search URL requests zine metadata and rewrites the page", async () => {
+  const html = await get("/search?zine=1&title=%E6%96%B0%E5%AE%BF%E7%89%B9%E9%9B%86&fav=80");
+
+  assert.deepEqual(backendCalls, [
+    "/api/v1/og/zine?zine=1&title=%E6%96%B0%E5%AE%BF%E7%89%B9%E9%9B%86&fav=80",
+  ]);
+  assert.ok(html.includes(META));
+});
+
+test("a shop param takes precedence over zine=1 on /search", async () => {
+  await get("/search?shop=abc&zine=1&title=test");
+
+  assert.deepEqual(backendCalls, ["/api/v1/og/shops/abc"]);
+});
+
+test("a single meal record URL requests meal record metadata and rewrites the page", async () => {
+  const html = await get("/meal-records/0f8e5d0c-1111-4222-8333-444455556666");
+
+  assert.deepEqual(backendCalls, [
+    "/api/v1/og/meal-records/0f8e5d0c-1111-4222-8333-444455556666",
+  ]);
+  assert.ok(html.includes(META));
+});
+
+test("meal-records index and nested paths pass through without asking the backend", async () => {
+  for (const path of ["/meal-records", "/meal-records/", "/meal-records/a/b"]) {
+    assert.equal(await get(path), PAGE, path);
+  }
+  assert.deepEqual(backendCalls, []);
 });

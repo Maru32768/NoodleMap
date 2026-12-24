@@ -998,6 +998,13 @@ op listMealRecords(
 @route("/meal-records")
 op listAllMealRecords(): OkResponse<MealRecordsResponse> | InternalServerErrorResponse<InternalErrorBody>;
 
+@doc("A single meal record by id. privateNote is included only for the admin.")
+@get
+@route("/meal-records/{mealRecordId}")
+op getMealRecord(
+  @path mealRecordId: uuid,
+): OkResponse<MealRecord> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
 @post
 @route("/auth/meal-records")
 op addMealRecord(

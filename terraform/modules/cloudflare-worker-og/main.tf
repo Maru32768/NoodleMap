@@ -18,3 +18,9 @@ resource "cloudflare_workers_route" "og" {
   pattern = "${var.hostname}/search*"
   script  = cloudflare_workers_script.og.script_name
 }
+
+resource "cloudflare_workers_route" "og_meal_records" {
+  zone_id = var.cloudflare_zone_id
+  pattern = "${var.hostname}/meal-records/*"
+  script  = cloudflare_workers_script.og.script_name
+}

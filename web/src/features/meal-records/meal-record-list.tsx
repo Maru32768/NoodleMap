@@ -1,4 +1,6 @@
 import { LoadableButton } from "@/components/loadable-button.tsx";
+import { Button } from "@/components/ui/button.tsx";
+import { toaster } from "@/components/ui/toaster.tsx";
 import type {
   MealRecord,
   MenuItem,
@@ -10,12 +12,16 @@ import {
 } from "@/features/meal-records/record-navigation.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
 import { formatShopDate } from "@/features/shops/status.ts";
+import { mealRecordPath, mealRecordShareUrl } from "@/utils/path.ts";
 import {
   MEAL_RECORDS_LOAD_FAILED_MESSAGE,
   MEAL_RECORDS_REFRESH_FAILED_MESSAGE,
+  toastError,
 } from "@/utils/toast.ts";
-import { Box } from "@chakra-ui/react";
+import { Box, Link } from "@chakra-ui/react";
 import { ReactNode } from "react";
+import { LuExternalLink, LuLink2 } from "react-icons/lu";
+import { Link as RouterLink } from "react-router";
 
 export function formatMealRecordDate(eatenOn: string | undefined): string {
   return formatShopDate(eatenOn) ?? "日付不明";
@@ -124,15 +130,26 @@ function MenuItemList({
   );
 }
 
+async function copyMealRecordUrl(id: string) {
+  try {
+    await navigator.clipboard.writeText(mealRecordShareUrl(id));
+    toaster.success({ description: "この一杯のURLをコピーしました" });
+  } catch {
+    toastError({ title: "URLをコピーできませんでした" });
+  }
+}
+
 function MealRecordEntry({
   mealRecord,
   actions,
   navigation,
+  showShareLink,
   contextShopId,
 }: {
   mealRecord: MealRecord;
   actions?: ReactNode;
   navigation: boolean;
+  showShareLink: boolean;
   contextShopId?: string;
 }) {
   // Hidden when the only shop is the one whose list this is, or there is none.
@@ -158,11 +175,45 @@ function MealRecordEntry({
             お気に入り度 未設定
           </Box>
         )}
-        {actions && (
-          <Box ml="auto" display="flex" gap="0.25rem">
-            {actions}
-          </Box>
-        )}
+        <Box ml="auto" display="flex" alignItems="center" gap="0.25rem">
+          {navigation && showShareLink && (
+            <>
+              <Button
+                variant="plain"
+                minW="24px"
+                minH="24px"
+                w="24px"
+                h="24px"
+                p="0"
+                borderRadius="full"
+                color="nm.inkMuted"
+                _hover={{ color: "nm.shu", bg: "nm.paper" }}
+                aria-label="この記録のURLをコピー"
+                title="この一杯のURLをコピー"
+                onClick={() => copyMealRecordUrl(mealRecord.id)}
+              >
+                <LuLink2 size={13} aria-hidden="true" />
+              </Button>
+              <Link
+                asChild
+                display="grid"
+                placeItems="center"
+                w="24px"
+                h="24px"
+                borderRadius="full"
+                color="nm.inkMuted"
+                _hover={{ color: "nm.shu", bg: "nm.paper" }}
+                aria-label="この記録の個別ページを開く"
+                title="個別ページを開く"
+              >
+                <RouterLink to={mealRecordPath(mealRecord.id)}>
+                  <LuExternalLink size={12} aria-hidden="true" />
+                </RouterLink>
+              </Link>
+            </>
+          )}
+          {actions}
+        </Box>
       </Box>
       {showProviders && (
         <Box
@@ -220,11 +271,13 @@ export function MealRecordList({
   mealRecords,
   actions,
   navigation = true,
+  showShareLink = true,
   contextShopId,
 }: {
   mealRecords: readonly MealRecord[];
   actions?: (mealRecord: MealRecord) => ReactNode;
   navigation?: boolean;
+  showShareLink?: boolean;
   contextShopId?: string;
 }) {
   return (
@@ -243,6 +296,7 @@ export function MealRecordList({
           key={mealRecord.id}
           mealRecord={mealRecord}
           navigation={navigation}
+          showShareLink={showShareLink}
           contextShopId={contextShopId}
           actions={actions?.(mealRecord)}
         />

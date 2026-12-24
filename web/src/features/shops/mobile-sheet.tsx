@@ -7,6 +7,8 @@ import { CloseButton } from "@/components/ui/close-button.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
 import { PrivacyPolicyLink } from "@/features/search/search-navigation.tsx";
+import type { ZineHeaderInfo } from "@/features/search/search-url.ts";
+import { ZineBanner } from "@/features/search/zine-banner.tsx";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { BusinessHoursSummary } from "@/features/shops/business-hours-summary.tsx";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
@@ -18,6 +20,8 @@ import {
 } from "@/features/shops/shop-actions.tsx";
 import { stationLabel } from "@/features/shops/shop-display.ts";
 import { ShopLinkList } from "@/features/shops/shop-link-list.tsx";
+import type { ShopPick } from "@/features/shops/shop-picks.ts";
+import { ShopPicksStrip } from "@/features/shops/shop-picks-strip.tsx";
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
 import {
   shopDisplaySystemTags,
@@ -53,9 +57,15 @@ export interface MobileSheetProps {
   hidden?: boolean;
   shop: Shop | undefined;
   sortedShops: Shop[];
+  picks?: readonly ShopPick[];
   totalFilteredCount?: number;
+  unknownHoursCount?: number;
+  onClearOpenAt?: () => void;
   inViewport?: boolean;
   onInViewportChange?: (value: boolean) => void;
+  zine?: ZineHeaderInfo | null;
+  onShareZine?: () => void;
+  onExitZine?: () => void;
   onAdminEdit: (id: string) => void;
   onSelect: (id: string) => void;
   onClose: () => void;
@@ -116,6 +126,111 @@ const VIRTUOSO_STYLE = {
 const disableSheetScroll = (state: { currentSnap?: number }) =>
   state.currentSnap !== FULL_SNAP;
 const computeShopKey = (_index: number, shop: Shop) => shop.id;
+
+interface MobileListContext {
+  picks?: readonly ShopPick[];
+  unknownHoursCount: number;
+  onClearOpenAt?: () => void;
+  zine: ZineHeaderInfo | null;
+  onExitZine?: () => void;
+  onShareZine?: () => void;
+  shopCount: number;
+  onSelect: (id: string) => void;
+}
+
+function MobileListHeader({ context }: { context?: MobileListContext }) {
+  if (!context) {
+    return null;
+  }
+  const {
+    picks,
+    unknownHoursCount,
+    onClearOpenAt,
+    zine,
+    onExitZine,
+    onShareZine,
+    shopCount,
+    onSelect,
+  } = context;
+  if (
+    !(picks && picks.length > 0) &&
+    unknownHoursCount === 0 &&
+    !zine &&
+    !onShareZine
+  ) {
+    return null;
+  }
+  return (
+    <Box>
+      {zine && onExitZine && (
+        <ZineBanner
+          zine={zine}
+          shopCount={shopCount}
+          onExit={onExitZine}
+          compact
+        />
+      )}
+      {unknownHoursCount > 0 && (
+        <Box
+          px="1rem"
+          py="0.375rem"
+          bg="nm.bg"
+          borderBottom="1px solid"
+          borderBottomColor="nm.lineFaint"
+          display="flex"
+          alignItems="center"
+          justifyContent="space-between"
+          fontSize="0.6875rem"
+          color="nm.inkMuted"
+        >
+          <span>営業時間不明･不定休の{unknownHoursCount}軒を除外中</span>
+          {onClearOpenAt && (
+            <Button
+              variant="plain"
+              minW="auto"
+              minH="auto"
+              h="auto"
+              p="0"
+              fontSize="0.6875rem"
+              fontWeight={600}
+              color="nm.shu"
+              onClick={onClearOpenAt}
+            >
+              解除
+            </Button>
+          )}
+        </Box>
+      )}
+      {picks && picks.length > 0 && (
+        <ShopPicksStrip picks={picks} selectedId={null} onSelect={onSelect} />
+      )}
+      {onShareZine && !zine && (
+        <Box
+          px="1rem"
+          py="0.5rem"
+          borderBottom="1px solid"
+          borderBottomColor="nm.lineFaint"
+          display="flex"
+          justifyContent="flex-end"
+        >
+          <Button
+            variant="outline"
+            size="xs"
+            borderColor="nm.lineStrong"
+            color="nm.inkSoft"
+            onClick={onShareZine}
+          >
+            今の地図を特集Zineとして共有
+          </Button>
+        </Box>
+      )}
+    </Box>
+  );
+}
+
+const MOBILE_VIRTUOSO_COMPONENTS = {
+  Header: MobileListHeader,
+};
 
 const MobileListItem = memo(function MobileListItem({
   shop,
@@ -193,8 +308,14 @@ export const MobileSheet = memo(function MobileSheet({
   hidden = false,
   shop,
   sortedShops,
+  picks,
+  unknownHoursCount = 0,
+  onClearOpenAt,
   inViewport = false,
   onInViewportChange,
+  zine = null,
+  onShareZine,
+  onExitZine,
   onAdminEdit,
   onSelect,
   onClose,
@@ -332,6 +453,29 @@ export const MobileSheet = memo(function MobileSheet({
       <MobileListItem shop={r} onSelect={onSelect} />
     ),
     [onSelect],
+  );
+
+  const mobileVirtuosoContext = useMemo<MobileListContext>(
+    () => ({
+      picks,
+      unknownHoursCount,
+      onClearOpenAt,
+      zine,
+      onExitZine,
+      onShareZine,
+      shopCount: sortedShops.length,
+      onSelect,
+    }),
+    [
+      picks,
+      unknownHoursCount,
+      onClearOpenAt,
+      zine,
+      onExitZine,
+      onShareZine,
+      sortedShops.length,
+      onSelect,
+    ],
   );
 
   if (isPc) {
@@ -703,6 +847,8 @@ export const MobileSheet = memo(function MobileSheet({
                   <Virtuoso
                     style={VIRTUOSO_STYLE}
                     data={sortedShops}
+                    context={mobileVirtuosoContext}
+                    components={MOBILE_VIRTUOSO_COMPONENTS}
                     computeItemKey={computeShopKey}
                     itemContent={renderListItem}
                   />

@@ -3,11 +3,15 @@ import { Button } from "@/components/ui/button.tsx";
 import { AccountLink } from "@/features/auth/account-link.tsx";
 import { MealRecordsPageLink } from "@/features/meal-records/record-navigation.tsx";
 import { PrivacyPolicyLink } from "@/features/search/search-navigation.tsx";
+import type { ZineHeaderInfo } from "@/features/search/search-url.ts";
 import { SearchFilters, toggleWishLevel } from "@/features/search/utils.ts";
+import { ZineBanner } from "@/features/search/zine-banner.tsx";
 import { Shop, Tag, useTags } from "@/features/shops/api/use-shops.ts";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
 import { stationLabel } from "@/features/shops/shop-display.ts";
+import type { ShopPick } from "@/features/shops/shop-picks.ts";
+import { ShopPicksStrip } from "@/features/shops/shop-picks-strip.tsx";
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
 import {
   DEFAULT_SYSTEM_TAG_SELECTION,
@@ -28,8 +32,8 @@ import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { Box, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
 import { isEqual } from "es-toolkit";
-import { memo, useCallback, useState } from "react";
-import { LuSlidersHorizontal, LuX } from "react-icons/lu";
+import { memo, useCallback, useMemo, useState } from "react";
+import { LuBookOpen, LuSlidersHorizontal, LuX } from "react-icons/lu";
 import { Virtuoso } from "react-virtuoso";
 
 const STATUS_PILL: Record<
@@ -73,6 +77,29 @@ function StatusPill({ shop }: { shop: Shop }) {
 
 const SIDEBAR_VIRTUOSO_STYLE = { flex: 1 } as const;
 const computeSidebarShopKey = (_index: number, shop: Shop) => shop.id;
+
+interface SidebarListContext {
+  picks?: readonly ShopPick[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}
+
+function SidebarListHeader({ context }: { context?: SidebarListContext }) {
+  if (!context?.picks || context.picks.length === 0) {
+    return null;
+  }
+  return (
+    <ShopPicksStrip
+      picks={context.picks}
+      selectedId={context.selectedId}
+      onSelect={context.onSelect}
+    />
+  );
+}
+
+const SIDEBAR_VIRTUOSO_COMPONENTS = {
+  Header: SidebarListHeader,
+};
 
 const ShopCard = memo(function ShopCard({
   shop,
@@ -393,9 +420,15 @@ export interface SidebarProps {
   // undefined until the shop list has loaded.
   allShops: Shop[] | undefined;
   sortedShops: Shop[];
+  picks?: readonly ShopPick[];
   totalFilteredCount?: number;
+  unknownHoursCount?: number;
+  onClearOpenAt?: () => void;
   inViewport?: boolean;
   onInViewportChange?: (value: boolean) => void;
+  zine?: ZineHeaderInfo | null;
+  onShareZine?: () => void;
+  onExitZine?: () => void;
   query: string;
   onQueryChange: (q: string) => void;
   filters: SearchFilters;
@@ -802,9 +835,15 @@ function countActiveFilters(filters: SearchFilters): number {
 export const Sidebar = memo(function Sidebar({
   allShops,
   sortedShops,
+  picks,
   totalFilteredCount,
+  unknownHoursCount = 0,
+  onClearOpenAt,
   inViewport = false,
   onInViewportChange,
+  zine = null,
+  onShareZine,
+  onExitZine,
   query,
   onQueryChange,
   filters,
@@ -823,6 +862,11 @@ export const Sidebar = memo(function Sidebar({
       </Box>
     ),
     [selectedId, onSelect],
+  );
+
+  const virtuosoContext = useMemo<SidebarListContext>(
+    () => ({ picks, selectedId, onSelect }),
+    [picks, selectedId, onSelect],
   );
 
   return (
@@ -912,6 +956,14 @@ export const Sidebar = memo(function Sidebar({
       <Box px="1.25rem" pt="0.625rem" flexShrink={0}>
         <MealRecordsPageLink />
       </Box>
+
+      {zine && onExitZine && (
+        <ZineBanner
+          zine={zine}
+          shopCount={sortedShops.length}
+          onExit={onExitZine}
+        />
+      )}
 
       <SidebarSearchInput query={query} onQueryChange={onQueryChange} />
 
@@ -1073,29 +1125,87 @@ export const Sidebar = memo(function Sidebar({
           </Box>
         </Box>
 
-        {onInViewportChange && (
-          <Button
-            variant="plain"
-            ml="auto"
-            minW="auto"
-            minH="auto"
-            h="auto"
-            px="0.5rem"
-            py="0.25rem"
-            borderRadius="full"
-            fontSize="0.6875rem"
-            fontWeight={600}
-            bg={inViewport ? "nm.bgSoft" : "transparent"}
-            border="1px solid"
-            borderColor={inViewport ? "nm.lineStrong" : "nm.line"}
-            color={inViewport ? "nm.ink" : "nm.inkMuted"}
-            aria-pressed={inViewport}
-            onClick={() => onInViewportChange(!inViewport)}
-          >
-            この地図範囲内
-          </Button>
-        )}
+        <Box ml="auto" display="flex" alignItems="center" gap="0.375rem">
+          {onShareZine && (
+            <Button
+              variant="plain"
+              minW="auto"
+              minH="auto"
+              h="auto"
+              px="0.5rem"
+              py="0.25rem"
+              borderRadius="full"
+              fontSize="0.6875rem"
+              fontWeight={600}
+              bg="transparent"
+              border="1px solid"
+              borderColor="nm.line"
+              color="nm.inkSoft"
+              _hover={{ borderColor: "nm.shu", color: "nm.shu" }}
+              onClick={onShareZine}
+            >
+              <LuBookOpen size={11} aria-hidden="true" />
+              特集共有
+            </Button>
+          )}
+          {onInViewportChange && (
+            <Button
+              variant="plain"
+              minW="auto"
+              minH="auto"
+              h="auto"
+              px="0.5rem"
+              py="0.25rem"
+              borderRadius="full"
+              fontSize="0.6875rem"
+              fontWeight={600}
+              bg={inViewport ? "nm.bgSoft" : "transparent"}
+              border="1px solid"
+              borderColor={inViewport ? "nm.lineStrong" : "nm.line"}
+              color={inViewport ? "nm.ink" : "nm.inkMuted"}
+              aria-pressed={inViewport}
+              onClick={() => onInViewportChange(!inViewport)}
+            >
+              この地図範囲内
+            </Button>
+          )}
+        </Box>
       </Box>
+
+      {unknownHoursCount > 0 && (
+        <Box
+          px="1.25rem"
+          py="0.375rem"
+          bg="nm.bg"
+          borderTop="1px solid"
+          borderTopColor="nm.lineFaint"
+          display="flex"
+          alignItems="center"
+          justifyContent="space-between"
+          gap="0.5rem"
+          fontSize="0.6875rem"
+          color="nm.inkMuted"
+          flexShrink={0}
+        >
+          <span>営業時間不明･不定休の{unknownHoursCount}軒を除外中</span>
+          {onClearOpenAt && (
+            <Button
+              variant="plain"
+              minW="auto"
+              minH="auto"
+              h="auto"
+              p="0"
+              fontSize="0.6875rem"
+              fontWeight={600}
+              color="nm.shu"
+              _hover={{ textDecoration: "underline" }}
+              onClick={onClearOpenAt}
+            >
+              解除
+            </Button>
+          )}
+        </Box>
+      )}
 
       {/* List: liberated to fill the remaining sidebar height */}
       <Box
@@ -1132,6 +1242,8 @@ export const Sidebar = memo(function Sidebar({
             <Virtuoso
               style={SIDEBAR_VIRTUOSO_STYLE}
               data={sortedShops}
+              context={virtuosoContext}
+              components={SIDEBAR_VIRTUOSO_COMPONENTS}
               computeItemKey={computeSidebarShopKey}
               itemContent={renderShopItem}
               overscan={200}

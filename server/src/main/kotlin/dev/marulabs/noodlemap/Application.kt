@@ -89,7 +89,7 @@ fun Application.module(config: Config) {
     val geocodeHandler = GeocodeHandler(sessions)
     val ogStore = config.ogR2?.let(::R2OgImageStore)
     ogStore?.let { store -> monitor.subscribe(ApplicationStopped) { store.close() } }
-    val ogHandler = OgHandler(shopCatalog, config.publicBaseUrl, ogStore, mealRecordImageStore, bitmapWork)
+    val ogHandler = OgHandler(db, shopCatalog, config.publicBaseUrl, ogStore, mealRecordImageStore, bitmapWork)
 
     val backups = BackupService(dataSource, config.backup)
     monitor.subscribe(ApplicationStopped) { backups.close() }

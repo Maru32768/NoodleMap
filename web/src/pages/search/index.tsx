@@ -24,8 +24,14 @@ import {
   isInBounds,
   sortShops,
 } from "@/features/search/utils.ts";
+import { ZineShareDialog } from "@/features/search/zine-share-dialog.tsx";
 import { useShops, useTags } from "@/features/shops/api/use-shops.ts";
+import {
+  countExcludedUnknownHoursShops,
+  pickRecommendedShops,
+} from "@/features/shops/shop-picks.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
+import { SEARCH_PATH } from "@/utils/path.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { Box, Input } from "@chakra-ui/react";
@@ -41,6 +47,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useLocation, useNavigate } from "react-router";
 
 const loadDetailPanel = () => import("@/features/shops/detail-panel.tsx");
 const loadSidebarModule = () => import("@/features/shops/sidebar.tsx");
@@ -313,6 +320,8 @@ function formatMapCoordinate(n: number) {
 /** `active` is false while the page stays mounted, hidden, behind another page. */
 export default function SearchPage({ active = true }: { active?: boolean }) {
   const isPc = useIsPc();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { shops } = useShops();
   const { tags } = useTags();
   const {
@@ -321,17 +330,22 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     handleMapViewChange,
     handleQueryChange,
     initialMapView,
+    initialUrlBounds,
     mapView,
     query,
-  } = useSearchState(tags);
+    zine,
+  } = useSearchState(tags, location.search);
 
   const deferredQuery = useDeferredValue(query);
   const deferredFilters = useDeferredValue(filters);
 
   const [editId, setEditId] = useState<string | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [zineShareOpen, setZineShareOpen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
-  const [mapBounds, setMapBounds] = useState<MapBounds | null>(null);
+  const [mapBounds, setMapBounds] = useState<MapBounds | null>(
+    initialUrlBounds,
+  );
   const [inViewport, setInViewport] = useState(true);
 
   const mapRef = useRef<MapHandle>(null);
@@ -405,6 +419,58 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     return sortedShops.filter((shop) => isInBounds(shop, mapBounds));
   }, [sortedShops, inViewport, mapBounds, hasQuery]);
 
+  const now = useMemo(
+    () => (followsClock ? dayjs(minute * 60_000) : dayjs()),
+    [followsClock, minute],
+  );
+  const picks = useMemo(() => {
+    if (hasQuery || listShops.length < 4) {
+      return [];
+    }
+    return pickRecommendedShops(
+      listShops,
+      { lat: mapView.center[0], lng: mapView.center[1] },
+      now,
+    );
+  }, [hasQuery, listShops, mapView, now]);
+
+  const unknownHoursCount = useMemo(
+    () =>
+      countExcludedUnknownHoursShops(shops, {
+        query: deferredQuery,
+        filters: deferredFilters,
+        mapBounds,
+        inViewport,
+        now,
+      }),
+    [shops, deferredQuery, deferredFilters, mapBounds, inViewport, now],
+  );
+
+  const handleClearOpenAt = useCallback(() => {
+    handleFilterChange("openAt", null);
+  }, [handleFilterChange]);
+
+  const handleOpenZineShare = useCallback(() => {
+    setZineShareOpen(true);
+  }, []);
+
+  const handleExitZine = useCallback(() => {
+    navigate(SEARCH_PATH, { replace: true });
+  }, [navigate]);
+
+  const handlePreviewZine = useCallback(
+    (url: string) => {
+      const parsed = new URL(url, window.location.origin);
+      navigate(`${parsed.pathname}${parsed.search}`);
+      const lat = Number(parsed.searchParams.get("lat"));
+      const lng = Number(parsed.searchParams.get("lng"));
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        mapRef.current?.panTo([lat, lng], { animate: false });
+      }
+    },
+    [navigate],
+  );
+
   const { selectedId, selectedShop, select, clear, clearIfSelected } =
     useShopSelection({
       active,
@@ -414,7 +480,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       zoom: mapView.zoom,
       handleMapViewChange,
     });
-  useDocumentTitle(selectedShop?.name, undefined, active);
+  useDocumentTitle(selectedShop?.name ?? zine?.title, undefined, active);
   // Keep the selected shop's pin even when the filters would hide it.
   const mapShops = useMemo(
     () =>
@@ -483,9 +549,15 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           <LazySidebar
             allShops={shops}
             sortedShops={listShops}
+            picks={picks}
             totalFilteredCount={sortedShops.length}
+            unknownHoursCount={unknownHoursCount}
+            onClearOpenAt={handleClearOpenAt}
             inViewport={inViewport}
             onInViewportChange={setInViewport}
+            zine={zine}
+            onShareZine={handleOpenZineShare}
+            onExitZine={handleExitZine}
             query={query}
             onQueryChange={handleQueryChange}
             filters={filters}
@@ -535,9 +607,15 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             hidden={!active}
             shop={selectedShop}
             sortedShops={listShops}
+            picks={picks}
             totalFilteredCount={sortedShops.length}
+            unknownHoursCount={unknownHoursCount}
+            onClearOpenAt={handleClearOpenAt}
             inViewport={inViewport}
             onInViewportChange={setInViewport}
+            zine={zine}
+            onShareZine={handleOpenZineShare}
+            onExitZine={handleExitZine}
             onAdminEdit={handleEditOpen}
             onSelect={select}
             onClose={clear}
@@ -581,6 +659,20 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             onDeleted={clearIfSelected}
           />
         </LazyBoundary>
+      )}
+
+      {active && zineShareOpen && (
+        <ZineShareDialog
+          open={zineShareOpen}
+          onOpenChange={setZineShareOpen}
+          query={query}
+          filters={filters}
+          mapView={mapView}
+          mapBounds={mapBounds}
+          inViewport={inViewport}
+          listShops={listShops}
+          onPreviewZine={handlePreviewZine}
+        />
       )}
     </Box>
   );

@@ -16,8 +16,8 @@ import dev.marulabs.noodlemap.mealrecords.mealRecordCountForShop
 import dev.marulabs.noodlemap.mealrecords.mealRecordCountsByShop
 import java.util.UUID
 
-/** A shop as the public list returns it, with the storage key of its 代表写真 (null when it has none). */
-class ShopRecord(val shop: Shop, val coverPhotoKey: String?)
+/** A shop as the public list returns it, with the storage keys of its 代表写真 (null when it has none). */
+class ShopRecord(val shop: Shop, val coverPhotoKey: String?, val coverThumbKey: String? = null)
 
 class ShopCatalog(
     private val db: NoodleMapDb,
@@ -120,7 +120,7 @@ class ShopCatalog(
             coverThumbUrl = coverKey?.thumbStorageKey?.let(mealRecordImages::publicUrl),
             representativeMealRecordId = representativeId?.toString(),
         )
-        return ShopRecord(shop, coverKey?.storageKey)
+        return ShopRecord(shop, coverKey?.storageKey, coverKey?.thumbStorageKey)
     }
 
     private fun tagsByShopIds(ids: List<UUID>): Map<UUID, List<Tag>> {

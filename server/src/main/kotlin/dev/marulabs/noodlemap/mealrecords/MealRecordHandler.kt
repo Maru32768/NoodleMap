@@ -142,6 +142,12 @@ class MealRecordHandler(
         call.respondTyped(MealRecordsResponse(mealRecords = toApi(rows, sessions.authenticate(call)?.isAdmin == true)))
     }
 
+    override suspend fun getMealRecord(mealRecordId: String, call: TypedApplicationCall<MealRecord>) {
+        val id = uuidOrNull(mealRecordId) ?: throw DomainException.NotFound()
+        val row = db.mealRecordsQueries.findMealRecord(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
+        call.respondTyped(toApi(listOf(row), sessions.authenticate(call)?.isAdmin == true).single())
+    }
+
     override suspend fun listVenues(call: TypedApplicationCall<VenuesResponse>) {
         call.respondTyped(VenuesResponse(db.venuesQueries.findVenues().executeAsList().map { Venue(it.id.toString(), it.name) }))
     }

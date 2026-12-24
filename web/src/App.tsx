@@ -96,6 +96,10 @@ function App() {
         >
           <Route path="/venues/:venueId" element={<LazyVenuePage />} />
           <Route path={MEAL_RECORDS_PATH} element={<LazyMealRecordsPage />} />
+          <Route
+            path={`${MEAL_RECORDS_PATH}/:mealRecordId`}
+            element={<LazyMealRecordDetailPage />}
+          />
           <Route path={PRIVACY_PATH} element={<LazyPrivacyPage />} />
           <Route
             path={`${ADMIN_PATH}/*`}
@@ -147,6 +151,7 @@ function App() {
 function keepsSearchAlive(pathname: string) {
   return (
     pathname === MEAL_RECORDS_PATH ||
+    pathname.startsWith(`${MEAL_RECORDS_PATH}/`) ||
     pathname === ACCOUNT_PATH ||
     pathname === PRIVACY_PATH ||
     pathname.startsWith("/venues/")
@@ -159,6 +164,9 @@ const LazyLoginPage = React.lazy(() => import("./pages/login"));
 const LazyAccountPage = React.lazy(() => import("./pages/account"));
 const LazyVenuePage = React.lazy(() => import("./pages/venue"));
 const LazyMealRecordsPage = React.lazy(() => import("./pages/meal-records"));
+const LazyMealRecordDetailPage = React.lazy(
+  () => import("./pages/meal-records/detail.tsx"),
+);
 const LazyPrivacyPage = React.lazy(() => import("./pages/privacy"));
 
 export default App;

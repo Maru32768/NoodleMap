@@ -3,6 +3,7 @@ package dev.marulabs.noodlemap.og
 import dev.marulabs.noodlemap.common.BitmapWorkGate
 import dev.marulabs.noodlemap.common.JST
 import dev.marulabs.noodlemap.common.retrySoon
+import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.shops.ShopCatalog
 import dev.marulabs.noodlemap.mealrecords.MealRecordImageStore
@@ -40,6 +41,12 @@ fun Route.ogRoutes(og: OgHandler) {
     get("$OG_SHOPS_PATH{id}") { og.meta(call) }
     get("$OG_SHOPS_PATH{id}/{hash}.png") { og.image(call, head = false) }
     head("$OG_SHOPS_PATH{id}/{hash}.png") { og.image(call, head = true) }
+    get("$OG_MEAL_RECORDS_PATH{id}") { og.mealMeta(call) }
+    get("$OG_MEAL_RECORDS_PATH{id}/{hash}.png") { og.mealImage(call, head = false) }
+    head("$OG_MEAL_RECORDS_PATH{id}/{hash}.png") { og.mealImage(call, head = true) }
+    get(OG_ZINE_PATH) { og.zineMeta(call) }
+    get("$OG_ZINE_PATH/{hash}.png") { og.zineImage(call, head = false) }
+    head("$OG_ZINE_PATH/{hash}.png") { og.zineImage(call, head = true) }
 }
 
 /** The headers of a GET response without its body, for HEAD (crawlers probe with it). */
@@ -65,6 +72,7 @@ private const val MAX_COVER_FAILURES = 64
 
 /** A shop's OGP tags, which the edge Worker (`edge/og-worker.js`) puts into `/search?shop=`, and the image they point at. Public, no auth. */
 class OgHandler(
+    private val db: NoodleMapDb,
     private val shops: ShopCatalog,
     private val publicBaseUrl: String,
     /** Null renders the image on every request (local dev, tests). */
@@ -89,17 +97,54 @@ class OgHandler(
     /** HEAD never renders: it redirects to a stored image or answers with the headers a render would get. */
     suspend fun image(call: ApplicationCall, head: Boolean) {
         val preview = preview(call)
-        // An old hash (the shop changed since the page was shared) gets the current image.
-        if (call.parameters["hash"] != preview.hash) return call.respondRedirect(preview.imagePath)
+        serveOgImage(call, head, preview.hash, preview.imagePath, preview.storageKey) {
+            produceOnce(preview.storageKey, preview.card)
+        }
+    }
 
-        val key = preview.storageKey
-        if (store != null && storageOrNull("lookup") { store.exists(key) } == true) return call.respondRedirect(store.publicUrl(key))
+    suspend fun mealMeta(call: ApplicationCall) {
+        call.respondText(mealPreview(call).metaHtml(), ContentType.Text.Html.withCharset(Charsets.UTF_8))
+    }
+
+    suspend fun mealImage(call: ApplicationCall, head: Boolean) {
+        val preview = mealPreview(call)
+        serveOgImage(call, head, preview.hash, preview.imagePath, preview.storageKey) {
+            produceSingleCover(preview.storageKey, preview.card.coverPhotoKey) { cover ->
+                renderMealOgImage(preview.card, cover)
+            }
+        }
+    }
+
+    suspend fun zineMeta(call: ApplicationCall) {
+        call.respondText(zinePreview(call).metaHtml(), ContentType.Text.Html.withCharset(Charsets.UTF_8))
+    }
+
+    suspend fun zineImage(call: ApplicationCall, head: Boolean) {
+        val preview = zinePreview(call)
+        serveOgImage(call, head, preview.hash, preview.imagePath, preview.storageKey) {
+            produceZineOnce(preview.storageKey, preview.card)
+        }
+    }
+
+    private suspend fun serveOgImage(
+        call: ApplicationCall,
+        head: Boolean,
+        expectedHash: String,
+        canonicalImagePath: String,
+        key: String,
+        produceWork: suspend () -> Produced?,
+    ) {
+        if (call.parameters["hash"] != expectedHash) return call.respondRedirect(canonicalImagePath)
+
+        if (store != null && storageOrNull("lookup") { store.exists(key) } == true) {
+            return call.respondRedirect(store.publicUrl(key))
+        }
         if (head) {
             call.response.header(HttpHeaders.CacheControl, IMMUTABLE)
             return call.respond(HeadOnly(ContentType.Image.PNG))
         }
 
-        val produced = produce(key, preview.card) ?: run {
+        val produced = deduplicateInFlight(key, produceWork) ?: run {
             call.retrySoon()
             return call.respond(HttpStatusCode.ServiceUnavailable)
         }
@@ -115,11 +160,11 @@ class OgHandler(
      * work instead of queueing renders of their own. Null (503) when too many renders are pending or the
      * cover cannot be read.
      */
-    private suspend fun produce(key: String, card: OgCard): Produced? {
+    private suspend fun deduplicateInFlight(key: String, produceWork: suspend () -> Produced?): Produced? {
         val mine = CompletableDeferred<Produced?>()
         inFlight.putIfAbsent(key, mine)?.let { return it.await() }
         try {
-            val produced = produceOnce(key, card)
+            val produced = produceWork()
             mine.complete(produced)
             return produced
         } catch (e: Throwable) {
@@ -130,15 +175,49 @@ class OgHandler(
         }
     }
 
-    private suspend fun produceOnce(key: String, card: OgCard): Produced? {
+    private suspend fun produceOnce(key: String, card: OgCard): Produced? =
+        produceSingleCover(key, card.coverPhotoKey) { cover -> renderOgImage(card, cover) }
+
+    private suspend fun produceSingleCover(
+        key: String,
+        coverKey: String?,
+        renderWithCover: (java.awt.image.BufferedImage?) -> ByteArray,
+    ): Produced? {
         recentCoverFailure(key)?.let { failure ->
             return failure.fallback?.let { Produced(Rendered(it, fallback = true), stored = false) }
         }
         val rendered = bitmapWork.withSlotOrNull {
-            val jpeg = card.coverPhotoKey?.let {
+            val jpeg = coverKey?.let {
                 readCover(it) ?: return@withSlotOrNull null.also { rememberCoverFailure(key, null) }
             }
-            render(card, jpeg)
+            renderSingleCover(coverKey, jpeg, renderWithCover)
+        } ?: return null
+        if (rendered.fallback) rememberCoverFailure(key, rendered.png)
+        val stored = store != null && !rendered.fallback && storageOrNull("upload") { store.put(key, rendered.png) } != null
+        return Produced(rendered, stored)
+    }
+
+    private suspend fun produceZineOnce(key: String, card: ZineOgCard): Produced? {
+        recentCoverFailure(key)?.let { failure ->
+            return failure.fallback?.let { Produced(Rendered(it, fallback = true), stored = false) }
+        }
+        val rendered = bitmapWork.withSlotOrNull {
+            val jpegs = card.photoKeys.map { photoKey ->
+                photoKey to (readCover(photoKey) ?: return@withSlotOrNull null.also { rememberCoverFailure(key, null) })
+            }
+            bitmapWork.exclusive {
+                var anyDecodeFailed = false
+                val decoded = jpegs.mapNotNull { (photoKey, bytes) ->
+                    try {
+                        decodeCover(bytes)
+                    } catch (e: Exception) {
+                        anyDecodeFailed = true
+                        log.warn("og: zine cover decode failed for {}", photoKey, e)
+                        null
+                    }
+                }
+                Rendered(renderZineOgImage(card, decoded), fallback = anyDecodeFailed)
+            }
         } ?: return null
         if (rendered.fallback) rememberCoverFailure(key, rendered.png)
         val stored = store != null && !rendered.fallback && storageOrNull("upload") { store.put(key, rendered.png) } != null
@@ -161,16 +240,20 @@ class OgHandler(
      * The cover is decoded inside the exclusive section,
      * so no bitmap outlives a render; one that will not decode gets the text card.
      */
-    private suspend fun render(card: OgCard, jpeg: ByteArray?): Rendered = bitmapWork.exclusive {
+    private suspend fun renderSingleCover(
+        coverPhotoKey: String?,
+        jpeg: ByteArray?,
+        renderWithCover: (java.awt.image.BufferedImage?) -> ByteArray,
+    ): Rendered = bitmapWork.exclusive {
         val cover = jpeg?.let { bytes ->
             try {
                 decodeCover(bytes)
             } catch (e: Exception) {
-                log.warn("og: cover decode failed for {}; drawing the text card", card.coverPhotoKey, e)
+                log.warn("og: cover decode failed for {}; drawing the text card", coverPhotoKey, e)
                 null
             }
         }
-        Rendered(renderOgImage(card, cover), fallback = jpeg != null && cover == null)
+        Rendered(renderWithCover(cover), fallback = jpeg != null && cover == null)
     }
 
     private fun recentCoverFailure(key: String): CoverFailure? {
@@ -199,5 +282,18 @@ class OgHandler(
             ?: throw DomainException.NotFound()
         val record = shops.find(id) ?: throw DomainException.NotFound()
         return OgPreview(record, publicBaseUrl, LocalDate.now(JST))
+    }
+
+    private fun mealPreview(call: ApplicationCall): MealOgPreview {
+        val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?: throw DomainException.NotFound()
+        val card = loadMealOgCard(db, id) ?: throw DomainException.NotFound()
+        return MealOgPreview(card, publicBaseUrl)
+    }
+
+    private fun zinePreview(call: ApplicationCall): ZineOgPreview {
+        val spec = ZineOgSpec.from(call.request.queryParameters)
+        val matched = filterZineShops(shops.list(), spec, LocalDate.now(JST))
+        return ZineOgPreview(spec, ZineOgCard.of(spec, matched), publicBaseUrl)
     }
 }

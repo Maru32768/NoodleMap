@@ -143,7 +143,7 @@ fun testApp(
                 MealRecordImageHandler(t.db, t.sessions, images, bitmapWork, t.config.publicBaseUrl),
                 PlacesHandler(t.sessions, placesApiKey, placesBaseUrl, placesHttp),
                 GeocodeHandler(t.sessions, geocodeBaseUrl, placesHttp),
-                OgHandler(shopCatalog, t.config.publicBaseUrl, ogStore, images, bitmapWork, ogCoverFailureTtl),
+                OgHandler(t.db, shopCatalog, t.config.publicBaseUrl, ogStore, images, bitmapWork, ogCoverFailureTtl),
                 dev.marulabs.noodlemap.backup.BackupHandler(t.sessions, backups),
                 maxPendingJsonBodies,
                 jsonReceiveTimeoutMillis,

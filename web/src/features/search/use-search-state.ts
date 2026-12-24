@@ -6,17 +6,59 @@ import {
   readSavedSearchState,
   writeSavedSearchState,
 } from "@/features/search/search-state-storage.ts";
+import {
+  parseSearchUrlState,
+  type ZineHeaderInfo,
+} from "@/features/search/search-url.ts";
 import { SearchFilters } from "@/features/search/utils.ts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-export function useSearchState(tags?: readonly { id: string }[]) {
-  const savedState = useMemo(() => readSavedSearchState(), []);
-  const [query, setQuery] = useState(savedState?.query ?? "");
-  const [filters, setFilters] = useState<SearchFilters>(
-    savedState?.filters ?? DEFAULT_FILTERS,
+function readFallbackState() {
+  const saved = readSavedSearchState();
+  return {
+    query: saved?.query ?? "",
+    filters: saved?.filters ?? DEFAULT_FILTERS,
+    mapView: saved?.mapView ?? DEFAULT_MAP_VIEW,
+  };
+}
+
+export function useSearchState(
+  tags?: readonly { id: string }[],
+  urlSearch = "",
+) {
+  const [initialState] = useState(() =>
+    parseSearchUrlState(urlSearch, readFallbackState()),
   );
-  const initialMapView = savedState?.mapView ?? DEFAULT_MAP_VIEW;
+
+  const [query, setQuery] = useState(initialState.query);
+  const [filters, setFilters] = useState<SearchFilters>(initialState.filters);
+  const initialMapView = initialState.mapView;
   const [mapView, setMapView] = useState<MapView>(initialMapView);
+  const [zine, setZine] = useState<ZineHeaderInfo | null>(initialState.zine);
+  const [syncedUrlSearch, setSyncedUrlSearch] = useState(urlSearch);
+
+  if (syncedUrlSearch !== urlSearch) {
+    const wasZine = parseSearchUrlState(syncedUrlSearch, {
+      query: "",
+      filters: DEFAULT_FILTERS,
+      mapView: DEFAULT_MAP_VIEW,
+    }).isZine;
+    setSyncedUrlSearch(urlSearch);
+
+    const fallback = readFallbackState();
+    const next = parseSearchUrlState(urlSearch, fallback);
+    if (next.hasUrlOverrides) {
+      setQuery(next.query);
+      setFilters(next.filters);
+      setMapView(next.mapView);
+      setZine(next.zine);
+    } else if (wasZine) {
+      setQuery(fallback.query);
+      setFilters(fallback.filters);
+      setMapView(fallback.mapView);
+      setZine(null);
+    }
+  }
 
   const effectiveFilters = useMemo(() => {
     if (tags === undefined) {
@@ -27,12 +69,16 @@ export function useSearchState(tags?: readonly { id: string }[]) {
   }, [filters, tags]);
 
   useEffect(() => {
+    // Viewing a shared Zine URL must not overwrite the visitor's own saved map state.
+    if (zine !== null) {
+      return;
+    }
     writeSavedSearchState({
       query,
       filters: effectiveFilters,
       mapView,
     });
-  }, [query, effectiveFilters, mapView]);
+  }, [query, effectiveFilters, mapView, zine]);
 
   const handleFilterChange = useCallback(
     <K extends keyof SearchFilters>(key: K, value: SearchFilters[K]) => {
@@ -51,7 +97,9 @@ export function useSearchState(tags?: readonly { id: string }[]) {
     handleMapViewChange,
     handleQueryChange: setQuery,
     initialMapView,
+    initialUrlBounds: initialState.bounds,
     mapView,
     query,
+    zine,
   };
 }

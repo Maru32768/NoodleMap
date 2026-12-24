@@ -22,24 +22,24 @@ const val OG_WIDTH = 1200
 const val OG_HEIGHT = 630
 
 // Theme colors from web/src/theme.ts (nm.*).
-private val BG = Color(0xf4ede0)
-private val PAPER = Color(0xfaf6ec)
-private val INK = Color(0x1a1614)
-private val INK_MUTED = Color(0x6b5e52)
+internal val OG_BG = Color(0xf4ede0)
+internal val OG_PAPER = Color(0xfaf6ec)
+internal val OG_INK = Color(0x1a1614)
+internal val OG_INK_MUTED = Color(0x6b5e52)
 private val INK_FAINT = Color(0xa89a8a)
-private val SHU = Color(0xb54a3c)
+internal val OG_SHU = Color(0xb54a3c)
 
 // Light text on the darkened lower part of a cover photo.
-private val ON_PHOTO = PAPER
-private val ON_PHOTO_MUTED = Color(0xfa, 0xf6, 0xec, 215)
-private val ON_PHOTO_FAINT = Color(0xfa, 0xf6, 0xec, 150)
+internal val OG_ON_PHOTO = OG_PAPER
+internal val OG_ON_PHOTO_MUTED = Color(0xfa, 0xf6, 0xec, 215)
+internal val OG_ON_PHOTO_FAINT = Color(0xfa, 0xf6, 0xec, 150)
 private val CATEGORY_ON_PHOTO = Color(0xfa, 0xf6, 0xec, 56)
 private val TEXT_SHADOW = Color(0, 0, 0, 150)
 
-private val baseFont: Font by lazy {
+internal val ogBaseFont: Font by lazy {
     OgCard::class.java.getResourceAsStream("/og/NotoSansJP-Medium.ttf")!!.use { Font.createFont(Font.TRUETYPE_FONT, it) }
 }
-private val logo: BufferedImage by lazy { ImageIO.read(OgCard::class.java.getResource("/og/logo.png")) }
+internal val ogLogo: BufferedImage by lazy { ImageIO.read(OgCard::class.java.getResource("/og/logo.png")) }
 
 // The web's heart icon (rating-hearts.tsx HEART_PATH) on its 24x24 grid.
 private val HEART = Path2D.Double().apply {
@@ -94,23 +94,23 @@ fun decodeCover(bytes: ByteArray): BufferedImage = decodeSubsampled(bytes) { wid
 }
 
 private fun drawTextCard(g: Graphics2D, card: OgCard) {
-    g.color = BG
+    g.color = OG_BG
     g.fillRect(0, 0, OG_WIDTH, OG_HEIGHT)
-    g.color = PAPER
+    g.color = OG_PAPER
     g.fillRoundRect(32, 32, OG_WIDTH - 64, OG_HEIGHT - 64, 40, 40)
-    g.color = SHU
+    g.color = OG_SHU
     g.fillRect(MARGIN, OG_HEIGHT - 72, CONTENT_WIDTH, 6)
 
     // Branding
-    g.drawImage(logo, MARGIN, 72, 64, 64, null)
-    g.font = baseFont.deriveFont(32f)
-    g.color = INK
+    g.drawImage(ogLogo, MARGIN, 72, 64, 64, null)
+    g.font = ogBaseFont.deriveFont(32f)
+    g.color = OG_INK
     g.drawString("NoodleMap", MARGIN + 80, centerBaseline(g, 72, 64))
 
     // Shop name: shrink to fit, then ellipsize.
     var size = 88f
-    while (size > 56f && g.getFontMetrics(baseFont.deriveFont(size)).stringWidth(card.name) > CONTENT_WIDTH) size -= 8f
-    g.font = baseFont.deriveFont(size)
+    while (size > 56f && g.getFontMetrics(ogBaseFont.deriveFont(size)).stringWidth(card.name) > CONTENT_WIDTH) size -= 8f
+    g.font = ogBaseFont.deriveFont(size)
     g.drawString(ellipsize(card.name, g.fontMetrics, CONTENT_WIDTH), MARGIN, 270)
 
     // Category, statuses, then up to 3 tags.
@@ -120,14 +120,14 @@ private fun drawTextCard(g: Graphics2D, card: OgCard) {
     var rowX = MARGIN
     if (card.hearts > 0) rowX = drawHearts(g, card.hearts, MARGIN, 410, 52, INK_FAINT) + 28
     card.mealRecordCountLabel?.let {
-        g.font = baseFont.deriveFont(36f)
-        g.color = INK_MUTED
+        g.font = ogBaseFont.deriveFont(36f)
+        g.color = OG_INK_MUTED
         g.drawString(it, rowX, centerBaseline(g, 410, 52))
     }
 
     if (card.area.isNotEmpty()) {
-        g.font = baseFont.deriveFont(36f)
-        g.color = INK_MUTED
+        g.font = ogBaseFont.deriveFont(36f)
+        g.color = OG_INK_MUTED
         g.drawString(ellipsize(card.area, g.fontMetrics, CONTENT_WIDTH), MARGIN, 530)
     }
 }
@@ -154,42 +154,42 @@ private fun drawPhotoCard(g: Graphics2D, card: OgCard, cover: BufferedImage) {
 
     // Shop name: shrink to fit, then ellipsize.
     var size = 80f
-    while (size > 56f && g.getFontMetrics(baseFont.deriveFont(size)).stringWidth(card.name) > PHOTO_CONTENT_WIDTH) size -= 8f
-    g.font = baseFont.deriveFont(size)
-    drawShadowed(g, ellipsize(card.name, g.fontMetrics, PHOTO_CONTENT_WIDTH), PHOTO_MARGIN, 372, ON_PHOTO)
+    while (size > 56f && g.getFontMetrics(ogBaseFont.deriveFont(size)).stringWidth(card.name) > PHOTO_CONTENT_WIDTH) size -= 8f
+    g.font = ogBaseFont.deriveFont(size)
+    drawShadowed(g, ellipsize(card.name, g.fontMetrics, PHOTO_CONTENT_WIDTH), PHOTO_MARGIN, 372, OG_ON_PHOTO)
 
     // Category (a light glass pill), statuses, then up to 3 tags, all outlined so dark fills hold on the scrim.
     drawPills(
         g,
-        listOf(Pill(card.category, CATEGORY_ON_PHOTO, ON_PHOTO)) + (card.statuses + card.tags).map { it.pill() },
+        listOf(Pill(card.category, CATEGORY_ON_PHOTO, OG_ON_PHOTO)) + (card.statuses + card.tags).map { it.pill() },
         PHOTO_MARGIN, 396, PHOTO_MARGIN + PHOTO_CONTENT_WIDTH,
-        outline = ON_PHOTO_FAINT,
+        outline = OG_ON_PHOTO_FAINT,
     )
 
     // Hearts and the meal record count.
     var rowX = PHOTO_MARGIN
-    if (card.hearts > 0) rowX = drawHearts(g, card.hearts, PHOTO_MARGIN, 474, 48, ON_PHOTO_FAINT) + 24
+    if (card.hearts > 0) rowX = drawHearts(g, card.hearts, PHOTO_MARGIN, 474, 48, OG_ON_PHOTO_FAINT) + 24
     card.mealRecordCountLabel?.let {
-        g.font = baseFont.deriveFont(34f)
-        drawShadowed(g, it, rowX, centerBaseline(g, 474, 48), ON_PHOTO)
+        g.font = ogBaseFont.deriveFont(34f)
+        drawShadowed(g, it, rowX, centerBaseline(g, 474, 48), OG_ON_PHOTO)
     }
 
     // Branding at the bottom right, the area to its left.
     val rowTop = 548
     val rowHeight = 44
-    g.font = baseFont.deriveFont(28f)
+    g.font = ogBaseFont.deriveFont(28f)
     val brandX = OG_WIDTH - PHOTO_MARGIN - (rowHeight + 12 + g.fontMetrics.stringWidth("NoodleMap"))
-    g.drawImage(logo, brandX, rowTop, rowHeight, rowHeight, null)
-    drawShadowed(g, "NoodleMap", brandX + rowHeight + 12, centerBaseline(g, rowTop, rowHeight), ON_PHOTO)
+    g.drawImage(ogLogo, brandX, rowTop, rowHeight, rowHeight, null)
+    drawShadowed(g, "NoodleMap", brandX + rowHeight + 12, centerBaseline(g, rowTop, rowHeight), OG_ON_PHOTO)
     if (card.area.isNotEmpty()) {
-        g.font = baseFont.deriveFont(30f)
+        g.font = ogBaseFont.deriveFont(30f)
         val area = ellipsize(card.area, g.fontMetrics, brandX - 32 - PHOTO_MARGIN)
-        drawShadowed(g, area, PHOTO_MARGIN, centerBaseline(g, rowTop, rowHeight), ON_PHOTO_MUTED)
+        drawShadowed(g, area, PHOTO_MARGIN, centerBaseline(g, rowTop, rowHeight), OG_ON_PHOTO_MUTED)
     }
 }
 
 /** Text with a drop shadow, so it holds up where the scrim leaves a bright spot light. */
-private fun drawShadowed(g: Graphics2D, text: String, x: Int, y: Int, color: Color) {
+internal fun drawShadowed(g: Graphics2D, text: String, x: Int, y: Int, color: Color) {
     g.color = TEXT_SHADOW
     g.drawString(text, x + 2, y + 2)
     g.color = color
@@ -197,13 +197,13 @@ private fun drawShadowed(g: Graphics2D, text: String, x: Int, y: Int, color: Col
 }
 
 /** A pill as drawn: its fill and its label's color. */
-private class Pill(val label: String, val fill: Color, val text: Color)
+internal class Pill(val label: String, val fill: Color, val text: Color)
 
 private fun Chip.pill(): Pill = parseColor(color).let { Pill(label, it, textColorOn(it)) }
 
 /** Pills from [left] rightwards, each with an [outline] when given; whatever would pass [right] is dropped. */
-private fun drawPills(g: Graphics2D, pills: List<Pill>, left: Int, top: Int, right: Int, outline: Color? = null) {
-    g.font = baseFont.deriveFont(28f)
+internal fun drawPills(g: Graphics2D, pills: List<Pill>, left: Int, top: Int, right: Int, outline: Color? = null) {
+    g.font = ogBaseFont.deriveFont(28f)
     g.stroke = BasicStroke(2f)
     var x = left
     for (pill in pills) {
@@ -222,23 +222,23 @@ private fun drawPills(g: Graphics2D, pills: List<Pill>, left: Int, top: Int, rig
 }
 
 /** Baseline that visually centers CJK text of the current font in a box. */
-private fun centerBaseline(g: Graphics2D, top: Int, height: Int): Int {
+internal fun centerBaseline(g: Graphics2D, top: Int, height: Int): Int {
     val bounds = g.font.createGlyphVector(g.fontRenderContext, "麺").visualBounds
     return (top + height / 2.0 - bounds.centerY).toInt()
 }
 
-private fun ellipsize(text: String, fm: FontMetrics, maxWidth: Int): String {
+internal fun ellipsize(text: String, fm: FontMetrics, maxWidth: Int): String {
     if (fm.stringWidth(text) <= maxWidth) return text
     var end = text.length
     while (end > 0 && fm.stringWidth(text.substring(0, end) + "…") > maxWidth) end = text.offsetByCodePoints(end, -1)
     return text.substring(0, end) + "…"
 }
 
-private fun parseColor(hex: String): Color = runCatching { Color.decode(hex) }.getOrDefault(INK_MUTED)
+private fun parseColor(hex: String): Color = runCatching { Color.decode(hex) }.getOrDefault(OG_INK_MUTED)
 
 // Mirrors getTagTextColor in web/src/features/shops/tag-chips.tsx.
 private fun textColorOn(bg: Color): Color =
-    if ((0.299 * bg.red + 0.587 * bg.green + 0.114 * bg.blue) / 255 > 0.62) INK else Color.WHITE
+    if ((0.299 * bg.red + 0.587 * bg.green + 0.114 * bg.blue) / 255 > 0.62) OG_INK else Color.WHITE
 
 /** Five hearts like the web's MiniHearts: full, half (left-clipped) or an [empty] outline. Returns their right edge. */
 private fun drawHearts(g: Graphics2D, hearts: Double, left: Int, top: Int, size: Int, empty: Color): Int {
@@ -249,12 +249,12 @@ private fun drawHearts(g: Graphics2D, hearts: Double, left: Int, top: Int, size:
         val shape = AffineTransform(scale, 0.0, 0.0, scale, x.toDouble(), top.toDouble()).createTransformedShape(HEART)
         when {
             i <= hearts -> {
-                g.color = SHU
+                g.color = OG_SHU
                 g.fill(shape)
                 g.draw(shape)
             }
             i - 0.5 <= hearts -> {
-                g.color = SHU
+                g.color = OG_SHU
                 g.draw(shape)
                 g.clip = Rectangle(x, top, size / 2, size)
                 g.fill(shape)

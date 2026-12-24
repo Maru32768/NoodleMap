@@ -1,5 +1,6 @@
 package dev.marulabs.noodlemap.generated.controllers
 
+import dev.marulabs.noodlemap.generated.models.MealRecord
 import dev.marulabs.noodlemap.generated.models.MealRecordsResponse
 import io.ktor.http.Headers
 import io.ktor.http.Parameters
@@ -28,16 +29,34 @@ public interface ApiV1MealRecordsController {
    */
   public suspend fun listAllMealRecords(call: TypedApplicationCall<MealRecordsResponse>)
 
+  /**
+   * A single meal record by id. privateNote is included only for the admin.
+   *
+   * Route is expected to respond with [dev.marulabs.noodlemap.generated.models.MealRecord].
+   * Use [dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall.respondTyped] to send
+   * the response.
+   *
+   * @param mealRecordId 
+   * @param call Decorated ApplicationCall with additional typed respond methods
+   */
+  public suspend fun getMealRecord(mealRecordId: String, call: TypedApplicationCall<MealRecord>)
+
   public companion object {
     /**
      * Mounts all routes for the ApiV1MealRecords resource
      *
      * - GET /api/v1/meal-records Every meal record, newest first. privateNote is included only for
      * the admin.
+     * - GET /api/v1/meal-records/{mealRecordId} A single meal record by id. privateNote is included
+     * only for the admin.
      */
     public fun Route.apiV1MealRecordsRoutes(controller: ApiV1MealRecordsController) {
       `get`("/api/v1/meal-records") {
         controller.listAllMealRecords(TypedApplicationCall(call))
+      }
+      `get`("/api/v1/meal-records/{mealRecordId}") {
+        val mealRecordId = call.parameters.getTypedOrFail<kotlin.String>("mealRecordId")
+        controller.getMealRecord(mealRecordId, TypedApplicationCall(call))
       }
     }
 

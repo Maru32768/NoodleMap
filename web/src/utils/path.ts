@@ -15,3 +15,11 @@ export const SHOP_PARAM = "shop";
 export function shopShareUrl(id: string) {
   return `${location.origin}${SEARCH_PATH}?${SHOP_PARAM}=${encodeURIComponent(id)}`;
 }
+
+export function mealRecordPath(id: string) {
+  return `${MEAL_RECORDS_PATH}/${encodeURIComponent(id)}`;
+}
+
+export function mealRecordShareUrl(id: string) {
+  return `${location.origin}${mealRecordPath(id)}`;
+}

@@ -69,6 +69,7 @@ export const mealRecordsKey = (
 export const VENUES_PATH = "/api/v1/venues";
 export const VENUE_MEAL_RECORDS_PATH = "/api/v1/venues/{venueId}/meal-records";
 const ALL_MEAL_RECORDS_PATH = "/api/v1/meal-records";
+const SINGLE_MEAL_RECORD_PATH = "/api/v1/meal-records/{mealRecordId}";
 const isRecordKey = (key: unknown) =>
   Array.isArray(key) &&
   [
@@ -76,6 +77,7 @@ const isRecordKey = (key: unknown) =>
     VENUES_PATH,
     VENUE_MEAL_RECORDS_PATH,
     ALL_MEAL_RECORDS_PATH,
+    SINGLE_MEAL_RECORD_PATH,
   ].includes(key[0]);
 
 /** Every 食べた記録, newest first; privateNote only for the admin. */
@@ -92,6 +94,29 @@ export function useAllMealRecords() {
           throwApiError(ALL_MEAL_RECORDS_PATH, res.response, res.error);
         }
         return res.data.mealRecords;
+      }),
+    { revalidateOnFocus: false, revalidateOnReconnect: false },
+  );
+}
+
+/** Single meal record by id; privateNote is returned only for admins. */
+export function useMealRecord(mealRecordId: string | undefined) {
+  const user = useCurrentUser();
+  const owner = useId();
+  const scope = mealRecordsCacheScope(user, owner);
+  return useSWR(
+    mealRecordId && scope !== null
+      ? ([SINGLE_MEAL_RECORD_PATH, mealRecordId, scope] as const)
+      : null,
+    ([, id]) =>
+      withApiError(SINGLE_MEAL_RECORD_PATH, async () => {
+        const res = await apiClient.GET(SINGLE_MEAL_RECORD_PATH, {
+          params: { path: { mealRecordId: id } },
+        });
+        if (res.error || !res.response.ok) {
+          throwApiError(SINGLE_MEAL_RECORD_PATH, res.response, res.error);
+        }
+        return res.data;
       }),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
