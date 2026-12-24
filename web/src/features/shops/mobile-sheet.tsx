@@ -11,7 +11,6 @@ import { Shop } from "@/features/shops/api/use-shops.ts";
 import { BusinessHoursSummary } from "@/features/shops/business-hours-summary.tsx";
 import { MiniHearts } from "@/features/shops/rating-hearts.tsx";
 import {
-  GoogleMapsButton,
   ShopAddressLink,
   buildGoogleMapsUrl,
   shareShop,
@@ -514,10 +513,6 @@ export const MobileSheet = memo(function MobileSheet({
 
                 <Box mt="0.875rem" _empty={{ mt: "0" }}>
                   <ShopLinkList links={shop.links} />
-                </Box>
-
-                <Box display="flex" mt="0.875rem">
-                  <GoogleMapsButton mapsUrl={mapsUrl} label="Google Maps" />
                 </Box>
 
                 <Box mt="0.875rem" fontSize="0.8125rem">

@@ -145,12 +145,17 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
         return bounds !== null && bounds.y + bounds.height <= height;
       })
       .toBe(true);
-    const maps = scroller.getByRole("link", { name: "Google Maps", exact: true });
-    await maps.scrollIntoViewIfNeeded();
-    await expect(maps).toBeInViewport({ ratio: 1 });
-    await expect(maps.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+    // The address is the sheet's way to Google Maps: in the header and in the ADDRESS row.
+    const addresses = scroller.getByRole("link", { name: shop.address });
+    await expect(addresses).toHaveCount(2);
+    for (const address of await addresses.all()) {
+      await expect(address).toHaveAttribute(
+        "href",
+        /^https:\/\/www\.google\.com\/maps\/search\//,
+      );
+    }
     await page.screenshot({
-      path: testInfo.outputPath(`maps-actions-${height}.png`),
+      path: testInfo.outputPath(`details-${height}.png`),
     });
 
     const touch = await page.context().newCDPSession(page);
@@ -236,7 +241,7 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
       .poll(async () => (await header.boundingBox())?.y ?? 0)
       .toBeGreaterThan(height * 0.7);
     await expect(share).toBeInViewport({ ratio: 1 });
-    await expect(maps).not.toBeInViewport();
+    await expect(mealRecords).not.toBeInViewport();
 
     // Grabbing the sheet while its snap animation still runs leaves it collapsed.
     let previousY: number | undefined;

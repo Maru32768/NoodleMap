@@ -60,35 +60,6 @@ const actionBtnBase = {
   transition: "all 0.15s",
 } as const;
 
-export function GoogleMapsButton({
-  mapsUrl,
-  label,
-  flexBasis,
-}: {
-  mapsUrl: string;
-  label: string;
-  flexBasis?: string;
-}) {
-  return (
-    <Link
-      href={mapsUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      {...actionBtnBase}
-      flexBasis={flexBasis}
-      bg="nm.bg"
-      color="nm.ink"
-      border="1px solid"
-      borderColor="nm.line"
-      textDecoration="none"
-      _hover={{ borderColor: "nm.ink", textDecoration: "none" }}
-    >
-      <LuExternalLink aria-hidden="true" />
-      {label}
-    </Link>
-  );
-}
-
 export function ShopActions({
   shop,
   mapsUrl,
@@ -107,11 +78,21 @@ export function ShopActions({
 
   return (
     <>
-      <GoogleMapsButton
-        mapsUrl={mapsUrl}
-        label={mapsLabel}
-        flexBasis={actionBtnProps.flexBasis}
-      />
+      <Link
+        href={mapsUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        {...actionBtnProps}
+        bg="nm.bg"
+        color="nm.ink"
+        border="1px solid"
+        borderColor="nm.line"
+        textDecoration="none"
+        _hover={{ borderColor: "nm.ink", textDecoration: "none" }}
+      >
+        <LuExternalLink aria-hidden="true" />
+        {mapsLabel}
+      </Link>
       <LoadableButton
         onClick={() => shareShop(shop)}
         variant="plain"
