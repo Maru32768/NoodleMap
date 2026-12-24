@@ -56,7 +56,7 @@ function buildMealRecordSearchFields(
   return fields;
 }
 
-export function matchesMealRecordQuery(
+function matchesMealRecordQuery(
   record: MealRecord,
   tokens: readonly string[],
   shopById?: ReadonlyMap<string, Shop>,
@@ -146,19 +146,6 @@ export function computeShopsMapViewport(shops: readonly Shop[]): {
 } {
   if (shops.length === 0) {
     return { center: DEFAULT_MAP_CENTER, zoom: DEFAULT_MAP_ZOOM, bounds: null };
-  }
-  if (shops.length === 1) {
-    const [only] = shops;
-    return {
-      center: [only.lat, only.lng],
-      zoom: 14,
-      bounds: {
-        north: only.lat,
-        south: only.lat,
-        east: only.lng,
-        west: only.lng,
-      },
-    };
   }
 
   let north = -Infinity;

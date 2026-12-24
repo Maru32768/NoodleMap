@@ -33,18 +33,23 @@ export function readMapBounds(map: MapLibreMap): MapBounds | null {
   };
 }
 
+export interface MapPanOptions {
+  animate?: boolean;
+  duration?: number;
+}
+
+export interface MapFitBoundsOptions {
+  padding?: number;
+  maxZoom?: number;
+  animate?: boolean;
+}
+
 export interface MapHandle {
   getCenter: () => { lat: number; lng: number };
   getZoom: () => number;
   getBounds?: () => MapBounds | null;
-  panTo: (
-    center: [number, number],
-    options?: { animate?: boolean; duration?: number },
-  ) => void;
-  fitBounds?: (
-    bounds: MapBounds,
-    options?: { padding?: number; maxZoom?: number; animate?: boolean },
-  ) => void;
+  panTo: (center: [number, number], options?: MapPanOptions) => void;
+  fitBounds?: (bounds: MapBounds, options?: MapFitBoundsOptions) => void;
   requestUserLocationTracking: () => boolean;
 }
 
@@ -137,12 +142,12 @@ export function createPendingMapHandle(
     | {
         kind: "pan";
         center: [number, number];
-        options?: { animate?: boolean; duration?: number };
+        options?: MapPanOptions;
       }
     | {
         kind: "fit";
         bounds: MapBounds;
-        options?: { padding?: number; maxZoom?: number; animate?: boolean };
+        options?: MapFitBoundsOptions;
       }
     | null = null;
 
