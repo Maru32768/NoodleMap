@@ -323,7 +323,10 @@ describe("ShopEnrichmentModal", () => {
     expect(
       screen.getByRole("radio", { name: "適用済み (0)" }),
     ).toBeInTheDocument();
-    expect(within(okGroup).queryByLabelText("開店日の修正")).toBeNull();
+    // The applied edit is retired only after the shops are refetched.
+    await waitFor(() =>
+      expect(within(okGroup).queryByLabelText("開店日の修正")).toBeNull(),
+    );
     expect(within(failGroup).getByLabelText("開店日の修正")).toHaveValue(
       "2022-02-02",
     );
