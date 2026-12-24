@@ -986,7 +986,7 @@ export const Sidebar = memo(function Sidebar({
             onClick={onShareZine}
           >
             <LuBookOpen size={13} aria-hidden="true" />
-            特集共有
+            特集Zine
           </Button>
         )}
       </Box>

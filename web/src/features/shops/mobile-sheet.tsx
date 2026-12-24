@@ -164,7 +164,7 @@ function MobileListHeader({ context }: { context?: MobileListContext }) {
             color="nm.inkSoft"
             onClick={onShareZine}
           >
-            今の地図を特集Zineとして共有
+            今の地図で特集Zineを作る
           </Button>
         </Box>
       )}
