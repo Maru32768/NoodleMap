@@ -177,6 +177,7 @@ const WALK_MAX_OPTIONS = [0, 5, 10, 15] as const;
 function Chip({
   active,
   color = "ink",
+  compact = false,
   disabled = false,
   ariaLabel,
   onClick,
@@ -184,6 +185,7 @@ function Chip({
 }: {
   active: boolean;
   color?: "shu" | "matcha" | "kincha" | "ink";
+  compact?: boolean;
   dot?: boolean;
   // Accessible name when the visible text alone would be ambiguous.
   ariaLabel?: string;
@@ -209,13 +211,14 @@ function Chip({
       gap="0.375rem"
       minW="auto"
       minH="auto"
-      px="0.75rem"
-      py="0.4375rem"
+      h="auto"
+      px={compact ? "0.5rem" : "0.75rem"}
+      py={compact ? "0.3125rem" : "0.4375rem"}
       bg={active ? activeBg : "nm.bg"}
       border="1px solid"
       borderColor={active ? activeBg : "nm.line"}
       borderRadius="full"
-      fontSize="0.75rem"
+      fontSize={compact ? "0.6875rem" : "0.75rem"}
       fontWeight={500}
       color={active ? "nm.paper" : "nm.inkMuted"}
       transition="all 0.15s"
@@ -920,11 +923,12 @@ export const Sidebar = memo(function Sidebar({
         pb="0.625rem"
         display="flex"
         alignItems="center"
-        gap="0.3125rem"
-        flexWrap="wrap"
+        gap="0.25rem"
+        flexWrap="nowrap"
         flexShrink={0}
       >
         <Chip
+          compact
           color="shu"
           active={filters.openAt === "now"}
           onClick={() =>
@@ -934,6 +938,7 @@ export const Sidebar = memo(function Sidebar({
           今営業中
         </Chip>
         <Chip
+          compact
           color="shu"
           active={filters.favMin >= 80}
           onClick={() =>
@@ -943,6 +948,7 @@ export const Sidebar = memo(function Sidebar({
           80+
         </Chip>
         <Chip
+          compact
           active={filters.walkMax === 10}
           onClick={() =>
             onFilterChange("walkMax", filters.walkMax === 10 ? 0 : 10)
@@ -951,6 +957,7 @@ export const Sidebar = memo(function Sidebar({
           徒歩10分
         </Chip>
         <Chip
+          compact
           color="kincha"
           active={isUnvisitedOnly}
           onClick={() => {
@@ -970,8 +977,11 @@ export const Sidebar = memo(function Sidebar({
           ml="auto"
           minW="auto"
           minH="auto"
+          h="auto"
           px="0.5rem"
-          py="0.375rem"
+          py="0.3125rem"
+          whiteSpace="nowrap"
+          flexShrink={0}
           borderRadius="nmMd"
           bg={filtersOpen || activeFilterCount > 0 ? "nm.bgSoft" : "nm.bg"}
           border="1px solid"
@@ -1069,6 +1079,7 @@ export const Sidebar = memo(function Sidebar({
             ml="auto"
             minW="auto"
             minH="auto"
+            h="auto"
             px="0.5rem"
             py="0.25rem"
             borderRadius="full"
