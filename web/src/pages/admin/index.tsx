@@ -818,9 +818,10 @@ export default function AdminPage() {
                 base: mobileLedgerView === "list" ? "grid" : "none",
                 lg: "grid",
               }}
+              // AdminFilters renders two grid children (filter bar + count bar).
               gridTemplateRows={{
-                base: "auto auto 1fr",
-                md: "auto 1fr",
+                base: "auto auto auto 1fr",
+                md: "auto auto 1fr",
               }}
               minH="0"
               bg="nm.paper"
