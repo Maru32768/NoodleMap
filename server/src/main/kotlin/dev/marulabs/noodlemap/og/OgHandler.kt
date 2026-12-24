@@ -34,6 +34,8 @@ import kotlinx.coroutines.withTimeout
 import org.slf4j.LoggerFactory
 
 private const val IMMUTABLE = "public, max-age=31536000, immutable"
+private const val ZINE_CACHE_CONTROL = "public, max-age=3600"
+private const val MAX_ZINE_CACHE = 32
 
 private val log = LoggerFactory.getLogger("Og")
 
@@ -89,6 +91,14 @@ class OgHandler(
     // By image key; small and cleared when full, like R2OgImageStore's known keys.
     private val coverFailures = ConcurrentHashMap<String, CoverFailure>()
 
+    // Zine OGP URLs carry arbitrary title/note params, so cache rendered PNGs in bounded memory
+    // instead of persisting unbounded objects to R2.
+    private val zineCacheLock = Any()
+    private val zineCache = object : LinkedHashMap<String, ByteArray>(MAX_ZINE_CACHE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>): Boolean =
+            size > MAX_ZINE_CACHE
+    }
+
     /** The `<head>` tags for the shop's page on the search page, as an HTML fragment. */
     suspend fun meta(call: ApplicationCall) {
         call.respondText(preview(call).metaHtml(), ContentType.Text.Html.withCharset(Charsets.UTF_8))
@@ -121,9 +131,30 @@ class OgHandler(
 
     suspend fun zineImage(call: ApplicationCall, head: Boolean) {
         val preview = zinePreview(call)
-        serveOgImage(call, head, preview.hash, preview.imagePath, preview.storageKey) {
-            produceZineOnce(preview.storageKey, preview.card)
+        if (call.parameters["hash"] != preview.hash) return call.respondRedirect(preview.imagePath)
+
+        val cached = synchronized(zineCacheLock) { zineCache[preview.cacheKey] }
+        if (cached != null) {
+            call.response.header(HttpHeaders.CacheControl, ZINE_CACHE_CONTROL)
+            if (head) return call.respond(HeadOnly(ContentType.Image.PNG))
+            return call.respondBytes(cached, ContentType.Image.PNG)
         }
+        if (head) {
+            call.response.header(HttpHeaders.CacheControl, ZINE_CACHE_CONTROL)
+            return call.respond(HeadOnly(ContentType.Image.PNG))
+        }
+
+        val produced = deduplicateInFlight(preview.cacheKey) {
+            produceZineOnce(preview.cacheKey, preview.card)
+        } ?: run {
+            call.retrySoon()
+            return call.respond(HttpStatusCode.ServiceUnavailable)
+        }
+        if (!produced.rendered.fallback) {
+            synchronized(zineCacheLock) { zineCache[preview.cacheKey] = produced.rendered.png }
+            call.response.header(HttpHeaders.CacheControl, ZINE_CACHE_CONTROL)
+        }
+        call.respondBytes(produced.rendered.png, ContentType.Image.PNG)
     }
 
     private suspend fun serveOgImage(
@@ -192,9 +223,12 @@ class OgHandler(
             }
             renderSingleCover(coverKey, jpeg, renderWithCover)
         } ?: return null
-        if (rendered.fallback) rememberCoverFailure(key, rendered.png)
-        val stored = store != null && !rendered.fallback && storageOrNull("upload") { store.put(key, rendered.png) } != null
-        return Produced(rendered, stored)
+        if (rendered.fallback) {
+            rememberCoverFailure(key, rendered.png)
+            return Produced(rendered, stored = false)
+        }
+        val stored = store != null && storageOrNull("upload") { store.put(key, rendered.png) } != null
+        return Produced(rendered, stored = stored)
     }
 
     private suspend fun produceZineOnce(key: String, card: ZineOgCard): Produced? {
@@ -220,8 +254,7 @@ class OgHandler(
             }
         } ?: return null
         if (rendered.fallback) rememberCoverFailure(key, rendered.png)
-        val stored = store != null && !rendered.fallback && storageOrNull("upload") { store.put(key, rendered.png) } != null
-        return Produced(rendered, stored)
+        return Produced(rendered, stored = false)
     }
 
     /** The stored cover's bytes, or null when storage fails or is slower than [COVER_READ_TIMEOUT]. */
@@ -293,7 +326,7 @@ class OgHandler(
 
     private fun zinePreview(call: ApplicationCall): ZineOgPreview {
         val spec = ZineOgSpec.from(call.request.queryParameters)
-        val matched = filterZineShops(shops.list(), spec, LocalDate.now(JST))
+        val matched = filterZineShops(shops.list(), spec)
         return ZineOgPreview(spec, ZineOgCard.of(spec, matched), publicBaseUrl)
     }
 }

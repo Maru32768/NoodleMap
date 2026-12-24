@@ -8,6 +8,7 @@ import {
 } from "@/features/search/search-state-storage.ts";
 import {
   parseSearchUrlState,
+  stripShopParam,
   type ZineHeaderInfo,
 } from "@/features/search/search-url.ts";
 import { SearchFilters } from "@/features/search/utils.ts";
@@ -26,8 +27,9 @@ export function useSearchState(
   tags?: readonly { id: string }[],
   urlSearch = "",
 ) {
+  const normalizedUrlSearch = stripShopParam(urlSearch);
   const [initialState] = useState(() =>
-    parseSearchUrlState(urlSearch, readFallbackState()),
+    parseSearchUrlState(normalizedUrlSearch, readFallbackState()),
   );
 
   const [query, setQuery] = useState(initialState.query);
@@ -35,18 +37,18 @@ export function useSearchState(
   const initialMapView = initialState.mapView;
   const [mapView, setMapView] = useState<MapView>(initialMapView);
   const [zine, setZine] = useState<ZineHeaderInfo | null>(initialState.zine);
-  const [syncedUrlSearch, setSyncedUrlSearch] = useState(urlSearch);
+  const [syncedUrlSearch, setSyncedUrlSearch] = useState(normalizedUrlSearch);
 
-  if (syncedUrlSearch !== urlSearch) {
+  if (syncedUrlSearch !== normalizedUrlSearch) {
     const wasZine = parseSearchUrlState(syncedUrlSearch, {
       query: "",
       filters: DEFAULT_FILTERS,
       mapView: DEFAULT_MAP_VIEW,
     }).isZine;
-    setSyncedUrlSearch(urlSearch);
+    setSyncedUrlSearch(normalizedUrlSearch);
 
     const fallback = readFallbackState();
-    const next = parseSearchUrlState(urlSearch, fallback);
+    const next = parseSearchUrlState(normalizedUrlSearch, fallback);
     if (next.hasUrlOverrides) {
       setQuery(next.query);
       setFilters(next.filters);
@@ -96,6 +98,7 @@ export function useSearchState(
     handleFilterChange,
     handleMapViewChange,
     handleQueryChange: setQuery,
+    initialInViewport: !initialState.viewportOff,
     initialMapView,
     initialUrlBounds: initialState.bounds,
     mapView,

@@ -14,6 +14,26 @@ import { Box, chakra, Image, Input } from "@chakra-ui/react";
 import { useMemo, useState } from "react";
 import { LuBookOpen, LuCopy, LuExternalLink } from "react-icons/lu";
 
+function compareZineCoverShop(a: Shop, b: Shop): number {
+  const rateDiff = (b.rate ?? 0) - (a.rate ?? 0);
+  if (rateDiff !== 0) {
+    return rateDiff;
+  }
+  const countDiff = b.mealRecordCount - a.mealRecordCount;
+  if (countDiff !== 0) {
+    return countDiff;
+  }
+  return a.id.localeCompare(b.id);
+}
+
+function pickZinePreviewPhotos(listShops: readonly Shop[]): string[] {
+  return [...listShops]
+    .sort(compareZineCoverShop)
+    .map((s) => s.coverThumbUrl ?? s.coverPhotoUrl)
+    .filter((u): u is string => Boolean(u))
+    .slice(0, 4);
+}
+
 export function ZineShareDialog({
   open,
   onOpenChange,
@@ -43,11 +63,7 @@ export function ZineShareDialog({
   const [note, setNote] = useState("");
 
   const previewPhotos = useMemo(
-    () =>
-      listShops
-        .map((s) => s.coverThumbUrl ?? s.coverPhotoUrl)
-        .filter((u): u is string => Boolean(u))
-        .slice(0, 4),
+    () => pickZinePreviewPhotos(listShops),
     [listShops],
   );
 
@@ -61,6 +77,7 @@ export function ZineShareDialog({
         filters,
         mapView,
         bounds: inViewport ? mapBounds : null,
+        inViewport,
       }),
     [title, note, query, filters, mapView, mapBounds, inViewport],
   );

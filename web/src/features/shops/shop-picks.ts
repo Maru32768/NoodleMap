@@ -7,7 +7,7 @@ import {
   isOpenAt,
 } from "@/features/shops/business-hours.ts";
 import { getPreferenceTier } from "@/features/shops/preference-guide.tsx";
-import { stationLabel, walkMinutes } from "@/features/shops/shop-display.ts";
+import { stationLabel } from "@/features/shops/shop-display.ts";
 import { WISH_LEVEL_LABEL, type WishLevel } from "@/features/shops/status.ts";
 import dayjs, { type Dayjs } from "dayjs";
 
@@ -63,8 +63,6 @@ function buildReason(shop: Shop, now: Dayjs, role: ShopPickRole): string {
   const station = stationLabel(shop);
   if (station) {
     parts.push(station);
-  } else if (shop.nearestStation) {
-    parts.push(`徒歩${walkMinutes(shop.nearestStation.distanceMeters)}分`);
   }
 
   return parts.slice(0, 3).join("･");
@@ -173,11 +171,16 @@ export function pickRecommendedShops(
           return catDiff;
         }
       }
-      const scoreDiff = (b.rate ?? 0) - (a.rate ?? 0);
-      if (Math.abs(scoreDiff) >= 10) {
-        return scoreDiff;
+      const scoreBucketDiff =
+        Math.floor((b.rate ?? 0) / 10) - Math.floor((a.rate ?? 0) / 10);
+      if (scoreBucketDiff !== 0) {
+        return scoreBucketDiff;
       }
-      return distOf(a) - distOf(b);
+      const distDiff = distOf(a) - distOf(b);
+      if (distDiff !== 0) {
+        return distDiff;
+      }
+      return a.id.localeCompare(b.id);
     });
 
   for (const shop of remaining) {

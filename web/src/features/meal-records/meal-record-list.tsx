@@ -18,10 +18,10 @@ import {
   MEAL_RECORDS_REFRESH_FAILED_MESSAGE,
   toastError,
 } from "@/utils/toast.ts";
-import { Box, Link } from "@chakra-ui/react";
+import { Box } from "@chakra-ui/react";
 import { ReactNode } from "react";
 import { LuExternalLink, LuLink2 } from "react-icons/lu";
-import { Link as RouterLink } from "react-router";
+import { useNavigate } from "react-router";
 
 export function formatMealRecordDate(eatenOn: string | undefined): string {
   return formatShopDate(eatenOn) ?? "日付不明";
@@ -139,6 +139,28 @@ async function copyMealRecordUrl(id: string) {
   }
 }
 
+function OpenMealRecordButton({ mealRecordId }: { mealRecordId: string }) {
+  const navigate = useNavigate();
+  return (
+    <Button
+      variant="plain"
+      minW="24px"
+      minH="24px"
+      w="24px"
+      h="24px"
+      p="0"
+      borderRadius="full"
+      color="nm.inkMuted"
+      _hover={{ color: "nm.shu", bg: "nm.paper" }}
+      aria-label="この一杯のページを開く"
+      title="この一杯のページを開く"
+      onClick={() => navigate(mealRecordPath(mealRecordId))}
+    >
+      <LuExternalLink size={12} aria-hidden="true" />
+    </Button>
+  );
+}
+
 function MealRecordEntry({
   mealRecord,
   actions,
@@ -188,28 +210,13 @@ function MealRecordEntry({
                 borderRadius="full"
                 color="nm.inkMuted"
                 _hover={{ color: "nm.shu", bg: "nm.paper" }}
-                aria-label="この記録のURLをコピー"
+                aria-label="この一杯のURLをコピー"
                 title="この一杯のURLをコピー"
                 onClick={() => copyMealRecordUrl(mealRecord.id)}
               >
                 <LuLink2 size={13} aria-hidden="true" />
               </Button>
-              <Link
-                asChild
-                display="grid"
-                placeItems="center"
-                w="24px"
-                h="24px"
-                borderRadius="full"
-                color="nm.inkMuted"
-                _hover={{ color: "nm.shu", bg: "nm.paper" }}
-                aria-label="この記録の個別ページを開く"
-                title="個別ページを開く"
-              >
-                <RouterLink to={mealRecordPath(mealRecord.id)}>
-                  <LuExternalLink size={12} aria-hidden="true" />
-                </RouterLink>
-              </Link>
+              <OpenMealRecordButton mealRecordId={mealRecord.id} />
             </>
           )}
           {actions}

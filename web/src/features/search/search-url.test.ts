@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildZineUrl,
   parseSearchUrlState,
+  stripShopParam,
   suggestZineTitle,
 } from "./search-url.ts";
 
@@ -24,6 +25,7 @@ describe("search-url Live Zine serialization", () => {
         udon: true,
         favMin: 80,
         walkMax: 10,
+        wishLevels: ["medium", "high"],
         tagIds: [...DEFAULT_FILTERS.tagIds, tagId],
         openAt: "now",
       },
@@ -46,6 +48,7 @@ describe("search-url Live Zine serialization", () => {
     expect(parsed.filters.udon).toBe(true);
     expect(parsed.filters.favMin).toBe(80);
     expect(parsed.filters.walkMax).toBe(10);
+    expect(parsed.filters.wishLevels).toEqual(["medium", "high"]);
     expect(parsed.filters.openAt).toBe("now");
     expect(parsed.filters.tagIds).toContain(tagId);
     expect(parsed.mapView).toEqual({ center: [35.69, 139.7], zoom: 14.5 });
@@ -55,6 +58,40 @@ describe("search-url Live Zine serialization", () => {
       north: 35.7,
       east: 139.71,
     });
+    expect(parsed.viewportOff).toBe(false);
+  });
+
+  it("serializes viewportOff (vp=0) and clamps overly long title/note", () => {
+    const longTitle = "あ".repeat(80);
+    const longNote = "い".repeat(200);
+    const url = buildZineUrl({
+      origin: "https://noodle-map.marulabs.dev",
+      title: longTitle,
+      note: longNote,
+      query: "",
+      filters: DEFAULT_FILTERS,
+      mapView: DEFAULT_MAP_VIEW,
+      bounds: { south: 35.6, west: 139.6, north: 35.7, east: 139.8 },
+      inViewport: false,
+    });
+
+    const parsed = parseSearchUrlState(new URL(url).search, {
+      query: "",
+      filters: DEFAULT_FILTERS,
+      mapView: DEFAULT_MAP_VIEW,
+    });
+    expect(parsed.viewportOff).toBe(true);
+    expect(parsed.bounds).toBeNull();
+    expect(Array.from(parsed.zine?.title ?? "")).toHaveLength(60);
+    expect(Array.from(parsed.zine?.note ?? "")).toHaveLength(140);
+  });
+
+  it("strips only the shop param from search strings", () => {
+    expect(stripShopParam("?zine=1&title=test&shop=abc")).toBe(
+      "?zine=1&title=test",
+    );
+    expect(stripShopParam("?shop=abc")).toBe("");
+    expect(stripShopParam("")).toBe("");
   });
 
   it("leaves plain /search untouched without overriding saved state", () => {

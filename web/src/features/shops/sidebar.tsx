@@ -13,6 +13,7 @@ import { stationLabel } from "@/features/shops/shop-display.ts";
 import type { ShopPick } from "@/features/shops/shop-picks.ts";
 import { ShopPicksStrip } from "@/features/shops/shop-picks-strip.tsx";
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
+import { UnknownHoursNotice } from "@/features/shops/unknown-hours-notice.tsx";
 import {
   DEFAULT_SYSTEM_TAG_SELECTION,
   shopDisplaySystemTags,
@@ -1189,40 +1190,10 @@ export const Sidebar = memo(function Sidebar({
         )}
       </Box>
 
-      {unknownHoursCount > 0 && (
-        <Box
-          px="1.25rem"
-          py="0.375rem"
-          bg="nm.bg"
-          borderTop="1px solid"
-          borderTopColor="nm.lineFaint"
-          display="flex"
-          alignItems="center"
-          justifyContent="space-between"
-          gap="0.5rem"
-          fontSize="0.6875rem"
-          color="nm.inkMuted"
-          flexShrink={0}
-        >
-          <span>営業時間不明･不定休の{unknownHoursCount}軒を除外中</span>
-          {onClearOpenAt && (
-            <Button
-              variant="plain"
-              minW="auto"
-              minH="auto"
-              h="auto"
-              p="0"
-              fontSize="0.6875rem"
-              fontWeight={600}
-              color="nm.shu"
-              _hover={{ textDecoration: "underline" }}
-              onClick={onClearOpenAt}
-            >
-              解除
-            </Button>
-          )}
-        </Box>
-      )}
+      <UnknownHoursNotice
+        count={unknownHoursCount}
+        onClearOpenAt={onClearOpenAt}
+      />
 
       {/* List: liberated to fill the remaining sidebar height */}
       <Box

@@ -1,6 +1,9 @@
 import { Button } from "@/components/ui/button.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
-import type { ZineHeaderInfo } from "@/features/search/search-url.ts";
+import {
+  stripShopParam,
+  type ZineHeaderInfo,
+} from "@/features/search/search-url.ts";
 import { toastError } from "@/utils/toast.ts";
 import { Box } from "@chakra-ui/react";
 import { LuShare2, LuX } from "react-icons/lu";
@@ -18,7 +21,9 @@ export function ZineBanner({
 }) {
   const copyCurrentUrl = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      const shareSearch = stripShopParam(window.location.search);
+      const url = `${window.location.origin}${window.location.pathname}${shareSearch}`;
+      await navigator.clipboard.writeText(url);
       toaster.success({ description: "特集ZineのURLをコピーしました" });
     } catch {
       toastError({ title: "URLをコピーできませんでした" });

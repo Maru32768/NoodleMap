@@ -17,6 +17,10 @@ import type {
   MapHandle,
   MapSelectDetails,
 } from "@/features/map/map.tsx";
+import {
+  DEFAULT_MAP_VIEW,
+  readSavedSearchState,
+} from "@/features/search/search-state-storage.ts";
 import { useSearchState } from "@/features/search/use-search-state.ts";
 import { useShopSelection } from "@/features/search/use-shop-selection.ts";
 import {
@@ -329,6 +333,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     handleFilterChange,
     handleMapViewChange,
     handleQueryChange,
+    initialInViewport,
     initialMapView,
     initialUrlBounds,
     mapView,
@@ -346,12 +351,16 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const [mapBounds, setMapBounds] = useState<MapBounds | null>(
     initialUrlBounds,
   );
-  const [inViewport, setInViewport] = useState(true);
+  const preserveSharedBoundsRef = useRef(initialUrlBounds !== null);
+  const [inViewport, setInViewport] = useState(initialInViewport);
 
   const mapRef = useRef<MapHandle>(null);
 
   const handleMapReady = useCallback(() => {
     setMapReady(true);
+    if (preserveSharedBoundsRef.current) {
+      return;
+    }
     const bounds = mapRef.current?.getBounds?.() ?? null;
     if (bounds) {
       setMapBounds(bounds);
@@ -360,9 +369,14 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
 
   const handleMoveEnd: MapEventHandler = useCallback(
     (map, source) => {
-      const bounds = map.getBounds?.() ?? null;
-      if (bounds) {
-        setMapBounds(bounds);
+      if (source !== "programmatic") {
+        preserveSharedBoundsRef.current = false;
+      }
+      if (!preserveSharedBoundsRef.current) {
+        const bounds = map.getBounds?.() ?? null;
+        if (bounds) {
+          setMapBounds(bounds);
+        }
       }
       if (source === "programmatic") {
         return;
@@ -379,21 +393,23 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     [handleMapViewChange],
   );
 
-  // 今営業中 follows the clock: the current minute, read on every render, while it is chosen.
-  const followsClock = deferredFilters.openAt === "now";
+  // Keep a minute-granularity clock while active so both open-now filtering and
+  // 3-shop picks' open-now badges stay accurate when the tab stays open.
   const subscribeToMinutes = useCallback(
     (onMinute: () => void) => {
-      if (!followsClock) {
+      if (!active) {
         return () => {};
       }
       const timer = setInterval(onMinute, 60_000);
       return () => clearInterval(timer);
     },
-    [followsClock],
+    [active],
   );
   const minute = useSyncExternalStore(subscribeToMinutes, () =>
-    followsClock ? Math.floor(Date.now() / 60_000) : 0,
+    Math.floor(Date.now() / 60_000),
   );
+
+  const now = useMemo(() => dayjs(minute * 60_000), [minute]);
 
   const filteredShops = useMemo(() => {
     if (!shops) {
@@ -402,9 +418,9 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     return filterShops(shops, {
       query: deferredQuery,
       filters: deferredFilters,
-      now: dayjs(minute * 60_000),
+      now,
     });
-  }, [shops, deferredQuery, deferredFilters, minute]);
+  }, [shops, deferredQuery, deferredFilters, now]);
 
   const sortedShops = useMemo(() => {
     const center = { lat: mapView.center[0], lng: mapView.center[1] };
@@ -419,10 +435,6 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     return sortedShops.filter((shop) => isInBounds(shop, mapBounds));
   }, [sortedShops, inViewport, mapBounds, hasQuery]);
 
-  const now = useMemo(
-    () => (followsClock ? dayjs(minute * 60_000) : dayjs()),
-    [followsClock, minute],
-  );
   const picks = useMemo(() => {
     if (hasQuery || listShops.length < 4) {
       return [];
@@ -455,17 +467,31 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   }, []);
 
   const handleExitZine = useCallback(() => {
+    preserveSharedBoundsRef.current = false;
+    setInViewport(true);
     navigate(SEARCH_PATH, { replace: true });
+    const restoredView = readSavedSearchState()?.mapView ?? DEFAULT_MAP_VIEW;
+    mapRef.current?.panTo(restoredView.center, {
+      animate: false,
+      zoom: restoredView.zoom,
+    });
   }, [navigate]);
 
   const handlePreviewZine = useCallback(
     (url: string) => {
       const parsed = new URL(url, window.location.origin);
+      const vpOff = parsed.searchParams.get("vp") === "0";
+      preserveSharedBoundsRef.current = false;
+      setInViewport(!vpOff);
       navigate(`${parsed.pathname}${parsed.search}`);
       const lat = Number(parsed.searchParams.get("lat"));
       const lng = Number(parsed.searchParams.get("lng"));
+      const z = Number(parsed.searchParams.get("z"));
       if (Number.isFinite(lat) && Number.isFinite(lng)) {
-        mapRef.current?.panTo([lat, lng], { animate: false });
+        mapRef.current?.panTo([lat, lng], {
+          animate: false,
+          zoom: Number.isFinite(z) ? z : undefined,
+        });
       }
     },
     [navigate],

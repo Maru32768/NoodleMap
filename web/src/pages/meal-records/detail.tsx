@@ -42,7 +42,7 @@ export default function MealRecordDetailPage() {
   const { mealRecordId } = useParams();
   const { data: record, error, isValidating, mutate } = useMealRecord(mealRecordId);
   const title = record ? mealRecordTitle(record) : undefined;
-  useDocumentTitle(title ? `${title} の記録` : "食べた記録");
+  useDocumentTitle(title ? `${title}の記録` : "食べた記録");
 
   const isNotFound = error?.status === 404;
 

@@ -1,7 +1,7 @@
 import { ShopThumb } from "@/components/shop-thumb.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import type { ShopPick } from "@/features/shops/shop-picks.ts";
-import { Box } from "@chakra-ui/react";
+import { Box, chakra } from "@chakra-ui/react";
 import { memo, useState } from "react";
 import { LuChevronDown, LuChevronUp, LuSparkles } from "react-icons/lu";
 
@@ -61,12 +61,12 @@ export const ShopPicksStrip = memo(function ShopPicksStrip({
         >
           {collapsed ? (
             <>
-              表示
+              開く
               <LuChevronDown size={12} aria-hidden="true" />
             </>
           ) : (
             <>
-              閉じる
+              たたむ
               <LuChevronUp size={12} aria-hidden="true" />
             </>
           )}
@@ -86,83 +86,84 @@ export const ShopPicksStrip = memo(function ShopPicksStrip({
             const thumbUrl = pick.shop.coverThumbUrl ?? pick.shop.coverPhotoUrl;
             const active = pick.shop.id === selectedId;
             return (
-              <Box
-                key={pick.shop.id}
-                as="button"
-                role="listitem"
-                display="flex"
-                alignItems="center"
-                gap="0.5rem"
-                w="full"
-                textAlign="left"
-                px="0.5rem"
-                py="0.375rem"
-                borderRadius="nmSm"
-                bg={active ? "#fdf3f0" : "nm.paper"}
-                border="1px solid"
-                borderColor={active ? "nm.shu" : "nm.lineFaint"}
-                cursor="pointer"
-                transition="border-color 0.15s, background 0.15s"
-                _hover={{ borderColor: "nm.lineStrong", bg: "white" }}
-                onClick={() => onSelect(pick.shop.id)}
-              >
-                <ShopThumb
-                  catType={pick.shop.category}
-                  closed={false}
-                  size="md"
-                  photo={thumbUrl ? { url: thumbUrl, alt: "" } : undefined}
-                />
-                <Box flex="1" minW="0">
-                  <Box
-                    display="flex"
-                    alignItems="center"
-                    gap="0.375rem"
-                    minW="0"
-                  >
+              <Box key={pick.shop.id} role="listitem">
+                <chakra.button
+                  type="button"
+                  aria-current={active ? "true" : undefined}
+                  display="flex"
+                  alignItems="center"
+                  gap="0.5rem"
+                  w="full"
+                  textAlign="left"
+                  px="0.5rem"
+                  py="0.375rem"
+                  borderRadius="nmSm"
+                  bg={active ? "#fdf3f0" : "nm.paper"}
+                  border="1px solid"
+                  borderColor={active ? "nm.shu" : "nm.lineFaint"}
+                  cursor="pointer"
+                  transition="border-color 0.15s, background 0.15s"
+                  _hover={{ borderColor: "nm.lineStrong", bg: "white" }}
+                  onClick={() => onSelect(pick.shop.id)}
+                >
+                  <ShopThumb
+                    catType={pick.shop.category}
+                    closed={false}
+                    size="md"
+                    photo={thumbUrl ? { url: thumbUrl, alt: "" } : undefined}
+                  />
+                  <Box flex="1" minW="0">
                     <Box
-                      as="span"
-                      flexShrink={0}
-                      px="0.3125rem"
-                      py="0.0625rem"
-                      borderRadius="3px"
-                      fontSize="0.5625rem"
-                      fontWeight={700}
-                      bg={
-                        pick.role === "favorite"
-                          ? "nm.shu"
-                          : pick.role === "wish"
-                            ? "#7c5823"
-                            : "nm.inkSoft"
-                      }
-                      color="nm.paper"
-                      lineHeight="1.2"
+                      display="flex"
+                      alignItems="center"
+                      gap="0.375rem"
+                      minW="0"
                     >
-                      {pick.badge}
+                      <Box
+                        as="span"
+                        flexShrink={0}
+                        px="0.3125rem"
+                        py="0.0625rem"
+                        borderRadius="3px"
+                        fontSize="0.5625rem"
+                        fontWeight={700}
+                        bg={
+                          pick.role === "favorite"
+                            ? "nm.shu"
+                            : pick.role === "wish"
+                              ? "#7c5823"
+                              : "nm.inkSoft"
+                        }
+                        color="nm.paper"
+                        lineHeight="1.2"
+                      >
+                        {pick.badge}
+                      </Box>
+                      <Box
+                        as="span"
+                        fontFamily="display"
+                        fontSize="0.8125rem"
+                        fontWeight={700}
+                        color="nm.ink"
+                        whiteSpace="nowrap"
+                        overflow="hidden"
+                        textOverflow="ellipsis"
+                      >
+                        {pick.shop.name}
+                      </Box>
                     </Box>
                     <Box
-                      as="span"
-                      fontFamily="display"
-                      fontSize="0.8125rem"
-                      fontWeight={700}
-                      color="nm.ink"
+                      fontSize="0.6875rem"
+                      color="nm.inkMuted"
                       whiteSpace="nowrap"
                       overflow="hidden"
                       textOverflow="ellipsis"
+                      mt="0.0625rem"
                     >
-                      {pick.shop.name}
+                      {pick.reason}
                     </Box>
                   </Box>
-                  <Box
-                    fontSize="0.6875rem"
-                    color="nm.inkMuted"
-                    whiteSpace="nowrap"
-                    overflow="hidden"
-                    textOverflow="ellipsis"
-                    mt="0.0625rem"
-                  >
-                    {pick.reason}
-                  </Box>
-                </Box>
+                </chakra.button>
               </Box>
             );
           })}

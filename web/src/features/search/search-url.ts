@@ -5,8 +5,15 @@ import {
 } from "@/features/search/search-state-storage.ts";
 import type { SearchFilters } from "@/features/search/utils.ts";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
-import { DEFAULT_SYSTEM_TAG_SELECTION } from "@/features/shops/status.ts";
+import {
+  DEFAULT_SYSTEM_TAG_SELECTION,
+  WISH_LEVELS,
+  type WishLevel,
+} from "@/features/shops/status.ts";
 import { SEARCH_PATH } from "@/utils/path.ts";
+
+const ZINE_MAX_TITLE_CHARS = 60;
+const ZINE_MAX_NOTE_CHARS = 140;
 
 export interface ZineHeaderInfo {
   title: string;
@@ -21,10 +28,34 @@ export interface ParsedSearchUrl {
   filters: SearchFilters;
   mapView: MapView;
   bounds: MapBounds | null;
+  viewportOff: boolean;
 }
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function clampCodePoints(
+  raw: string | null | undefined,
+  max: number,
+): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const chars = Array.from(trimmed);
+  return chars.length > max ? chars.slice(0, max).join("") : trimmed;
+}
+
+/** Removes the `shop` selection query parameter so URL comparisons and Zine shares ignore open shop panels. */
+export function stripShopParam(search: string): string {
+  if (!search) {
+    return "";
+  }
+  const params = new URLSearchParams(search);
+  params.delete("shop");
+  const serialized = params.toString();
+  return serialized ? `?${serialized}` : "";
+}
 
 function parseFinite(raw: string | null): number | null {
   if (!raw) {
@@ -62,6 +93,7 @@ export function parseSearchUrlState(
     "q",
     "cat",
     "st",
+    "wl",
     "fav",
     "walk",
     "tags",
@@ -70,6 +102,7 @@ export function parseSearchUrlState(
     "lng",
     "z",
     "bounds",
+    "vp",
   ].some((k) => params.has(k));
 
   if (!hasFilterOrViewParams) {
@@ -81,6 +114,7 @@ export function parseSearchUrlState(
       filters: fallback.filters,
       mapView: fallback.mapView,
       bounds: null,
+      viewportOff: false,
     };
   }
 
@@ -89,6 +123,15 @@ export function parseSearchUrlState(
   const baseFilters = isZine ? DEFAULT_FILTERS : fallback.filters;
   const cat = params.get("cat");
   const st = params.get("st");
+  const rawWl = params.get("wl");
+  const parsedWishLevels: WishLevel[] = rawWl
+    ? WISH_LEVELS.filter((level) =>
+        rawWl
+          .split(",")
+          .map((s) => s.trim())
+          .includes(level),
+      )
+    : [];
   const fav = parseFinite(params.get("fav"));
   const walk = parseFinite(params.get("walk"));
   const rawTags = params.get("tags");
@@ -105,6 +148,8 @@ export function parseSearchUrlState(
     udon: cat === "ramen" ? false : cat === "udon" ? true : baseFilters.udon,
     eaten: st === "wish" ? false : st === "eaten" ? true : baseFilters.eaten,
     wish: st === "eaten" ? false : st === "wish" ? true : baseFilters.wish,
+    wishLevels:
+      parsedWishLevels.length > 0 ? parsedWishLevels : baseFilters.wishLevels,
     favMin: fav !== null && fav >= 0 && fav <= 100 ? fav : baseFilters.favMin,
     walkMax:
       walk !== null && walk >= 0 && walk <= 60
@@ -133,8 +178,11 @@ export function parseSearchUrlState(
     zoom: z !== null && z >= 1 && z <= 20 ? z : fallback.mapView.zoom,
   };
 
-  const title = params.get("title")?.trim() || "Maru's Noodle Map特集";
-  const note = params.get("note")?.trim() || undefined;
+  const title =
+    clampCodePoints(params.get("title"), ZINE_MAX_TITLE_CHARS) ??
+    "Maru's Noodle Map特集";
+  const note = clampCodePoints(params.get("note"), ZINE_MAX_NOTE_CHARS);
+  const viewportOff = params.get("vp") === "0";
 
   return {
     isZine,
@@ -143,7 +191,8 @@ export function parseSearchUrlState(
     query: params.get("q") ?? (isZine ? "" : fallback.query),
     filters,
     mapView,
-    bounds: parseBounds(params.get("bounds")),
+    bounds: viewportOff ? null : parseBounds(params.get("bounds")),
+    viewportOff,
   };
 }
 
@@ -155,12 +204,15 @@ export function buildZineUrl(opts: {
   filters: SearchFilters;
   mapView: MapView;
   bounds?: MapBounds | null;
+  inViewport?: boolean;
 }): string {
   const params = new URLSearchParams();
   params.set("zine", "1");
-  const cleanTitle = opts.title.trim() || "Maru's Noodle Map特集";
+  const cleanTitle =
+    clampCodePoints(opts.title, ZINE_MAX_TITLE_CHARS) ??
+    "Maru's Noodle Map特集";
   params.set("title", cleanTitle);
-  const cleanNote = opts.note?.trim();
+  const cleanNote = clampCodePoints(opts.note, ZINE_MAX_NOTE_CHARS);
   if (cleanNote) {
     params.set("note", cleanNote);
   }
@@ -173,6 +225,9 @@ export function buildZineUrl(opts: {
     params.set("st", "eaten");
   } else if (!opts.filters.eaten && opts.filters.wish) {
     params.set("st", "wish");
+  }
+  if (opts.filters.wish && opts.filters.wishLevels.length > 0) {
+    params.set("wl", opts.filters.wishLevels.join(","));
   }
   if (opts.filters.favMin > 0) {
     params.set("fav", String(opts.filters.favMin));
@@ -188,7 +243,9 @@ export function buildZineUrl(opts: {
   if (userTagIds.length > 0) {
     params.set("tags", userTagIds.slice(0, 10).join(","));
   }
-  if (opts.bounds && !cleanQuery) {
+  if (opts.inViewport === false) {
+    params.set("vp", "0");
+  } else if (opts.bounds && !cleanQuery) {
     const b = opts.bounds;
     params.set(
       "bounds",

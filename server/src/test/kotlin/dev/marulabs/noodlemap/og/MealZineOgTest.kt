@@ -1,9 +1,15 @@
 package dev.marulabs.noodlemap.og
 
+import dev.marulabs.noodlemap.FakeS3
 import dev.marulabs.noodlemap.PUBLIC_BASE_URL
 import dev.marulabs.noodlemap.addShopRequest
 import dev.marulabs.noodlemap.body
 import dev.marulabs.noodlemap.encode
+import dev.marulabs.noodlemap.generated.models.BusinessDay
+import dev.marulabs.noodlemap.generated.models.BusinessDayHours
+import dev.marulabs.noodlemap.generated.models.BusinessHoursInput
+import dev.marulabs.noodlemap.generated.models.BusinessHoursKind
+import dev.marulabs.noodlemap.generated.models.BusinessPeriod
 import dev.marulabs.noodlemap.generated.models.CategorySlug
 import dev.marulabs.noodlemap.generated.models.MealRecord
 import dev.marulabs.noodlemap.generated.models.MealRecordInput
@@ -14,6 +20,7 @@ import dev.marulabs.noodlemap.postJson
 import dev.marulabs.noodlemap.session
 import dev.marulabs.noodlemap.testApp
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.ktor.client.request.forms.formData
@@ -178,5 +185,81 @@ class MealZineOgTest {
         val decoded = ImageIO.read(ByteArrayInputStream(pngRes.readRawBytes()))
         decoded.width shouldBe OG_WIDTH
         decoded.height shouldBe OG_HEIGHT
+    }
+
+    @Test
+    fun `zine hash includes rendered subtitle and never writes unauthenticated zine images to R2`() {
+        val cardA = ZineOgCard(
+            title = "麺特集",
+            note = null,
+            shopCount = 2,
+            photoKeys = emptyList(),
+            topShopNames = listOf("麺屋A", "麺屋B"),
+        )
+        val cardB = cardA.copy(topShopNames = listOf("麺屋C", "麺屋D"))
+        cardA.hash() shouldNotBe cardB.hash()
+
+        val s3 = FakeS3()
+        val ogStore = R2OgImageStore(s3.r2Config("og", "https://og.example"))
+        try {
+            testApp(ogStore = ogStore) { t ->
+                val admin = t.adminToken()
+                // 24h open shop with katakana name; matched by hiragana query and open=now.
+                val allDays = listOf(
+                    BusinessDay.MON,
+                    BusinessDay.TUE,
+                    BusinessDay.WED,
+                    BusinessDay.THU,
+                    BusinessDay.FRI,
+                    BusinessDay.SAT,
+                    BusinessDay.SUN,
+                ).map { day ->
+                    BusinessDayHours(
+                        day = day,
+                        periods = listOf(BusinessPeriod(opensAt = "00:00", closesAt = "24:00")),
+                    )
+                }
+                client.postJson(
+                    "/api/v1/auth/shops",
+                    encode(
+                        addShopRequest(placeId = "zine-open-shop").copy(
+                            name = "テストラーメン",
+                            businessHours = BusinessHoursInput(kind = BusinessHoursKind.WEEKLY, days = allDays),
+                        ),
+                    ),
+                    admin,
+                ).status shouldBe HttpStatusCode.OK
+                // Unknown hours shop must be excluded when open=now is set.
+                client.postJson(
+                    "/api/v1/auth/shops",
+                    encode(
+                        addShopRequest(placeId = "zine-unknown-shop").copy(
+                            name = "テストラーメン不明",
+                            businessHours = null,
+                        ),
+                    ),
+                    admin,
+                ).status shouldBe HttpStatusCode.OK
+
+                val q = URLEncoder.encode("てすとらーめん", Charsets.UTF_8)
+                val title = URLEncoder.encode("営業中テスト", Charsets.UTF_8)
+                val metaRes = client.get("/api/v1/og/zine?zine=1&title=$title&q=$q&open=now")
+                metaRes.status shouldBe HttpStatusCode.OK
+                val html = metaRes.bodyAsText()
+                html shouldContain "1軒収録"
+                html shouldContain "テストラーメン"
+                html shouldNotContain "テストラーメン不明"
+
+                val imagePath = Regex("""og:image" content="([^"]+)"""").find(html)!!.groupValues[1]
+                    .replace("&amp;", "&")
+                    .removePrefix(PUBLIC_BASE_URL)
+                val pngRes = client.get(imagePath)
+                pngRes.status shouldBe HttpStatusCode.OK
+                s3.requests.any { it.startsWith("PUT /og/zine/") } shouldBe false
+            }
+        } finally {
+            ogStore.close()
+            s3.stop()
+        }
     }
 }

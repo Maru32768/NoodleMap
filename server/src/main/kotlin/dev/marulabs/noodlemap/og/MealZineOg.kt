@@ -1,7 +1,12 @@
 package dev.marulabs.noodlemap.og
 
+import dev.marulabs.noodlemap.common.JST
 import dev.marulabs.noodlemap.db.NoodleMapDb
+import dev.marulabs.noodlemap.generated.models.BusinessDay
+import dev.marulabs.noodlemap.generated.models.BusinessHours
+import dev.marulabs.noodlemap.generated.models.BusinessHoursKind
 import dev.marulabs.noodlemap.generated.models.CategorySlug
+import dev.marulabs.noodlemap.generated.models.Shop
 import dev.marulabs.noodlemap.shops.ShopRecord
 import io.ktor.http.Parameters
 import io.ktor.util.escapeHTML
@@ -13,7 +18,10 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.text.Normalizer
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.util.UUID
 import javax.imageio.ImageIO
 import kotlin.math.ceil
@@ -22,7 +30,7 @@ internal const val OG_MEAL_RECORDS_PATH = "/api/v1/og/meal-records/"
 internal const val OG_ZINE_PATH = "/api/v1/og/zine"
 
 private const val MEAL_TEMPLATE_VERSION = 1
-private const val ZINE_TEMPLATE_VERSION = 1
+private const val ZINE_TEMPLATE_VERSION = 2
 private const val ZINE_MAX_TITLE_CHARS = 60
 private const val ZINE_MAX_NOTE_CHARS = 140
 private const val ZINE_MAX_QUERY_CHARS = 100
@@ -59,6 +67,16 @@ private fun formatJapaneseDate(iso: String?): String {
     return "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
 }
 
+/** Mirrors web/src/features/search/normalize.ts (NFKC + lowercase + katakana-to-hiragana). */
+internal fun normalizeSearchText(raw: String): String {
+    val nfkc = Normalizer.normalize(raw, Normalizer.Form.NFKC).lowercase()
+    return buildString(nfkc.length) {
+        for (ch in nfkc) {
+            append(if (ch in '\u30A1'..'\u30F6') (ch.code - 0x60).toChar() else ch)
+        }
+    }
+}
+
 private fun sha256Hex16(vararg parts: Any): String {
     val input = buildString {
         for (part in parts) {
@@ -69,6 +87,31 @@ private fun sha256Hex16(vararg parts: Any): String {
     return MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
         .joinToString("") { "%02x".format(it) }
         .take(16)
+}
+
+internal fun renderMetaHtml(
+    title: String,
+    description: String,
+    pageUrl: String,
+    imageUrl: String,
+    ogType: String,
+): String {
+    val escapedTitle = title.escapeHTML()
+    val escapedDescription = description.escapeHTML()
+    val escapedUrl = pageUrl.escapeHTML()
+    return """<title>$escapedTitle | NoodleMap</title>
+<meta name="description" content="$escapedDescription">
+<meta property="og:type" content="$ogType">
+<meta property="og:site_name" content="NoodleMap">
+<meta property="og:title" content="$escapedTitle">
+<meta property="og:description" content="$escapedDescription">
+<meta property="og:url" content="$escapedUrl">
+<meta property="og:image" content="${imageUrl.escapeHTML()}">
+<meta property="og:image:width" content="$OG_WIDTH">
+<meta property="og:image:height" content="$OG_HEIGHT">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="$escapedUrl">
+"""
 }
 
 internal data class MealOgCard(
@@ -138,25 +181,13 @@ internal class MealOgPreview(val card: MealOgCard, publicBaseUrl: String) {
     val pageUrl = "$publicBaseUrl/meal-records/${card.id}"
     val imageUrl = "$publicBaseUrl$imagePath"
 
-    fun metaHtml(): String {
-        val pageTitle = listOfNotNull(card.title, card.menuSummary).joinToString(" - ")
-        val escapedTitle = pageTitle.escapeHTML()
-        val description = card.description().escapeHTML()
-        val url = pageUrl.escapeHTML()
-        return """<title>$escapedTitle | NoodleMap</title>
-<meta name="description" content="$description">
-<meta property="og:type" content="article">
-<meta property="og:site_name" content="NoodleMap">
-<meta property="og:title" content="$escapedTitle">
-<meta property="og:description" content="$description">
-<meta property="og:url" content="$url">
-<meta property="og:image" content="${imageUrl.escapeHTML()}">
-<meta property="og:image:width" content="$OG_WIDTH">
-<meta property="og:image:height" content="$OG_HEIGHT">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="$url">
-"""
-    }
+    fun metaHtml(): String = renderMetaHtml(
+        title = listOfNotNull(card.title, card.menuSummary).joinToString(" - "),
+        description = card.description(),
+        pageUrl = pageUrl,
+        imageUrl = imageUrl,
+        ogType = "article",
+    )
 }
 
 internal data class ZineBounds(val south: Double, val west: Double, val north: Double, val east: Double)
@@ -166,6 +197,7 @@ internal data class ZineOgSpec(
     val note: String?,
     val category: CategorySlug?,
     val eatenStatus: String?,
+    val wishLevels: List<String>,
     val favMin: Double?,
     val walkMax: Int?,
     val query: String?,
@@ -175,6 +207,7 @@ internal data class ZineOgSpec(
     val lng: Double?,
     val zoom: Double?,
     val openNow: Boolean,
+    val viewportOff: Boolean,
 ) {
     fun canonicalQuery(): String {
         val pairs = mutableListOf("zine" to "1")
@@ -182,11 +215,13 @@ internal data class ZineOgSpec(
         note?.let { pairs += "note" to it }
         category?.let { pairs += "cat" to it.value }
         eatenStatus?.let { pairs += "st" to it }
+        if (wishLevels.isNotEmpty()) pairs += "wl" to wishLevels.joinToString(",")
         favMin?.let { pairs += "fav" to formatRateNumber(it) }
         walkMax?.let { pairs += "walk" to it.toString() }
         query?.let { pairs += "q" to it }
         if (tagIds.isNotEmpty()) pairs += "tags" to tagIds.joinToString(",")
         bounds?.let { pairs += "bounds" to "${it.south},${it.west},${it.north},${it.east}" }
+        if (viewportOff) pairs += "vp" to "0"
         if (lat != null && lng != null) {
             pairs += "lat" to lat.toString()
             pairs += "lng" to lng.toString()
@@ -199,11 +234,15 @@ internal data class ZineOgSpec(
     }
 
     companion object {
+        private val VALID_WISH_LEVELS = setOf("low", "medium", "high")
+
         fun from(params: Parameters): ZineOgSpec {
             val title = clampCodePoints(params["title"], ZINE_MAX_TITLE_CHARS) ?: "Maru's Noodle Map特集"
             val note = clampCodePoints(params["note"], ZINE_MAX_NOTE_CHARS)
             val category = params["cat"]?.let(CategorySlug::fromValue)
             val eatenStatus = params["st"]?.takeIf { it == "eaten" || it == "wish" }
+            val wishLevels = params["wl"]?.split(",")?.map { it.trim() }
+                ?.filter { it in VALID_WISH_LEVELS }?.distinct().orEmpty()
             val favMin = params["fav"]?.toDoubleOrNull()?.takeIf { it.isFinite() && it in 1.0..100.0 }
             val walkMax = params["walk"]?.toIntOrNull()?.takeIf { it in 1..60 }
             val query = clampCodePoints(params["q"], ZINE_MAX_QUERY_CHARS)
@@ -223,6 +262,7 @@ internal data class ZineOgSpec(
                 note = note,
                 category = category,
                 eatenStatus = eatenStatus,
+                wishLevels = wishLevels,
                 favMin = favMin,
                 walkMax = walkMax,
                 query = query,
@@ -232,25 +272,88 @@ internal data class ZineOgSpec(
                 lng = lng,
                 zoom = zoom,
                 openNow = params["open"] == "now",
+                viewportOff = params["vp"] == "0",
             )
         }
     }
 }
 
+private fun businessDayOf(dow: DayOfWeek): BusinessDay = when (dow) {
+    DayOfWeek.MONDAY -> BusinessDay.MON
+    DayOfWeek.TUESDAY -> BusinessDay.TUE
+    DayOfWeek.WEDNESDAY -> BusinessDay.WED
+    DayOfWeek.THURSDAY -> BusinessDay.THU
+    DayOfWeek.FRIDAY -> BusinessDay.FRI
+    DayOfWeek.SATURDAY -> BusinessDay.SAT
+    DayOfWeek.SUNDAY -> BusinessDay.SUN
+}
+
+private fun parseBusinessMinutes(hhmm: String): Int? {
+    val parts = hhmm.split(":")
+    if (parts.size != 2) return null
+    val h = parts[0].toIntOrNull() ?: return null
+    val m = parts[1].toIntOrNull() ?: return null
+    return h * 60 + m
+}
+
+private fun isTemporarilyClosedOn(shop: Shop, date: LocalDate): Boolean {
+    val start = shop.temporaryClosure?.startsOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return false
+    if (date.isBefore(start)) return false
+    val reopens = shop.temporaryClosure.reopensOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    return reopens == null || date.isBefore(reopens)
+}
+
+internal fun isShopOpenAt(shop: Shop, now: ZonedDateTime): Boolean {
+    val hours: BusinessHours = shop.businessHours ?: return false
+    if (hours.kind != BusinessHoursKind.WEEKLY) return false
+    val today = now.toLocalDate()
+    val minuteOfDay = now.hour * 60 + now.minute
+    for (dayOffset in listOf(-1L, 0L)) {
+        val date = today.plusDays(dayOffset)
+        val closedDate = shop.closedAt?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        if (closedDate != null && !closedDate.isAfter(date)) continue
+        val openedDate = shop.openedAt?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        if (openedDate != null && openedDate.isAfter(date)) continue
+        if (isTemporarilyClosedOn(shop, date)) continue
+        val row = hours.days.find { it.day == businessDayOf(date.dayOfWeek) } ?: continue
+        val weekOfMonth = (date.dayOfMonth - 1) / 7 + 1
+        if (row.closedWeeks?.contains(weekOfMonth) == true) continue
+        val checkMinute = if (dayOffset == -1L) minuteOfDay + 24 * 60 else minuteOfDay
+        if (row.periods.any { p ->
+                val opens = parseBusinessMinutes(p.opensAt) ?: return@any false
+                val closes = parseBusinessMinutes(p.closesAt) ?: return@any false
+                checkMinute in opens until closes
+            }
+        ) {
+            return true
+        }
+    }
+    return false
+}
+
 internal fun filterZineShops(
     records: List<ShopRecord>,
     spec: ZineOgSpec,
-    today: LocalDate,
+    now: ZonedDateTime = ZonedDateTime.now(JST),
 ): List<ShopRecord> {
-    val queryTokens = spec.query?.lowercase()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }.orEmpty()
+    val today = now.toLocalDate()
+    val queryTokens = spec.query?.let(::normalizeSearchText)
+        ?.split(Regex("\\s+"))
+        ?.filter { it.isNotEmpty() }
+        .orEmpty()
     val tagSet = spec.tagIds.toSet()
+    val wishLevelSet = spec.wishLevels.toSet()
     return records.filter { rec ->
         val shop = rec.shop
         val closedDate = shop.closedAt?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         if (closedDate != null && !closedDate.isAfter(today)) return@filter false
+        if (spec.openNow && !isShopOpenAt(shop, now)) return@filter false
         if (spec.category != null && shop.category != spec.category) return@filter false
         if (spec.eatenStatus == "eaten" && !shop.eaten) return@filter false
         if (spec.eatenStatus == "wish" && shop.eaten) return@filter false
+        if (wishLevelSet.isNotEmpty() && !shop.eaten && (shop.wishLevel ?: "medium") !in wishLevelSet) {
+            return@filter false
+        }
         if (spec.favMin != null && (shop.rate ?: 0.0) < spec.favMin) return@filter false
         if (spec.walkMax != null) {
             val dist = shop.nearestStation?.distanceMeters ?: return@filter false
@@ -258,7 +361,7 @@ internal fun filterZineShops(
             if (minutes > spec.walkMax) return@filter false
         }
         if (tagSet.isNotEmpty() && shop.tags.none { it.id in tagSet }) return@filter false
-        if (spec.bounds != null && queryTokens.isEmpty()) {
+        if (spec.bounds != null && !spec.viewportOff && queryTokens.isEmpty()) {
             val b = spec.bounds
             if (shop.lat < b.south || shop.lat > b.north || shop.lng < b.west || shop.lng > b.east) {
                 return@filter false
@@ -266,11 +369,11 @@ internal fun filterZineShops(
         }
         if (queryTokens.isNotEmpty()) {
             val haystack = buildList {
-                add(shop.name.lowercase())
-                shop.nameKana?.let { add(it.lowercase()) }
-                add(shop.address.lowercase())
-                shop.nearestStation?.name?.let { add(it.lowercase()) }
-                shop.tags.forEach { add(it.label.lowercase()) }
+                add(normalizeSearchText(shop.name))
+                shop.nameKana?.let { add(normalizeSearchText(it)) }
+                add(normalizeSearchText(shop.address))
+                shop.nearestStation?.name?.let { add(normalizeSearchText("${it}駅")) }
+                shop.tags.forEach { add(normalizeSearchText(it.label)) }
             }
             if (!queryTokens.all { tok -> haystack.any { it.contains(tok) } }) return@filter false
         }
@@ -289,10 +392,13 @@ internal data class ZineOgCard(
     val photoKeys: List<String>,
     val topShopNames: List<String>,
 ) {
+    /** Subtitle drawn on the OGP card; included in [hash] so cached cards always match rendered text. */
+    val subtitle: String? get() = note ?: topShopNames.takeIf { it.isNotEmpty() }?.joinToString("･")
+
     fun hash(): String = sha256Hex16(
         ZINE_TEMPLATE_VERSION,
         title,
-        note.orEmpty(),
+        subtitle.orEmpty(),
         shopCount,
         photoKeys.joinToString("|"),
     )
@@ -323,28 +429,17 @@ internal class ZineOgPreview(val spec: ZineOgSpec, val card: ZineOgCard, publicB
     val hash = card.hash()
     private val canonicalQuery = spec.canonicalQuery()
     val imagePath = "$OG_ZINE_PATH/$hash.png?$canonicalQuery"
-    val storageKey = "og/zine/$hash.png"
+    val cacheKey = "zine:$hash"
     val pageUrl = "$publicBaseUrl/search?$canonicalQuery"
     val imageUrl = "$publicBaseUrl$imagePath"
 
-    fun metaHtml(): String {
-        val escapedTitle = card.title.escapeHTML()
-        val description = card.description().escapeHTML()
-        val url = pageUrl.escapeHTML()
-        return """<title>$escapedTitle | NoodleMap</title>
-<meta name="description" content="$description">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="NoodleMap">
-<meta property="og:title" content="$escapedTitle">
-<meta property="og:description" content="$description">
-<meta property="og:url" content="$url">
-<meta property="og:image" content="${imageUrl.escapeHTML()}">
-<meta property="og:image:width" content="$OG_WIDTH">
-<meta property="og:image:height" content="$OG_HEIGHT">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="$url">
-"""
-    }
+    fun metaHtml(): String = renderMetaHtml(
+        title = card.title,
+        description = card.description(),
+        pageUrl = pageUrl,
+        imageUrl = imageUrl,
+        ogType = "website",
+    )
 }
 
 private fun drawCoverInRect(g: Graphics2D, image: BufferedImage, x: Int, y: Int, w: Int, h: Int) {
@@ -362,6 +457,14 @@ private fun configureGraphics(g: Graphics2D) {
     g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
     g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON)
     g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+}
+
+private fun fitTitleFont(g: Graphics2D, text: String, startSize: Float, minSize: Float, maxWidth: Int) {
+    var size = startSize
+    while (size > minSize && g.getFontMetrics(ogBaseFont.deriveFont(size)).stringWidth(text) > maxWidth) {
+        size -= 6f
+    }
+    g.font = ogBaseFont.deriveFont(size)
 }
 
 internal fun renderMealOgImage(card: MealOgCard, cover: BufferedImage?): ByteArray {
@@ -397,11 +500,7 @@ internal fun renderMealOgImage(card: MealOgCard, cover: BufferedImage?): ByteArr
 
             drawPills(g, pills, margin, 260, margin + contentWidth, outline = OG_ON_PHOTO_FAINT)
 
-            var titleSize = 74f
-            while (titleSize > 48f && g.getFontMetrics(ogBaseFont.deriveFont(titleSize)).stringWidth(card.title) > contentWidth) {
-                titleSize -= 6f
-            }
-            g.font = ogBaseFont.deriveFont(titleSize)
+            fitTitleFont(g, card.title, 74f, 48f, contentWidth)
             drawShadowed(g, ellipsize(card.title, g.fontMetrics, contentWidth), margin, 405, OG_ON_PHOTO)
 
             card.menuSummary?.let { menu ->
@@ -414,11 +513,7 @@ internal fun renderMealOgImage(card: MealOgCard, cover: BufferedImage?): ByteArr
             drawWashiFrame(g, margin)
             drawPills(g, pills, margin, 170, margin + contentWidth)
 
-            var titleSize = 78f
-            while (titleSize > 48f && g.getFontMetrics(ogBaseFont.deriveFont(titleSize)).stringWidth(card.title) > contentWidth) {
-                titleSize -= 6f
-            }
-            g.font = ogBaseFont.deriveFont(titleSize)
+            fitTitleFont(g, card.title, 78f, 48f, contentWidth)
             g.color = OG_INK
             g.drawString(ellipsize(card.title, g.fontMetrics, contentWidth), margin, 326)
 
@@ -488,15 +583,10 @@ internal fun renderZineOgImage(card: ZineOgCard, photos: List<BufferedImage>): B
 
             drawPills(g, pills, margin, 268, margin + contentWidth, outline = OG_ON_PHOTO_FAINT)
 
-            var titleSize = 72f
-            while (titleSize > 44f && g.getFontMetrics(ogBaseFont.deriveFont(titleSize)).stringWidth(card.title) > contentWidth) {
-                titleSize -= 6f
-            }
-            g.font = ogBaseFont.deriveFont(titleSize)
+            fitTitleFont(g, card.title, 72f, 44f, contentWidth)
             drawShadowed(g, ellipsize(card.title, g.fontMetrics, contentWidth), margin, 412, OG_ON_PHOTO)
 
-            val subline = card.note ?: card.topShopNames.takeIf { it.isNotEmpty() }?.joinToString("･")
-            if (!subline.isNullOrEmpty()) {
+            card.subtitle?.let { subline ->
                 g.font = ogBaseFont.deriveFont(32f)
                 drawShadowed(g, ellipsize(subline, g.fontMetrics, contentWidth), margin, 482, OG_ON_PHOTO_MUTED)
             }
@@ -506,16 +596,11 @@ internal fun renderZineOgImage(card: ZineOgCard, photos: List<BufferedImage>): B
             drawWashiFrame(g, margin)
             drawPills(g, pills, margin, 170, margin + contentWidth)
 
-            var titleSize = 76f
-            while (titleSize > 44f && g.getFontMetrics(ogBaseFont.deriveFont(titleSize)).stringWidth(card.title) > contentWidth) {
-                titleSize -= 6f
-            }
-            g.font = ogBaseFont.deriveFont(titleSize)
+            fitTitleFont(g, card.title, 76f, 44f, contentWidth)
             g.color = OG_INK
             g.drawString(ellipsize(card.title, g.fontMetrics, contentWidth), margin, 330)
 
-            val subline = card.note ?: card.topShopNames.takeIf { it.isNotEmpty() }?.joinToString("･")
-            if (!subline.isNullOrEmpty()) {
+            card.subtitle?.let { subline ->
                 g.font = ogBaseFont.deriveFont(32f)
                 g.color = OG_INK_MUTED
                 g.drawString(ellipsize(subline, g.fontMetrics, contentWidth), margin, 420)

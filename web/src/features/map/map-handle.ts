@@ -39,7 +39,7 @@ export interface MapHandle {
   getBounds?: () => MapBounds | null;
   panTo: (
     center: [number, number],
-    options?: { animate?: boolean; duration?: number },
+    options?: { animate?: boolean; duration?: number; zoom?: number },
   ) => void;
   requestUserLocationTracking: () => boolean;
 }
@@ -88,7 +88,10 @@ export function createMapHandle(
     panTo: (center, options) => {
       beginProgrammaticMove();
       if (options?.animate === false) {
-        map.jumpTo({ center: toLngLat(center) });
+        map.jumpTo({
+          center: toLngLat(center),
+          ...(options.zoom !== undefined ? { zoom: options.zoom } : {}),
+        });
         return;
       }
 
@@ -116,7 +119,7 @@ export function createPendingMapHandle(
 ): PendingMapHandle {
   let pendingPan: {
     center: [number, number];
-    options?: { animate?: boolean; duration?: number };
+    options?: { animate?: boolean; duration?: number; zoom?: number };
   } | null = null;
 
   return {
