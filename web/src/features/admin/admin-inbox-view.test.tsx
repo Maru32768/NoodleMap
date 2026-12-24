@@ -1,16 +1,20 @@
-import type { MealRecord } from "@/features/meal-records/api/use-meal-records.ts";
+import type { MealRecordDraft } from "@/features/meal-records/api/use-meal-record-drafts.ts";
 import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
-import { fireEvent, screen } from "@testing-library/react";
+import { server } from "@/test/server.ts";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { AdminInboxView, buildAdminInbox } from "./admin-inbox-view.tsx";
 
-const makeDraft = (overrides: Partial<MealRecord> = {}): MealRecord => ({
+const makeDraft = (
+  overrides: Partial<MealRecordDraft> = {},
+): MealRecordDraft => ({
   id: "draft-1",
-  status: "draft",
   shops: [],
   eatenOn: "2026-12-24",
   menuItems: [],
+  rateShopIds: [],
   privateNote: "店頭メモ",
   images: [],
   ...overrides,
@@ -54,7 +58,7 @@ describe("buildAdminInbox & AdminInboxView", () => {
     expect(inbox.totalCount).toBe(4);
   });
 
-  it("lets the admin open a draft or edit an incomplete shop from the inbox", () => {
+  it("lets the admin edit, delete a draft with confirmation, or edit an incomplete shop from the inbox", async () => {
     const draft = makeDraft({ id: "d-42" });
     const shop = makeShop({
       id: "s-42",
@@ -64,6 +68,13 @@ describe("buildAdminInbox & AdminInboxView", () => {
     });
     const onEditDraft = vi.fn();
     const onEditShop = vi.fn();
+    const deleted: string[] = [];
+    server.use(
+      http.delete("/api/v1/auth/meal-record-drafts/:draftId", ({ params }) => {
+        deleted.push(String(params.draftId));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
 
     renderWithProviders(
       <AdminInboxView
@@ -75,8 +86,14 @@ describe("buildAdminInbox & AdminInboxView", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "仕上げる" }));
+    fireEvent.click(screen.getByRole("button", { name: "編集･公開" }));
     expect(onEditDraft).toHaveBeenCalledWith(draft);
+
+    fireEvent.click(screen.getByRole("button", { name: "下書きを削除" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("下書きを削除")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "削除" }));
+    await waitFor(() => expect(deleted).toEqual(["d-42"]));
 
     fireEvent.click(screen.getByRole("button", { name: "編集" }));
     expect(onEditShop).toHaveBeenCalledWith("s-42");

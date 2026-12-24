@@ -1,4 +1,5 @@
--- 食べた記録. Reads come back unordered: the "latest meal record" order lives in Kotlin (`latestFirst` in
+-- 食べた記録 (published only; unpublished drafts live in meal_record_drafts).
+-- Reads come back unordered: the "latest meal record" order lives in Kotlin (`latestFirst` in
 -- mealrecords/MealRecords.kt), which sorts these rows.
 CREATE TABLE meal_records (
     id              TEXT AS java.util.UUID NOT NULL PRIMARY KEY,
@@ -8,20 +9,18 @@ CREATE TABLE meal_records (
     rate            REAL CHECK (rate BETWEEN 0 AND 100),
     public_note     TEXT,
     private_note    TEXT,
-    status          TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published')),
     created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now')),
     updated_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (venue_id) REFERENCES venues (id)
 );
 
 CREATE INDEX idx_meal_records_venue_id ON meal_records (venue_id);
-CREATE INDEX idx_meal_records_status ON meal_records (status);
 
 -- (modtime trigger omitted; see note in Users.sq)
 
 insertMealRecord:
-INSERT INTO meal_records (id, venue_id, eaten_on, rate, public_note, private_note, status)
-VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO meal_records (id, venue_id, eaten_on, rate, public_note, private_note)
+VALUES (?, ?, ?, ?, ?, ?);
 
 updateMealRecord:
 UPDATE meal_records
@@ -29,49 +28,36 @@ SET eaten_on      = :eatenOn,
     rate            = :rate,
     venue_id        = :venueId,
     public_note     = :publicNote,
-    private_note    = :privateNote,
-    status          = :status
+    private_note    = :privateNote
 WHERE id = :id;
 
 deleteMealRecord:
 DELETE FROM meal_records WHERE id = ?;
 
 findMealRecordsByShopId:
-SELECT v.* FROM meal_records v JOIN meal_record_shops s ON s.meal_record_id = v.id WHERE s.shop_id = ? AND v.status = 'published';
+SELECT v.* FROM meal_records v JOIN meal_record_shops s ON s.meal_record_id = v.id WHERE s.shop_id = ?;
 
 findMealRecord:
 SELECT * FROM meal_records WHERE id = ?;
 
 findMealRecordsByVenueId:
-SELECT * FROM meal_records WHERE venue_id = ? AND status = 'published';
+SELECT * FROM meal_records WHERE venue_id = ?;
 
 findMealRecords:
-SELECT * FROM meal_records WHERE status = 'published';
-
-findDraftMealRecords:
-SELECT * FROM meal_records WHERE status = 'draft';
+SELECT * FROM meal_records;
 
 countMealRecordsByShop:
-SELECT s.shop_id, COUNT(*) AS meal_record_count
-FROM meal_record_shops s
-JOIN meal_records v ON v.id = s.meal_record_id
-WHERE v.status = 'published'
-GROUP BY s.shop_id;
+SELECT shop_id, COUNT(*) AS meal_record_count
+FROM meal_record_shops
+GROUP BY shop_id;
 
 countMealRecordsForShop:
 SELECT COUNT(*)
-FROM meal_record_shops s
-JOIN meal_records v ON v.id = s.meal_record_id
-WHERE s.shop_id = ? AND v.status = 'published';
+FROM meal_record_shops
+WHERE shop_id = ?;
 
 mealRecordExists:
 SELECT EXISTS (SELECT 1 FROM meal_records WHERE id = ?);
-
-mealRecordIsPublished:
-SELECT EXISTS (SELECT 1 FROM meal_records WHERE id = ? AND status = 'published');
-
-venueHasDraftMealRecords:
-SELECT EXISTS (SELECT 1 FROM meal_records WHERE venue_id = ? AND status = 'draft');
 
 shopHasMealRecords:
 SELECT EXISTS (SELECT 1 FROM meal_record_shops WHERE shop_id = ?);

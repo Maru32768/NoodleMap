@@ -8,6 +8,7 @@ import {
 } from "@/features/auth/use-current-user.ts";
 import {
   ACCOUNT_PATH,
+  ADMIN_ACCOUNT_PATH,
   ADMIN_PATH,
   LOGIN_PATH,
   MEAL_RECORDS_PATH,
@@ -101,6 +102,19 @@ function App() {
             element={<LazyMealRecordDetailPage />}
           />
           <Route path={PRIVACY_PATH} element={<LazyPrivacyPage />} />
+          {/* Keeps account/sessions/MCP tokens inside the Admin PWA's /admin/ scope so OS in-app browser chrome stays hidden. */}
+          <Route
+            path={ADMIN_ACCOUNT_PATH}
+            element={
+              <ProtectedRoute
+                permissionPredicate={(user) => {
+                  return user.type === "admin";
+                }}
+              >
+                <LazyAccountPage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path={`${ADMIN_PATH}/*`}
             element={

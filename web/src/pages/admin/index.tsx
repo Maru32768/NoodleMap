@@ -21,9 +21,10 @@ import { AccountLink } from "@/features/auth/account-link.tsx";
 import type { CategoryType } from "@/features/categories/categories.ts";
 import { AddMealRecordDialog } from "@/features/meal-records/add-meal-record-dialog.tsx";
 import {
-  type MealRecord,
-  useDraftMealRecords,
-} from "@/features/meal-records/api/use-meal-records.ts";
+  type MealRecordDraft,
+  useMealRecordDrafts,
+} from "@/features/meal-records/api/use-meal-record-drafts.ts";
+import type { MealRecordFormPrefill } from "@/features/meal-records/meal-record-form.tsx";
 import { PhotoImportModal } from "@/features/photo-import/photo-import-modal.tsx";
 import { DEFAULT_MAP_VIEW } from "@/features/search/search-state-storage.ts";
 import {
@@ -181,7 +182,7 @@ export default function AdminPage() {
     data: drafts,
     error: draftsError,
     mutate: mutateDrafts,
-  } = useDraftMealRecords();
+  } = useMealRecordDrafts();
 
   const [desktopSection, setDesktopSection] = useState<
     Exclude<AdminSection, "settings">
@@ -201,9 +202,13 @@ export default function AdminPage() {
     useState<MobileLedgerView>("list");
   const [editId, setEditId] = useState<string | null>(null);
   const [editTab, setEditTab] = useState<"info" | "mealRecord">("info");
-  const [editingDraft, setEditingDraft] = useState<MealRecord | null>(null);
+  const [editingDraft, setEditingDraft] = useState<MealRecordDraft | null>(
+    null,
+  );
   const [showAdd, setShowAdd] = useState(false);
   const [showAddMealRecord, setShowAddMealRecord] = useState(false);
+  const [addMealRecordPrefill, setAddMealRecordPrefill] =
+    useState<MealRecordFormPrefill>();
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showTagManagement, setShowTagManagement] = useState(false);
   const [showPhotoImport, setShowPhotoImport] = useState(false);
@@ -700,7 +705,10 @@ export default function AdminPage() {
             inboxCount={inbox.totalCount}
             userLocation={userLocation}
             onEditDraft={setEditingDraft}
-            onOpenAddMealRecord={() => setShowAddMealRecord(true)}
+            onOpenAddMealRecord={(prefill) => {
+              setAddMealRecordPrefill(prefill);
+              setShowAddMealRecord(true);
+            }}
             onOpenAddShop={() => setShowAdd(true)}
             onGoInbox={() => {
               setDesktopSection("inbox");
@@ -1003,7 +1011,11 @@ export default function AdminPage() {
       {showAddMealRecord && (
         <AddMealRecordDialog
           open={true}
-          onClose={() => setShowAddMealRecord(false)}
+          initialPrefill={addMealRecordPrefill}
+          onClose={() => {
+            setShowAddMealRecord(false);
+            setAddMealRecordPrefill(undefined);
+          }}
         />
       )}
 

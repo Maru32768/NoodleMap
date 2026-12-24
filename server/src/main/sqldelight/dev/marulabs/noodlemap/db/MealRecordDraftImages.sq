@@ -1,0 +1,48 @@
+-- Admin-only images attached to meal_record_drafts, stored in the private draft image bucket.
+CREATE TABLE meal_record_draft_images (
+    id                TEXT AS java.util.UUID NOT NULL PRIMARY KEY,
+    draft_id          TEXT AS java.util.UUID NOT NULL,
+    storage_key       TEXT NOT NULL,
+    thumb_storage_key TEXT,
+    width             INTEGER NOT NULL CHECK (width > 0),
+    height            INTEGER NOT NULL CHECK (height > 0),
+    caption           TEXT CHECK (length(caption) <= 100),
+    sort_order        INTEGER NOT NULL,
+    created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (draft_id) REFERENCES meal_record_drafts (id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_meal_record_draft_images_draft_id ON meal_record_draft_images (draft_id);
+
+-- (modtime trigger omitted; see note in Users.sq)
+
+appendDraftImage:
+INSERT INTO meal_record_draft_images (id, draft_id, storage_key, thumb_storage_key, width, height, sort_order)
+SELECT :id, :draftId, :storageKey, :thumbStorageKey, :width, :height, ifnull(max(sort_order) + 1, 0)
+FROM meal_record_draft_images
+WHERE draft_id = :draftId;
+
+countDraftImages:
+SELECT count(*) FROM meal_record_draft_images WHERE draft_id = ?;
+
+findDraftImage:
+SELECT * FROM meal_record_draft_images WHERE id = ?;
+
+findDraftImagesByDraftIds:
+SELECT *
+FROM meal_record_draft_images
+WHERE draft_id IN ?
+ORDER BY draft_id, sort_order;
+
+updateDraftImageCaption:
+UPDATE meal_record_draft_images SET caption = :caption WHERE id = :id;
+
+updateDraftImageSortOrder:
+UPDATE meal_record_draft_images SET sort_order = :sortOrder WHERE id = :id AND draft_id = :draftId;
+
+deleteDraftImage:
+DELETE FROM meal_record_draft_images WHERE id = ? RETURNING storage_key, thumb_storage_key;
+
+deleteDraftImagesByDraftId:
+DELETE FROM meal_record_draft_images WHERE draft_id = ? RETURNING storage_key, thumb_storage_key;

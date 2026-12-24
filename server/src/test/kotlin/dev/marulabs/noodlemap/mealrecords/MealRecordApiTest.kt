@@ -14,7 +14,6 @@ import dev.marulabs.noodlemap.generated.models.MenuItemInput
 import dev.marulabs.noodlemap.generated.models.Shop
 import dev.marulabs.noodlemap.generated.models.MealRecord
 import dev.marulabs.noodlemap.generated.models.MealRecordInput
-import dev.marulabs.noodlemap.generated.models.MealRecordStatus
 import dev.marulabs.noodlemap.generated.models.MealRecordsResponse
 import dev.marulabs.noodlemap.postJson
 import dev.marulabs.noodlemap.putJson
@@ -154,7 +153,7 @@ class MealRecordApiTest {
             admin,
         )
         added shouldBe MealRecord(
-            id = added.id, status = MealRecordStatus.PUBLISHED.value, shops = added.shops, eatenOn = "2024-02-03", rate = 85.5, venue = added.venue, publicNote = null,
+            id = added.id, shops = added.shops, eatenOn = "2024-02-03", rate = 85.5, venue = added.venue, publicNote = null,
             privateNote = "混んでいた", images = emptyList(), totalPrice = 1350,
             menuItems = listOf(MenuItem("特製中華そば", true, 1200), MenuItem("替え玉", false), MenuItem("味玉", false, 150)),
         )
@@ -162,7 +161,7 @@ class MealRecordApiTest {
 
         // A replacement clears every field it omits, the menu items included.
         client.putJson("/api/v1/auth/meal-records/${added.id}", encode(MealRecordInput(shopIds = listOf(id), rate = 70.0)), admin).body<MealRecord>() shouldBe
-            MealRecord(id = added.id, status = MealRecordStatus.PUBLISHED.value, shops = added.shops, rate = 70.0, menuItems = emptyList(), images = emptyList())
+            MealRecord(id = added.id, shops = added.shops, rate = 70.0, menuItems = emptyList(), images = emptyList())
         client.mealRecords(id, admin).single().menuItems.shouldBeEmpty()
 
         val replaced = client.putJson(
@@ -172,7 +171,7 @@ class MealRecordApiTest {
         )
         replaced.status shouldBe HttpStatusCode.OK
         val expected = MealRecord(
-            id = added.id, status = MealRecordStatus.PUBLISHED.value, shops = added.shops, menuItems = listOf(MenuItem("つけ麺", false), MenuItem("ラーメン", false, 900)), totalPrice = 900,
+            id = added.id, shops = added.shops, menuItems = listOf(MenuItem("つけ麺", false), MenuItem("ラーメン", false, 900)), totalPrice = 900,
             images = emptyList(),
         )
         replaced.body<MealRecord>() shouldBe expected

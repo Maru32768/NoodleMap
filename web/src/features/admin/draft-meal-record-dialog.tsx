@@ -1,9 +1,9 @@
 import { ModalDialog } from "@/components/modal-dialog.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
 import {
-  type MealRecord,
-  useMealRecordMutations,
-} from "@/features/meal-records/api/use-meal-records.ts";
+  type MealRecordDraft,
+  useMealRecordDraftMutations,
+} from "@/features/meal-records/api/use-meal-record-drafts.ts";
 import {
   MealRecordForm,
   type RecordScope,
@@ -17,11 +17,11 @@ export function DraftMealRecordDialog({
   open,
   onClose,
 }: {
-  draft: MealRecord;
+  draft: MealRecordDraft;
   open: boolean;
   onClose: () => void;
 }) {
-  const { updateMealRecord } = useMealRecordMutations();
+  const { updateDraft, publishDraft } = useMealRecordDraftMutations();
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -36,11 +36,12 @@ export function DraftMealRecordDialog({
     >
       <MealRecordForm
         scope={ALL_SCOPE}
-        mealRecord={draft}
+        draftRecord={draft}
         onDirtyChange={setDirty}
         onBusyChange={setBusy}
         onCancel={onClose}
-        onSave={(input) => updateMealRecord(draft.id, input)}
+        onSaveDraft={(input) => updateDraft(draft.id, input)}
+        onPublishDraft={publishDraft}
         onSaved={() => {
           onClose();
           toaster.success({ description: "食べた記録を保存しました" });

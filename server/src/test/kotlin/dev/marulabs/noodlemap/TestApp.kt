@@ -19,7 +19,10 @@ import dev.marulabs.noodlemap.og.R2OgImageStore
 import dev.marulabs.noodlemap.places.PlacesHandler
 import dev.marulabs.noodlemap.shops.ShopCatalog
 import dev.marulabs.noodlemap.shops.ShopHandler
+import dev.marulabs.noodlemap.mealrecords.LocalMealRecordDraftImageStore
 import dev.marulabs.noodlemap.mealrecords.LocalMealRecordImageStore
+import dev.marulabs.noodlemap.mealrecords.MealRecordDraftHandler
+import dev.marulabs.noodlemap.mealrecords.MealRecordDraftImageStore
 import dev.marulabs.noodlemap.mealrecords.MealRecordImageHandler
 import dev.marulabs.noodlemap.mealrecords.MealRecordImageStore
 import dev.marulabs.noodlemap.mealrecords.MealRecordHandler
@@ -55,6 +58,7 @@ private val placesHttp = JdkHttpClient.newHttpClient()
 class TestDb(val config: Config, val dataSource: HikariDataSource, val db: NoodleMapDb) {
     val sessions = SessionService(db, config)
     val localMealRecordImages = LocalMealRecordImageStore.nextToDatabase(config.dbPath, config.publicBaseUrl)
+    val localMealRecordDraftImages = LocalMealRecordDraftImageStore.nextToDatabase(config.dbPath, config.publicBaseUrl)
 
     fun seedUser(email: String): UUID =
         UUID.randomUUID().also { db.usersQueries.insertUser(id = it, email = email, google_sub = "sub-$it") }
@@ -122,6 +126,7 @@ fun testApp(
     ogCoverFailureTtl: Duration = 5.minutes,
     // Null stores meal record images on local disk next to the test database, as the app does without R2.
     mealRecordImageStore: MealRecordImageStore? = null,
+    mealRecordDraftImageStore: MealRecordDraftImageStore? = null,
     // An http URL puts the app in local-development mode (local-disk images, localhost upload origins).
     publicBaseUrl: String = PUBLIC_BASE_URL,
     maxPendingJsonBodies: Int = 8,
@@ -131,16 +136,19 @@ fun testApp(
     testApplication {
         application {
             val images = mealRecordImageStore ?: t.localMealRecordImages
+            val draftImages = mealRecordDraftImageStore ?: t.localMealRecordDraftImages
             val bitmapWork = BitmapWorkGate(maxPendingBitmapWork)
             val shopCatalog = ShopCatalog(t.db, images)
             val shopHandler = ShopHandler(t.db, t.sessions, shopCatalog)
+            val mealRecordHandler = MealRecordHandler(t.db, t.sessions, images)
             val backups = dev.marulabs.noodlemap.backup.BackupService(t.dataSource, t.config.backup)
             monitor.subscribe(io.ktor.server.application.ApplicationStopped) { backups.close() }
             installApp(
                 AuthHandler(t.db, GoogleVerifier(t.config.googleOAuthClientId), t.sessions),
                 shopHandler,
-                MealRecordHandler(t.db, t.sessions, images),
+                mealRecordHandler,
                 MealRecordImageHandler(t.db, t.sessions, images, bitmapWork, t.config.publicBaseUrl),
+                MealRecordDraftHandler(t.db, t.sessions, draftImages, images, mealRecordHandler, bitmapWork, t.config.publicBaseUrl),
                 PlacesHandler(t.sessions, placesApiKey, placesBaseUrl, placesHttp),
                 GeocodeHandler(t.sessions, geocodeBaseUrl, placesHttp),
                 OgHandler(t.db, shopCatalog, t.config.publicBaseUrl, ogStore, images, bitmapWork, ogCoverFailureTtl),

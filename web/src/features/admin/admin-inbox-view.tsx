@@ -1,8 +1,8 @@
 import { Button } from "@/components/ui/button.tsx";
-import type { MealRecord } from "@/features/meal-records/api/use-meal-records.ts";
-import { formatMealRecordDate } from "@/features/meal-records/meal-record-list.tsx";
+import { DraftList } from "@/features/admin/draft-list.tsx";
+import type { MealRecordDraft } from "@/features/meal-records/api/use-meal-record-drafts.ts";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
-import { Box, Image } from "@chakra-ui/react";
+import { Box } from "@chakra-ui/react";
 import { useMemo, useState } from "react";
 import {
   LuClock,
@@ -13,7 +13,7 @@ import {
 } from "react-icons/lu";
 
 export interface AdminInboxBuckets {
-  drafts: readonly MealRecord[];
+  drafts: readonly MealRecordDraft[];
   missingHours: Shop[];
   missingKana: Shop[];
   unratedEaten: Shop[];
@@ -38,7 +38,7 @@ function sortPriorityShops(shops: Shop[]): Shop[] {
 
 export function buildAdminInbox(
   shops: readonly Shop[] | undefined,
-  drafts: readonly MealRecord[] | undefined,
+  drafts: readonly MealRecordDraft[] | undefined,
 ): AdminInboxBuckets {
   const safeDrafts = drafts ?? [];
   const activeShops = (shops ?? []).filter(
@@ -82,7 +82,7 @@ export function AdminInboxView({
   draftsLoaded?: boolean;
   draftsError?: unknown;
   onRetryDrafts?: () => void;
-  onEditDraft: (draft: MealRecord) => void;
+  onEditDraft: (draft: MealRecordDraft) => void;
   onEditShop: (shopId: string, tab?: "mealRecord") => void;
   onOpenPhotoImport: () => void;
   onOpenShopEnrichment: () => void;
@@ -281,67 +281,7 @@ export function AdminInboxView({
                 未公開の下書きはありません。
               </Box>
             ) : (
-              <Box display="flex" flexDirection="column" gap="6px">
-                {inbox.drafts.map((draft) => {
-                  const thumb = draft.images[0]?.thumbUrl ?? draft.images[0]?.url;
-                  const title =
-                    draft.shops.map((s) => s.name).join(" × ") ||
-                    draft.venue?.name ||
-                    "店舗未設定";
-                  return (
-                    <Box
-                      key={draft.id}
-                      display="flex"
-                      alignItems="center"
-                      gap="10px"
-                      p="8px"
-                      bg="nm.bg"
-                      rounded="nmMd"
-                    >
-                      {thumb && (
-                        <Image
-                          src={thumb}
-                          alt=""
-                          w="40px"
-                          h="40px"
-                          rounded="nmSm"
-                          objectFit="cover"
-                          flexShrink={0}
-                        />
-                      )}
-                      <Box flex="1" minW="0">
-                        <Box fontSize="13px" fontWeight={700} color="nm.ink">
-                          {title}
-                        </Box>
-                        <Box
-                          fontSize="11px"
-                          fontFamily="mono"
-                          color="nm.inkMuted"
-                        >
-                          {formatMealRecordDate(draft.eatenOn)}
-                          {draft.privateNote ? ` · ${draft.privateNote}` : ""}
-                        </Box>
-                      </Box>
-                      <Button
-                        variant="plain"
-                        px="10px"
-                        py="5px"
-                        h="auto"
-                        minH="auto"
-                        rounded="nmSm"
-                        bg="nm.shu"
-                        color="nm.paper"
-                        fontSize="11px"
-                        fontWeight={600}
-                        onClick={() => onEditDraft(draft)}
-                      >
-                        <LuPenLine size={11} aria-hidden="true" />
-                        仕上げる
-                      </Button>
-                    </Box>
-                  );
-                })}
-              </Box>
+              <DraftList drafts={inbox.drafts} onEditDraft={onEditDraft} />
             )}
           </Box>
         )}

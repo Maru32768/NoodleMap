@@ -400,6 +400,549 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InternalErrorBody'
+  /api/v1/auth/meal-record-draft-images/{imageId}:
+    put:
+      operationId: updateMealRecordDraftImage
+      description: Updates a draft image's caption.
+      parameters:
+        - name: imageId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/uuid'
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordImage'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordImageBadRequestErrorBody'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundErrorBody'
+        '408':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyTimeoutErrorBody'
+        '413':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyTooLargeErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
+        '503':
+          description: Service unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyBusyErrorBody'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMealRecordImageRequest'
+    delete:
+      operationId: deleteMealRecordDraftImage
+      description: Deletes a private draft image.
+      parameters:
+        - name: imageId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/uuid'
+      responses:
+        '204':
+          description: 'There is no content to send for this request, but the headers may be useful. '
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
+  /api/v1/auth/meal-record-drafts:
+    get:
+      operationId: listMealRecordDrafts
+      description: Lists the admin's unpublished meal record drafts, newest first. Admin cookie session only.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordDraftsResponse'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
+    post:
+      operationId: createMealRecordDraft
+      description: Creates a new unpublished meal record draft. Admin cookie session only.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordDraft'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordBadRequestErrorBody'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundErrorBody'
+        '408':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyTimeoutErrorBody'
+        '413':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyTooLargeErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
+        '503':
+          description: Service unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyBusyErrorBody'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MealRecordDraftInput'
+  /api/v1/auth/meal-record-drafts/{draftId}:
+    get:
+      operationId: getMealRecordDraft
+      description: Reads a single meal record draft. Admin cookie session only.
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/uuid'
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordDraft'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
+    put:
+      operationId: updateMealRecordDraft
+      description: Replaces every field of a meal record draft. Admin cookie session only.
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/uuid'
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordDraft'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordBadRequestErrorBody'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundErrorBody'
+        '408':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyTimeoutErrorBody'
+        '413':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyTooLargeErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
+        '503':
+          description: Service unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyBusyErrorBody'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MealRecordDraftInput'
+    delete:
+      operationId: deleteMealRecordDraft
+      description: Deletes a meal record draft and its private draft images. Admin cookie session only.
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/uuid'
+      responses:
+        '204':
+          description: 'There is no content to send for this request, but the headers may be useful. '
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
+  /api/v1/auth/meal-record-drafts/{draftId}/images:
+    post:
+      operationId: uploadMealRecordDraftImage
+      description: Adds a private image to a meal record draft (at most 10). Same Origin check and JPEG processing as published meal record images.
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/uuid'
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordImage'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordImageBadRequestErrorBody'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundErrorBody'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordImageLimitReachedErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
+        '503':
+          description: Service unavailable.
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/MealRecordImageProcessingBusyErrorBody'
+                  - $ref: '#/components/schemas/MealRecordImagesStorageUnconfiguredErrorBody'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadMealRecordImageRequest'
+            encoding:
+              file:
+                contentType: '*/*'
+  /api/v1/auth/meal-record-drafts/{draftId}/images/order:
+    put:
+      operationId: reorderMealRecordDraftImages
+      description: Replaces the display order of a draft's images.
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/uuid'
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordImagesResponse'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordImageBadRequestErrorBody'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundErrorBody'
+        '408':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyTimeoutErrorBody'
+        '413':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyTooLargeErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
+        '503':
+          description: Service unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBodyBusyErrorBody'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReorderMealRecordImagesRequest'
+  /api/v1/auth/meal-record-drafts/{draftId}/publish:
+    post:
+      operationId: publishMealRecordDraft
+      description: Promotes a meal record draft to a published meal record, copying its private images to public storage and removing the draft. Admin cookie session only.
+      parameters:
+        - name: draftId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/uuid'
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecord'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordBadRequestErrorBody'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
+        '503':
+          description: Service unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealRecordImagesStorageUnconfiguredErrorBody'
   /api/v1/auth/meal-record-images/{imageId}:
     put:
       operationId: updateMealRecordImage
@@ -571,36 +1114,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MealRecordInput'
-  /api/v1/auth/meal-records/drafts:
-    get:
-      operationId: listDraftMealRecords
-      description: Lists the admin's draft meal records, newest first. Admin cookie session only.
-      parameters: []
-      responses:
-        '200':
-          description: The request has succeeded.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MealRecordsResponse'
-        '401':
-          description: Access is unauthorized.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
-        '403':
-          description: Access is forbidden.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PermissionDeniedErrorBody'
-        '500':
-          description: Server error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InternalErrorBody'
   /api/v1/auth/meal-records/{mealRecordId}:
     put:
       operationId: updateMealRecord
@@ -1910,10 +2423,6 @@ components:
       properties:
         id:
           $ref: '#/components/schemas/uuid'
-        status:
-          allOf:
-            - $ref: '#/components/schemas/MealRecordStatus'
-          description: Publication status. Defaults to published when omitted.
         shops:
           type: array
           items:
@@ -1962,6 +2471,97 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MealRecordFieldError'
+    MealRecordDraft:
+      type: object
+      required:
+        - id
+        - shops
+        - menuItems
+        - rateShopIds
+        - images
+      properties:
+        id:
+          $ref: '#/components/schemas/uuid'
+        shops:
+          type: array
+          items:
+            $ref: '#/components/schemas/MealRecordShop'
+        venueName:
+          type: string
+        eatenOn:
+          type: string
+          description: Eating date as an ISO 8601 calendar date (YYYY-MM-DD). Absent when unknown.
+        menuItems:
+          type: array
+          items:
+            $ref: '#/components/schemas/MenuItem'
+        totalPrice:
+          type: integer
+          format: int32
+        rate:
+          type: number
+          format: double
+          description: 0 to 100. Absent when not rated.
+        rateShopIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/uuid'
+          description: Selected shops whose own お気に入り度 will be updated to rate upon publish.
+        publicNote:
+          type: string
+        privateNote:
+          type: string
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/MealRecordImage'
+          description: Private draft images served via the admin-only image route in display order.
+      description: An unpublished draft of a 食べた記録 stored separately from published meal records and public images. Admin only.
+    MealRecordDraftInput:
+      type: object
+      required:
+        - shopIds
+      properties:
+        shopIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/uuid'
+        eatenOn:
+          type: string
+          description: ISO 8601 calendar date (YYYY-MM-DD), no later than tomorrow. Omit when unknown.
+        menuItems:
+          type: array
+          items:
+            $ref: '#/components/schemas/MenuItemInput'
+          maxItems: 10
+        rate:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+        rateShopIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/uuid'
+        venueName:
+          type: string
+          maxLength: 100
+        publicNote:
+          type: string
+          maxLength: 2000
+        privateNote:
+          type: string
+          maxLength: 2000
+      description: Draft input for an unpublished 食べた記録. May omit both shopIds and venueName.
+    MealRecordDraftsResponse:
+      type: object
+      required:
+        - drafts
+      properties:
+        drafts:
+          type: array
+          items:
+            $ref: '#/components/schemas/MealRecordDraft'
     MealRecordField:
       type: string
       enum:
@@ -1971,7 +2571,6 @@ components:
         - rate
         - rateShopIds
         - venueName
-        - status
         - publicNote
         - privateNote
       description: '`menuItems` covers the list and each item; the message names the item (`menuItems[0].name`).'
@@ -2124,10 +2723,6 @@ components:
         venueName:
           type: string
           maxLength: 100
-        status:
-          allOf:
-            - $ref: '#/components/schemas/MealRecordStatus'
-          description: Publication status. Omit for published. Drafts may pass an empty shopIds array without venueName and do not update shops' own rate.
         publicNote:
           type: string
           maxLength: 2000
@@ -2147,12 +2742,6 @@ components:
           $ref: '#/components/schemas/uuid'
         name:
           type: string
-    MealRecordStatus:
-      type: string
-      enum:
-        - draft
-        - published
-      description: Publication status of a meal record. Drafts are visible only to the admin and excluded from public shop counts, covers, and OGP.
     MealRecordsResponse:
       type: object
       required:

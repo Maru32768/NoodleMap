@@ -1,24 +1,16 @@
-import { LoadableButton } from "@/components/loadable-button.tsx";
-import { ModalDialog } from "@/components/modal-dialog.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { toaster } from "@/components/ui/toaster.tsx";
-import { QuickCaptureCard } from "@/features/admin/quick-capture-card.tsx";
-import {
-  type MealRecord,
-  useMealRecordMutations,
-} from "@/features/meal-records/api/use-meal-records.ts";
-import { formatMealRecordDate } from "@/features/meal-records/meal-record-list.tsx";
+import { DraftList } from "@/features/admin/draft-list.tsx";
+import { buildPhotoPrefill } from "@/features/admin/photo-prefill.ts";
+import type { MealRecordDraft } from "@/features/meal-records/api/use-meal-record-drafts.ts";
+import type { MealRecordFormPrefill } from "@/features/meal-records/meal-record-form.tsx";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
-import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
-import { toastApiError } from "@/utils/toast.ts";
-import { Box, Image } from "@chakra-ui/react";
-import { useState } from "react";
+import { Box } from "@chakra-ui/react";
+import { useEffect, useRef, useState } from "react";
 import {
   LuBookOpen,
+  LuCamera,
   LuInbox,
-  LuPenLine,
   LuPlus,
-  LuTrash2,
   LuUtensils,
 } from "react-icons/lu";
 
@@ -36,28 +28,49 @@ export function AdminTodayView({
   onGoLedger,
 }: {
   shops: readonly Shop[] | undefined;
-  drafts: readonly MealRecord[] | undefined;
+  drafts: readonly MealRecordDraft[] | undefined;
   draftsError?: unknown;
   onRetryDrafts?: () => void;
   inboxCount: number;
   userLocation: { lat: number; lng: number } | null;
-  onEditDraft: (draft: MealRecord) => void;
-  onOpenAddMealRecord: () => void;
+  onEditDraft: (draft: MealRecordDraft) => void;
+  onOpenAddMealRecord: (prefill?: MealRecordFormPrefill) => void;
   onOpenAddShop: () => void;
   onGoInbox: () => void;
   onGoLedger: () => void;
 }) {
-  const { deleteMealRecord } = useMealRecordMutations();
-  const [deleteTarget, setDeleteTarget] = useState<MealRecord | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const readGenRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const [readingExif, setReadingExif] = useState(false);
 
-  const handleDelete = async (target: MealRecord) => {
-    const res = await deleteMealRecord(target.id);
-    if (!res.ok) {
-      toastApiError(res.error, { fallbackTitle: "下書きを削除できませんでした" });
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const handlePhotoSelect = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) {
       return;
     }
-    setDeleteTarget(null);
-    toaster.success({ description: "下書きを削除しました" });
+    const files = Array.from(fileList);
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const gen = ++readGenRef.current;
+    setReadingExif(true);
+    const prefill = await buildPhotoPrefill(
+      files,
+      shops,
+      userLocation,
+      controller.signal,
+    );
+    if (readGenRef.current !== gen || controller.signal.aborted) {
+      return;
+    }
+    setReadingExif(false);
+    onOpenAddMealRecord(prefill);
   };
 
   return (
@@ -75,35 +88,108 @@ export function AdminTodayView({
         flexDirection="column"
         gap="16px"
       >
-        <QuickCaptureCard shops={shops} userLocation={userLocation} />
+        {/* Primary field capture card: pick photos -> EXIF prefill -> full meal record modal */}
+        <Box
+          bg="nm.paper"
+          border="1px solid"
+          borderColor="nm.line"
+          rounded="nmLg"
+          p={{ base: "16px", md: "20px" }}
+          display="flex"
+          flexDirection="column"
+          gap="12px"
+        >
+          <Box>
+            <Box
+              fontFamily="mono"
+              fontSize="10px"
+              letterSpacing="0.16em"
+              color="nm.shu"
+              fontWeight={700}
+            >
+              TODAY&apos;S BOWL
+            </Box>
+            <Box
+              fontFamily="display"
+              fontSize="17px"
+              fontWeight={700}
+              color="nm.ink"
+            >
+              今食べた一杯を記録する
+            </Box>
+            <Box fontSize="12px" color="nm.inkMuted" mt="2px">
+              写真を選ぶと撮影日と最寄り店舗を自動で候補に入れて記録フォームを開きます。途中なら下書き保存もできます。
+            </Box>
+          </Box>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            aria-label="記録する写真を選択"
+            onChange={(e) => {
+              void handlePhotoSelect(e.target.files);
+              e.target.value = "";
+            }}
+          />
+
+          <Box
+            display="grid"
+            gridTemplateColumns={{ base: "1fr", sm: "1.4fr 1fr" }}
+            gap="8px"
+          >
+            <Button
+              type="button"
+              variant="plain"
+              gap="8px"
+              px="16px"
+              py="12px"
+              h="auto"
+              minH="auto"
+              rounded="nmMd"
+              bg="nm.shu"
+              color="white"
+              fontSize="13px"
+              fontWeight={700}
+              _hover={{ bg: "nm.shuDeep" }}
+              loading={readingExif}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <LuCamera size={16} aria-hidden="true" />
+              写真を選んで記録する
+            </Button>
+            <Button
+              type="button"
+              variant="plain"
+              gap="8px"
+              px="14px"
+              py="12px"
+              h="auto"
+              minH="auto"
+              rounded="nmMd"
+              bg="nm.bg"
+              color="nm.ink"
+              border="1px solid"
+              borderColor="nm.lineStrong"
+              fontSize="13px"
+              fontWeight={600}
+              _hover={{ borderColor: "nm.ink" }}
+              onClick={() => onOpenAddMealRecord()}
+            >
+              <LuUtensils size={15} aria-hidden="true" />
+              写真なしで記録する
+            </Button>
+          </Box>
+        </Box>
 
         {/* Secondary field shortcuts */}
         <Box
           display="grid"
-          gridTemplateColumns={{ base: "repeat(2, 1fr)", md: "repeat(4, 1fr)" }}
+          gridTemplateColumns={{ base: "repeat(3, 1fr)" }}
           gap="8px"
         >
-          <Button
-            variant="plain"
-            justifyContent="flex-start"
-            gap="8px"
-            px="12px"
-            py="10px"
-            h="auto"
-            minH="auto"
-            rounded="nmMd"
-            bg="nm.paper"
-            border="1px solid"
-            borderColor="nm.line"
-            fontSize="12px"
-            fontWeight={600}
-            color="nm.ink"
-            _hover={{ borderColor: "nm.shu" }}
-            onClick={onOpenAddMealRecord}
-          >
-            <LuUtensils size={14} aria-hidden="true" />
-            今食べたを記録
-          </Button>
           <Button
             variant="plain"
             justifyContent="flex-start"
@@ -225,201 +311,13 @@ export function AdminTodayView({
             </Box>
           ) : drafts.length === 0 ? (
             <Box fontSize="12px" color="nm.inkMuted" py="8px">
-              下書きはありません。店頭で撮った写真からさっと下書きを残しておけます。
+              下書きはありません。記録フォームから｢下書き保存｣するとここに並びます。
             </Box>
           ) : (
-            <Box display="flex" flexDirection="column" gap="8px">
-              {drafts.map((draft) => {
-                const thumb =
-                  draft.images[0]?.thumbUrl ?? draft.images[0]?.url ?? null;
-                const title =
-                  draft.shops.map((s) => s.name).join(" × ") ||
-                  draft.venue?.name ||
-                  "店舗未設定";
-                const noteText = draft.privateNote ?? draft.publicNote;
-                return (
-                  <Box
-                    key={draft.id}
-                    display="flex"
-                    alignItems="center"
-                    gap="10px"
-                    p="10px"
-                    bg="nm.bg"
-                    rounded="nmMd"
-                    border="1px solid"
-                    borderColor="nm.lineFaint"
-                  >
-                    {thumb ? (
-                      <Image
-                        src={thumb}
-                        alt=""
-                        w="52px"
-                        h="52px"
-                        rounded="nmSm"
-                        objectFit="cover"
-                        flexShrink={0}
-                      />
-                    ) : (
-                      <Box
-                        w="52px"
-                        h="52px"
-                        rounded="nmSm"
-                        bg="nm.bgSoft"
-                        color="nm.inkFaint"
-                        display="grid"
-                        placeItems="center"
-                        fontSize="10px"
-                        fontFamily="mono"
-                        flexShrink={0}
-                      >
-                        DRAFT
-                      </Box>
-                    )}
-                    <Box flex="1" minW="0">
-                      <Box
-                        display="flex"
-                        alignItems="center"
-                        gap="6px"
-                        flexWrap="wrap"
-                      >
-                        <Box
-                          fontSize="13px"
-                          fontWeight={700}
-                          color={
-                            draft.shops.length > 0 || draft.venue
-                              ? "nm.ink"
-                              : "nm.shuDeep"
-                          }
-                          whiteSpace="nowrap"
-                          overflow="hidden"
-                          textOverflow="ellipsis"
-                        >
-                          {title}
-                        </Box>
-                        <Box
-                          as="span"
-                          fontFamily="mono"
-                          fontSize="11px"
-                          color="nm.inkMuted"
-                        >
-                          {formatMealRecordDate(draft.eatenOn)}
-                        </Box>
-                        {draft.rate !== undefined && (
-                          <PreferenceBadge rate={draft.rate} />
-                        )}
-                      </Box>
-                      {draft.menuItems.length > 0 && (
-                        <Box
-                          fontSize="12px"
-                          color="nm.inkSoft"
-                          whiteSpace="nowrap"
-                          overflow="hidden"
-                          textOverflow="ellipsis"
-                        >
-                          {draft.menuItems.map((m) => m.name).join("･")}
-                        </Box>
-                      )}
-                      {noteText && (
-                        <Box
-                          fontSize="11px"
-                          color="nm.inkMuted"
-                          whiteSpace="nowrap"
-                          overflow="hidden"
-                          textOverflow="ellipsis"
-                        >
-                          {noteText}
-                        </Box>
-                      )}
-                    </Box>
-                    <Box display="flex" alignItems="center" gap="4px" flexShrink={0}>
-                      <Button
-                        variant="plain"
-                        px="10px"
-                        py="6px"
-                        h="auto"
-                        minH="auto"
-                        rounded="nmSm"
-                        bg="nm.ink"
-                        color="nm.paper"
-                        fontSize="11px"
-                        fontWeight={600}
-                        onClick={() => onEditDraft(draft)}
-                      >
-                        <LuPenLine size={12} aria-hidden="true" />
-                        編集･公開
-                      </Button>
-                      <Button
-                        variant="plain"
-                        w="28px"
-                        h="28px"
-                        minW="28px"
-                        minH="28px"
-                        p="0"
-                        rounded="nmSm"
-                        color="nm.inkMuted"
-                        _hover={{ color: "nm.shu", bg: "nm.paper" }}
-                        aria-label="下書きを削除"
-                        onClick={() => setDeleteTarget(draft)}
-                      >
-                        <LuTrash2 size={13} aria-hidden="true" />
-                      </Button>
-                    </Box>
-                  </Box>
-                );
-              })}
-            </Box>
+            <DraftList drafts={drafts} onEditDraft={onEditDraft} />
           )}
         </Box>
       </Box>
-
-      <ModalDialog
-        open={!!deleteTarget}
-        onOpenChange={(o) => !o && setDeleteTarget(null)}
-        width="100%"
-        maxWidth="400px"
-        title="下書きを削除"
-      >
-        <Box fontSize="13px" color="nm.ink">
-          {deleteTarget && formatMealRecordDate(deleteTarget.eatenOn)}
-          の下書きを削除しますか？添付した画像もあわせて削除されます。この操作は取り消せません。
-        </Box>
-        <Box display="flex" justifyContent="flex-end" gap="8px" mt="18px">
-          <Button
-            variant="plain"
-            px="14px"
-            py="8px"
-            h="auto"
-            minH="auto"
-            fontSize="13px"
-            rounded="nmMd"
-            bg="nm.paper"
-            color="nm.inkMuted"
-            border="1px solid"
-            borderColor="nm.line"
-            onClick={() => setDeleteTarget(null)}
-          >
-            キャンセル
-          </Button>
-          <LoadableButton
-            variant="plain"
-            px="16px"
-            py="8px"
-            h="auto"
-            minH="auto"
-            fontSize="13px"
-            fontWeight={600}
-            rounded="nmMd"
-            bg="nm.shu"
-            color="white"
-            _hover={{ opacity: 0.9 }}
-            onClick={() =>
-              deleteTarget ? handleDelete(deleteTarget) : undefined
-            }
-          >
-            削除
-          </LoadableButton>
-        </Box>
-      </ModalDialog>
     </Box>
   );
 }

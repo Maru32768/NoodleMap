@@ -1,0 +1,45 @@
+-- Admin-only unpublished drafts of 食べた記録, physically isolated from public meal_records.
+CREATE TABLE meal_record_drafts (
+    id            TEXT AS java.util.UUID NOT NULL PRIMARY KEY,
+    shop_ids      TEXT NOT NULL DEFAULT '[]',
+    venue_name    TEXT,
+    eaten_on      TEXT CHECK (eaten_on IS NULL OR
+        (eaten_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(eaten_on, '+0 days') IS eaten_on)),
+    menu_items    TEXT NOT NULL DEFAULT '[]',
+    rate          REAL CHECK (rate BETWEEN 0 AND 100),
+    rate_shop_ids TEXT NOT NULL DEFAULT '[]',
+    public_note   TEXT,
+    private_note  TEXT,
+    created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now')),
+    updated_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- (modtime trigger omitted; see note in Users.sq)
+
+insertDraft:
+INSERT INTO meal_record_drafts (id, shop_ids, venue_name, eaten_on, menu_items, rate, rate_shop_ids, public_note, private_note)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateDraft:
+UPDATE meal_record_drafts
+SET shop_ids      = :shopIds,
+    venue_name    = :venueName,
+    eaten_on      = :eatenOn,
+    menu_items    = :menuItems,
+    rate          = :rate,
+    rate_shop_ids = :rateShopIds,
+    public_note   = :publicNote,
+    private_note  = :privateNote
+WHERE id = :id;
+
+deleteDraft:
+DELETE FROM meal_record_drafts WHERE id = ?;
+
+findDraft:
+SELECT * FROM meal_record_drafts WHERE id = ?;
+
+findAllDrafts:
+SELECT * FROM meal_record_drafts;
+
+draftExists:
+SELECT EXISTS (SELECT 1 FROM meal_record_drafts WHERE id = ?);

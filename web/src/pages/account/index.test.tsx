@@ -7,7 +7,13 @@ import type { components } from "@/generated/api.ts";
 import AccountPage from "@/pages/account/index.tsx";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
-import { ACCOUNT_PATH, LOGIN_PATH, SEARCH_PATH } from "@/utils/path.ts";
+import {
+  ACCOUNT_PATH,
+  ADMIN_ACCOUNT_PATH,
+  ADMIN_PATH,
+  LOGIN_PATH,
+  SEARCH_PATH,
+} from "@/utils/path.ts";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -185,6 +191,29 @@ describe("AccountPage", () => {
         `${LOGIN_PATH}?redirectTo=${encodeURIComponent(ACCOUNT_PATH)}`,
       ),
     );
+  });
+
+  it("links back to /admin when opened under /admin/account", async () => {
+    const adminUser: AuthenticatedUser = {
+      id: "00000000-0000-4000-8000-0000000000a1",
+      email: "admin@example.com",
+      type: "admin",
+    };
+    server.use(
+      http.get("/api/v1/auth/api-tokens", () =>
+        HttpResponse.json({ apiTokens: [] }),
+      ),
+    );
+    renderWithProviders(
+      <CurrentUserProvider value={adminUser}>
+        <MemoryRouter initialEntries={[ADMIN_ACCOUNT_PATH]}>
+          <AccountPage />
+        </MemoryRouter>
+      </CurrentUserProvider>,
+    );
+
+    const back = await screen.findByRole("link", { name: "管理画面に戻る" });
+    expect(back).toHaveAttribute("href", ADMIN_PATH);
   });
 
   it("hides temporary API token controls for non-admin users", async () => {

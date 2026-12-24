@@ -70,9 +70,9 @@ immutable caching.
 
 ## Shared application R2 connection
 
-Create one R2 API token with Object Read & Write scoped to the three application
-buckets: `noodle-map-backups`, `noodle-map-og-images`, and
-`noodle-map-meal-record-images`. Exclude `noodle-map-terraform-state`; keep its
+Create one R2 API token with Object Read & Write scoped to the four application
+buckets: `noodle-map-backups`, `noodle-map-og-images`,
+`noodle-map-meal-record-images`, and `noodle-map-meal-record-draft-images`. Exclude `noodle-map-terraform-state`; keep its
 `AWS_*` credentials separate. Set the shared connection on the Render backend:
 
 - `R2_ENDPOINT=https://<account_id>.r2.cloudflarestorage.com` (no bucket suffix)
@@ -149,3 +149,17 @@ JPEGs under `meal-records/<meal_record_id>/<image_id>.jpg`. Set on the Render ba
 Set both feature values or neither. With neither, an https site boots but refuses image uploads
 (503 `meal_record_images_storage_unconfigured`); only an http `PUBLIC_BASE_URL` (local
 development, e2e) stores the images on the local disk next to the database.
+
+## Draft meal record images
+
+`module.meal_record_draft_images_r2` creates the private `noodle-map-meal-record-draft-images`
+bucket with no custom domain and no public URL. Unpublished draft photos are stored under
+`drafts/<draft_id>/<image_id>.jpg` (and `-thumb.jpg`) and served exclusively through the
+admin-authenticated backend route `/api/v1/auth/meal-record-draft-images/<key>`. When a draft
+is published, the server copies its images to the public `meal_record_images_r2` bucket and
+deletes the private draft objects. Set on the Render backend:
+
+- `MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET=noodle-map-meal-record-draft-images`
+
+With it unset on an https site, draft image uploads are refused (503
+`meal_record_images_storage_unconfigured`) rather than falling back to the public bucket.

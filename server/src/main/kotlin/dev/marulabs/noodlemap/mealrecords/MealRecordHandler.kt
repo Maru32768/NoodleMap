@@ -2,28 +2,27 @@ package dev.marulabs.noodlemap.mealrecords
 
 import dev.marulabs.noodlemap.auth.SessionService
 import dev.marulabs.noodlemap.common.JST
-import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.db.Meal_records
+import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.errors.FieldError
 import dev.marulabs.noodlemap.errors.FieldErrorType
-import dev.marulabs.noodlemap.generated.controllers.ApiV1VenuesController
-import dev.marulabs.noodlemap.generated.controllers.ApiV1VenuesMealRecordsController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordsController
-import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordsDraftsController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1MealRecordsController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1ShopsMealRecordsController
+import dev.marulabs.noodlemap.generated.controllers.ApiV1VenuesController
+import dev.marulabs.noodlemap.generated.controllers.ApiV1VenuesMealRecordsController
 import dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall
-import dev.marulabs.noodlemap.generated.models.MenuItem
-import dev.marulabs.noodlemap.generated.models.MealRecordImage
 import dev.marulabs.noodlemap.generated.models.MealRecord
+import dev.marulabs.noodlemap.generated.models.MealRecordDraftInput
 import dev.marulabs.noodlemap.generated.models.MealRecordInput
-import dev.marulabs.noodlemap.generated.models.MealRecordStatus
-import dev.marulabs.noodlemap.generated.models.MealRecordsResponse
 import dev.marulabs.noodlemap.generated.models.MealRecordShop
+import dev.marulabs.noodlemap.generated.models.MealRecordsResponse
+import dev.marulabs.noodlemap.generated.models.MenuItem
+import dev.marulabs.noodlemap.generated.models.MenuItemInput
 import dev.marulabs.noodlemap.generated.models.Venue
-import dev.marulabs.noodlemap.generated.models.VenuesResponse
 import dev.marulabs.noodlemap.generated.models.VenueMealRecordsResponse
+import dev.marulabs.noodlemap.generated.models.VenuesResponse
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
@@ -41,16 +40,15 @@ private val ISO_DATE = Regex("""\d{4}-\d{2}-\d{2}""")
 
 private val MEAL_RECORD_ORDER = latestFirst<Meal_records>({ it.eaten_on }, { it.created_at }, { it.id })
 
-/** A meal record as validated for storage. */
+/** A meal record or draft as validated for storage. */
 internal data class MealRecordFields(
     val shopIds: List<UUID>,
     val eatenOn: String?,
     val menuItems: List<MenuItem>,
     val rate: Double?,
-    /** Shops whose own お気に入り度 becomes [rate]; empty when the record is not rated or is a draft. */
+    /** Shops whose own お気に入り度 becomes [rate]; empty when the record is not rated. */
     val rateShopIds: List<UUID>,
     val venueName: String?,
-    val status: MealRecordStatus,
     val publicNote: String?,
     val privateNote: String?,
 )
@@ -58,14 +56,21 @@ internal data class MealRecordFields(
 /** The mealRecord's price: the sum of its menu item prices, or null when no item has one. */
 internal fun totalPrice(items: List<MenuItem>): Int? = items.mapNotNull { it.price }.takeIf { it.isNotEmpty() }?.sum()
 
-/**
- * Trims strings (blank = not set) and checks every field, reporting all problems at once. A meal record date
- * may be at most tomorrow in [today]'s calendar, leaving room for a client a time zone ahead.
- */
-internal fun normalizeMealRecord(input: MealRecordInput, today: LocalDate): MealRecordFields {
+private fun validateRecordFields(
+    rawShopIds: List<String>,
+    rawEatenOn: String?,
+    rawMenuItems: List<MenuItemInput>?,
+    rawRate: Double?,
+    rawRateShopIds: List<String>?,
+    rawVenueName: String?,
+    rawPublicNote: String?,
+    rawPrivateNote: String?,
+    today: LocalDate,
+    requireShopOrVenue: Boolean,
+): MealRecordFields {
     val errors = mutableListOf<FieldError>()
-    val shopIds = input.shopIds.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
-    if (shopIds.size != input.shopIds.size || shopIds.distinct().size != shopIds.size) {
+    val shopIds = rawShopIds.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
+    if (shopIds.size != rawShopIds.size || shopIds.distinct().size != shopIds.size) {
         errors += FieldError("shopIds", FieldErrorType.INVALID_FORMAT)
     }
     fun text(field: String, raw: String?, max: Int): String? {
@@ -75,7 +80,7 @@ internal fun normalizeMealRecord(input: MealRecordInput, today: LocalDate): Meal
         return value
     }
 
-    val eatenOn = input.eatenOn?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+    val eatenOn = rawEatenOn?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
         val date = raw.takeIf { ISO_DATE.matches(it) }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         when {
             date == null -> null.also { errors += FieldError("eatenOn", FieldErrorType.INVALID_FORMAT) }
@@ -83,7 +88,7 @@ internal fun normalizeMealRecord(input: MealRecordInput, today: LocalDate): Meal
             else -> date.toString()
         }
     }
-    val menuItems = input.menuItems.orEmpty()
+    val menuItems = rawMenuItems.orEmpty()
     if (menuItems.size > MENU_ITEMS_MAX) {
         errors += FieldError("menuItems", FieldErrorType.OUT_OF_RANGE, "at most $MENU_ITEMS_MAX menu items")
     }
@@ -103,43 +108,72 @@ internal fun normalizeMealRecord(input: MealRecordInput, today: LocalDate): Meal
         }
         MenuItem(name = name, isLimited = item.isLimited == true, price = item.price)
     }
-    if (input.rate != null && input.rate !in 0.0..100.0) errors += FieldError("rate", FieldErrorType.OUT_OF_RANGE)
-    val rateShopIds = input.rateShopIds.orEmpty().mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
-    if (rateShopIds.size != input.rateShopIds.orEmpty().size || !shopIds.containsAll(rateShopIds)) {
+    if (rawRate != null && rawRate !in 0.0..100.0) errors += FieldError("rate", FieldErrorType.OUT_OF_RANGE)
+    val rateShopIds = rawRateShopIds.orEmpty().mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
+    if (rateShopIds.size != rawRateShopIds.orEmpty().size || !shopIds.containsAll(rateShopIds)) {
         errors += FieldError("rateShopIds", FieldErrorType.INVALID_FORMAT)
     }
-    val status = input.status?.let { raw ->
-        MealRecordStatus.fromValue(raw) ?: run {
-            errors += FieldError("status", FieldErrorType.INVALID_FORMAT)
-            MealRecordStatus.PUBLISHED
-        }
-    } ?: MealRecordStatus.PUBLISHED
     val fields = MealRecordFields(
         shopIds = shopIds,
         eatenOn = eatenOn,
         menuItems = items,
-        rate = input.rate,
-        rateShopIds = if (input.rate == null || status == MealRecordStatus.DRAFT) emptyList() else rateShopIds.distinct(),
-        venueName = text("venueName", input.venueName, EVENT_NAME_MAX_LENGTH),
-        status = status,
-        publicNote = text("publicNote", input.publicNote, NOTE_MAX_LENGTH),
-        privateNote = text("privateNote", input.privateNote, NOTE_MAX_LENGTH),
+        rate = rawRate,
+        rateShopIds = if (rawRate == null) emptyList() else rateShopIds.distinct(),
+        venueName = text("venueName", rawVenueName, EVENT_NAME_MAX_LENGTH),
+        publicNote = text("publicNote", rawPublicNote, NOTE_MAX_LENGTH),
+        privateNote = text("privateNote", rawPrivateNote, NOTE_MAX_LENGTH),
     )
-    // A published record with no shop is reachable only from its venue; drafts may omit both.
-    if (status == MealRecordStatus.PUBLISHED && input.shopIds.isEmpty() && fields.venueName == null) {
+    // A published record with no shop is reachable only from its venue.
+    if (requireShopOrVenue && rawShopIds.isEmpty() && fields.venueName == null) {
         errors += FieldError("venueName", FieldErrorType.REQUIRED)
     }
     if (errors.isNotEmpty()) throw DomainException.InvalidRequestWithFields("invalid meal record", errors)
     return fields
 }
 
-/** 食べた記録 endpoints: anyone reads published mealRecords, only the admin writes them, sees drafts, or sees 非公開メモ. */
+/**
+ * Trims strings (blank = not set) and checks every field, reporting all problems at once. A meal record date
+ * may be at most tomorrow in [today]'s calendar, leaving room for a client a time zone ahead.
+ */
+internal fun normalizeMealRecord(input: MealRecordInput, today: LocalDate): MealRecordFields =
+    validateRecordFields(
+        rawShopIds = input.shopIds,
+        rawEatenOn = input.eatenOn,
+        rawMenuItems = input.menuItems,
+        rawRate = input.rate,
+        rawRateShopIds = input.rateShopIds,
+        rawVenueName = input.venueName,
+        rawPublicNote = input.publicNote,
+        rawPrivateNote = input.privateNote,
+        today = today,
+        requireShopOrVenue = true,
+    )
+
+/** Validates a draft input; drafts may omit both shopIds and venueName until published. */
+internal fun normalizeDraftInput(input: MealRecordDraftInput, today: LocalDate): MealRecordFields =
+    validateRecordFields(
+        rawShopIds = input.shopIds,
+        rawEatenOn = input.eatenOn,
+        rawMenuItems = input.menuItems,
+        rawRate = input.rate,
+        rawRateShopIds = input.rateShopIds,
+        rawVenueName = input.venueName,
+        rawPublicNote = input.publicNote,
+        rawPrivateNote = input.privateNote,
+        today = today,
+        requireShopOrVenue = false,
+    )
+
+/** 食べた記録 endpoints (published only): anyone reads them, only the admin writes them or sees 非公開メモ. */
 class MealRecordHandler(
     private val db: NoodleMapDb,
     private val sessions: SessionService,
     private val images: MealRecordImageStore,
 ) : ApiV1ShopsMealRecordsController, ApiV1MealRecordsController, ApiV1AuthMealRecordsController,
-    ApiV1AuthMealRecordsDraftsController, ApiV1VenuesController, ApiV1VenuesMealRecordsController {
+    ApiV1VenuesController, ApiV1VenuesMealRecordsController {
+
+    internal fun loadPublishedMealRecord(id: UUID, includePrivateNote: Boolean): MealRecord =
+        toApi(listOf(db.mealRecordsQueries.findMealRecord(id).executeAsOne()), includePrivateNote).single()
 
     override suspend fun listMealRecords(id: String, call: TypedApplicationCall<MealRecordsResponse>) {
         val shopId = uuidOrNull(id) ?: throw DomainException.NotFound()
@@ -159,14 +193,7 @@ class MealRecordHandler(
         val id = uuidOrNull(mealRecordId) ?: throw DomainException.NotFound()
         val isAdmin = sessions.authenticate(call)?.isAdmin == true
         val row = db.mealRecordsQueries.findMealRecord(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
-        if (row.status != MealRecordStatus.PUBLISHED.value && !isAdmin) throw DomainException.NotFound()
         call.respondTyped(toApi(listOf(row), isAdmin).single())
-    }
-
-    override suspend fun listDraftMealRecords(call: TypedApplicationCall<MealRecordsResponse>) {
-        sessions.requireAdmin(call)
-        val rows = db.mealRecordsQueries.findDraftMealRecords().executeAsList().sortedWith(MEAL_RECORD_ORDER)
-        call.respondTyped(MealRecordsResponse(mealRecords = toApi(rows, includePrivateNote = true)))
     }
 
     override suspend fun listVenues(call: TypedApplicationCall<VenuesResponse>) {
@@ -175,14 +202,9 @@ class MealRecordHandler(
 
     override suspend fun listVenueMealRecords(venueId: String, call: TypedApplicationCall<VenueMealRecordsResponse>) {
         val id = uuidOrNull(venueId) ?: throw DomainException.NotFound()
-        val isAdmin = sessions.authenticate(call)?.isAdmin == true
         val venue = db.venuesQueries.findVenue(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
         val rows = db.mealRecordsQueries.findMealRecordsByVenueId(id).executeAsList().sortedWith(MEAL_RECORD_ORDER)
-        // Do not reveal venue names that exist only on unpublished drafts to non-admins.
-        if (rows.isEmpty() && !isAdmin && db.mealRecordsQueries.venueHasDraftMealRecords(id).executeAsOne()) {
-            throw DomainException.NotFound()
-        }
-        call.respondTyped(VenueMealRecordsResponse(Venue(venue.id.toString(), venue.name), toApi(rows, isAdmin)))
+        call.respondTyped(VenueMealRecordsResponse(Venue(venue.id.toString(), venue.name), toApi(rows, sessions.authenticate(call)?.isAdmin == true)))
     }
 
     override suspend fun addMealRecord(mealRecordInput: MealRecordInput, call: TypedApplicationCall<MealRecord>) {
@@ -193,14 +215,14 @@ class MealRecordHandler(
         notFoundOnForeignKeyViolation {
             db.transaction {
                 db.mealRecordsQueries.insertMealRecord(
-                    mealRecordId, venueId(v.venueName), v.eatenOn, v.rate, v.publicNote, v.privateNote, v.status.value,
+                    mealRecordId, venueId(v.venueName), v.eatenOn, v.rate, v.publicNote, v.privateNote,
                 )
                 insertShops(mealRecordId, v.shopIds)
                 insertMenuItems(mealRecordId, v.menuItems)
                 setShopRates(v)
             }
         }
-        call.respondTyped(toApi(listOf(db.mealRecordsQueries.findMealRecord(mealRecordId).executeAsOne()), true).single())
+        call.respondTyped(loadPublishedMealRecord(mealRecordId, includePrivateNote = true))
     }
 
     override suspend fun updateMealRecord(mealRecordId: String, mealRecordInput: MealRecordInput, call: TypedApplicationCall<MealRecord>) {
@@ -212,12 +234,9 @@ class MealRecordHandler(
             db.transaction {
                 val updated = db.mealRecordsQueries.updateMealRecord(
                     eatenOn = v.eatenOn, rate = v.rate, venueId = venueId(v.venueName), publicNote = v.publicNote,
-                    privateNote = v.privateNote, status = v.status.value, id = id,
+                    privateNote = v.privateNote, id = id,
                 ).value
                 if (updated == 0L) throw DomainException.NotFound()
-                if (v.status == MealRecordStatus.DRAFT) {
-                    db.shopRepresentativeMealRecordsQueries.deleteRepresentativeByMealRecordId(id)
-                }
                 db.mealRecordShopsQueries.deleteRemovedMealRecordShops(id, v.shopIds)
                 insertShops(id, v.shopIds)
                 db.mealRecordMenuItemsQueries.deleteMealRecordMenuItemsByMealRecordId(id)
@@ -225,7 +244,7 @@ class MealRecordHandler(
                 setShopRates(v)
             }
         }
-        call.respondTyped(toApi(listOf(db.mealRecordsQueries.findMealRecord(id).executeAsOne()), true).single())
+        call.respondTyped(loadPublishedMealRecord(id, includePrivateNote = true))
     }
 
     override suspend fun deleteMealRecord(mealRecordId: String, call: ApplicationCall) {
@@ -300,7 +319,6 @@ class MealRecordHandler(
             val items = menuItems[row.id].orEmpty()
             MealRecord(
                 id = row.id.toString(),
-                status = (MealRecordStatus.fromValue(row.status) ?: MealRecordStatus.PUBLISHED).value,
                 shops = shops[row.id].orEmpty(),
                 venue = venues[row.venue_id]?.let { Venue(it.id.toString(), it.name) },
                 eatenOn = row.eaten_on, menuItems = items, totalPrice = totalPrice(items), rate = row.rate,

@@ -2,7 +2,6 @@ import {
   MealRecordImage,
   useMealRecordImageMutations,
 } from "@/features/meal-records/api/use-meal-record-images.ts";
-import type { MealRecord } from "@/features/meal-records/api/use-meal-records.ts";
 import {
   PreparedImage,
   prepareImageForUpload,
@@ -57,8 +56,11 @@ interface DraftState {
   baseline: MealRecordImage[];
 }
 
-// The saved record `commit` writes to; its shops or venue let it re-read the images.
-type SavedRecord = Pick<MealRecord, "id" | "shops" | "venue">;
+// The saved record or draft `commit` writes to.
+type SavedRecord = { readonly id: string };
+export type MealRecordImageMutations = ReturnType<
+  typeof useMealRecordImageMutations
+>;
 
 let nextNewKey = 0;
 
@@ -90,14 +92,7 @@ function isChanged({ items, baseline }: DraftState) {
  * partial failure. It resolves to whether everything was saved.
  */
 export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
-  const {
-    uploadImage,
-    updateCaption,
-    reorderImages,
-    deleteImage,
-    readImages,
-    revalidate,
-  } = useMealRecordImageMutations();
+  const defaultMutations = useMealRecordImageMutations();
   const [state, setState] = useState<DraftState>(() => ({
     items: images.map(savedItemOf),
     baseline: [...images],
@@ -244,14 +239,24 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
     [updateItem],
   );
 
-  // The images the server has that the baseline lacks; undefined when unreadable.
-  const unknownImages = async (mealRecord: SavedRecord) => {
-    const images = await readImages(mealRecord);
-    const known = new Set(latest.current.baseline.map((image) => image.id));
-    return images?.filter((image) => !known.has(image.id));
-  };
-
-  const commit = async (mealRecord: SavedRecord) => {
+  const commit = async (
+    mealRecord: SavedRecord,
+    mutationsOverride?: MealRecordImageMutations,
+  ) => {
+    const {
+      uploadImage,
+      updateCaption,
+      reorderImages,
+      deleteImage,
+      readImages,
+      revalidate,
+    } = mutationsOverride ?? defaultMutations;
+    // The images the server has that the baseline lacks; undefined when unreadable.
+    const unknownImages = async () => {
+      const serverImages = await readImages(mealRecord);
+      const known = new Set(latest.current.baseline.map((image) => image.id));
+      return serverImages?.filter((image) => !known.has(image.id));
+    };
     const mealRecordId = mealRecord.id;
     let complete = true;
     let sent = false;
@@ -292,7 +297,7 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
       // again would leave the server a second copy.
       const storedSince =
         item.error === MEAL_RECORD_IMAGE_DRAFT_UPLOAD_UNCONFIRMED_MESSAGE
-          ? await unknownImages(mealRecord)
+          ? await unknownImages()
           : [];
       if (!storedSince) {
         // Unreadable, so it stays unconfirmed for the next save rather than risk a second copy.
@@ -315,7 +320,7 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
         : outcome.kind === "saved"
           ? [outcome.image]
           : unconfirmed
-            ? ((await unknownImages(mealRecord)) ?? [])
+            ? ((await unknownImages()) ?? [])
             : [];
       if (stored.length > 0) {
         URL.revokeObjectURL(item.previewUrl);

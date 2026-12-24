@@ -30,7 +30,7 @@ services:
       - key: AUTH_COOKIE_SECURE
         value: "true"
       # Set the shared credentials before deploying this R2-enabled configuration.
-      # Scope the app token to the three app buckets; keep Terraform state credentials separate.
+      # Scope the app token to the four app buckets; keep Terraform state credentials separate.
       - key: R2_ENDPOINT
         value: https://27f0188849b71a6222f1aa078299a54a.r2.cloudflarestorage.com
       - key: R2_ACCESS_KEY_ID
@@ -54,6 +54,9 @@ services:
         value: noodle-map-meal-record-images
       - key: MEAL_RECORD_IMAGES_R2_PUBLIC_BASE_URL
         value: https://images.noodle-map.marulabs.dev
+      # Private draft image storage (terraform/modules/cloudflare-r2-meal-record-draft-images). No public domain.
+      - key: MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET
+        value: noodle-map-meal-record-draft-images
 
   - type: web
     runtime: static

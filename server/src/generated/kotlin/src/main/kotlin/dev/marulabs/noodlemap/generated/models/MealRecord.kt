@@ -18,11 +18,6 @@ public data class MealRecord(
    */
   @SerialName("id")
   public val id: String,
-  /**
-   * Publication status. Defaults to published when omitted.
-   */
-  @SerialName("status")
-  public val status: String? = null,
   @SerialName("shops")
   public val shops: List<MealRecordShop>,
   @SerialName("venue")

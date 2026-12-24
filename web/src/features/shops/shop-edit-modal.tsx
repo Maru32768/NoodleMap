@@ -15,7 +15,7 @@ import {
   useTags,
 } from "@/features/shops/api/use-shops.ts";
 import type { BusinessHours } from "@/features/shops/business-hours.ts";
-import { MiniHearts } from "@/features/shops/rating-hearts.tsx";
+import { RateInput } from "@/features/shops/rate-input.tsx";
 import {
   FieldErrorType,
   SHOP_PUBLIC_NOTE_MAX_LENGTH,
@@ -54,7 +54,7 @@ import {
   toastApiError,
   toastError,
 } from "@/utils/toast.ts";
-import { Box, Field, Input, Textarea } from "@chakra-ui/react";
+import { Box, Field, Textarea } from "@chakra-ui/react";
 import { isEqual } from "es-toolkit";
 import { useRef, useState } from "react";
 
@@ -531,29 +531,15 @@ export function ShopEditModal({
                     rateError && mealRecordFieldErrorMessage("rate", rateError)
                   }
                 >
-                  <Box display="flex" alignItems="center" gap="8px">
-                    <Input
-                      {...mealRecordInputProps}
-                      aria-label="店舗のお気に入り度"
-                      type="number"
-                      min={0}
-                      max={100}
-                      step={1}
-                      w="88px"
-                      fontFamily="mono"
-                      placeholder="未設定"
-                      ref={rateRef}
-                      value={rateText}
-                      onChange={(e) => {
-                        setRateDraft(e.target.value);
-                        setRateError(undefined);
-                      }}
-                    />
-                    {rateToSave !== undefined &&
-                      !rateProblem(rateText, false) && (
-                        <MiniHearts rate={rateToSave} />
-                      )}
-                  </Box>
+                  <RateInput
+                    label="店舗のお気に入り度"
+                    value={rateText}
+                    inputRef={rateRef}
+                    onChange={(next) => {
+                      setRateDraft(next);
+                      setRateError(undefined);
+                    }}
+                  />
                 </FormField>
                 <FormField
                   gridColumn="span 2"

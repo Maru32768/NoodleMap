@@ -32,9 +32,12 @@ import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthShopsRateController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthShopsRepresentativeMealRecordController.Companion.apiV1AuthShopsRepresentativeMealRecordRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1VenuesController.Companion.apiV1VenuesRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1VenuesMealRecordsController.Companion.apiV1VenuesMealRecordsRoutes
+import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordDraftImagesController.Companion.apiV1AuthMealRecordDraftImagesRoutes
+import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordDraftsController.Companion.apiV1AuthMealRecordDraftsRoutes
+import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordDraftsImagesOrderController.Companion.apiV1AuthMealRecordDraftsImagesOrderRoutes
+import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordDraftsPublishController.Companion.apiV1AuthMealRecordDraftsPublishRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordImagesController.Companion.apiV1AuthMealRecordImagesRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordsController.Companion.apiV1AuthMealRecordsRoutes
-import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordsDraftsController.Companion.apiV1AuthMealRecordsDraftsRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1MealRecordsController.Companion.apiV1MealRecordsRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthMealRecordsImagesOrderController.Companion.apiV1AuthMealRecordsImagesOrderRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthTagsController.Companion.apiV1AuthTagsRoutes
@@ -54,8 +57,11 @@ import dev.marulabs.noodlemap.og.ogRoutes
 import dev.marulabs.noodlemap.places.PlacesHandler
 import dev.marulabs.noodlemap.shops.ShopCatalog
 import dev.marulabs.noodlemap.shops.ShopHandler
+import dev.marulabs.noodlemap.mealrecords.MealRecordDraftHandler
 import dev.marulabs.noodlemap.mealrecords.MealRecordImageHandler
 import dev.marulabs.noodlemap.mealrecords.MealRecordHandler
+import dev.marulabs.noodlemap.mealrecords.mealRecordDraftImageRoutes
+import dev.marulabs.noodlemap.mealrecords.mealRecordDraftImageStoreFor
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageRoutes
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageStoreFor
 import kotlinx.serialization.json.Json
@@ -82,10 +88,15 @@ fun Application.module(config: Config) {
     val bitmapWork = BitmapWorkGate(maxPending = 3)
     val mealRecordImageStore = mealRecordImageStoreFor(config)
     monitor.subscribe(ApplicationStopped) { mealRecordImageStore.close() }
+    val mealRecordDraftImageStore = mealRecordDraftImageStoreFor(config)
+    monitor.subscribe(ApplicationStopped) { mealRecordDraftImageStore.close() }
     val shopCatalog = ShopCatalog(db, mealRecordImageStore)
     val shopHandler = ShopHandler(db, sessions, shopCatalog)
     val mealRecordHandler = MealRecordHandler(db, sessions, mealRecordImageStore)
     val mealRecordImageHandler = MealRecordImageHandler(db, sessions, mealRecordImageStore, bitmapWork, config.publicBaseUrl)
+    val mealRecordDraftHandler = MealRecordDraftHandler(
+        db, sessions, mealRecordDraftImageStore, mealRecordImageStore, mealRecordHandler, bitmapWork, config.publicBaseUrl,
+    )
     val placesHandler = PlacesHandler(sessions, config.googlePlacesApiKey)
     val geocodeHandler = GeocodeHandler(sessions)
     val ogStore = config.ogR2?.let(::R2OgImageStore)
@@ -95,7 +106,17 @@ fun Application.module(config: Config) {
     val backups = BackupService(dataSource, config.backup)
     monitor.subscribe(ApplicationStopped) { backups.close() }
     startBackgroundJobs(sessions, backups, db, mealRecordImageStore, bitmapWork)
-    installApp(authHandler, shopHandler, mealRecordHandler, mealRecordImageHandler, placesHandler, geocodeHandler, ogHandler, BackupHandler(sessions, backups))
+    installApp(
+        authHandler,
+        shopHandler,
+        mealRecordHandler,
+        mealRecordImageHandler,
+        mealRecordDraftHandler,
+        placesHandler,
+        geocodeHandler,
+        ogHandler,
+        BackupHandler(sessions, backups),
+    )
 }
 
 /** Installs plugins and routes. Separated from [module] so tests can wire test handlers. */
@@ -104,6 +125,7 @@ fun Application.installApp(
     shopHandler: ShopHandler,
     mealRecordHandler: MealRecordHandler,
     mealRecordImageHandler: MealRecordImageHandler,
+    mealRecordDraftHandler: MealRecordDraftHandler,
     placesHandler: PlacesHandler,
     geocodeHandler: GeocodeHandler,
     ogHandler: OgHandler,
@@ -137,12 +159,16 @@ fun Application.installApp(
         apiV1MealRecordsRoutes(mealRecordHandler)
         apiV1VenuesRoutes(mealRecordHandler)
         apiV1VenuesMealRecordsRoutes(mealRecordHandler)
-        apiV1AuthMealRecordsDraftsRoutes(mealRecordHandler)
         apiV1AuthMealRecordsRoutes(mealRecordHandler)
         apiV1AuthMealRecordsImagesOrderRoutes(mealRecordImageHandler)
         apiV1AuthMealRecordImagesRoutes(mealRecordImageHandler)
         // The upload streams its multipart body, so it is a plain route (see mealRecordImageRoutes).
         mealRecordImageRoutes(mealRecordImageHandler)
+        apiV1AuthMealRecordDraftsRoutes(mealRecordDraftHandler)
+        apiV1AuthMealRecordDraftsPublishRoutes(mealRecordDraftHandler)
+        apiV1AuthMealRecordDraftsImagesOrderRoutes(mealRecordDraftHandler)
+        apiV1AuthMealRecordDraftImagesRoutes(mealRecordDraftHandler)
+        mealRecordDraftImageRoutes(mealRecordDraftHandler)
 
         apiV1AuthGoogleRoutes(authHandler)
         apiV1AuthMeRoutes(authHandler)

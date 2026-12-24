@@ -4,11 +4,17 @@ import { Button } from "@/components/ui/button.tsx";
 import { Checkbox } from "@/components/ui/checkbox.tsx";
 import { useRevealFirstError } from "@/components/use-reveal-first-error.ts";
 import {
+  type MealRecordDraft as ApiMealRecordDraft,
+  type MealRecordDraftInput,
+  type PublishMealRecordDraftErrorBody,
+  type SaveMealRecordDraftErrorBody,
+  useMealRecordDraftImageMutations,
+} from "@/features/meal-records/api/use-meal-record-drafts.ts";
+import {
   MealRecord,
   MealRecordField,
   MealRecordInput,
   mealRecordInputOf,
-  MealRecordStatus,
   SaveMealRecordErrorBody,
 } from "@/features/meal-records/api/use-meal-records.ts";
 import { useVenues } from "@/features/meal-records/api/use-venues.ts";
@@ -31,7 +37,7 @@ import {
 } from "@/features/meal-records/menu-suggestions.ts";
 import { VenueInput } from "@/features/meal-records/venue-input.tsx";
 import { Shop, useShops } from "@/features/shops/api/use-shops.ts";
-import { MiniHearts } from "@/features/shops/rating-hearts.tsx";
+import { RateInput } from "@/features/shops/rate-input.tsx";
 import {
   clearShopFieldErrors,
   ShopFieldErrors,
@@ -101,15 +107,42 @@ export type RecordScope =
   | { kind: "venue"; venueId: string; venueName: string }
   | { kind: "all" };
 
+export interface MealRecordFormPrefill {
+  readonly files?: File[];
+  readonly eatenOn?: string;
+  readonly shopIds?: string[];
+}
+
 function toDraft(
   mealRecord: MealRecord | undefined,
+  draftRecord: ApiMealRecordDraft | undefined,
   scope: RecordScope,
+  initialPrefill?: MealRecordFormPrefill,
 ): MealRecordDraft {
+  if (draftRecord) {
+    return {
+      shopIds: draftRecord.shops.map((shop) => shop.id),
+      eatenOn: draftRecord.eatenOn ?? "",
+      menuItems: draftRecord.menuItems.length
+        ? draftRecord.menuItems.map(newMenuItemRow)
+        : [newMenuItemRow()],
+      rate: draftRecord.rate?.toString() ?? "",
+      rateShopIds:
+        draftRecord.rate === undefined ? undefined : draftRecord.rateShopIds,
+      venueName: draftRecord.venueName ?? "",
+      publicNote: draftRecord.publicNote ?? "",
+      privateNote: draftRecord.privateNote ?? "",
+    };
+  }
   if (!mealRecord) {
     return {
-      shopIds: scope.kind === "shop" ? [scope.shopId] : [],
+      shopIds: initialPrefill?.shopIds?.length
+        ? [...initialPrefill.shopIds]
+        : scope.kind === "shop"
+          ? [scope.shopId]
+          : [],
       // Today in Japan, the default 食べた日 of a new mealRecord.
-      eatenOn: japanDate(new Date()),
+      eatenOn: initialPrefill?.eatenOn ?? japanDate(new Date()),
       menuItems: [newMenuItemRow()],
       rate: "",
       venueName: scope.kind === "venue" ? scope.venueName : "",
@@ -143,12 +176,12 @@ function draftOf(input: MealRecordInput): MealRecordDraft {
 function validate(
   draft: MealRecordDraft,
   unparsable: ReadonlySet<ParsedField>,
-  targetStatus: MealRecordStatus,
+  requireShopOrVenue: boolean,
 ): ShopFieldErrors<MealRecordField> {
   const errors: ShopFieldErrors<MealRecordField> = {};
   // A published record without shops is reachable only from its venue; drafts may omit both.
   if (
-    targetStatus === "published" &&
+    requireShopOrVenue &&
     draft.shopIds.length === 0 &&
     draft.venueName.trim() === ""
   ) {
@@ -238,8 +271,12 @@ function FieldLabel({ children }: { children: React.ReactNode }) {
 export function MealRecordForm({
   scope,
   mealRecord,
+  draftRecord,
+  initialPrefill,
   importDraft,
   onSave,
+  onSaveDraft,
+  onPublishDraft,
   onSaved,
   onCancel,
   onDirtyChange,
@@ -258,11 +295,22 @@ export function MealRecordForm({
     }
 ) & {
   mealRecord?: MealRecord;
+  draftRecord?: ApiMealRecordDraft;
+  initialPrefill?: MealRecordFormPrefill;
   // Resolves to the API result, or null when the caller handled it.
-  onSave: (
+  onSave?: (
     input: MealRecordInput,
     savedId: string | undefined,
   ) => Promise<ApiMutationResult<MealRecord, SaveMealRecordErrorBody> | null>;
+  onSaveDraft?: (
+    input: MealRecordDraftInput,
+    savedDraftId: string | undefined,
+  ) => Promise<
+    ApiMutationResult<ApiMealRecordDraft, SaveMealRecordDraftErrorBody>
+  >;
+  onPublishDraft?: (
+    draftId: string,
+  ) => Promise<ApiMutationResult<MealRecord, PublishMealRecordDraftErrorBody>>;
   onCancel: () => void;
   // Whether the draft differs from what the form started with.
   onDirtyChange?: (dirty: boolean) => void;
@@ -276,6 +324,7 @@ export function MealRecordForm({
     mutate: retryShops,
   } = useShops();
   const venues = useVenues();
+  const draftImageMutations = useMealRecordDraftImageMutations();
   const [initialDraft, setInitialDraft] = useState<MealRecordDraft>(() =>
     importDraft
       ? {
@@ -286,7 +335,7 @@ export function MealRecordForm({
               ? undefined
               : (importDraft.rateShopIds ?? []),
         }
-      : toDraft(mealRecord, scope),
+      : toDraft(mealRecord, draftRecord, scope, initialPrefill),
   );
   const [draft, setDraft] = useState<MealRecordDraft>(initialDraft);
   const shopRecords = useShopRecordsForSuggestions(draft.shopIds, shops);
@@ -298,21 +347,29 @@ export function MealRecordForm({
     () => buildPreferredVenueNames(shopRecords, mealRecord?.id),
     [shopRecords, mealRecord?.id],
   );
-  const imageDraft = useMealRecordImageDraft(mealRecord?.images ?? []);
+  const imageDraft = useMealRecordImageDraft(
+    draftRecord?.images ?? mealRecord?.images ?? [],
+  );
+  const prefillFilesAdded = useRef(false);
+  useEffect(() => {
+    if (prefillFilesAdded.current || !initialPrefill?.files?.length) {
+      return;
+    }
+    prefillFilesAdded.current = true;
+    imageDraft.add(initialPrefill.files);
+  }, [initialPrefill, imageDraft]);
   const [saving, setSaving] = useState(false);
-  // The record a save left behind when some of its images failed.
+  // The record or draft a save left behind when some of its images failed.
   const [savedId, setSavedId] = useState<string>();
+  const [savedDraftId, setSavedDraftId] = useState<string | undefined>(
+    draftRecord?.id,
+  );
   const effectiveRateShopIds = (d: MealRecordDraft) => {
     if (d.rate.trim() === "") {
       return [];
     }
     const selected = new Set(
-      d.rateShopIds ??
-        defaultRateShopIds(
-          d,
-          mealRecord?.status === "draft" ? undefined : mealRecord,
-          shops,
-        ),
+      d.rateShopIds ?? defaultRateShopIds(d, mealRecord, shops),
     );
     return d.shopIds.filter((id) => selected.has(id));
   };
@@ -392,7 +449,7 @@ export function MealRecordForm({
     return type && mealRecordFieldErrorMessage(field, type);
   };
 
-  const handleSave = async (targetStatus: MealRecordStatus = "published") => {
+  const handleSave = async (mode: "draft" | "publish" = "publish") => {
     if (saving) {
       return;
     }
@@ -400,7 +457,7 @@ export function MealRecordForm({
     const unparsable = new Set(
       PARSED_FIELDS.filter((k) => inputs[k].current?.validity.badInput),
     );
-    const invalid = validate(draft, unparsable, targetStatus);
+    const invalid = validate(draft, unparsable, mode === "publish");
     const unparsablePrices = new Set(
       [...priceInputs.current]
         .filter((input) => input.validity.badInput)
@@ -419,38 +476,63 @@ export function MealRecordForm({
     }
     setSaving(true);
     try {
-      await save(targetStatus);
+      await save(mode);
     } finally {
       setSaving(false);
     }
   };
 
-  const save = async (targetStatus: MealRecordStatus) => {
+  const save = async (mode: "draft" | "publish") => {
     const baseInput = toInput(draft);
-    const publishingDraftWithImages =
-      mealRecord?.status === "draft" &&
-      targetStatus === "published" &&
-      imageDraft.changed;
+    const inputWithRates: MealRecordInput =
+      baseInput.rate === undefined || rateShopIds.length === 0
+        ? baseInput
+        : { ...baseInput, rateShopIds };
 
-    // Commit image edits (especially deletions) while the record is still a draft so
-    // a failed image delete never exposes removed photos publicly.
-    const initialStatus: MealRecordStatus = publishingDraftWithImages
-      ? "draft"
-      : targetStatus;
-    const initialInput: MealRecordInput =
-      initialStatus === "draft"
-        ? { ...baseInput, status: "draft" }
-        : mealRecord?.status === "draft"
-          ? { ...baseInput, status: "published" }
-          : baseInput;
-    const result = await onSave(
-      initialStatus === "draft" ||
-        initialInput.rate === undefined ||
-        rateShopIds.length === 0
-        ? initialInput
-        : { ...initialInput, rateShopIds },
-      savedId,
-    );
+    if (mode === "draft" || (savedDraftId && onSaveDraft && onPublishDraft)) {
+      if (!onSaveDraft) {
+        return;
+      }
+      const draftResult = await onSaveDraft(inputWithRates, savedDraftId);
+      if (!draftResult.ok) {
+        showSaveError(draftResult.error);
+        return;
+      }
+      if (!(await imageDraft.commit(draftResult.data, draftImageMutations))) {
+        const savedDraftState =
+          baseInput.rate === undefined ? draft : { ...draft, rateShopIds };
+        setSavedDraftId(draftResult.data.id);
+        setInitialDraft(savedDraftState);
+        if (baseInput.rate !== undefined) {
+          setDraft((current) =>
+            current.rateShopIds === draft.rateShopIds
+              ? { ...current, rateShopIds }
+              : current,
+          );
+        }
+        toastError({ title: MEAL_RECORD_IMAGES_PARTLY_SAVED_TITLE });
+        reveal();
+        return;
+      }
+      if (mode === "publish") {
+        if (!onPublishDraft) {
+          return;
+        }
+        const published = await onPublishDraft(draftResult.data.id);
+        if (!published.ok) {
+          setSavedDraftId(draftResult.data.id);
+          showSaveError(published.error);
+          return;
+        }
+      }
+      onSaved?.();
+      return;
+    }
+
+    if (!onSave) {
+      return;
+    }
+    const result = await onSave(inputWithRates, savedId);
     if (!result) {
       return;
     }
@@ -462,10 +544,10 @@ export function MealRecordForm({
       // The fields are saved: only the images are left, and a retry sends the
       // same 店舗のお気に入り度 ticks even though the shops' rates have moved.
       const savedDraft =
-        initialInput.rate === undefined ? draft : { ...draft, rateShopIds };
+        baseInput.rate === undefined ? draft : { ...draft, rateShopIds };
       setSavedId(result.data.id);
       setInitialDraft(savedDraft);
-      if (initialInput.rate !== undefined) {
+      if (baseInput.rate !== undefined) {
         setDraft((current) =>
           current.rateShopIds === draft.rateShopIds
             ? { ...current, rateShopIds }
@@ -476,22 +558,16 @@ export function MealRecordForm({
       reveal();
       return;
     }
-    if (publishingDraftWithImages) {
-      const publishInput: MealRecordInput =
-        baseInput.rate === undefined || rateShopIds.length === 0
-          ? { ...baseInput, status: "published" }
-          : { ...baseInput, status: "published", rateShopIds };
-      const published = await onSave(publishInput, result.data.id);
-      if (published && !published.ok) {
-        showSaveError(published.error);
-        return;
-      }
-    }
     onSaved?.();
   };
 
   const showSaveError = (
-    error: ApiError<SaveMealRecordErrorBody | undefined>,
+    error: ApiError<
+      | SaveMealRecordErrorBody
+      | SaveMealRecordDraftErrorBody
+      | PublishMealRecordDraftErrorBody
+      | undefined
+    >,
   ) => {
     const errors = invalidRequestFieldErrors(error.body);
     if (!errors) {
@@ -622,24 +698,13 @@ export function MealRecordForm({
             }
             error={errorOf("rate")}
           >
-            <Box display="flex" alignItems="center" gap="8px">
-              <Input
-                {...inputProps}
-                type="number"
-                min={0}
-                max={100}
-                step={1}
-                fontFamily="mono"
-                aria-label="お気に入り度"
-                placeholder="未設定"
-                ref={rateRef}
-                value={draft.rate}
-                onChange={(e) => set("rate", e.target.value)}
-              />
-              {rate !== undefined && !Number.isNaN(rate) && (
-                <MiniHearts rate={rate} />
-              )}
-            </Box>
+            <RateInput
+              label="お気に入り度"
+              value={draft.rate}
+              inputRef={rateRef}
+              disabled={saving}
+              onChange={(next) => set("rate", next)}
+            />
           </FormField>
           {/* Outside the FormField, whose field context would hand the rate input's id to these inputs. */}
           {rate !== undefined && (
@@ -795,9 +860,13 @@ export function MealRecordForm({
         >
           キャンセル
         </Button>
-        {!importDraft && (!mealRecord || mealRecord.status === "draft") && (
+        {!importDraft && Boolean(onSaveDraft) && !savedId && (
           <LoadableButton
-            disabled={saving || (!mealRecord && !shops) || imageDraft.preparing}
+            disabled={
+              saving ||
+              (!mealRecord && !draftRecord && !shops) ||
+              imageDraft.preparing
+            }
             variant="plain"
             px="14px"
             py="8px"
@@ -819,7 +888,7 @@ export function MealRecordForm({
         <LoadableButton
           disabled={
             saving ||
-            (!mealRecord && !importDraft && !shops) ||
+            (!mealRecord && !draftRecord && !importDraft && !shops) ||
             imageDraft.preparing
           }
           variant="plain"
@@ -833,12 +902,12 @@ export function MealRecordForm({
           bg="nm.ink"
           color="nm.paper"
           _hover={{ bg: "nm.inkSoft" }}
-          onClick={() => handleSave("published")}
+          onClick={() => handleSave("publish")}
         >
           {importDraft
             ? "この内容にする"
-            : mealRecord?.status === "draft"
-              ? "公開して保存"
+            : draftRecord
+              ? "公開する"
               : "食べた記録を保存"}
         </LoadableButton>
       </Box>

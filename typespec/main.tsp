@@ -113,7 +113,6 @@ union MealRecordField {
   "rate",
   "rateShopIds",
   "venueName",
-  "status",
   "publicNote",
   "privateNote",
 }
@@ -509,18 +508,9 @@ model SetRepresentativeMealRecordRequest {
   mealRecordId?: uuid;
 }
 
-@doc("Publication status of a meal record. Drafts are visible only to the admin and excluded from public shop counts, covers, and OGP.")
-enum MealRecordStatus {
-  draft: "draft",
-  published: "published",
-}
-
 @doc("One 食べた記録. Meal records are listed newest first: by eatenOn, those without one last, then by creation.")
 model MealRecord {
   id: uuid;
-
-  @doc("Publication status. Defaults to published when omitted.")
-  status?: MealRecordStatus;
   shops: MealRecordShop[];
   venue?: Venue;
 
@@ -617,6 +607,61 @@ model MealRecordsResponse {
   mealRecords: MealRecord[];
 }
 
+@doc("An unpublished draft of a 食べた記録 stored separately from published meal records and public images. Admin only.")
+model MealRecordDraft {
+  id: uuid;
+  shops: MealRecordShop[];
+  venueName?: string;
+
+  @doc("Eating date as an ISO 8601 calendar date (YYYY-MM-DD). Absent when unknown.")
+  eatenOn?: string;
+
+  menuItems: MenuItem[];
+  totalPrice?: int32;
+
+  @doc("0 to 100. Absent when not rated.")
+  rate?: float64;
+
+  @doc("Selected shops whose own お気に入り度 will be updated to rate upon publish.")
+  rateShopIds: uuid[];
+
+  publicNote?: string;
+  privateNote?: string;
+
+  @doc("Private draft images served via the admin-only image route in display order.")
+  images: MealRecordImage[];
+}
+
+model MealRecordDraftsResponse {
+  drafts: MealRecordDraft[];
+}
+
+@doc("Draft input for an unpublished 食べた記録. May omit both shopIds and venueName.")
+model MealRecordDraftInput {
+  shopIds: uuid[];
+
+  @doc("ISO 8601 calendar date (YYYY-MM-DD), no later than tomorrow. Omit when unknown.")
+  eatenOn?: string;
+
+  @maxItems(10)
+  menuItems?: MenuItemInput[];
+
+  @minValue(0)
+  @maxValue(100)
+  rate?: float64;
+
+  rateShopIds?: uuid[];
+
+  @maxLength(100)
+  venueName?: string;
+
+  @maxLength(2000)
+  publicNote?: string;
+
+  @maxLength(2000)
+  privateNote?: string;
+}
+
 @doc("""
   A meal record as written by the admin. Strings are trimmed and a blank string means not set.
   On update every field is replaced, so an omitted field is cleared.
@@ -641,9 +686,6 @@ model MealRecordInput {
 
   @maxLength(100)
   venueName?: string;
-
-  @doc("Publication status. Omit for published. Drafts may pass an empty shopIds array without venueName and do not update shops' own rate.")
-  status?: MealRecordStatus;
 
   @maxLength(2000)
   publicNote?: string;
@@ -1018,11 +1060,6 @@ op getMealRecord(
   @path mealRecordId: uuid,
 ): OkResponse<MealRecord> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
-@doc("Lists the admin's draft meal records, newest first. Admin cookie session only.")
-@get
-@route("/auth/meal-records/drafts")
-op listDraftMealRecords(): OkResponse<MealRecordsResponse> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
-
 @post
 @route("/auth/meal-records")
 op addMealRecord(
@@ -1085,6 +1122,79 @@ op updateMealRecordImage(
 @delete
 @route("/auth/meal-record-images/{imageId}")
 op deleteMealRecordImage(
+  @path imageId: uuid,
+): NoContentResponse | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Lists the admin's unpublished meal record drafts, newest first. Admin cookie session only.")
+@get
+@route("/auth/meal-record-drafts")
+op listMealRecordDrafts(): OkResponse<MealRecordDraftsResponse> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Creates a new unpublished meal record draft. Admin cookie session only.")
+@post
+@route("/auth/meal-record-drafts")
+op createMealRecordDraft(
+  @body body: MealRecordDraftInput,
+): RequestBodyErrorResponse | OkResponse<MealRecordDraft> | BadRequestResponse<MealRecordBadRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Reads a single meal record draft. Admin cookie session only.")
+@get
+@route("/auth/meal-record-drafts/{draftId}")
+op getMealRecordDraft(
+  @path draftId: uuid,
+): OkResponse<MealRecordDraft> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Replaces every field of a meal record draft. Admin cookie session only.")
+@put
+@route("/auth/meal-record-drafts/{draftId}")
+op updateMealRecordDraft(
+  @path draftId: uuid,
+  @body body: MealRecordDraftInput,
+): RequestBodyErrorResponse | OkResponse<MealRecordDraft> | BadRequestResponse<MealRecordBadRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Deletes a meal record draft and its private draft images. Admin cookie session only.")
+@delete
+@route("/auth/meal-record-drafts/{draftId}")
+op deleteMealRecordDraft(
+  @path draftId: uuid,
+): NoContentResponse | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Promotes a meal record draft to a published meal record, copying its private images to public storage and removing the draft. Admin cookie session only.")
+@post
+@route("/auth/meal-record-drafts/{draftId}/publish")
+op publishMealRecordDraft(
+  @path draftId: uuid,
+): OkResponse<MealRecord> | BadRequestResponse<MealRecordBadRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody> | ServiceUnavailableResponse<MealRecordImagesStorageUnconfiguredErrorBody>;
+
+@doc("Adds a private image to a meal record draft (at most 10). Same Origin check and JPEG processing as published meal record images.")
+@post
+@route("/auth/meal-record-drafts/{draftId}/images")
+op uploadMealRecordDraftImage(
+  @path draftId: uuid,
+  @header contentType: "multipart/form-data",
+  @multipartBody body: UploadMealRecordImageRequest,
+): OkResponse<MealRecordImage> | BadRequestResponse<MealRecordImageBadRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | ConflictResponse<MealRecordImageLimitReachedErrorBody> | InternalServerErrorResponse<InternalErrorBody> | ServiceUnavailableResponse<MealRecordImageProcessingBusyErrorBody | MealRecordImagesStorageUnconfiguredErrorBody>;
+
+@doc("Replaces the display order of a draft's images.")
+@put
+@route("/auth/meal-record-drafts/{draftId}/images/order")
+op reorderMealRecordDraftImages(
+  @path draftId: uuid,
+  @body body: ReorderMealRecordImagesRequest,
+): RequestBodyErrorResponse | OkResponse<MealRecordImagesResponse> | BadRequestResponse<MealRecordImageBadRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Updates a draft image's caption.")
+@put
+@route("/auth/meal-record-draft-images/{imageId}")
+op updateMealRecordDraftImage(
+  @path imageId: uuid,
+  @body body: UpdateMealRecordImageRequest,
+): RequestBodyErrorResponse | OkResponse<MealRecordImage> | BadRequestResponse<MealRecordImageBadRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Deletes a private draft image.")
+@delete
+@route("/auth/meal-record-draft-images/{imageId}")
+op deleteMealRecordDraftImage(
   @path imageId: uuid,
 ): NoContentResponse | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | NotFoundResponse<NotFoundErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 

@@ -94,6 +94,31 @@ private fun fileError(type: FieldErrorType, message: String): Nothing =
 private fun imageIdsError(type: FieldErrorType): Nothing =
     throw DomainException.InvalidRequestWithFields("image ids must list every image of the mealRecord once", listOf(FieldError("imageIds", type)))
 
+/** The first file part named `file`, read up to [MEAL_RECORD_IMAGE_MAX_BYTES]; a larger one is refused mid-stream. */
+internal suspend fun receiveMealRecordImageFile(call: ApplicationCall): ByteArray {
+    try {
+        // Ktor applies this limit to every part, the file included, and a part over it fails the whole call
+        // (500), so it cannot be smaller than the file limit; the Content-Length check above bounds the body.
+        val multipart = call.receiveMultipart(formFieldLimit = MEAL_RECORD_IMAGE_MAX_BYTES + 1)
+        while (true) {
+            val part = multipart.readPart() ?: fileError(FieldErrorType.REQUIRED, "file part required")
+            try {
+                if (part is PartData.FileItem && part.name == "file") {
+                    val bytes = part.provider().readRemaining(MEAL_RECORD_IMAGE_MAX_BYTES + 1).readByteArray()
+                    if (bytes.size > MEAL_RECORD_IMAGE_MAX_BYTES) fileError(FieldErrorType.TOO_LONG, "image larger than 15 MB")
+                    return bytes
+                }
+            } finally {
+                part.dispose()
+            }
+        }
+    } catch (e: Exception) {
+        if (e is DomainException || e is CancellationException) throw e
+        // A malformed multipart body (no boundary, an oversized form field, cut off by the client, ...).
+        throw DomainException.InvalidRequest("invalid multipart body")
+    }
+}
+
 /** 記録の画像 endpoints: the admin uploads, captions, reorders and deletes; anyone reads them through meal records. */
 class MealRecordImageHandler(
     private val db: NoodleMapDb,
@@ -139,7 +164,7 @@ class MealRecordImageHandler(
 
         // The slot covers receiving the body too, so pending uploads also bound the bytes held in memory.
         val image = bitmapWork.withSlotOrNull {
-            val bytes = receiveFile(call)
+            val bytes = receiveMealRecordImageFile(call)
             bitmapWork.exclusive {
                 try {
                     processMealRecordImage(bytes)
@@ -184,47 +209,11 @@ class MealRecordImageHandler(
         )
     }
 
-    /** The first file part named `file`, read up to [MEAL_RECORD_IMAGE_MAX_BYTES]; a larger one is refused mid-stream. */
-    private suspend fun receiveFile(call: ApplicationCall): ByteArray {
-        try {
-            // Ktor applies this limit to every part, the file included, and a part over it fails the whole call
-            // (500), so it cannot be smaller than the file limit; the Content-Length check above bounds the body.
-            val multipart = call.receiveMultipart(formFieldLimit = MEAL_RECORD_IMAGE_MAX_BYTES + 1)
-            while (true) {
-                val part = multipart.readPart() ?: fileError(FieldErrorType.REQUIRED, "file part required")
-                try {
-                    if (part is PartData.FileItem && part.name == "file") {
-                        val bytes = part.provider().readRemaining(MEAL_RECORD_IMAGE_MAX_BYTES + 1).readByteArray()
-                        if (bytes.size > MEAL_RECORD_IMAGE_MAX_BYTES) fileError(FieldErrorType.TOO_LONG, "image larger than 15 MB")
-                        return bytes
-                    }
-                } finally {
-                    part.dispose()
-                }
-            }
-        } catch (e: Exception) {
-            if (e is DomainException || e is CancellationException) throw e
-            // A malformed multipart body (no boundary, an oversized form field, cut off by the client, ...).
-            throw DomainException.InvalidRequest("invalid multipart body")
-        }
-    }
-
     /** Images of the local-disk store; 404 for anything else, and always when images live in R2. */
     suspend fun serveLocal(call: ApplicationCall) {
-        val parts = call.parameters.getAll("key") ?: throw DomainException.NotFound()
-        val key = parts.joinToString("/")
+        val key = call.parameters.getAll("key")?.joinToString("/") ?: throw DomainException.NotFound()
         val file = (store as? LocalMealRecordImageStore)?.file(key) ?: throw DomainException.NotFound()
-        // Keys live under `meal-records/<mealRecordId>/<file>`; block anonymous reads of draft images.
-        val recordId = parts.takeIf { it.size >= 2 && it[0] == "meal-records" }?.get(1)?.let(::uuidOrNull)
-        val isDraft = recordId != null &&
-            db.mealRecordsQueries.mealRecordExists(recordId).executeAsOne() &&
-            !db.mealRecordsQueries.mealRecordIsPublished(recordId).executeAsOne()
-        if (isDraft) {
-            if (sessions.authenticate(call)?.isAdmin != true) throw DomainException.NotFound()
-            call.response.header(HttpHeaders.CacheControl, "private, no-store")
-        } else {
-            call.response.header(HttpHeaders.CacheControl, MEAL_RECORD_IMAGE_CACHE_CONTROL)
-        }
+        call.response.header(HttpHeaders.CacheControl, MEAL_RECORD_IMAGE_CACHE_CONTROL)
         call.respond(LocalPathContent(file, ContentType.Image.JPEG))
     }
 

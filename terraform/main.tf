@@ -62,3 +62,9 @@ module "backups_r2" {
 
   cloudflare_account_id = "27f0188849b71a6222f1aa078299a54a"
 }
+
+module "meal_record_draft_images_r2" {
+  source = "./modules/cloudflare-r2-meal-record-draft-images"
+
+  cloudflare_account_id = "27f0188849b71a6222f1aa078299a54a"
+}

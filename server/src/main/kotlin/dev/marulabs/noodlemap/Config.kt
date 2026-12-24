@@ -17,6 +17,8 @@ data class Config(
     val ogR2: R2Config?,
     /** R2 bucket holding 記録の画像; null stores them on local disk next to the database instead. */
     val mealRecordImagesR2: R2Config?,
+    /** Private R2 bucket holding unpublished draft images; never uses a public domain. */
+    val mealRecordDraftImagesR2: PrivateR2Config? = null,
     val dbSeedPath: String? = null,
 ) {
     data class BackupConfig(
@@ -27,6 +29,12 @@ data class Config(
 
     /** Private backup storage; it has no public URL or public bucket requirement. */
     data class BackupR2Config(
+        val bucket: String,
+        val connection: R2ConnectionConfig,
+    )
+
+    /** Private R2 bucket reached only through the S3 API by the backend (no custom domain). */
+    data class PrivateR2Config(
         val bucket: String,
         val connection: R2ConnectionConfig,
     )
@@ -51,7 +59,7 @@ data class Config(
     override fun toString(): String =
         "Config(dbPath=$dbPath, serverPort=$serverPort, googleOAuthClientId=$googleOAuthClientId, adminEmail=$adminEmail, " +
             "cookieSecure=$cookieSecure, googlePlacesApiKey=${if (googlePlacesApiKey.isEmpty()) "" else "***"}, backup=$backup, " +
-            "publicBaseUrl=$publicBaseUrl, ogR2=$ogR2, mealRecordImagesR2=$mealRecordImagesR2)"
+            "publicBaseUrl=$publicBaseUrl, ogR2=$ogR2, mealRecordImagesR2=$mealRecordImagesR2, mealRecordDraftImagesR2=$mealRecordDraftImagesR2)"
 
     companion object {
         private val log = LoggerFactory.getLogger(Config::class.java)
@@ -90,6 +98,10 @@ data class Config(
             if (ogR2 == null) log.info("OG_R2_* not set; OGP images are rendered on every request")
             val mealRecordImagesR2 = r2(env, "MEAL_RECORD_IMAGES_R2_", r2Connection)
             if (mealRecordImagesR2 == null) log.info("MEAL_RECORD_IMAGES_R2_* not set; mealRecord images are stored on local disk")
+            val mealRecordDraftImagesR2 = env("MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET")?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                PrivateR2Config(it, requireR2Connection(r2Connection, "MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET"))
+            }
+            if (mealRecordDraftImagesR2 == null) log.info("MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET not set; draft images use local disk on http or are disabled on https")
 
             return Config(
                 dbPath = dbPath,
@@ -108,6 +120,7 @@ data class Config(
                 publicBaseUrl = publicBaseUrl,
                 ogR2 = ogR2,
                 mealRecordImagesR2 = mealRecordImagesR2,
+                mealRecordDraftImagesR2 = mealRecordDraftImagesR2,
                 dbSeedPath = env("DB_SEED_PATH")?.trim()?.takeIf { it.isNotEmpty() },
             )
         }

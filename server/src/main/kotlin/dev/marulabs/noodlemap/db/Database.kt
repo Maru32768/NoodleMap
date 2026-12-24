@@ -80,6 +80,8 @@ fun buildDatabase(dataSource: DataSource): NoodleMapDb {
         venuesAdapter = Venues.Adapter(idAdapter = UuidAdapter),
         meal_record_imagesAdapter = Meal_record_images.Adapter(idAdapter = UuidAdapter, meal_record_idAdapter = UuidAdapter),
         meal_record_menu_itemsAdapter = Meal_record_menu_items.Adapter(idAdapter = UuidAdapter, meal_record_idAdapter = UuidAdapter),
+        meal_record_draftsAdapter = Meal_record_drafts.Adapter(idAdapter = UuidAdapter),
+        meal_record_draft_imagesAdapter = Meal_record_draft_images.Adapter(idAdapter = UuidAdapter, draft_idAdapter = UuidAdapter),
     )
 }
 

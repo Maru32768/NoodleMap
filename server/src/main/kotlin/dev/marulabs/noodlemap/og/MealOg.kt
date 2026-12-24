@@ -1,7 +1,6 @@
 package dev.marulabs.noodlemap.og
 
 import dev.marulabs.noodlemap.db.NoodleMapDb
-import dev.marulabs.noodlemap.generated.models.MealRecordStatus
 import io.ktor.util.escapeHTML
 import java.awt.Color
 import java.awt.Graphics2D
@@ -94,7 +93,6 @@ internal data class MealOgCard(
 
 internal fun loadMealOgCard(db: NoodleMapDb, id: UUID): MealOgCard? {
     val row = db.mealRecordsQueries.findMealRecord(id).executeAsOneOrNull() ?: return null
-    if (row.status != MealRecordStatus.PUBLISHED.value) return null
     val shops = db.mealRecordShopsQueries.findShopsByMealRecordIds(listOf(id)).executeAsList()
     val venue = row.venue_id?.let { db.venuesQueries.findVenue(it).executeAsOneOrNull() }
     val menuItems = db.mealRecordMenuItemsQueries.findMealRecordMenuItemsByMealRecordIds(listOf(id)).executeAsList()

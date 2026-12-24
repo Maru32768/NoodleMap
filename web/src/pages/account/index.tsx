@@ -1,6 +1,7 @@
 import { ScrollPage } from "@/components/layout/scroll-page.tsx";
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { Loading } from "@/components/loading.tsx";
+import { Button } from "@/components/ui/button.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
 import { UnderlineLink } from "@/components/underline-link.tsx";
 import { ApiTokensSection } from "@/features/auth/api-tokens-section.tsx";
@@ -9,10 +10,17 @@ import { AuthSession, useSessions } from "@/features/auth/use-sessions.ts";
 import { describeUserAgent } from "@/features/auth/user-agent.ts";
 import { BackToMapLink } from "@/features/search/search-navigation.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
-import { PRIVACY_PATH, SEARCH_PATH } from "@/utils/path.ts";
+import {
+  ADMIN_ACCOUNT_PATH,
+  ADMIN_PATH,
+  PRIVACY_PATH,
+  SEARCH_PATH,
+} from "@/utils/path.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { Box, Flex, Heading, Text } from "@chakra-ui/react";
 import dayjs from "dayjs";
+import { LuArrowLeft } from "react-icons/lu";
+import { Link, useLocation } from "react-router";
 
 function formatTime(iso: string) {
   return dayjs(iso).format("YYYY/MM/DD HH:mm");
@@ -21,6 +29,7 @@ function formatTime(iso: string) {
 export default function AccountPage() {
   useDocumentTitle("マイページ");
   const currentUser = useCurrentUser();
+  const isAdminRoute = useLocation().pathname === ADMIN_ACCOUNT_PATH;
   const {
     sessions,
     error,
@@ -68,7 +77,16 @@ export default function AccountPage() {
         gap: "24px",
       }}
     >
-      <BackToMapLink />
+      {isAdminRoute ? (
+        <Button asChild variant="outline" size="sm" alignSelf="flex-start">
+          <Link to={ADMIN_PATH}>
+            <LuArrowLeft aria-hidden="true" />
+            管理画面に戻る
+          </Link>
+        </Button>
+      ) : (
+        <BackToMapLink />
+      )}
       <Heading as="h1" fontFamily="display" fontSize="24px" color="nm.ink">
         マイページ
       </Heading>

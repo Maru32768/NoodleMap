@@ -10,8 +10,10 @@ import { LuDatabaseBackup } from "react-icons/lu";
 
 export function ForceBackupButton({
   display = "flex",
+  variant = "toolbar",
 }: {
   display?: ComponentProps<typeof Button>["display"];
+  variant?: "toolbar" | "menuItem";
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [running, setRunning] = useState(false);
@@ -49,9 +51,11 @@ export function ForceBackupButton({
         variant="plain"
         display={display}
         alignItems="center"
-        gap="6px"
-        px={{ base: "10px", "2xl": "12px" }}
-        py="8px"
+        justifyContent={variant === "menuItem" ? "flex-start" : "center"}
+        gap={variant === "menuItem" ? "10px" : "6px"}
+        w={variant === "menuItem" ? "100%" : undefined}
+        px={variant === "menuItem" ? "12px" : { base: "10px", "2xl": "12px" }}
+        py={variant === "menuItem" ? "10px" : "8px"}
         h="auto"
         minH="auto"
         flexShrink={0}
@@ -64,12 +68,20 @@ export function ForceBackupButton({
         fontSize="13px"
         fontWeight={600}
         _hover={{ borderColor: "nm.ink" }}
-        aria-label="DBバックアップ"
+        aria-label={variant === "toolbar" ? "DBバックアップ" : undefined}
         title="DBバックアップ"
         onClick={() => setConfirmOpen(true)}
       >
-        <LuDatabaseBackup aria-hidden="true" />
-        <Box as="span" display={{ base: "none", "2xl": "inline" }}>
+        <LuDatabaseBackup
+          size={variant === "menuItem" ? 15 : undefined}
+          aria-hidden="true"
+        />
+        <Box
+          as="span"
+          display={
+            variant === "menuItem" ? "inline" : { base: "none", "2xl": "inline" }
+          }
+        >
           DBバックアップ
         </Box>
       </Button>

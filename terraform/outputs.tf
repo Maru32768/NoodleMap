@@ -29,3 +29,7 @@ output "meal_record_images_public_base_url" {
 output "backups_bucket_name" {
   value = module.backups_r2.bucket_name
 }
+
+output "meal_record_draft_images_bucket_name" {
+  value = module.meal_record_draft_images_r2.bucket_name
+}

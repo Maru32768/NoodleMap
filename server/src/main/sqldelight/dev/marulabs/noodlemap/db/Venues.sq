@@ -22,6 +22,5 @@ findVenues:
 SELECT venues.id, venues.name
 FROM venues
 JOIN meal_records ON meal_records.venue_id = venues.id
-WHERE meal_records.status = 'published'
 GROUP BY venues.id, venues.name
 ORDER BY MAX(COALESCE(meal_records.eaten_on, '0000-00-00') || ' ' || meal_records.created_at) DESC, venues.name, venues.id;

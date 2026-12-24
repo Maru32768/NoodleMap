@@ -1,10 +1,15 @@
 import { Button } from "@/components/ui/button.tsx";
 import { ForceBackupButton } from "@/features/admin/force-backup-button.tsx";
-import { AccountLink } from "@/features/auth/account-link.tsx";
+import { ADMIN_ACCOUNT_PATH, SEARCH_PATH } from "@/utils/path.ts";
 import { Box } from "@chakra-ui/react";
-import { LuFileCheck, LuImagePlus, LuMap, LuTags } from "react-icons/lu";
+import {
+  LuFileCheck,
+  LuImagePlus,
+  LuMap,
+  LuTags,
+  LuUser,
+} from "react-icons/lu";
 import { Link } from "react-router";
-import { SEARCH_PATH } from "@/utils/path.ts";
 
 export function AdminSettingsView({
   shopsLoaded,
@@ -115,7 +120,27 @@ export function AdminSettingsView({
           <LuFileCheck size={15} aria-hidden="true" />
           調査結果を取り込み
         </Button>
-        <ForceBackupButton display="flex" />
+        <ForceBackupButton variant="menuItem" />
+        {/* Stays under /admin/ so the installed Admin PWA never drops into an OS in-app browser bar. */}
+        <Link to={ADMIN_ACCOUNT_PATH} style={{ textDecoration: "none" }}>
+          <Box
+            display="flex"
+            alignItems="center"
+            gap="10px"
+            px="12px"
+            py="10px"
+            rounded="nmMd"
+            bg="nm.bg"
+            border="1px solid"
+            borderColor="nm.line"
+            fontSize="13px"
+            fontWeight={600}
+            color="nm.ink"
+          >
+            <LuUser size={15} aria-hidden="true" />
+            マイページ(セッション･MCPトークン)
+          </Box>
+        </Link>
         <Link to={SEARCH_PATH} style={{ textDecoration: "none" }}>
           <Box
             display="flex"
@@ -135,9 +160,6 @@ export function AdminSettingsView({
             公開マップを開く
           </Box>
         </Link>
-        <Box pt="4px">
-          <AccountLink />
-        </Box>
       </Box>
     </Box>
   );
