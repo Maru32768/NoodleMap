@@ -15,22 +15,36 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
-import {
-  CATEGORY_OPTIONS,
-  type CategorySlug,
-} from "@/features/categories/categories.ts";
+import { CATEGORY_OPTIONS } from "@/features/categories/categories.ts";
 import { useAllMealRecords } from "@/features/meal-records/api/use-meal-records.ts";
+import {
+  type CategoryChoice,
+  collectMealRecordShops,
+  filterMealRecords,
+  type MealRecordsOrder,
+} from "@/features/meal-records/filter-meal-records.ts";
 import { MealRecordGrid } from "@/features/meal-records/meal-record-grid.tsx";
 import { mealRecordInputProps } from "@/features/meal-records/meal-record-input-props.ts";
 import { MealRecordsLoadState } from "@/features/meal-records/meal-record-list.tsx";
-import { BackToMapLink } from "@/features/search/search-navigation.tsx";
+import {
+  BackToMapLink,
+  useReturnToSearch,
+} from "@/features/search/search-navigation.tsx";
 import { useShops } from "@/features/shops/api/use-shops.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
+import { SEARCH_PATH, SHOP_PARAM } from "@/utils/path.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
-import { Box, Input, NativeSelect } from "@chakra-ui/react";
-import { lazy, useMemo, useState } from "react";
-import { LuListFilter } from "react-icons/lu";
-import { useLocation, useSearchParams } from "react-router";
+import { useTransitionInput } from "@/utils/use-transition-input.ts";
+import { Box, chakra, IconButton, Input, NativeSelect } from "@chakra-ui/react";
+import { lazy, useCallback, useMemo, useState } from "react";
+import {
+  LuExternalLink,
+  LuListFilter,
+  LuMap,
+  LuSearch,
+  LuX,
+} from "react-icons/lu";
+import { Link, useLocation, useSearchParams } from "react-router";
 
 const LazyAddMealRecordDialog = lazy(() =>
   import("@/features/meal-records/add-meal-record-dialog.tsx").then((m) => ({
@@ -38,14 +52,17 @@ const LazyAddMealRecordDialog = lazy(() =>
   })),
 );
 
-type CategoryChoice = CategorySlug | "all";
-type Order = "desc" | "asc";
+const LazyMealRecordsMap = lazy(() =>
+  import("@/features/meal-records/meal-records-map.tsx").then((m) => ({
+    default: m.MealRecordsMap,
+  })),
+);
 
 const CATEGORY_CHOICES: readonly SegmentedOption<CategoryChoice>[] = [
   { id: "all", label: "すべて" },
   ...CATEGORY_OPTIONS,
 ];
-const ORDER_CHOICES: readonly SegmentedOption<Order>[] = [
+const ORDER_CHOICES: readonly SegmentedOption<MealRecordsOrder>[] = [
   { id: "desc", label: "新しい順" },
   { id: "asc", label: "古い順" },
 ];
@@ -69,40 +86,57 @@ export default function MealRecordsPage() {
   } = useShops();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const returnToSearch = useReturnToSearch();
   const isPc = useIsPc();
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const rawCategory = params.get("category");
   const category: CategoryChoice =
     CATEGORY_OPTIONS.find((c) => c.id === rawCategory)?.id ?? "all";
-  const order: Order = params.get("order") === "asc" ? "asc" : "desc";
+  const order: MealRecordsOrder = params.get("order") === "asc" ? "asc" : "desc";
   const venueId = params.get("venue") ?? "";
+  const shopId = params.get("shop") ?? "";
+  const query = params.get("q") ?? "";
+  const mapOpen = params.get("map") === "1";
   const dateParam = (key: string) => {
     const value = params.get(key) ?? "";
     return ISO_DATE.test(value) ? value : "";
   };
   const from = dateParam("from");
   const to = dateParam("to");
-  const setParam = (key: string, value: string | undefined) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (value) {
-          next.set(key, value);
-        } else {
-          next.delete(key);
-        }
-        return next;
-      },
-      // Keeps the way back to the map (returnToSearch) across filter changes.
-      { replace: true, state: location.state },
-    );
 
-  const categoryOf = useMemo(
-    () => shops && new Map(shops.map((shop) => [shop.id, shop.category])),
+  const setParam = useCallback(
+    (key: string, value: string | undefined) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value) {
+            next.set(key, value);
+          } else {
+            next.delete(key);
+          }
+          return next;
+        },
+        // Keeps the way back to the map (returnToSearch) across filter changes.
+        { replace: true, state: location.state },
+      ),
+    [setParams, location.state],
+  );
+
+  const handleQueryCommit = useCallback(
+    (next: string) => setParam("q", next || undefined),
+    [setParam],
+  );
+  const [localQuery, setLocalQuery] = useTransitionInput(
+    query,
+    handleQueryCommit,
+  );
+
+  const shopById = useMemo(
+    () => shops && new Map(shops.map((shop) => [shop.id, shop])),
     [shops],
   );
-  const waitingForCategoryShops = category !== "all" && !categoryOf;
+  const waitingForCategoryShops = category !== "all" && !shopById;
   // Only venues some record names, so no choice ends in an empty list.
   const venues = useMemo(() => {
     const byId = new Map(
@@ -112,32 +146,62 @@ export default function MealRecordsPage() {
     );
     return [...byId].sort(([, a], [, b]) => a.localeCompare(b, "ja"));
   }, [data]);
-  const visible = useMemo(() => {
+
+  // Keep all matching shops visible on the map even while one shop pin is selected.
+  const visibleWithoutShop = useMemo(() => {
     if (!data || waitingForCategoryShops) {
       return;
     }
-    const filtered = data.filter(
-      (record) =>
-        (category === "all" ||
-          // A collaboration shows under the category of any of its shops.
-          record.shops.some((shop) => categoryOf!.get(shop.id) === category)) &&
-        (!venueId || record.venue?.id === venueId) &&
-        // ISO dates compare as strings; an undated record matches no range.
-        (!from || (!!record.eatenOn && record.eatenOn >= from)) &&
-        (!to || (!!record.eatenOn && record.eatenOn <= to)),
+    return filterMealRecords(
+      data,
+      { category, venueId, from, to, query, order },
+      shopById,
     );
-    // The server's newest-first order reversed: undated records, the oldest, come first.
-    return order === "asc" ? filtered.toReversed() : filtered;
   }, [
     data,
-    category,
-    categoryOf,
     waitingForCategoryShops,
+    category,
     venueId,
     from,
     to,
+    query,
     order,
+    shopById,
   ]);
+
+  const visible = useMemo(() => {
+    if (!visibleWithoutShop) {
+      return;
+    }
+    if (!shopId) {
+      return visibleWithoutShop;
+    }
+    return visibleWithoutShop.filter((record) =>
+      record.shops.some((shop) => shop.id === shopId),
+    );
+  }, [visibleWithoutShop, shopId]);
+
+  const mapSummary = useMemo(
+    () => collectMealRecordShops(visibleWithoutShop ?? [], shopById),
+    [visibleWithoutShop, shopById],
+  );
+
+  const selectedShopName = useMemo(() => {
+    if (!shopId) {
+      return;
+    }
+    const fromCatalog = shopById?.get(shopId)?.name;
+    if (fromCatalog) {
+      return fromCatalog;
+    }
+    for (const record of data ?? []) {
+      const found = record.shops.find((s) => s.id === shopId);
+      if (found) {
+        return found.name;
+      }
+    }
+    return shopId;
+  }, [shopId, shopById, data]);
 
   // Phones keep the filters in a drawer so the album starts near the top.
   const activeFilterCount = [
@@ -154,7 +218,7 @@ export default function MealRecordsPage() {
         variant="segment"
         options={CATEGORY_CHOICES}
         value={category}
-        disabled={!categoryOf && category === "all"}
+        disabled={!shopById && category === "all"}
         onChange={(c) => setParam("category", c === "all" ? undefined : c)}
       />
       <SegmentedPicker
@@ -264,8 +328,73 @@ export default function MealRecordsPage() {
                 </Button>
               )}
             </Box>
+
+            <Box
+              display="flex"
+              alignItems="center"
+              gap="8px"
+              mb={isPc ? "12px" : "10px"}
+            >
+              <Box position="relative" flex="1 1 auto" minW="0">
+                <Box
+                  position="absolute"
+                  left="10px"
+                  top="50%"
+                  transform="translateY(-50%)"
+                  color="nm.inkMuted"
+                  pointerEvents="none"
+                  display="flex"
+                  alignItems="center"
+                >
+                  <LuSearch size={15} aria-hidden="true" />
+                </Box>
+                <Input
+                  {...mealRecordInputProps}
+                  type="search"
+                  aria-label="食べた記録を検索"
+                  placeholder={
+                    isAdmin
+                      ? "メニュー･メモ(非公開含む)･店名･催事名で検索..."
+                      : "メニュー･メモ･店名･催事名で検索..."
+                  }
+                  pl="32px"
+                  pr={localQuery ? "32px" : "12px"}
+                  h="36px"
+                  fontSize="13px"
+                  value={localQuery}
+                  onChange={(e) => setLocalQuery(e.target.value)}
+                />
+                {localQuery && (
+                  <IconButton
+                    type="button"
+                    aria-label="検索語をクリア"
+                    variant="ghost"
+                    size="xs"
+                    position="absolute"
+                    right="4px"
+                    top="50%"
+                    transform="translateY(-50%)"
+                    onClick={() => setLocalQuery("")}
+                  >
+                    <LuX size={14} aria-hidden="true" />
+                  </IconButton>
+                )}
+              </Box>
+              <Button
+                type="button"
+                variant={mapOpen ? "solid" : "outline"}
+                size="sm"
+                flexShrink={0}
+                aria-pressed={mapOpen}
+                onClick={() => setParam("map", mapOpen ? undefined : "1")}
+              >
+                <LuMap aria-hidden="true" />
+                地図
+              </Button>
+            </Box>
+
             {isPc ? (
-              <Box display="flex" gap="12px" flexWrap="wrap" mb="24px">
+              <Box display="flex" gap="12px" flexWrap="wrap" mb="20px">
                 {filterControls}
               </Box>
             ) : (
@@ -305,6 +434,136 @@ export default function MealRecordsPage() {
                 </DrawerRoot>
               </>
             )}
+
+            {shopId && (
+              <Box
+                display="flex"
+                alignItems="center"
+                justifyContent="space-between"
+                flexWrap="wrap"
+                gap="8px"
+                px="12px"
+                py="8px"
+                mb="16px"
+                borderRadius="nmMd"
+                border="1px solid"
+                borderColor="nm.line"
+                bg="nm.shuPale"
+                fontSize="13px"
+              >
+                <Box display="flex" alignItems="center" gap="6px" minW="0">
+                  <Box as="span" color="nm.inkMuted" flexShrink={0}>
+                    店舗で絞り込み:
+                  </Box>
+                  <Box
+                    as="span"
+                    fontWeight={700}
+                    color="nm.ink"
+                    overflow="hidden"
+                    textOverflow="ellipsis"
+                    whiteSpace="nowrap"
+                  >
+                    {selectedShopName}
+                  </Box>
+                  {visible && (
+                    <Box
+                      as="span"
+                      fontFamily="mono"
+                      fontSize="12px"
+                      color="nm.inkMuted"
+                      flexShrink={0}
+                    >
+                      ({visible.length}件)
+                    </Box>
+                  )}
+                </Box>
+                <Box display="flex" alignItems="center" gap="8px" flexShrink={0}>
+                  <chakra.a
+                    asChild
+                    display="inline-flex"
+                    alignItems="center"
+                    gap="4px"
+                    fontSize="12px"
+                    fontWeight={600}
+                    color="nm.shu"
+                    _hover={{ textDecoration: "underline" }}
+                  >
+                    <Link
+                      to={`${SEARCH_PATH}?${SHOP_PARAM}=${encodeURIComponent(shopId)}`}
+                      state={{ returnToSearch }}
+                    >
+                      店舗を見る
+                      <LuExternalLink aria-hidden="true" />
+                    </Link>
+                  </chakra.a>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => setParam("shop", undefined)}
+                  >
+                    絞り込み解除
+                  </Button>
+                </Box>
+              </Box>
+            )}
+
+            {mapOpen &&
+              (shopsError && !shopById ? (
+                <Box
+                  mb="20px"
+                  p="16px"
+                  borderRadius="nmMd"
+                  border="1px solid"
+                  borderColor="nm.line"
+                  bg="nm.paper"
+                  display="flex"
+                  alignItems="center"
+                  justifyContent="space-between"
+                  gap="12px"
+                  fontSize="13px"
+                  color="nm.inkMuted"
+                >
+                  <span>店舗の位置情報を読み込めませんでした</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    loading={shopsValidating}
+                    onClick={() => void mutateShops()}
+                  >
+                    再試行
+                  </Button>
+                </Box>
+              ) : !shopById ? (
+                <Box
+                  mb="20px"
+                  h={{ base: "300px", md: "380px" }}
+                  borderRadius="nmMd"
+                  border="1px solid"
+                  borderColor="nm.line"
+                  bg="nm.bgSoft"
+                  display="grid"
+                  placeItems="center"
+                  fontSize="13px"
+                  color="nm.inkMuted"
+                >
+                  地図を読み込み中...
+                </Box>
+              ) : (
+                <LazyBoundary>
+                  <LazyMealRecordsMap
+                    shops={mapSummary.shops}
+                    selectedShopId={shopId || null}
+                    venueOnlyCount={mapSummary.venueOnlyCount}
+                    onSelectShop={(nextShopId) =>
+                      setParam("shop", nextShopId ?? undefined)
+                    }
+                    onClose={() => setParam("map", undefined)}
+                  />
+                </LazyBoundary>
+              ))}
+
             <MealRecordsLoadState
               mealRecords={visible}
               error={

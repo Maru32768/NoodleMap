@@ -16,7 +16,44 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { InitialEntry, MemoryRouter, useLocation } from "react-router";
 import { VirtuosoGridMockContext } from "react-virtuoso";
+import { forwardRef, useImperativeHandle } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/features/map/map.tsx", () => ({
+  Map: forwardRef(function MockMap(
+    {
+      shops,
+      selectedId,
+      onSelect,
+    }: {
+      shops: { id: string; name: string }[];
+      selectedId: string | null;
+      onSelect: (id: string, details: { source: "map" }) => void;
+    },
+    ref,
+  ) {
+    useImperativeHandle(ref, () => ({
+      getCenter: () => ({ lat: 35.68, lng: 139.76 }),
+      getZoom: () => 12,
+      panTo: () => {},
+      fitBounds: () => {},
+      requestUserLocationTracking: () => false,
+    }));
+    return (
+      <div data-testid="mock-meal-map" data-selected-id={selectedId ?? ""}>
+        {shops.map((shop) => (
+          <button
+            key={shop.id}
+            type="button"
+            onClick={() => onSelect(shop.id, { source: "map" })}
+          >
+            pin:{shop.name}
+          </button>
+        ))}
+      </div>
+    );
+  }),
+}));
 
 const ramen = makeShop({ name: "ラーメン店", category: "ramen" });
 const udon = makeShop({ name: "うどん店", category: "udon" });
@@ -48,7 +85,12 @@ function renderPage(
   user: CurrentUser = { type: "guest" },
 ) {
   let records: MealRecord[] = [
-    { ...ramenOnly, publicNote: "濃厚" },
+    {
+      ...ramenOnly,
+      menuItems: [{ name: "特製煮干しそば", isLimited: false }],
+      publicNote: "濃厚",
+      privateNote: user.type === "admin" ? "平日限定の裏メニュー" : undefined,
+    },
     collab,
     udonUndated,
   ];
@@ -315,6 +357,63 @@ describe("MealRecordsPage", () => {
     expect(
       within(dialog).getByRole("link", { name: "ラーメン店" }),
     ).toHaveAttribute("href", `/search?shop=${ramen.id}`);
+  });
+
+  it("filters records by keyword across menu, notes, and venue, and syncs ?q= in the URL", async () => {
+    const user = userEvent.setup();
+    renderPage("/meal-records", admin);
+    await cardShopNames();
+
+    const search = screen.getByRole("searchbox", { name: "食べた記録を検索" });
+    await user.type(search, "煮干し");
+    expect(await cardShopNames()).toEqual(["ラーメン店"]);
+    expect(screen.getByTestId("search")).toHaveTextContent(
+      "?q=%E7%85%AE%E5%B9%B2%E3%81%97",
+    );
+
+    await user.click(screen.getByRole("button", { name: "検索語をクリア" }));
+    expect(await cardShopNames()).toEqual([
+      "ラーメン店",
+      "ラーメン店 × うどん店",
+      "うどん店",
+    ]);
+
+    await user.type(search, "裏メニュー");
+    expect(await cardShopNames()).toEqual(["ラーメン店"]);
+  });
+
+  it("opens the interactive map, filters records by clicked shop pin while keeping all pins visible, and clears selection", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await cardShopNames();
+
+    await user.click(screen.getByRole("button", { name: "地図" }));
+    const map = await screen.findByTestId("mock-meal-map");
+    expect(screen.getByTestId("search")).toHaveTextContent("?map=1");
+    expect(within(map).getByRole("button", { name: "pin:ラーメン店" })).toBeInTheDocument();
+    expect(within(map).getByRole("button", { name: "pin:うどん店" })).toBeInTheDocument();
+
+    await user.click(within(map).getByRole("button", { name: "pin:うどん店" }));
+    expect(await cardShopNames()).toEqual(["ラーメン店 × うどん店", "うどん店"]);
+    expect(screen.getByTestId("search")).toHaveTextContent(`?map=1&shop=${udon.id}`);
+    // All matching shops stay on the map so the user can switch pins directly.
+    expect(within(map).getByRole("button", { name: "pin:ラーメン店" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "店舗を見る" })).toHaveAttribute(
+      "href",
+      `/search?shop=${udon.id}`,
+    );
+
+    await user.click(screen.getByRole("button", { name: "絞り込み解除" }));
+    expect(await cardShopNames()).toEqual([
+      "ラーメン店",
+      "ラーメン店 × うどん店",
+      "うどん店",
+    ]);
+    expect(screen.getByTestId("search")).toHaveTextContent("?map=1");
+
+    await user.click(screen.getByRole("button", { name: "地図を閉じる" }));
+    expect(screen.queryByTestId("mock-meal-map")).not.toBeInTheDocument();
+    expect(screen.getByTestId("search")).toHaveTextContent("");
   });
 });
 

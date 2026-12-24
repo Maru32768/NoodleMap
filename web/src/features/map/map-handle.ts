@@ -41,6 +41,10 @@ export interface MapHandle {
     center: [number, number],
     options?: { animate?: boolean; duration?: number },
   ) => void;
+  fitBounds?: (
+    bounds: MapBounds,
+    options?: { padding?: number; maxZoom?: number; animate?: boolean },
+  ) => void;
   requestUserLocationTracking: () => boolean;
 }
 
@@ -94,6 +98,21 @@ export function createMapHandle(
 
       easeToCenter(center, options?.duration);
     },
+    fitBounds: (bounds, options) => {
+      beginProgrammaticMove();
+      map.fitBounds(
+        [
+          [bounds.west, bounds.south],
+          [bounds.east, bounds.north],
+        ],
+        {
+          padding: options?.padding ?? 48,
+          maxZoom: options?.maxZoom ?? 15,
+          animate: options?.animate ?? true,
+          duration: options?.animate === false ? 0 : DEFAULT_PAN_DURATION_MS,
+        },
+      );
+    },
     requestUserLocationTracking: () => {
       const location = userLocationRef.current;
       if (!location) {
@@ -114,10 +133,18 @@ export function createPendingMapHandle(
   fallbackCenterRef: RefObject<[number, number]>,
   fallbackZoomRef: RefObject<number>,
 ): PendingMapHandle {
-  let pendingPan: {
-    center: [number, number];
-    options?: { animate?: boolean; duration?: number };
-  } | null = null;
+  let pendingMove:
+    | {
+        kind: "pan";
+        center: [number, number];
+        options?: { animate?: boolean; duration?: number };
+      }
+    | {
+        kind: "fit";
+        bounds: MapBounds;
+        options?: { padding?: number; maxZoom?: number; animate?: boolean };
+      }
+    | null = null;
 
   return {
     getCenter: () => {
@@ -134,17 +161,28 @@ export function createPendingMapHandle(
         handleRef.current.panTo(center, options);
         return;
       }
-      pendingPan = { center, options };
+      pendingMove = { kind: "pan", center, options };
+    },
+    fitBounds: (bounds, options) => {
+      if (handleRef.current) {
+        handleRef.current.fitBounds?.(bounds, options);
+        return;
+      }
+      pendingMove = { kind: "fit", bounds, options };
     },
     requestUserLocationTracking: () =>
       handleRef.current?.requestUserLocationTracking() ?? false,
     flush: (handle) => {
-      if (!pendingPan) {
+      if (!pendingMove) {
         return;
       }
-      const next = pendingPan;
-      pendingPan = null;
-      handle.panTo(next.center, next.options);
+      const next = pendingMove;
+      pendingMove = null;
+      if (next.kind === "pan") {
+        handle.panTo(next.center, next.options);
+      } else {
+        handle.fitBounds?.(next.bounds, next.options);
+      }
     },
   };
 }
