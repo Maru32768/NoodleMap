@@ -491,6 +491,9 @@ model Shop {
 
   @doc("First image of the selected representative meal record, falling back to the latest record with images. Absent when none has.")
   coverPhotoUrl?: string;
+
+  @doc("Thumbnail (400 px long edge) of coverPhotoUrl when available.")
+  coverThumbUrl?: string;
 }
 
 model SetShopRateRequest {
@@ -569,6 +572,9 @@ model MealRecordImage {
 
   @doc("Absolute URL of the JPEG.")
   url: string;
+
+  @doc("Absolute URL of the thumbnail JPEG (400 px long edge) when available.")
+  thumbUrl?: string;
 
   width: int32;
   height: int32;

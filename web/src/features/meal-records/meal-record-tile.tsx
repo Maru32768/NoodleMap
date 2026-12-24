@@ -25,8 +25,9 @@ export function MealRecordTile({
   const title = mealRecordTitle(mealRecord);
   const images = mealRecord.images ?? [];
   const photo = images[0];
+  const photoUrl = photo?.thumbUrl ?? photo?.url;
   const [failedUrl, setFailedUrl] = useState<string>();
-  const showPhoto = photo && photo.url !== failedUrl;
+  const showPhoto = photoUrl && photoUrl !== failedUrl;
   return (
     <chakra.button
       type="button"
@@ -50,14 +51,14 @@ export function MealRecordTile({
     >
       {showPhoto ? (
         <Image
-          src={photo.url}
+          src={photoUrl}
           alt=""
           loading="lazy"
           decoding="async"
           w="full"
           h="full"
           objectFit="cover"
-          onError={() => setFailedUrl(photo.url)}
+          onError={() => setFailedUrl(photoUrl)}
         />
       ) : (
         <Box

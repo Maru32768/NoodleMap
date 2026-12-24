@@ -4,6 +4,103 @@
   width: 100%;
 }
 
+.nm-photo-pin {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 2.5px solid #b54a3c;
+  background: #faf6ec;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(26, 22, 20, 0.34);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  display: block;
+}
+
+.nm-photo-pin:hover {
+  transform: scale(1.12);
+  box-shadow: 0 4px 12px rgba(26, 22, 20, 0.42);
+}
+
+.nm-photo-pin:focus-visible {
+  outline: 2px solid #f6b552;
+  outline-offset: 2px;
+}
+
+.nm-photo-pin--ramen {
+  border-radius: 50%;
+  border-color: #b54a3c;
+}
+
+.nm-photo-pin--udon {
+  border-radius: 9px;
+  border-color: #b88947;
+}
+
+.nm-photo-pin--selected {
+  width: 48px;
+  height: 48px;
+  box-shadow:
+    0 0 0 3px #f6b552,
+    0 4px 14px rgba(26, 22, 20, 0.44);
+}
+
+.nm-photo-pin--broken {
+  display: none;
+}
+
+.nm-photo-pin__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: inherit;
+}
+
+.nm-photo-pin__score {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 4px;
+  border: 1px solid #faf6ec;
+  background: #b54a3c;
+  color: #faf6ec;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.nm-photo-pin--udon .nm-photo-pin__score {
+  background: #b88947;
+}
+
+.nm-photo-pin__cat {
+  position: absolute;
+  bottom: -5px;
+  left: -5px;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1px solid #faf6ec;
+  background: #b88947;
+  color: #faf6ec;
+  font-family: "Shippori Mincho", serif;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
 /* Keep attribution above the mobile bottom sheet; specificity wins regardless of CSS chunk order. */
 @media (max-width: 61.98em) {
   .maplibregl-map .maplibregl-ctrl-bottom-left {

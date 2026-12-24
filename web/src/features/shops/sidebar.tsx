@@ -5,8 +5,9 @@ import { MealRecordsPageLink } from "@/features/meal-records/record-navigation.t
 import { PrivacyPolicyLink } from "@/features/search/search-navigation.tsx";
 import { SearchFilters, toggleWishLevel } from "@/features/search/utils.ts";
 import { Shop, Tag, useTags } from "@/features/shops/api/use-shops.ts";
-import { HeartIcon, MiniHearts } from "@/features/shops/rating-hearts.tsx";
-import { favToHearts, stationLabel } from "@/features/shops/shop-display.ts";
+import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
+import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
+import { stationLabel } from "@/features/shops/shop-display.ts";
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
 import {
   DEFAULT_SYSTEM_TAG_SELECTION,
@@ -27,8 +28,8 @@ import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { Box, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
 import { isEqual } from "es-toolkit";
-import { memo, useCallback } from "react";
-import { LuX } from "react-icons/lu";
+import { memo, useCallback, useState } from "react";
+import { LuSlidersHorizontal, LuX } from "react-icons/lu";
 import { Virtuoso } from "react-virtuoso";
 
 const STATUS_PILL: Record<
@@ -83,6 +84,7 @@ const ShopCard = memo(function ShopCard({
   onSelect: (id: string) => void;
 }) {
   const displaySystemTags = shopDisplaySystemTags(shop);
+  const thumbUrl = shop.coverThumbUrl ?? shop.coverPhotoUrl;
   return (
     <Box
       display="flex"
@@ -107,14 +109,21 @@ const ShopCard = memo(function ShopCard({
         catType={shop.category}
         closed={shop.lifecycleStatus === "closed"}
         size="md"
+        photo={
+          thumbUrl
+            ? { url: thumbUrl, alt: `${shop.name}の代表写真` }
+            : undefined
+        }
       />
 
       <Box flex="1" minWidth="0">
         <Box
-          fontSize="0.84375rem"
-          fontWeight={600}
+          fontFamily="display"
+          fontSize="0.875rem"
+          fontWeight={700}
           color="nm.ink"
           mb="0.125rem"
+          pr="3.25rem"
           whiteSpace="nowrap"
           overflow="hidden"
           textOverflow="ellipsis"
@@ -133,11 +142,23 @@ const ShopCard = memo(function ShopCard({
             {shop.category === "udon" ? "うどん" : "ラーメン"}
           </Box>
           <Box as="span" w="3px" h="3px" borderRadius="full" bg="nm.inkFaint" />
-          <Box as="span">
+          <Box as="span" overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap">
             {stationLabel(shop) ?? `${shop.address.slice(0, 10)}...`}
           </Box>
         </Box>
-        {shop.eatenStatus === "eaten" && <MiniHearts rate={shop.rate} />}
+        {shop.eatenStatus === "eaten" && (
+          <Box display="flex" alignItems="center" gap="0.375rem">
+            <PreferenceBadge rate={shop.rate} />
+            <Box
+              as="span"
+              fontFamily="mono"
+              fontSize="0.6875rem"
+              color="nm.inkMuted"
+            >
+              {shop.mealRecordCount}杯
+            </Box>
+          </Box>
+        )}
         {displaySystemTags.length > 0 && (
           <Box mt="0.25rem">
             <SystemTagChips tags={displaySystemTags} size="xs" />
@@ -313,74 +334,33 @@ function SystemTagFilterChip({
   );
 }
 
-function HeartFilter({
+const PREFERENCE_MIN_OPTIONS = [0, 60, 70, 80, 90] as const;
+
+function PreferenceMinFilter({
   value,
   onChange,
 }: {
   value: number;
   onChange: (n: number) => void;
 }) {
-  const hearts = favToHearts(value);
   return (
-    <Box display="flex" alignItems="center" gap="0.5rem">
-      <Box position="relative" display="flex" gap="0.25rem" alignItems="center">
-        {[1, 2, 3, 4, 5].map((i) => {
-          const state =
-            i <= hearts ? "full" : i - 0.5 <= hearts ? "half" : "empty";
-          return (
-            <Box
-              key={i}
-              w="28px"
-              h="28px"
-              display="grid"
-              placeItems="center"
-              color={state !== "empty" ? "nm.shu" : "nm.inkFaint"}
-              opacity={state === "empty" ? 0.4 : 1}
-              transition="color 0.15s, opacity 0.15s"
-              pointerEvents="none"
-            >
-              <Box w="18px" h="18px">
-                <HeartIcon state={state} />
-              </Box>
-            </Box>
-          );
-        })}
-        <input
-          type="range"
-          aria-label="お気に入り度"
-          min={0}
-          max={100}
-          step={10}
-          value={value}
-          onChange={(e) => onChange(Number(e.target.value))}
-          style={{
-            position: "absolute",
-            inset: 0,
-            width: "100%",
-            height: "100%",
-            opacity: 0,
-            cursor: "pointer",
-            margin: 0,
-          }}
-        />
-      </Box>
-      {value > 0 && (
-        <Button
-          variant="plain"
-          ml="auto"
-          minW="auto"
-          minH="auto"
-          p="0"
-          fontSize="0.6875rem"
-          color="nm.inkFaint"
-          fontFamily="mono"
-          letterSpacing="0.05em"
-          _hover={{ color: "nm.inkMuted" }}
-          onClick={() => onChange(0)}
+    <Box
+      role="group"
+      aria-label="お気に入り度"
+      display="flex"
+      flexWrap="wrap"
+      gap="0.375rem"
+    >
+      {PREFERENCE_MIN_OPTIONS.map((minScore) => (
+        <Chip
+          key={minScore}
+          color={minScore >= 80 ? "shu" : "ink"}
+          active={value === minScore}
+          onClick={() => onChange(minScore)}
         >
-          CLEAR
-        </Button>
-      )}
+          {minScore === 0 ? "指定なし" : `${minScore}+`}
+        </Chip>
+      ))}
     </Box>
   );
 }
@@ -414,6 +394,9 @@ export interface SidebarProps {
   // undefined until the shop list has loaded.
   allShops: Shop[] | undefined;
   sortedShops: Shop[];
+  totalFilteredCount?: number;
+  inViewport?: boolean;
+  onInViewportChange?: (value: boolean) => void;
   query: string;
   onQueryChange: (q: string) => void;
   filters: SearchFilters;
@@ -555,8 +538,19 @@ export const ShopFilters = memo(function ShopFilters({
       </Box>
 
       <Box pt="0.875rem" pb="0.625rem">
-        <SectionLabel>お気に入り度 — Favorite</SectionLabel>
-        <HeartFilter
+        <Box display="flex" alignItems="center" gap="0.375rem" mb="0.625rem">
+          <Box
+            fontFamily="mono"
+            fontSize="0.625rem"
+            letterSpacing="0.2em"
+            color="nm.inkMuted"
+            textTransform="uppercase"
+          >
+            お気に入り度 — Preference
+          </Box>
+          <PreferenceGuideButton />
+        </Box>
+        <PreferenceMinFilter
           value={filters.favMin}
           onChange={(n) => onFilterChange("favMin", n)}
         />
@@ -566,7 +560,7 @@ export const ShopFilters = memo(function ShopFilters({
           color="nm.inkMuted"
           fontFamily="mono"
         >
-          {filters.favMin > 0 ? `${filters.favMin} 以上のみ表示` : "指定なし"}
+          {filters.favMin > 0 ? `${filters.favMin}以上のみ表示` : "指定なし"}
         </Box>
       </Box>
 
@@ -780,9 +774,38 @@ const SidebarSearchInput = memo(function SidebarSearchInput({
   );
 });
 
+function countActiveFilters(filters: SearchFilters): number {
+  let count = 0;
+  if (!filters.ramen || !filters.udon) {
+    count++;
+  }
+  if (!filters.eaten || !filters.wish) {
+    count++;
+  }
+  if (filters.wishLevels.length > 0) {
+    count++;
+  }
+  if (filters.favMin > 0) {
+    count++;
+  }
+  if (filters.walkMax > 0) {
+    count++;
+  }
+  if (filters.openAt !== null) {
+    count++;
+  }
+  if (!isEqual(filters.tagIds, DEFAULT_SYSTEM_TAG_SELECTION)) {
+    count++;
+  }
+  return count;
+}
+
 export const Sidebar = memo(function Sidebar({
   allShops,
   sortedShops,
+  totalFilteredCount,
+  inViewport = false,
+  onInViewportChange,
   query,
   onQueryChange,
   filters,
@@ -790,6 +813,10 @@ export const Sidebar = memo(function Sidebar({
   selectedId,
   onSelect,
 }: SidebarProps) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilterCount = countActiveFilters(filters);
+  const isUnvisitedOnly = !filters.eaten && filters.wish;
+
   const renderShopItem = useCallback(
     (_index: number, r: Shop) => (
       <Box px="0.75rem" pb="0">
@@ -817,18 +844,19 @@ export const Sidebar = memo(function Sidebar({
     >
       {/* Brand */}
       <Box
-        px="1.625rem"
-        pt="1.375rem"
-        pb="1.125rem"
+        px="1.25rem"
+        pt="1rem"
+        pb="0.875rem"
         borderBottom="1px solid"
         borderBottomColor="nm.line"
         display="flex"
         alignItems="center"
-        gap="0.875rem"
+        gap="0.75rem"
+        flexShrink={0}
       >
         <Box
-          w="44px"
-          h="44px"
+          w="38px"
+          h="38px"
           borderRadius="full"
           bg="nm.shu"
           display="grid"
@@ -839,7 +867,7 @@ export const Sidebar = memo(function Sidebar({
           _before={{
             content: '""',
             position: "absolute",
-            inset: "0.375rem",
+            inset: "0.3125rem",
             borderRadius: "full",
             bg: "nm.paper",
           }}
@@ -848,7 +876,7 @@ export const Sidebar = memo(function Sidebar({
             position: "relative",
             fontFamily: "display",
             fontWeight: "700",
-            fontSize: "1.25rem",
+            fontSize: "1.125rem",
             color: "nm.shuDeep",
             lineHeight: "1",
           }}
@@ -858,7 +886,7 @@ export const Sidebar = memo(function Sidebar({
           <Box
             as="span"
             fontFamily="display"
-            fontSize="1.125rem"
+            fontSize="1.0625rem"
             fontWeight={700}
             color="nm.ink"
             letterSpacing="0.01em"
@@ -868,7 +896,7 @@ export const Sidebar = memo(function Sidebar({
           <Box
             as="span"
             fontFamily="mono"
-            fontSize="0.625rem"
+            fontSize="0.5625rem"
             letterSpacing="0.18em"
             color="nm.inkMuted"
             textTransform="uppercase"
@@ -882,84 +910,193 @@ export const Sidebar = memo(function Sidebar({
         </Box>
       </Box>
 
-      <Box px="1.25rem" pt="0.75rem">
+      <Box px="1.25rem" pt="0.625rem" flexShrink={0}>
         <MealRecordsPageLink />
       </Box>
 
       <SidebarSearchInput query={query} onQueryChange={onQueryChange} />
 
-      {/* Count */}
+      {/* 1-row quick lens bar + detailed filter toggle */}
       <Box
+        role="group"
+        aria-label="クイックフィルター"
         px="1.25rem"
-        pb="0.75rem"
+        pb="0.625rem"
         display="flex"
-        alignItems="baseline"
-        gap="0.5rem"
+        alignItems="center"
+        gap="0.3125rem"
+        flexWrap="wrap"
+        flexShrink={0}
       >
-        <Box
-          as="span"
-          fontFamily="display"
-          fontSize="1.75rem"
-          fontWeight={700}
-          color="nm.ink"
-          lineHeight="1"
+        <Chip
+          color="shu"
+          active={filters.openAt === "now"}
+          onClick={() =>
+            onFilterChange("openAt", filters.openAt === "now" ? null : "now")
+          }
         >
-          {allShops ? sortedShops.length : "–"}
-        </Box>
-        <Box
-          as="span"
-          fontSize="0.6875rem"
-          color="nm.inkMuted"
-          letterSpacing="0.1em"
+          今営業中
+        </Chip>
+        <Chip
+          color="shu"
+          active={filters.favMin >= 80}
+          onClick={() =>
+            onFilterChange("favMin", filters.favMin >= 80 ? 0 : 80)
+          }
         >
-          件 / SHOPS
-        </Box>
-        <Box
-          as="span"
-          fontFamily="mono"
-          fontSize="0.6875rem"
-          color="nm.inkFaint"
+          80+
+        </Chip>
+        <Chip
+          active={filters.walkMax === 10}
+          onClick={() =>
+            onFilterChange("walkMax", filters.walkMax === 10 ? 0 : 10)
+          }
+        >
+          徒歩10分
+        </Chip>
+        <Chip
+          color="kincha"
+          active={isUnvisitedOnly}
+          onClick={() => {
+            if (isUnvisitedOnly) {
+              onFilterChange("eaten", true);
+              onFilterChange("wish", true);
+            } else {
+              onFilterChange("eaten", false);
+              onFilterChange("wish", true);
+            }
+          }}
+        >
+          未食
+        </Chip>
+        <Button
+          variant="plain"
           ml="auto"
+          minW="auto"
+          minH="auto"
+          px="0.5rem"
+          py="0.375rem"
+          borderRadius="nmMd"
+          bg={filtersOpen || activeFilterCount > 0 ? "nm.bgSoft" : "nm.bg"}
+          border="1px solid"
+          borderColor={
+            filtersOpen || activeFilterCount > 0 ? "nm.lineStrong" : "nm.line"
+          }
+          fontSize="0.6875rem"
+          fontWeight={600}
+          color={filtersOpen ? "nm.shu" : "nm.inkSoft"}
+          display="inline-flex"
+          alignItems="center"
+          gap="0.25rem"
+          aria-expanded={filtersOpen}
+          aria-label="詳細フィルター"
+          onClick={() => setFiltersOpen((open) => !open)}
         >
-          of {allShops?.length ?? "–"}
-        </Box>
+          <LuSlidersHorizontal size={12} aria-hidden="true" />
+          絞込
+          {activeFilterCount > 0 && (
+            <Box
+              as="span"
+              fontFamily="mono"
+              fontSize="0.625rem"
+              bg="nm.shu"
+              color="nm.paper"
+              px="0.3125rem"
+              borderRadius="full"
+              lineHeight="1.3"
+            >
+              {activeFilterCount}
+            </Box>
+          )}
+        </Button>
       </Box>
 
-      <Box height="full" overflow="auto">
+      {/* Kept mounted while collapsed so toggling filters never loses state and
+          typing in SidebarSearchInput keeps its zero-render isolation contract. */}
+      <Box
+        display={filtersOpen ? "block" : "none"}
+        maxHeight="46vh"
+        overflowY="auto"
+        borderTop="1px solid"
+        borderBottom="1px solid"
+        borderColor="nm.line"
+        bg="nm.paper"
+        flexShrink={0}
+      >
         <ShopFilters filters={filters} onFilterChange={onFilterChange} />
       </Box>
 
-      {/* List */}
+      {/* Count + viewport sync toggle */}
       <Box
-        overflow="hidden"
-        display="flex"
-        flexDirection="column"
-        minHeight="240px"
-        maxHeight="240px"
+        px="1.25rem"
+        py="0.5rem"
         borderTop="1px solid"
         borderTopColor="nm.line"
+        display="flex"
+        alignItems="center"
+        gap="0.5rem"
+        flexShrink={0}
       >
-        <Box
-          px="1.25rem"
-          pt="0.625rem"
-          pb="0.375rem"
-          display="flex"
-          alignItems="baseline"
-          justifyContent="space-between"
-          flexShrink={0}
-        >
+        <Box display="flex" alignItems="baseline" gap="0.375rem">
+          <Box
+            as="span"
+            fontFamily="display"
+            fontSize="1.375rem"
+            fontWeight={700}
+            color="nm.ink"
+            lineHeight="1"
+          >
+            {allShops ? sortedShops.length : "–"}
+          </Box>
+          <Box
+            as="span"
+            fontSize="0.6875rem"
+            color="nm.inkMuted"
+            letterSpacing="0.06em"
+          >
+            件 / SHOPS
+          </Box>
           <Box
             as="span"
             fontFamily="mono"
             fontSize="0.625rem"
-            letterSpacing="0.2em"
-            color="nm.inkMuted"
-            textTransform="uppercase"
+            color="nm.inkFaint"
           >
-            結果 — Results
+            / {totalFilteredCount ?? allShops?.length ?? "–"}
           </Box>
         </Box>
 
+        {onInViewportChange && (
+          <Button
+            variant="plain"
+            ml="auto"
+            minW="auto"
+            minH="auto"
+            px="0.5rem"
+            py="0.25rem"
+            borderRadius="full"
+            fontSize="0.6875rem"
+            fontWeight={600}
+            bg={inViewport ? "nm.bgSoft" : "transparent"}
+            border="1px solid"
+            borderColor={inViewport ? "nm.lineStrong" : "nm.line"}
+            color={inViewport ? "nm.ink" : "nm.inkMuted"}
+            aria-pressed={inViewport}
+            onClick={() => onInViewportChange(!inViewport)}
+          >
+            この地図範囲内
+          </Button>
+        )}
+      </Box>
+
+      {/* List: liberated to fill the remaining sidebar height */}
+      <Box
+        flex="1"
+        minHeight="0"
+        overflow="hidden"
+        display="flex"
+        flexDirection="column"
+      >
         <ShopsLoadState>
           {sortedShops.length === 0 ? (
             <Box
@@ -977,7 +1114,11 @@ export const Sidebar = memo(function Sidebar({
               >
                 該当なし
               </Box>
-              <Box>条件を変えて再度お試しください</Box>
+              <Box>
+                {inViewport && (totalFilteredCount ?? 0) > 0
+                  ? "地図を動かすか｢この地図範囲内｣を外してみてください"
+                  : "条件を変えて再度お試しください"}
+              </Box>
             </Box>
           ) : (
             <Virtuoso

@@ -29,10 +29,13 @@ const val MEAL_RECORD_IMAGE_CACHE_CONTROL = "public, max-age=86400"
 
 private val log = LoggerFactory.getLogger("MealRecordImages")
 
-private val STORAGE_KEY = Regex("""meal-records/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jpg""")
+private val STORAGE_KEY = Regex("""meal-records/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(-thumb)?\.jpg""")
 
 /** Where a 記録の画像's JPEG is stored. Never reused: a new image always gets a new id. */
 fun mealRecordImageKey(mealRecordId: UUID, imageId: UUID) = "meal-records/$mealRecordId/$imageId.jpg"
+
+/** Where a 記録の画像's 400 px thumbnail JPEG is stored alongside the full image. */
+fun mealRecordImageThumbKey(mealRecordId: UUID, imageId: UUID) = "meal-records/$mealRecordId/$imageId-thumb.jpg"
 
 /**
  * The store for this configuration: R2 when MEAL_RECORD_IMAGES_R2_* is set; otherwise local disk, but only for an

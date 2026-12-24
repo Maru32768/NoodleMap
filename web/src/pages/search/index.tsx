@@ -12,13 +12,18 @@ import {
 import { FlyToLocationButton } from "@/features/map/fly-to-location-button.tsx";
 import type {
   LocationTrackingMode,
+  MapBounds,
   MapEventHandler,
   MapHandle,
   MapSelectDetails,
 } from "@/features/map/map.tsx";
 import { useSearchState } from "@/features/search/use-search-state.ts";
 import { useShopSelection } from "@/features/search/use-shop-selection.ts";
-import { filterShops, sortShops } from "@/features/search/utils.ts";
+import {
+  filterShops,
+  isInBounds,
+  sortShops,
+} from "@/features/search/utils.ts";
 import { useShops, useTags } from "@/features/shops/api/use-shops.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
@@ -243,11 +248,17 @@ const SearchMapViewport = memo(function SearchMapViewport({
           gap="14px"
         >
           {[
-            { label: "食べた", bg: "nm.shu" },
-            { label: "気になる", bg: "nm.paper", border: "nm.inkSoft" },
-            { label: "閉店", bg: "nm.ink" },
-            { label: "臨時休業", bg: "#3f4c59", glyph: "休" },
-          ].map(({ label, bg, border, glyph }) => (
+            { label: "ラーメン", bg: "nm.shu", radius: "full" },
+            { label: "うどん", bg: "nm.kincha", radius: "3px" },
+            {
+              label: "未訪問",
+              bg: "nm.paper",
+              border: "nm.inkSoft",
+              radius: "full",
+            },
+            { label: "閉店", bg: "nm.ink", radius: "full" },
+            { label: "臨時休業", bg: "#3f4c59", glyph: "休", radius: "full" },
+          ].map(({ label, bg, border, glyph, radius }) => (
             <Box
               key={label}
               display="flex"
@@ -258,7 +269,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
               <Box
                 w={glyph ? "14px" : "10px"}
                 h={glyph ? "14px" : "10px"}
-                borderRadius="full"
+                borderRadius={radius}
                 bg={bg}
                 border={border ? "2px solid" : glyph ? "0" : "2px solid white"}
                 borderColor={border ?? "white"}
@@ -320,15 +331,25 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const [editId, setEditId] = useState<string | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
+  const [mapBounds, setMapBounds] = useState<MapBounds | null>(null);
+  const [inViewport, setInViewport] = useState(true);
 
   const mapRef = useRef<MapHandle>(null);
 
   const handleMapReady = useCallback(() => {
     setMapReady(true);
+    const bounds = mapRef.current?.getBounds?.() ?? null;
+    if (bounds) {
+      setMapBounds(bounds);
+    }
   }, []);
 
   const handleMoveEnd: MapEventHandler = useCallback(
     (map, source) => {
+      const bounds = map.getBounds?.() ?? null;
+      if (bounds) {
+        setMapBounds(bounds);
+      }
       if (source === "programmatic") {
         return;
       }
@@ -375,6 +396,14 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     const center = { lat: mapView.center[0], lng: mapView.center[1] };
     return sortShops(filteredShops, center);
   }, [filteredShops, mapView]);
+
+  const hasQuery = deferredQuery.trim().length > 0;
+  const listShops = useMemo(() => {
+    if (!inViewport || !mapBounds || hasQuery) {
+      return sortedShops;
+    }
+    return sortedShops.filter((shop) => isInBounds(shop, mapBounds));
+  }, [sortedShops, inViewport, mapBounds, hasQuery]);
 
   const { selectedId, selectedShop, select, clear, clearIfSelected } =
     useShopSelection({
@@ -453,7 +482,10 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
         <LazyBoundary>
           <LazySidebar
             allShops={shops}
-            sortedShops={sortedShops}
+            sortedShops={listShops}
+            totalFilteredCount={sortedShops.length}
+            inViewport={inViewport}
+            onInViewportChange={setInViewport}
             query={query}
             onQueryChange={handleQueryChange}
             filters={filters}
@@ -502,7 +534,10 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           <LazyMobileSheet
             hidden={!active}
             shop={selectedShop}
-            sortedShops={sortedShops}
+            sortedShops={listShops}
+            totalFilteredCount={sortedShops.length}
+            inViewport={inViewport}
+            onInViewportChange={setInViewport}
             onAdminEdit={handleEditOpen}
             onSelect={select}
             onClose={clear}

@@ -198,9 +198,9 @@ class MealRecordHandler(
         val keys = db.transactionWithResult {
             db.mealRecordShopsQueries.deleteMealRecordShops(id)
             db.mealRecordMenuItemsQueries.deleteMealRecordMenuItemsByMealRecordId(id)
-            val keys = db.mealRecordImagesQueries.deleteMealRecordImagesByMealRecordId(id).executeAsList()
+            val rows = db.mealRecordImagesQueries.deleteMealRecordImagesByMealRecordId(id).executeAsList()
             if (db.mealRecordsQueries.deleteMealRecord(id).value == 0L) throw DomainException.NotFound()
-            keys
+            rows.flatMap { listOfNotNull(it.storage_key, it.thumb_storage_key) }
         }
         deleteStoredMealRecordImages(images, keys)
         call.respond(HttpStatusCode.NoContent)

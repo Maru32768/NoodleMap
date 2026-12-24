@@ -20,6 +20,11 @@ public data class MealRecordImage(
    */
   @SerialName("url")
   public val url: String,
+  /**
+   * Absolute URL of the thumbnail JPEG (400 px long edge) when available.
+   */
+  @SerialName("thumbUrl")
+  public val thumbUrl: String? = null,
   @SerialName("width")
   public val width: Int,
   @SerialName("height")

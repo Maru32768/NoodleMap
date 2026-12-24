@@ -47,6 +47,8 @@ test("guest searches, filters and opens a shop on the search page", async ({
   const chip = (name: string) =>
     sidebar.getByRole("button", { name, exact: true });
 
+  await sidebar.getByRole("button", { name: "詳細フィルター" }).click();
+
   await chip("食べた").click();
   await expect(countLabel(2)).toBeVisible();
   await expect(card(eatenRamen.name)).toBeHidden();
@@ -113,6 +115,10 @@ test("guest opens a shared shop URL even when filters hide the shop", async ({
 
   // Persist a filter that hides every ramen shop.
   await page.goto("/search");
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: "詳細フィルター" })
+    .click();
   await page
     .getByRole("complementary")
     .getByRole("button", { name: "ラーメン", exact: true })

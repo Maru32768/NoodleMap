@@ -49,6 +49,8 @@ export function toShopsGeoJson(shops: Shop[]) {
           catType: shop.category,
           state,
           accent,
+          sortKey:
+            state === "closed" ? -100 : (shop.rate ?? 0) + (accent ? 100 : 0),
           icon: getPinImageId(state, shop.category, accent, paused),
         },
         geometry: {
@@ -109,6 +111,7 @@ function addShopLayers(map: MapLibreMap, initialSelectedId: string | null) {
       "icon-size": 1,
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
+      "symbol-sort-key": ["get", "sortKey"],
     },
   });
 

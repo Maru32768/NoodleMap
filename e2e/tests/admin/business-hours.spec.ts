@@ -66,6 +66,7 @@ test("the map narrows to shops 営業中 now and a shop's 営業時間 unfold", 
     await expect(card(shop.name)).toBeVisible();
   }
 
+  await sidebar.getByRole("button", { name: "詳細フィルター" }).click();
   const hours = sidebar.getByRole("group", { name: "営業時間" });
   await hours.getByRole("button", { name: "今営業中", exact: true }).click();
   await expect(card(open.name)).toBeVisible();

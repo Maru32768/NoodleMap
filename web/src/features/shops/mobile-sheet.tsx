@@ -9,7 +9,8 @@ import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
 import { PrivacyPolicyLink } from "@/features/search/search-navigation.tsx";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { BusinessHoursSummary } from "@/features/shops/business-hours-summary.tsx";
-import { MiniHearts } from "@/features/shops/rating-hearts.tsx";
+import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
+import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
 import {
   ShopAddressLink,
   buildGoogleMapsUrl,
@@ -52,6 +53,9 @@ export interface MobileSheetProps {
   hidden?: boolean;
   shop: Shop | undefined;
   sortedShops: Shop[];
+  totalFilteredCount?: number;
+  inViewport?: boolean;
+  onInViewportChange?: (value: boolean) => void;
   onAdminEdit: (id: string) => void;
   onSelect: (id: string) => void;
   onClose: () => void;
@@ -120,8 +124,8 @@ const MobileListItem = memo(function MobileListItem({
   shop: Shop;
   onSelect: (id: string) => void;
 }) {
-  const currentUser = useCurrentUser();
   const displaySystemTags = shopDisplaySystemTags(shop);
+  const thumbUrl = shop.coverThumbUrl ?? shop.coverPhotoUrl;
   return (
     <Box
       display="flex"
@@ -139,11 +143,17 @@ const MobileListItem = memo(function MobileListItem({
         catType={shop.category}
         closed={shop.lifecycleStatus === "closed"}
         size="md"
+        photo={
+          thumbUrl
+            ? { url: thumbUrl, alt: `${shop.name}の代表写真` }
+            : undefined
+        }
       />
       <Box flex="1" minWidth="0">
         <Box
+          fontFamily="display"
           fontSize="0.875rem"
-          fontWeight={600}
+          fontWeight={700}
           color="nm.ink"
           whiteSpace="nowrap"
           overflow="hidden"
@@ -156,8 +166,16 @@ const MobileListItem = memo(function MobileListItem({
           {stationLabel(shop) ?? `${shop.address.slice(0, 14)}...`}
         </Box>
         {shop.eaten && shop.lifecycleStatus !== "closed" && (
-          <Box mt="0.1875rem">
-            <MiniHearts rate={shop.rate} />
+          <Box mt="0.25rem" display="flex" alignItems="center" gap="0.375rem">
+            <PreferenceBadge rate={shop.rate} />
+            <Box
+              as="span"
+              fontFamily="mono"
+              fontSize="0.6875rem"
+              color="nm.inkMuted"
+            >
+              {shop.mealRecordCount}杯
+            </Box>
           </Box>
         )}
         {displaySystemTags.length > 0 && (
@@ -165,7 +183,7 @@ const MobileListItem = memo(function MobileListItem({
             <SystemTagChips tags={displaySystemTags} size="xs" />
           </Box>
         )}
-        {currentUser.type === "admin" && shop.tags.length > 0 && (
+        {shop.tags.length > 0 && (
           <Box mt="0.375rem">
             <TagChips tags={shop.tags} limit={3} size="xs" />
           </Box>
@@ -179,6 +197,9 @@ export const MobileSheet = memo(function MobileSheet({
   hidden = false,
   shop,
   sortedShops,
+  totalFilteredCount,
+  inViewport = false,
+  onInViewportChange,
   onAdminEdit,
   onSelect,
   onClose,
@@ -373,9 +394,9 @@ export const MobileSheet = memo(function MobileSheet({
                     closed={shop.lifecycleStatus === "closed"}
                     size="lg"
                     photo={
-                      shop.coverPhotoUrl
+                      (shop.coverThumbUrl ?? shop.coverPhotoUrl)
                         ? {
-                            url: shop.coverPhotoUrl,
+                            url: (shop.coverThumbUrl ?? shop.coverPhotoUrl)!,
                             alt: `${shop.name}の代表写真`,
                           }
                         : undefined
@@ -404,8 +425,21 @@ export const MobileSheet = memo(function MobileSheet({
                       </Box>
                     </Box>
                     {shop.eaten && (
-                      <Box mt="0.375rem">
-                        <MiniHearts rate={shop.rate} />
+                      <Box
+                        mt="0.375rem"
+                        display="flex"
+                        alignItems="center"
+                        gap="0.375rem"
+                      >
+                        <PreferenceBadge rate={shop.rate} />
+                        <Box
+                          as="span"
+                          fontFamily="mono"
+                          fontSize="0.6875rem"
+                          color="nm.inkMuted"
+                        >
+                          {shop.mealRecordCount}杯
+                        </Box>
                       </Box>
                     )}
                     {shopDisplaySystemTags(shop).length > 0 && (
@@ -416,7 +450,7 @@ export const MobileSheet = memo(function MobileSheet({
                         />
                       </Box>
                     )}
-                    {currentUser.type === "admin" && shop.tags.length > 0 && (
+                    {shop.tags.length > 0 && (
                       <Box mt="0.5rem">
                         <TagChips tags={shop.tags} limit={3} size="xs" />
                       </Box>
@@ -490,18 +524,21 @@ export const MobileSheet = memo(function MobileSheet({
                   >
                     <Box
                       display="flex"
-                      alignItems="baseline"
+                      alignItems="center"
                       justifyContent="space-between"
                       mb="0.5rem"
                     >
-                      <Box
-                        fontFamily="mono"
-                        fontSize="0.625rem"
-                        letterSpacing="0.18em"
-                        color="nm.inkMuted"
-                        textTransform="uppercase"
-                      >
-                        お気に入り度
+                      <Box display="flex" alignItems="center" gap="0.25rem">
+                        <Box
+                          fontFamily="mono"
+                          fontSize="0.625rem"
+                          letterSpacing="0.18em"
+                          color="nm.inkMuted"
+                          textTransform="uppercase"
+                        >
+                          お気に入り度
+                        </Box>
+                        <PreferenceGuideButton />
                       </Box>
                       <Box fontSize="0.6875rem" color="nm.inkMuted">
                         {shop.mealRecordCount}件の記録
@@ -602,14 +639,47 @@ export const MobileSheet = memo(function MobileSheet({
                     >
                       件 / SHOPS
                     </Box>
+                    {totalFilteredCount !== undefined &&
+                      totalFilteredCount !== sortedShops.length && (
+                        <Box
+                          fontFamily="mono"
+                          fontSize="0.625rem"
+                          color="nm.inkFaint"
+                        >
+                          / {totalFilteredCount}
+                        </Box>
+                      )}
                   </Box>
                   <Box
                     ml="auto"
+                    display="flex"
+                    alignItems="center"
+                    gap="0.5rem"
                     fontSize="0.6875rem"
                     color="nm.inkMuted"
-                    // Keep tapping the link from bubbling into revealList on the sheet container.
+                    // Keep tapping the controls from bubbling into revealList on the sheet container.
                     onPointerDown={(e) => e.stopPropagation()}
                   >
+                    {onInViewportChange && (
+                      <Button
+                        variant="plain"
+                        minW="auto"
+                        minH="auto"
+                        px="0.5rem"
+                        py="0.1875rem"
+                        borderRadius="full"
+                        fontSize="0.6875rem"
+                        fontWeight={600}
+                        bg={inViewport ? "nm.bgSoft" : "transparent"}
+                        border="1px solid"
+                        borderColor={inViewport ? "nm.lineStrong" : "nm.line"}
+                        color={inViewport ? "nm.ink" : "nm.inkMuted"}
+                        aria-pressed={inViewport}
+                        onClick={() => onInViewportChange(!inViewport)}
+                      >
+                        この地図範囲内
+                      </Button>
+                    )}
                     <PrivacyPolicyLink />
                   </Box>
                 </Box>

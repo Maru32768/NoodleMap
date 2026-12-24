@@ -111,4 +111,9 @@ public data class Shop(
    */
   @SerialName("coverPhotoUrl")
   public val coverPhotoUrl: String? = null,
+  /**
+   * Thumbnail (400 px long edge) of coverPhotoUrl when available.
+   */
+  @SerialName("coverThumbUrl")
+  public val coverThumbUrl: String? = null,
 )

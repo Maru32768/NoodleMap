@@ -114,6 +114,89 @@ function createDraftPinImage(
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
+function drawCompactEatenPin(
+  ctx: CanvasRenderingContext2D,
+  catType: string,
+  accent: boolean,
+  paused: boolean,
+  glyphImage: HTMLImageElement | null,
+) {
+  const { bodyColor, ringColor } = getPinStyle("eaten", catType);
+  const cx = PIN_IMAGE_WIDTH / 2;
+  const size = accent ? 24 : 20;
+  const cy = PIN_IMAGE_HEIGHT - size / 2 - 4;
+
+  ctx.save();
+  ctx.shadowColor = "rgba(26, 22, 20, 0.28)";
+  ctx.shadowBlur = 5;
+  ctx.shadowOffsetY = 2;
+
+  ctx.beginPath();
+  if (catType === "udon") {
+    const half = size / 2;
+    const r = 5;
+    const left = cx - half;
+    const top = cy - half;
+    ctx.moveTo(left + r, top);
+    ctx.lineTo(left + size - r, top);
+    ctx.quadraticCurveTo(left + size, top, left + size, top + r);
+    ctx.lineTo(left + size, top + size - r);
+    ctx.quadraticCurveTo(left + size, top + size, left + size - r, top + size);
+    ctx.lineTo(left + r, top + size);
+    ctx.quadraticCurveTo(left, top + size, left, top + size - r);
+    ctx.lineTo(left, top + r);
+    ctx.quadraticCurveTo(left, top, left + r, top);
+  } else {
+    ctx.arc(cx, cy, size / 2, 0, Math.PI * 2);
+  }
+  ctx.closePath();
+  ctx.fillStyle = bodyColor;
+  ctx.fill();
+
+  ctx.shadowColor = "transparent";
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = ringColor;
+  ctx.stroke();
+
+  if (glyphImage) {
+    const glyphSize = accent ? 15 : 13;
+    ctx.drawImage(
+      glyphImage,
+      cx - glyphSize / 2,
+      cy - glyphSize / 2,
+      glyphSize,
+      glyphSize,
+    );
+  }
+
+  if (accent) {
+    ctx.beginPath();
+    ctx.arc(cx + size / 2 - 1, cy - size / 2 + 1, 4, 0, Math.PI * 2);
+    ctx.fillStyle = "#f6b552";
+    ctx.fill();
+    ctx.strokeStyle = "#fffaf0";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  if (paused) {
+    ctx.beginPath();
+    ctx.arc(cx - size / 2 + 1, cy - size / 2 + 1, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#3f4c59";
+    ctx.fill();
+    ctx.strokeStyle = "#fffaf0";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = "#fffaf0";
+    ctx.font = "bold 7.5px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("休", cx - size / 2 + 1, cy - size / 2 + 1.5);
+  }
+
+  ctx.restore();
+}
+
 function drawPinImage(
   ctx: CanvasRenderingContext2D,
   state: State,
@@ -122,6 +205,10 @@ function drawPinImage(
   paused: boolean,
   glyphImage: HTMLImageElement | null,
 ) {
+  if (state === "eaten") {
+    drawCompactEatenPin(ctx, catType, accent, paused, glyphImage);
+    return;
+  }
   const { bodyColor, ringColor, glyphColor } = getPinStyle(state, catType);
   const x = PIN_IMAGE_WIDTH / 2;
   const top = 4;
@@ -172,7 +259,7 @@ function drawPinImage(
   if (accent && state !== "closed") {
     ctx.beginPath();
     ctx.arc(x + 10, top + 8, 5, 0, Math.PI * 2);
-    ctx.fillStyle = state === "eaten" ? "#f6b552" : ringColor;
+    ctx.fillStyle = ringColor;
     ctx.fill();
     ctx.strokeStyle = "#fffaf0";
     ctx.lineWidth = 1;

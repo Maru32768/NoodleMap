@@ -86,10 +86,10 @@ describe("DetailPanel", () => {
     expect(mapsUrl.searchParams.get("query_place_id")).toBe("place-123");
   });
 
-  it("hides user tags and editing from non-admins", () => {
+  it("shows user tags to guests while hiding editing from non-admins", () => {
     renderPanel(shop);
 
-    expect(screen.queryByText("煮干し")).not.toBeInTheDocument();
+    expect(screen.getByText("煮干し")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { ...hidden, name: "編集" }),
     ).not.toBeInTheDocument();

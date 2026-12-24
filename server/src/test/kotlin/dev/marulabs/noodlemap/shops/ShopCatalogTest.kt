@@ -28,8 +28,8 @@ class ShopCatalogTest {
         t.db.mealRecordsQueries.insertMealRecord(chosenRecordId, null, "2026-09-01", 75.0, null, null)
         t.db.mealRecordShopsQueries.insertMealRecordShop(olderRecordId, shopId, 0)
         t.db.mealRecordShopsQueries.insertMealRecordShop(chosenRecordId, shopId, 0)
-        t.db.mealRecordImagesQueries.appendMealRecordImage(UUID.randomUUID(), olderRecordId, "covers/older.jpg", 800, 600)
-        t.db.mealRecordImagesQueries.appendMealRecordImage(UUID.randomUUID(), chosenRecordId, "covers/chosen.jpg", 800, 600)
+        t.db.mealRecordImagesQueries.appendMealRecordImage(UUID.randomUUID(), olderRecordId, "covers/older.jpg", "covers/older-thumb.jpg", 800, 600)
+        t.db.mealRecordImagesQueries.appendMealRecordImage(UUID.randomUUID(), chosenRecordId, "covers/chosen.jpg", "covers/chosen-thumb.jpg", 800, 600)
         t.db.shopRepresentativeMealRecordsQueries.setRepresentativeMealRecord(shopId, chosenRecordId)
         t.db.shopsQueries.setShopRate(85.0, shopId)
 

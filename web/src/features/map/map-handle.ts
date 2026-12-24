@@ -1,9 +1,17 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import type { RefObject } from "react";
 
+export interface MapBounds {
+  north: number;
+  south: number;
+  east: number;
+  west: number;
+}
+
 export interface MapHandle {
   getCenter: () => { lat: number; lng: number };
   getZoom: () => number;
+  getBounds?: () => MapBounds | null;
   panTo: (
     center: [number, number],
     options?: { animate?: boolean; duration?: number },
@@ -51,6 +59,18 @@ export function createMapHandle(
       return { lat: center.lat, lng: center.lng };
     },
     getZoom: () => map.getZoom(),
+    getBounds: () => {
+      const bounds = map.getBounds?.();
+      if (!bounds) {
+        return null;
+      }
+      return {
+        north: bounds.getNorth(),
+        south: bounds.getSouth(),
+        east: bounds.getEast(),
+        west: bounds.getWest(),
+      };
+    },
     panTo: (center, options) => {
       beginProgrammaticMove();
       if (options?.animate === false) {
@@ -94,6 +114,7 @@ export function createPendingMapHandle(
       return { lat: center[0], lng: center[1] };
     },
     getZoom: () => handleRef.current?.getZoom() ?? fallbackZoomRef.current,
+    getBounds: () => handleRef.current?.getBounds?.() ?? null,
     panTo: (center, options) => {
       if (handleRef.current) {
         handleRef.current.panTo(center, options);

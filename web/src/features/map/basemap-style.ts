@@ -1,4 +1,4 @@
-import { layers, namedFlavor } from "@protomaps/basemaps";
+import { type Flavor, layers, namedFlavor } from "@protomaps/basemaps";
 import { LayerSpecification, StyleSpecification } from "maplibre-gl";
 
 const PROTOMAPS_SOURCE_ID = "protomaps";
@@ -47,6 +47,40 @@ function keepTransitStations(layer: LayerSpecification): LayerSpecification {
   } as LayerSpecification;
 }
 
+const WARM_WASHI_FLAVOR: Flavor = {
+  ...namedFlavor("light"),
+  background: "#f1ebe0",
+  earth: "#f1ebe0",
+  park_a: "#dce2cc",
+  park_b: "#d5ddc3",
+  wood_a: "#d5ddc3",
+  wood_b: "#cdd7b8",
+  scrub_a: "#e3e5d2",
+  scrub_b: "#dde0cb",
+  water: "#c8d7dc",
+  buildings: "#e9e0d0",
+  other: "#faf6ec",
+  minor_service: "#f7f1e5",
+  minor_a: "#faf6ec",
+  minor_b: "#faf6ec",
+  link: "#f9f3e6",
+  major: "#fffdf7",
+  highway: "#f6e7c8",
+  railway: "#bfb5a6",
+  boundaries: "#cfc4b2",
+  roads_label_major: "#5c5145",
+  roads_label_major_halo: "#faf6ec",
+  roads_label_minor: "#786b5c",
+  roads_label_minor_halo: "#faf6ec",
+  subplace_label: "#6b5e52",
+  subplace_label_halo: "#faf6ec",
+  city_label: "#3a322c",
+  city_label_halo: "#faf6ec",
+  state_label: "#5c5145",
+  state_label_halo: "#faf6ec",
+  country_label: "#3a322c",
+};
+
 export function createBasemapStyle(): StyleSpecification {
   const pmTilesUrl = import.meta.env.VITE_BASEMAP_PMTILES_URL?.trim();
   if (pmTilesUrl) {
@@ -62,7 +96,7 @@ export function createBasemapStyle(): StyleSpecification {
           attribution: MAP_ATTRIBUTION,
         },
       },
-      layers: layers(PROTOMAPS_SOURCE_ID, namedFlavor("light"), {
+      layers: layers(PROTOMAPS_SOURCE_ID, WARM_WASHI_FLAVOR, {
         lang: "ja",
       })
         .filter(isLightweightLayer)

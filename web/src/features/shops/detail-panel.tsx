@@ -13,6 +13,7 @@ import {
   ShopAddressLink,
 } from "@/features/shops/shop-actions.tsx";
 import { stationLabel } from "@/features/shops/shop-display.ts";
+import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { ShopLinkList } from "@/features/shops/shop-link-list.tsx";
 import {
   formatShopDate,
@@ -97,7 +98,7 @@ export interface DetailPanelProps {
 
 export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
   const currentUser = useCurrentUser();
-  const showTags = currentUser.type === "admin" && shop.tags.length > 0;
+  const showTags = shop.tags.length > 0;
   const mapsUrl = buildGoogleMapsUrl(shop);
   const heroBg = HERO_BG[shop.category];
   const onCloseEvent = useEffectEvent(() => {
@@ -392,18 +393,21 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
           >
             <Box
               display="flex"
-              alignItems="baseline"
+              alignItems="center"
               justifyContent="space-between"
               mb="0.5rem"
             >
-              <Box
-                fontFamily="mono"
-                fontSize="0.625rem"
-                letterSpacing="0.18em"
-                color="nm.inkMuted"
-                textTransform="uppercase"
-              >
-                お気に入り度 - Favorite
+              <Box display="flex" alignItems="center" gap="0.25rem">
+                <Box
+                  fontFamily="mono"
+                  fontSize="0.625rem"
+                  letterSpacing="0.18em"
+                  color="nm.inkMuted"
+                  textTransform="uppercase"
+                >
+                  お気に入り度 - Favorite
+                </Box>
+                <PreferenceGuideButton />
               </Box>
               <Box fontSize="0.75rem" color="nm.inkMuted">
                 {shop.mealRecordCount}件の記録

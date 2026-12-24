@@ -8,6 +8,7 @@ import dev.marulabs.noodlemap.generated.models.ShopLink
 import dev.marulabs.noodlemap.generated.models.ShopLinkType
 import dev.marulabs.noodlemap.generated.models.Tag
 import dev.marulabs.noodlemap.generated.models.TemporaryClosure
+import dev.marulabs.noodlemap.mealrecords.CoverPhotoKeys
 import dev.marulabs.noodlemap.mealrecords.MealRecordImageStore
 import dev.marulabs.noodlemap.mealrecords.coverPhotoKeyForShop
 import dev.marulabs.noodlemap.mealrecords.coverPhotoKeysByShop
@@ -89,7 +90,7 @@ class ShopCatalog(
         links: List<ShopLink>,
         mealRecordCount: Int,
         representativeId: UUID?,
-        coverKey: String?,
+        coverKey: CoverPhotoKeys?,
     ): ShopRecord {
         val shop = Shop(
             id = row.id.toString(),
@@ -115,10 +116,11 @@ class ShopCatalog(
             category = CategorySlug.fromValue(row.category) ?: CategorySlug.RAMEN,
             tags = tags,
             links = links,
-            coverPhotoUrl = coverKey?.let(mealRecordImages::publicUrl),
+            coverPhotoUrl = coverKey?.storageKey?.let(mealRecordImages::publicUrl),
+            coverThumbUrl = coverKey?.thumbStorageKey?.let(mealRecordImages::publicUrl),
             representativeMealRecordId = representativeId?.toString(),
         )
-        return ShopRecord(shop, coverKey)
+        return ShopRecord(shop, coverKey?.storageKey)
     }
 
     private fun tagsByShopIds(ids: List<UUID>): Map<UUID, List<Tag>> {

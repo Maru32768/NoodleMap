@@ -19,6 +19,8 @@ import dev.marulabs.noodlemap.generated.models.MealRecordImagesResponse
 import dev.marulabs.noodlemap.generated.models.MealRecord
 import dev.marulabs.noodlemap.generated.models.MealRecordInput
 import dev.marulabs.noodlemap.generated.models.MealRecordsResponse
+import dev.marulabs.noodlemap.common.BitmapWorkGate
+import dev.marulabs.noodlemap.jobs.backfillMealRecordImageThumbnails
 import dev.marulabs.noodlemap.postJson
 import dev.marulabs.noodlemap.putJson
 import dev.marulabs.noodlemap.session
@@ -127,6 +129,7 @@ class MealRecordImageApiTest {
         image.height shouldBe 2048
         image.caption shouldBe null
         image.url shouldBe "$PUBLIC_BASE_URL/api/v1/meal-record-images/meal-records/$mealRecordId/${image.id}.jpg"
+        image.thumbUrl shouldBe "$PUBLIC_BASE_URL/api/v1/meal-record-images/meal-records/$mealRecordId/${image.id}-thumb.jpg"
         val res = client.stored(image.url)
         res.status shouldBe HttpStatusCode.OK
         res.contentType()?.withoutParameters() shouldBe ContentType.Image.JPEG
@@ -137,11 +140,17 @@ class MealRecordImageApiTest {
         val stored = ImageIO.read(ByteArrayInputStream(bytes))
         stored.width shouldBe 683
         stored.height shouldBe 2048
+        val thumbRes = client.stored(image.thumbUrl!!)
+        thumbRes.status shouldBe HttpStatusCode.OK
+        val thumbImg = ImageIO.read(ByteArrayInputStream(thumbRes.readRawBytes()))
+        thumbImg.width shouldBe 133
+        thumbImg.height shouldBe 400
         // Rotated clockwise: the left (red) half is now on top.
         Color(stored.getRGB(341, 200)).let { it.red shouldBeGreaterThan 200; it.blue shouldBeLessThan 60 }
         Color(stored.getRGB(341, 1848)).let { it.blue shouldBeGreaterThan 200; it.red shouldBeLessThan 60 }
 
         client.mealRecordImages(shopId) shouldBe listOf(listOf(image))
+        client.shops().single().coverThumbUrl shouldBe image.thumbUrl
     }
 
     @Test
@@ -352,6 +361,7 @@ class MealRecordImageApiTest {
 
         client.deleteWithSession("/api/v1/auth/meal-record-images/${a.id}", admin).status shouldBe HttpStatusCode.NoContent
         client.stored(a.url).status shouldBe HttpStatusCode.NotFound
+        client.stored(a.thumbUrl!!).status shouldBe HttpStatusCode.NotFound
         client.mealRecordImages(shopId).single().map { it.id } shouldContainExactly listOf(c.id, b.id)
         client.deleteWithSession("/api/v1/auth/meal-record-images/${a.id}", admin).status shouldBe HttpStatusCode.NotFound
         // A new image goes after the remaining ones.
@@ -367,9 +377,13 @@ class MealRecordImageApiTest {
 
         client.deleteWithSession("/api/v1/auth/meal-records/$mealRecordId", admin).status shouldBe HttpStatusCode.NoContent
 
-        images.forEach { client.stored(it.url).status shouldBe HttpStatusCode.NotFound }
+        images.forEach {
+            client.stored(it.url).status shouldBe HttpStatusCode.NotFound
+            client.stored(it.thumbUrl!!).status shouldBe HttpStatusCode.NotFound
+        }
         client.mealRecordImages(shopId).shouldBeEmpty()
         client.shops().single().coverPhotoUrl shouldBe null
+        client.shops().single().coverThumbUrl shouldBe null
         t.dataSource.connection.use { c ->
             c.createStatement().executeQuery("SELECT count(*) FROM meal_record_images").use { it.getLong(1) } shouldBe 0
         }
@@ -447,26 +461,32 @@ class MealRecordImageApiTest {
             val (shopId, mealRecordId) = addMealRecord(admin)
             val (first, second) = List(2) { client.uploadOk(mealRecordId, withExifOrientation(jpeg(halves(300, 100)), 6), admin) }
             val firstPath = "/images/meal-records/$mealRecordId/${first.id}.jpg"
+            val firstThumbPath = "/images/meal-records/$mealRecordId/${first.id}-thumb.jpg"
             val secondPath = "/images/meal-records/$mealRecordId/${second.id}.jpg"
+            val secondThumbPath = "/images/meal-records/$mealRecordId/${second.id}-thumb.jpg"
             val firstLegacyPath = "/images/visits/$mealRecordId/${first.id}.jpg"
             s3.objects[firstLegacyPath] = s3.objects.getValue(firstPath).copyOf()
 
             first.url shouldBe "https://images.example/meal-records/$mealRecordId/${first.id}.jpg"
+            first.thumbUrl shouldBe "https://images.example/meal-records/$mealRecordId/${first.id}-thumb.jpg"
             s3.contentTypes[firstPath] shouldStartWith "image/jpeg"
+            s3.contentTypes[firstThumbPath] shouldStartWith "image/jpeg"
             ImageIO.read(ByteArrayInputStream(s3.objects.getValue(firstPath))).let {
                 it.width shouldBe 100
                 it.height shouldBe 300
             }
             client.shops().single().coverPhotoUrl shouldBe first.url
+            client.shops().single().coverThumbUrl shouldBe first.thumbUrl
             // Nothing is served locally when the images live in R2.
             client.get("/api/v1/meal-record-images/meal-records/$mealRecordId/${first.id}.jpg").status shouldBe HttpStatusCode.NotFound
 
             client.deleteWithSession("/api/v1/auth/meal-record-images/${first.id}", admin).status shouldBe HttpStatusCode.NoContent
-            s3.objects.keys shouldBe setOf(secondPath)
+            s3.objects.keys shouldBe setOf(secondPath, secondThumbPath)
             client.deleteWithSession("/api/v1/auth/meal-records/$mealRecordId", admin).status shouldBe HttpStatusCode.NoContent
             s3.objects.keys.shouldBeEmpty()
             s3.requests.filter { it.startsWith("DELETE") } shouldContainExactly listOf(
-                "DELETE $firstPath", "DELETE $firstLegacyPath", "DELETE $secondPath", "DELETE /images/visits/$mealRecordId/${second.id}.jpg",
+                "DELETE $firstPath", "DELETE $firstLegacyPath", "DELETE $firstThumbPath",
+                "DELETE $secondPath", "DELETE /images/visits/$mealRecordId/${second.id}.jpg", "DELETE $secondThumbPath",
             )
             client.mealRecordImages(shopId).shouldBeEmpty()
         }
@@ -480,6 +500,31 @@ class MealRecordImageApiTest {
 
         client.deleteWithSession("/api/v1/auth/meal-record-images/${image.id}", admin).status shouldBe HttpStatusCode.NoContent
         client.mealRecordImages(shopId) shouldBe listOf(emptyList())
+    }
+
+    @Test
+    fun `background backfill generates thumbnails for images uploaded before thumbnail support`() = testApp(mealRecordImageStore = r2) { t ->
+        val admin = t.adminToken()
+        val (shopId, mealRecordId) = addMealRecord(admin)
+        val image = client.uploadOk(mealRecordId, jpeg(halves(800, 400)), admin)
+        val thumbPath = "/images/meal-records/$mealRecordId/${image.id}-thumb.jpg"
+        s3.objects.remove(thumbPath)
+        t.dataSource.connection.use { c ->
+            c.createStatement().use { it.executeUpdate("UPDATE meal_record_images SET thumb_storage_key = NULL") }
+        }
+        client.shops().single().coverThumbUrl shouldBe null
+        client.mealRecordImages(shopId).single().single().thumbUrl shouldBe null
+
+        val count = backfillMealRecordImageThumbnails(t.db, r2, BitmapWorkGate(maxPending = 2), pauseMillis = 0)
+        count shouldBe 1
+        val expectedThumb = "https://images.example/meal-records/$mealRecordId/${image.id}-thumb.jpg"
+        client.shops().single().coverThumbUrl shouldBe expectedThumb
+        client.mealRecordImages(shopId).single().single().thumbUrl shouldBe expectedThumb
+        ImageIO.read(ByteArrayInputStream(s3.objects.getValue(thumbPath))).let {
+            it.width shouldBe 400
+            it.height shouldBe 200
+        }
+        backfillMealRecordImageThumbnails(t.db, r2, BitmapWorkGate(maxPending = 2), pauseMillis = 0) shouldBe 0
     }
 
     /** A small progressive JPEG whose frame header claims [width] x [height]. */

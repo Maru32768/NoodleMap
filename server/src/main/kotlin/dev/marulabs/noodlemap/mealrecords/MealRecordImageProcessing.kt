@@ -21,16 +21,20 @@ import kotlin.math.roundToInt
 /** Long edge of a stored 記録の画像, in pixels. */
 const val MEAL_RECORD_IMAGE_MAX_EDGE = 2048
 
+/** Long edge of a stored thumbnail JPEG for list cards and album tiles, in pixels. */
+const val MEAL_RECORD_IMAGE_THUMB_MAX_EDGE = 400
+
 /** Larger sources are refused before decoding; well above any phone camera (48-50 MP). */
 private const val MAX_SOURCE_PIXELS = 60_000_000L
 
 /** ImageIO decodes a progressive JPEG from whole-image coefficient buffers, whatever the subsampling. */
 private const val MAX_PROGRESSIVE_JPEG_PIXELS = 30_000_000L
 private const val JPEG_QUALITY = 0.85f
+private const val THUMB_JPEG_QUALITY = 0.82f
 private val ACCEPTED_FORMATS = setOf("jpeg", "png")
 
-/** A stored-ready 記録の画像: an upright JPEG without metadata. */
-class ProcessedImage(val jpeg: ByteArray, val width: Int, val height: Int)
+/** A stored-ready 記録の画像: upright full and thumbnail JPEGs without metadata. */
+class ProcessedImage(val jpeg: ByteArray, val thumbJpeg: ByteArray, val width: Int, val height: Int)
 
 /** The upload is not an image this server stores; [type] says why (for the `file` field error). */
 class UnacceptableImage(val type: FieldErrorType) : Exception()
@@ -52,7 +56,26 @@ fun processMealRecordImage(bytes: ByteArray): ProcessedImage {
         // Hostile or odd files make ImageIO and Java2D throw all sorts (CMMException, index and size errors).
         throw UnacceptableImage(FieldErrorType.INVALID_FORMAT).apply { initCause(e) }
     }
-    return ProcessedImage(encodeJpeg(upright), upright.width, upright.height)
+    val thumb = scaleToFit(upright, MEAL_RECORD_IMAGE_THUMB_MAX_EDGE)
+    return ProcessedImage(
+        jpeg = encodeJpeg(upright, JPEG_QUALITY),
+        thumbJpeg = encodeJpeg(thumb, THUMB_JPEG_QUALITY),
+        width = upright.width,
+        height = upright.height,
+    )
+}
+
+/** Builds a 400 px thumbnail JPEG from an already-upright stored full JPEG (for background backfill). */
+fun createThumbnailJpeg(storedJpeg: ByteArray): ByteArray {
+    val scaled = try {
+        val decoded = decodeSubsampled(storedJpeg) { width, height ->
+            max(1, max(width, height) / MEAL_RECORD_IMAGE_THUMB_MAX_EDGE)
+        }
+        scaleToFit(decoded, MEAL_RECORD_IMAGE_THUMB_MAX_EDGE)
+    } catch (e: RuntimeException) {
+        throw UnacceptableImage(FieldErrorType.INVALID_FORMAT).apply { initCause(e) }
+    }
+    return encodeJpeg(scaled, THUMB_JPEG_QUALITY)
 }
 
 /**
@@ -155,7 +178,7 @@ private fun orient(src: BufferedImage, orientation: Int): BufferedImage {
 }
 
 /** Baseline JPEG; writing a bare bitmap carries no EXIF or other source metadata. */
-private fun encodeJpeg(image: BufferedImage): ByteArray {
+private fun encodeJpeg(image: BufferedImage, quality: Float): ByteArray {
     val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
     val out = ByteArrayOutputStream()
     try {
@@ -163,7 +186,7 @@ private fun encodeJpeg(image: BufferedImage): ByteArray {
             writer.output = stream
             val param = writer.defaultWriteParam.apply {
                 compressionMode = ImageWriteParam.MODE_EXPLICIT
-                compressionQuality = JPEG_QUALITY
+                compressionQuality = quality
             }
             writer.write(null, IIOImage(image, null, null), param)
         }

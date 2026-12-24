@@ -1936,6 +1936,9 @@ components:
         url:
           type: string
           description: Absolute URL of the JPEG.
+        thumbUrl:
+          type: string
+          description: Absolute URL of the thumbnail JPEG (400 px long edge) when available.
         width:
           type: integer
           format: int32
@@ -2354,6 +2357,9 @@ components:
         coverPhotoUrl:
           type: string
           description: First image of the selected representative meal record, falling back to the latest record with images. Absent when none has.
+        coverThumbUrl:
+          type: string
+          description: Thumbnail (400 px long edge) of coverPhotoUrl when available.
     ShopHasMealRecordsErrorBody:
       type: object
       required:

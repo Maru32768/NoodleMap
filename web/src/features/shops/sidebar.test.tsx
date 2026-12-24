@@ -1,11 +1,14 @@
 import { DEFAULT_FILTERS } from "@/features/search/search-state-storage.ts";
 import type { SearchFilters } from "@/features/search/utils.ts";
-import { ShopFilters } from "@/features/shops/sidebar.tsx";
+import { ShopFilters, Sidebar } from "@/features/shops/sidebar.tsx";
+import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { MemoryRouter } from "react-router";
+import { VirtuosoMockContext } from "react-virtuoso";
 import { describe, expect, it, vi } from "vitest";
 
 function renderFilters(filters: Partial<SearchFilters>) {
@@ -87,5 +90,70 @@ describe("ShopFilters 気になる度", () => {
     expect(
       screen.getByRole("button", { name: "気になる度: 行きたい" }),
     ).toHaveTextContent("行きたい");
+  });
+});
+
+describe("Sidebar quick lenses, viewport sync, and thumbnails", () => {
+  it("renders shop thumbnail photos, toggles quick lenses, and toggles viewport sync", async () => {
+    const onFilterChange = vi.fn();
+    const onInViewportChange = vi.fn();
+    const shop = makeShop({
+      name: "麺笑巧真",
+      rate: 90,
+      mealRecordCount: 77,
+      coverPhotoUrl: "https://img.example/full.jpg",
+      coverThumbUrl: "https://img.example/thumb.jpg",
+    });
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [shop] })),
+      http.get("/api/v1/tags", () => HttpResponse.json({ tags: [] })),
+    );
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={["/search"]}>
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 800, itemHeight: 100 }}
+        >
+          <Sidebar
+            allShops={[shop]}
+            sortedShops={[shop]}
+            totalFilteredCount={10}
+            inViewport
+            onInViewportChange={onInViewportChange}
+            query=""
+            onQueryChange={vi.fn()}
+            filters={DEFAULT_FILTERS}
+            onFilterChange={onFilterChange}
+            selectedId={null}
+            onSelect={vi.fn()}
+          />
+        </VirtuosoMockContext.Provider>
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("img", {
+        hidden: true,
+        name: "麺笑巧真の代表写真",
+      }),
+    ).toHaveAttribute("src", "https://img.example/thumb.jpg");
+    expect(screen.getByText("推し90")).toBeInTheDocument();
+    expect(screen.getByText("77杯")).toBeInTheDocument();
+
+    const quickBar = screen.getByRole("group", {
+      hidden: true,
+      name: "クイックフィルター",
+    });
+    await userEvent.click(
+      within(quickBar).getByRole("button", { hidden: true, name: "80+" }),
+      { pointerEventsCheck: 0 },
+    );
+    expect(onFilterChange).toHaveBeenCalledWith("favMin", 80);
+
+    await userEvent.click(
+      screen.getByRole("button", { hidden: true, name: "この地図範囲内" }),
+      { pointerEventsCheck: 0 },
+    );
+    expect(onInViewportChange).toHaveBeenCalledWith(false);
   });
 });

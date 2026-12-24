@@ -8,7 +8,8 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 private val LEGACY_IMAGE_KEY = Regex("""visits/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.jpg""")
 
 internal fun legacyMealRecordImageAlias(key: String): String? =
-    key.takeIf { it.startsWith("meal-records/") }?.let { "visits/${it.removePrefix("meal-records/")}" }
+    key.takeIf { it.startsWith("meal-records/") && !it.endsWith("-thumb.jpg") }
+        ?.let { "visits/${it.removePrefix("meal-records/")}" }
 
 internal fun migrateLocalMealRecordImages(databaseDirectory: Path) {
     val sourceRoot = databaseDirectory.resolve("visit-images")

@@ -24,7 +24,7 @@ class RepresentativeMealRecordApiTest {
             "/api/v1/auth/meal-records", encode(MealRecordInput(listOf(shop.id), eatenOn = date)), admin,
         ).body()
         fun image(record: MealRecord, key: String): UUID = UUID.randomUUID().also {
-            t.db.mealRecordImagesQueries.appendMealRecordImage(it, UUID.fromString(record.id), key, 320, 240)
+            t.db.mealRecordImagesQueries.appendMealRecordImage(it, UUID.fromString(record.id), key, null, 320, 240)
         }
         suspend fun current() = client.shops().single()
         suspend fun og() = Regex("""og:image" content="([^"]+)"""").find(client.get("/api/v1/og/shops/${shop.id}").bodyAsText())!!.groupValues[1]

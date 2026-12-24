@@ -1,63 +1,64 @@
-import { favToHearts } from "@/features/shops/shop-display.ts";
+import {
+  getPreferenceTier,
+  preferenceBadgeStyles,
+} from "@/features/shops/preference-guide.tsx";
 import { Box } from "@chakra-ui/react";
 
-const HEART_PATH =
-  "M12 21s-7-4.35-9.5-9C1 8.5 3 5 6.5 5 8.5 5 10.5 6 12 8c1.5-2 3.5-3 5.5-3C21 5 23 8.5 21.5 12 19 16.65 12 21 12 21z";
-
-type HeartState = "full" | "half" | "empty";
-
-function toState(hearts: number, i: number): HeartState {
-  if (i <= hearts) {
-    return "full";
-  }
-  if (i - 0.5 <= hearts) {
-    return "half";
-  }
-  return "empty";
+function formatRate(rate: number): string {
+  return Number.isInteger(rate) ? String(rate) : rate.toFixed(1);
 }
 
-export function HeartIcon({ state }: { state: HeartState }) {
+/**
+ * Compact seal-style preference badge replacing 5-heart rounding.
+ * Shows personal affinity (Maruの好み度), not an objective restaurant grade.
+ */
+export function PreferenceBadge({
+  rate,
+  size = "sm",
+}: {
+  rate: number | undefined;
+  size?: "sm" | "md";
+}) {
+  if (rate === undefined) {
+    return null;
+  }
+  const tier = getPreferenceTier(rate);
+  const styles = preferenceBadgeStyles(tier.key);
+  const label = tier.stamp
+    ? `${tier.stamp}${formatRate(rate)}`
+    : formatRate(rate);
+
   return (
-    <svg
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      style={{ width: "100%", height: "100%" }}
+    <Box
+      as="span"
+      display="inline-flex"
+      alignItems="center"
+      justifyContent="center"
+      fontFamily="mono"
+      fontVariantNumeric="tabular-nums"
+      fontWeight={tier.stamp || tier.key === "near" ? 700 : 600}
+      fontSize={size === "md" ? "0.75rem" : "0.6875rem"}
+      lineHeight="1.3"
+      px={
+        tier.key === "base" || tier.key === "other"
+          ? "0.125rem"
+          : size === "md"
+            ? "0.5rem"
+            : "0.375rem"
+      }
+      py={size === "md" ? "0.1875rem" : "0.0625rem"}
+      borderRadius="3px"
+      whiteSpace="nowrap"
+      title={tier.summary}
+      {...styles}
     >
-      <path d={HEART_PATH} fill={state === "full" ? "currentColor" : "none"} />
-      {state === "half" && (
-        <path
-          d={HEART_PATH}
-          fill="currentColor"
-          stroke="none"
-          style={{ clipPath: "inset(0 50% 0 0)" }}
-        />
-      )}
-    </svg>
+      {label}
+    </Box>
   );
 }
 
 export function MiniHearts({ rate }: { rate: number | undefined }) {
-  const hearts = favToHearts(rate);
-  return (
-    <Box as="span" display="flex" gap="1px" alignItems="center">
-      {[1, 2, 3, 4, 5].map((i) => {
-        const state = toState(hearts, i);
-        return (
-          <Box
-            as="span"
-            key={i}
-            w="11px"
-            h="11px"
-            color={state !== "empty" ? "nm.shu" : "nm.inkFaint"}
-            opacity={state === "empty" ? 0.4 : 1}
-          >
-            <HeartIcon state={state} />
-          </Box>
-        );
-      })}
-    </Box>
-  );
+  return <PreferenceBadge rate={rate} size="sm" />;
 }
 
 export function FavoriteRating({
@@ -67,40 +68,54 @@ export function FavoriteRating({
   rate: number | undefined;
   compact?: boolean;
 }) {
-  const hearts = favToHearts(rate);
+  if (rate === undefined) {
+    return null;
+  }
+  const tier = getPreferenceTier(rate);
+  const clamped = Math.max(0, Math.min(100, rate));
+  const barColor =
+    tier.key === "top" || tier.key === "repeat" || tier.key === "revisit"
+      ? "nm.shu"
+      : tier.key === "near"
+        ? "nm.matcha"
+        : "nm.inkMuted";
 
   return (
-    <Box display="flex" alignItems="center" gap="0.375rem">
-      <Box display="flex" gap="0.1875rem">
-        {[1, 2, 3, 4, 5].map((i) => {
-          const state = toState(hearts, i);
-          return (
-            <Box
-              key={i}
-              w="22px"
-              h="22px"
-              color={state !== "empty" ? "nm.shu" : "nm.inkFaint"}
-              opacity={state === "empty" ? 0.4 : 1}
-            >
-              <HeartIcon state={state} />
-            </Box>
-          );
-        })}
-      </Box>
-      {rate !== undefined && (
+    <Box display="flex" flexDirection="column" gap="0.375rem">
+      <Box display="flex" alignItems="center" gap="0.5rem">
+        <PreferenceBadge rate={rate} size="md" />
         <Box
-          ml="auto"
+          flex="1"
+          h="5px"
+          borderRadius="full"
+          bg="nm.lineFaint"
+          overflow="hidden"
+        >
+          <Box
+            h="100%"
+            w={`${clamped}%`}
+            bg={barColor}
+            borderRadius="full"
+            transition="width 0.2s"
+          />
+        </Box>
+        <Box
           fontFamily="mono"
+          fontVariantNumeric="tabular-nums"
           fontSize="0.8125rem"
           color="nm.ink"
-          fontWeight={500}
+          fontWeight={600}
+          whiteSpace="nowrap"
         >
-          {rate}
+          {formatRate(rate)}
           <Box as="span" fontSize="0.625rem" color="nm.inkFaint">
             {compact ? " /100" : " / 100"}
           </Box>
         </Box>
-      )}
+      </Box>
+      <Box fontSize="0.6875rem" color="nm.inkMuted" lineHeight="1.4">
+        {tier.summary}
+      </Box>
     </Box>
   );
 }

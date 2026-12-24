@@ -93,7 +93,7 @@ fun Application.module(config: Config) {
 
     val backups = BackupService(dataSource, config.backup)
     monitor.subscribe(ApplicationStopped) { backups.close() }
-    startBackgroundJobs(sessions, backups)
+    startBackgroundJobs(sessions, backups, db, mealRecordImageStore, bitmapWork)
     installApp(authHandler, shopHandler, mealRecordHandler, mealRecordImageHandler, placesHandler, geocodeHandler, ogHandler, BackupHandler(sessions, backups))
 }
 

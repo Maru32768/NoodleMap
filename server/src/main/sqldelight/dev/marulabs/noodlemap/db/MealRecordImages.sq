@@ -1,14 +1,15 @@
 -- 記録の画像. The JPEG lives in object storage under storage_key (mealrecords/MealRecordImageStore.kt).
 CREATE TABLE meal_record_images (
-    id           TEXT AS java.util.UUID NOT NULL PRIMARY KEY,
-    meal_record_id TEXT AS java.util.UUID NOT NULL,
-    storage_key  TEXT NOT NULL,
-    width        INTEGER NOT NULL CHECK (width > 0),
-    height       INTEGER NOT NULL CHECK (height > 0),
-    caption      TEXT CHECK (length(caption) <= 100),
-    sort_order   INTEGER NOT NULL,
-    created_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id                TEXT AS java.util.UUID NOT NULL PRIMARY KEY,
+    meal_record_id    TEXT AS java.util.UUID NOT NULL,
+    storage_key       TEXT NOT NULL,
+    thumb_storage_key TEXT,
+    width             INTEGER NOT NULL CHECK (width > 0),
+    height            INTEGER NOT NULL CHECK (height > 0),
+    caption           TEXT CHECK (length(caption) <= 100),
+    sort_order        INTEGER NOT NULL,
+    created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (meal_record_id) REFERENCES meal_records (id)
 );
 
@@ -18,10 +19,22 @@ CREATE INDEX idx_meal_record_images_meal_record_id ON meal_record_images (meal_r
 
 -- Appends after the meal record's last image; the INSERT itself writes first, so no read precedes it in the transaction.
 appendMealRecordImage:
-INSERT INTO meal_record_images (id, meal_record_id, storage_key, width, height, sort_order)
-SELECT :id, :mealRecordId, :storageKey, :width, :height, ifnull(max(sort_order) + 1, 0)
+INSERT INTO meal_record_images (id, meal_record_id, storage_key, thumb_storage_key, width, height, sort_order)
+SELECT :id, :mealRecordId, :storageKey, :thumbStorageKey, :width, :height, ifnull(max(sort_order) + 1, 0)
 FROM meal_record_images
 WHERE meal_record_id = :mealRecordId;
+
+findMealRecordImagesWithoutThumb:
+SELECT id, meal_record_id, storage_key
+FROM meal_record_images
+WHERE thumb_storage_key IS NULL
+ORDER BY created_at DESC, id DESC
+LIMIT ?;
+
+setMealRecordImageThumbKey:
+UPDATE meal_record_images
+SET thumb_storage_key = :thumbStorageKey
+WHERE id = :id AND thumb_storage_key IS NULL;
 
 countMealRecordImages:
 SELECT count(*) FROM meal_record_images WHERE meal_record_id = ?;
@@ -42,22 +55,22 @@ updateMealRecordImageSortOrder:
 UPDATE meal_record_images SET sort_order = :sortOrder WHERE id = :id AND meal_record_id = :mealRecordId;
 
 deleteMealRecordImage:
-DELETE FROM meal_record_images WHERE id = ? RETURNING storage_key;
+DELETE FROM meal_record_images WHERE id = ? RETURNING storage_key, thumb_storage_key;
 
 deleteMealRecordImagesByMealRecordId:
-DELETE FROM meal_record_images WHERE meal_record_id = ? RETURNING storage_key;
+DELETE FROM meal_record_images WHERE meal_record_id = ? RETURNING storage_key, thumb_storage_key;
 
 -- The first image of every meal record that has images, with what the "latest meal record" order needs, so the
 -- shop list derives 代表写真 in one query. Unordered, like the meal record reads (see MealRecords.sq).
 findAllMealRecordCovers:
-SELECT s.shop_id, v.id AS meal_record_id, v.eaten_on, v.created_at, i.storage_key
+SELECT s.shop_id, v.id AS meal_record_id, v.eaten_on, v.created_at, i.storage_key, i.thumb_storage_key
 FROM meal_record_images i
 JOIN meal_records v ON v.id = i.meal_record_id
 JOIN meal_record_shops s ON s.meal_record_id = v.id
 WHERE i.sort_order = (SELECT min(sort_order) FROM meal_record_images WHERE meal_record_id = i.meal_record_id);
 
 findMealRecordCoversByShopId:
-SELECT s.shop_id, v.id AS meal_record_id, v.eaten_on, v.created_at, i.storage_key
+SELECT s.shop_id, v.id AS meal_record_id, v.eaten_on, v.created_at, i.storage_key, i.thumb_storage_key
 FROM meal_record_images i
 JOIN meal_records v ON v.id = i.meal_record_id
 JOIN meal_record_shops s ON s.meal_record_id = v.id

@@ -8,7 +8,7 @@ import {
   RecordShopLink,
   RecordVenueLink,
 } from "@/features/meal-records/record-navigation.tsx";
-import { MiniHearts } from "@/features/shops/rating-hearts.tsx";
+import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
 import { formatShopDate } from "@/features/shops/status.ts";
 import {
   MEAL_RECORDS_LOAD_FAILED_MESSAGE,
@@ -152,17 +152,7 @@ function MealRecordEntry({
           {formatMealRecordDate(mealRecord.eatenOn)}
         </Box>
         {mealRecord.rate !== undefined ? (
-          <Box
-            as="span"
-            display="inline-flex"
-            alignItems="center"
-            gap="0.25rem"
-          >
-            <MiniHearts rate={mealRecord.rate} />
-            <Box as="span" fontFamily="mono" fontSize="0.6875rem">
-              {mealRecord.rate}
-            </Box>
-          </Box>
+          <PreferenceBadge rate={mealRecord.rate} />
         ) : (
           <Box as="span" fontSize="0.6875rem" color="nm.inkFaint">
             お気に入り度 未設定

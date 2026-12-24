@@ -30,11 +30,13 @@ import {
 import { createMapInteractionController } from "./map-interaction.ts";
 import "./map.css";
 import { configureMousePanTolerance } from "./maplibre-internals.ts";
+import { createPhotoMarkersController } from "./photo-markers.ts";
 import { createShopLayersController } from "./shop-layers.ts";
 import { ensurePinImages } from "./shop-pin-images.ts";
 
 export type {
   LocationTrackingMode,
+  MapBounds,
   MapHandle,
   UserLocation,
 } from "./map-handle.ts";
@@ -84,6 +86,9 @@ export const Map = memo(
     const pendingHandleRef = useRef<PendingMapHandle | null>(null);
     const layersRef = useRef<ReturnType<
       typeof createShopLayersController
+    > | null>(null);
+    const photoMarkersRef = useRef<ReturnType<
+      typeof createPhotoMarkersController
     > | null>(null);
     const initialCenterRef = useRef(initialCenter);
     const initialZoomRef = useRef(initialZoom);
@@ -192,6 +197,11 @@ export const Map = memo(
       });
       layersRef.current = layers;
 
+      const photoMarkers = createPhotoMarkersController(map, (id, latlng) => {
+        onSelectEvent(id, { source: "map", latlng });
+      });
+      photoMarkersRef.current = photoMarkers;
+
       const interaction = createMapInteractionController({
         map,
         isMapDisposed,
@@ -230,6 +240,11 @@ export const Map = memo(
               userLocation: userLocationRef.current,
               selectedId: selectedIdRef.current,
             });
+            photoMarkers.setSelected(selectedIdRef.current);
+            photoMarkers.setShops(shopsRef.current);
+            if (handleRef.current) {
+              onMoveEndEvent(handleRef.current, "programmatic");
+            }
             interaction.refreshHoverCursor();
           })
           .catch(() => {
@@ -244,6 +259,8 @@ export const Map = memo(
       pendingHandleRef.current?.flush(handleRef.current);
       return () => {
         disposed = true;
+        photoMarkers.dispose();
+        photoMarkersRef.current = null;
         layers.dispose();
         layersRef.current = null;
         detach();
@@ -284,6 +301,7 @@ export const Map = memo(
 
     useEffect(() => {
       layersRef.current?.setShops(shops);
+      photoMarkersRef.current?.setShops(shops);
     }, [shops]);
 
     useEffect(() => {
@@ -316,6 +334,7 @@ export const Map = memo(
 
     useEffect(() => {
       layersRef.current?.setSelected(selectedId);
+      photoMarkersRef.current?.setSelected(selectedId);
     }, [selectedId]);
 
     return <div ref={containerRef} className="nm-maplibre" />;

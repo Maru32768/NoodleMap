@@ -1,6 +1,7 @@
 import {
   createQueryMatcher,
   filterShops,
+  isInBounds,
   normalizeForSearch,
   SearchFilters,
   sortShops,
@@ -511,5 +512,16 @@ describe("sortShopsByDistance", () => {
     sortShopsByDistance(shops, origin);
 
     expect(names(shops)).toEqual(["far", "near"]);
+  });
+});
+
+describe("isInBounds", () => {
+  const bounds = { north: 35.7, south: 35.68, east: 139.72, west: 139.69 };
+
+  it("checks whether a coordinate lies within the inclusive map bounds", () => {
+    expect(isInBounds({ lat: 35.69, lng: 139.7 }, bounds)).toBe(true);
+    expect(isInBounds({ lat: 35.7, lng: 139.72 }, bounds)).toBe(true);
+    expect(isInBounds({ lat: 35.71, lng: 139.7 }, bounds)).toBe(false);
+    expect(isInBounds({ lat: 35.69, lng: 139.73 }, bounds)).toBe(false);
   });
 });

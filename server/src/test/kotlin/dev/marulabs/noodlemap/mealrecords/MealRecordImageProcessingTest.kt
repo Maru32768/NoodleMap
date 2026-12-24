@@ -52,5 +52,12 @@ class MealRecordImageProcessingTest {
         // Every second pixel (4100 / 2048 rounds down to 2) gives 50 x 2050, then scaled.
         val tall = processMealRecordImage(jpeg(halves(100, 4100)))
         (tall.width to tall.height) shouldBe (50 to 2048)
+
+        val thumb = ImageIO.read(ByteArrayInputStream(wide.thumbJpeg))
+        (thumb.width to thumb.height) shouldBe (400 to 13)
+
+        val photo = processMealRecordImage(jpeg(halves(2000, 1000)))
+        val backfilled = ImageIO.read(ByteArrayInputStream(createThumbnailJpeg(photo.jpeg)))
+        (backfilled.width to backfilled.height) shouldBe (400 to 200)
     }
 }

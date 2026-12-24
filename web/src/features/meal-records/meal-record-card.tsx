@@ -53,9 +53,10 @@ export function MealRecordCard({
 }) {
   const title = mealRecordTitle(mealRecord);
   const photo = mealRecord.images?.[0];
+  const photoUrl = photo?.thumbUrl ?? photo?.url;
   const [failedUrl, setFailedUrl] = useState<string>();
   const menu = menuSummary(mealRecord);
-  const showPhoto = photo && photo.url !== failedUrl;
+  const showPhoto = photoUrl && photoUrl !== failedUrl;
   return (
     <chakra.button
       type="button"
@@ -87,7 +88,7 @@ export function MealRecordCard({
       >
         {showPhoto ? (
           <Image
-            src={photo.url}
+            src={photoUrl}
             alt={`${title}の写真`}
             loading="lazy"
             decoding="async"
@@ -95,7 +96,7 @@ export function MealRecordCard({
             h="full"
             // The whole photo, with bands above and below a landscape one.
             objectFit="contain"
-            onError={() => setFailedUrl(photo.url)}
+            onError={() => setFailedUrl(photoUrl)}
           />
         ) : (
           category && (

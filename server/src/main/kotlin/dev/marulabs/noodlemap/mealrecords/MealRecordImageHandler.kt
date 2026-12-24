@@ -78,7 +78,12 @@ suspend fun deleteStoredMealRecordImages(store: MealRecordImageStore, keys: List
 }
 
 private fun Meal_record_images.toApi(store: MealRecordImageStore) = MealRecordImage(
-    id = id.toString(), url = store.publicUrl(storage_key), width = width.toInt(), height = height.toInt(), caption = caption,
+    id = id.toString(),
+    url = store.publicUrl(storage_key),
+    thumbUrl = thumb_storage_key?.let(store::publicUrl),
+    width = width.toInt(),
+    height = height.toInt(),
+    caption = caption,
 )
 
 private fun fileError(type: FieldErrorType, message: String): Nothing =
@@ -147,22 +152,37 @@ class MealRecordImageHandler(
 
         val imageId = UUID.randomUUID()
         val key = mealRecordImageKey(mealRecordId, imageId)
+        val thumbKey = mealRecordImageThumbKey(mealRecordId, imageId)
         store.put(key, image.jpeg)
         try {
+            store.put(thumbKey, image.thumbJpeg)
+        } catch (e: Exception) {
+            deleteStoredMealRecordImages(store, listOf(key))
+            throw e
+        }
+        try {
             db.transaction {
-                db.mealRecordImagesQueries.appendMealRecordImage(imageId, mealRecordId, key, image.width.toLong(), image.height.toLong())
+                db.mealRecordImagesQueries.appendMealRecordImage(imageId, mealRecordId, key, thumbKey, image.width.toLong(), image.height.toLong())
                 // Counted again after the write: a concurrent upload may have taken the last slot.
                 if (db.mealRecordImagesQueries.countMealRecordImages(mealRecordId).executeAsOne() > MEAL_RECORD_IMAGES_PER_MEAL_RECORD_MAX) {
                     throw DomainException.MealRecordImageLimitReached()
                 }
             }
         } catch (e: Exception) {
-            deleteStoredMealRecordImages(store, listOf(key))
+            deleteStoredMealRecordImages(store, listOf(key, thumbKey))
             // meal_record_id is the only foreign key: the meal record was deleted meanwhile.
             if (e is SQLiteException && e.resultCode == SQLiteErrorCode.SQLITE_CONSTRAINT_FOREIGNKEY) throw DomainException.NotFound()
             throw e
         }
-        call.respond(MealRecordImage(id = imageId.toString(), url = store.publicUrl(key), width = image.width, height = image.height))
+        call.respond(
+            MealRecordImage(
+                id = imageId.toString(),
+                url = store.publicUrl(key),
+                thumbUrl = store.publicUrl(thumbKey),
+                width = image.width,
+                height = image.height,
+            ),
+        )
     }
 
     /** The first file part named `file`, read up to [MEAL_RECORD_IMAGE_MAX_BYTES]; a larger one is refused mid-stream. */
@@ -241,8 +261,8 @@ class MealRecordImageHandler(
     override suspend fun deleteMealRecordImage(imageId: String, call: ApplicationCall) {
         sessions.requireAdmin(call)
         val id = uuidOrNull(imageId) ?: throw DomainException.NotFound()
-        val key = db.mealRecordImagesQueries.deleteMealRecordImage(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
-        deleteStoredMealRecordImages(store, listOf(key))
+        val row = db.mealRecordImagesQueries.deleteMealRecordImage(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
+        deleteStoredMealRecordImages(store, listOfNotNull(row.storage_key, row.thumb_storage_key))
         call.respond(HttpStatusCode.NoContent)
     }
 

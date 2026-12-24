@@ -697,6 +697,8 @@ export interface components {
             id: components["schemas"]["uuid"];
             /** @description Absolute URL of the JPEG. */
             url: string;
+            /** @description Absolute URL of the thumbnail JPEG (400 px long edge) when available. */
+            thumbUrl?: string;
             /** Format: int32 */
             width: number;
             /** Format: int32 */
@@ -907,6 +909,8 @@ export interface components {
             representativeMealRecordId?: components["schemas"]["uuid"];
             /** @description First image of the selected representative meal record, falling back to the latest record with images. Absent when none has. */
             coverPhotoUrl?: string;
+            /** @description Thumbnail (400 px long edge) of coverPhotoUrl when available. */
+            coverThumbUrl?: string;
         };
         /** @description The shop has meal records, so it cannot be deleted. */
         ShopHasMealRecordsErrorBody: {
