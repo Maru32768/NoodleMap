@@ -155,6 +155,16 @@ test("admin deletes a shop from the search page and keeps using the page", async
   await expect(page.getByRole("dialog").filter({ hasText: other.name })).toBeVisible();
 });
 
+test("admin opens the editor from the mobile sheet without lifting it", async ({ page, api }) => {
+  const shop = await api.createShop({ name: `${uid()} スマホで編集する店` });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/search?shop=${shop.id}`);
+  await page.locator(".react-modal-sheet-container").getByRole("button", { name: "編集" }).click();
+
+  await expect(page.getByRole("dialog").filter({ hasText: shop.name })).toBeVisible();
+});
+
 test("admin adds a tag in tag management", async ({ page, api }) => {
   const id = uid();
   await openAdmin(page);
