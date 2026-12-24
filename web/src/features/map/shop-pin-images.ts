@@ -123,7 +123,7 @@ function drawCompactEatenPin(
 ) {
   const { bodyColor, ringColor } = getPinStyle("eaten", catType);
   const cx = PIN_IMAGE_WIDTH / 2;
-  const size = accent ? 24 : 20;
+  const size = accent ? 28 : 26;
   const cy = PIN_IMAGE_HEIGHT - size / 2 - 4;
 
   ctx.save();
@@ -134,7 +134,7 @@ function drawCompactEatenPin(
   ctx.beginPath();
   if (catType === "udon") {
     const half = size / 2;
-    const r = 5;
+    const r = 6;
     const left = cx - half;
     const top = cy - half;
     ctx.moveTo(left + r, top);
@@ -159,7 +159,7 @@ function drawCompactEatenPin(
   ctx.stroke();
 
   if (glyphImage) {
-    const glyphSize = accent ? 15 : 13;
+    const glyphSize = accent ? 18 : 16.5;
     ctx.drawImage(
       glyphImage,
       cx - glyphSize / 2,
@@ -171,7 +171,7 @@ function drawCompactEatenPin(
 
   if (accent) {
     ctx.beginPath();
-    ctx.arc(cx + size / 2 - 1, cy - size / 2 + 1, 4, 0, Math.PI * 2);
+    ctx.arc(cx + size / 2 - 2, cy - size / 2 + 2, 4, 0, Math.PI * 2);
     ctx.fillStyle = "#f6b552";
     ctx.fill();
     ctx.strokeStyle = "#fffaf0";
@@ -181,7 +181,7 @@ function drawCompactEatenPin(
 
   if (paused) {
     ctx.beginPath();
-    ctx.arc(cx - size / 2 + 1, cy - size / 2 + 1, 5.5, 0, Math.PI * 2);
+    ctx.arc(cx - size / 2 + 2, cy - size / 2 + 2, 6, 0, Math.PI * 2);
     ctx.fillStyle = "#3f4c59";
     ctx.fill();
     ctx.strokeStyle = "#fffaf0";
@@ -191,7 +191,7 @@ function drawCompactEatenPin(
     ctx.font = "bold 7.5px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("休", cx - size / 2 + 1, cy - size / 2 + 1.5);
+    ctx.fillText("休", cx - size / 2 + 2, cy - size / 2 + 2.5);
   }
 
   ctx.restore();
@@ -211,24 +211,24 @@ function drawPinImage(
   }
   const { bodyColor, ringColor, glyphColor } = getPinStyle(state, catType);
   const x = PIN_IMAGE_WIDTH / 2;
-  const top = 4;
+  const top = 12;
 
   ctx.save();
   ctx.shadowColor = "rgba(26, 22, 20, 0.28)";
-  ctx.shadowBlur = 7;
-  ctx.shadowOffsetY = 3;
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 2;
   ctx.beginPath();
-  ctx.moveTo(x, top + 1);
-  ctx.bezierCurveTo(x - 9, top + 1, x - 15, top + 7, x - 15, top + 14);
-  ctx.bezierCurveTo(x - 15, top + 22, x, top + 37, x, top + 37);
-  ctx.bezierCurveTo(x, top + 37, x + 15, top + 22, x + 15, top + 14);
-  ctx.bezierCurveTo(x + 15, top + 7, x + 9, top + 1, x, top + 1);
+  ctx.moveTo(x, top);
+  ctx.bezierCurveTo(x - 7.5, top, x - 12.5, top + 5, x - 12.5, top + 11.5);
+  ctx.bezierCurveTo(x - 12.5, top + 18, x, top + 30, x, top + 30);
+  ctx.bezierCurveTo(x, top + 30, x + 12.5, top + 18, x + 12.5, top + 11.5);
+  ctx.bezierCurveTo(x + 12.5, top + 5, x + 7.5, top, x, top);
   ctx.closePath();
   ctx.fillStyle = bodyColor;
   ctx.fill();
 
   ctx.shadowColor = "transparent";
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 2;
   ctx.strokeStyle = ringColor;
   ctx.stroke();
 
@@ -239,18 +239,18 @@ function drawPinImage(
   ctx.lineJoin = "round";
 
   if (state === "closed") {
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.1;
     ctx.beginPath();
-    ctx.moveTo(x - 5, top + 13);
-    ctx.lineTo(x + 5, top + 23);
-    ctx.moveTo(x + 5, top + 13);
-    ctx.lineTo(x - 5, top + 23);
+    ctx.moveTo(x - 4.5, top + 8);
+    ctx.lineTo(x + 4.5, top + 17);
+    ctx.moveTo(x + 4.5, top + 8);
+    ctx.lineTo(x - 4.5, top + 17);
     ctx.stroke();
   } else if (glyphImage) {
     ctx.drawImage(
       glyphImage,
       x - GLYPH_SIZE / 2,
-      top + 5,
+      top + 3.5,
       GLYPH_SIZE,
       GLYPH_SIZE,
     );
@@ -258,7 +258,7 @@ function drawPinImage(
 
   if (accent && state !== "closed") {
     ctx.beginPath();
-    ctx.arc(x + 10, top + 8, 5, 0, Math.PI * 2);
+    ctx.arc(x + 8.5, top + 6, 4.2, 0, Math.PI * 2);
     ctx.fillStyle = ringColor;
     ctx.fill();
     ctx.strokeStyle = "#fffaf0";
@@ -268,23 +268,23 @@ function drawPinImage(
 
   if (paused) {
     ctx.beginPath();
-    ctx.arc(x - 10, top + 8, 6.5, 0, Math.PI * 2);
+    ctx.arc(x - 8.5, top + 6, 5.8, 0, Math.PI * 2);
     ctx.fillStyle = "#3f4c59";
     ctx.fill();
     ctx.strokeStyle = "#fffaf0";
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.fillStyle = "#fffaf0";
-    ctx.font = "bold 8px sans-serif";
+    ctx.font = "bold 7.5px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("休", x - 10, top + 8.5);
+    ctx.fillText("休", x - 8.5, top + 6.5);
   }
 
   ctx.restore();
 }
 
-const GLYPH_SIZE = 20;
+const GLYPH_SIZE = 16.5;
 
 function buildGlyphSvg(catType: "ramen" | "udon", color: string): string {
   const sw = 1.6;

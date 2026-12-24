@@ -9,6 +9,7 @@ import { DRAFT_IMAGE_ID, getPinImageId } from "./shop-pin-images.ts";
 
 const SHOPS_SOURCE_ID = "shops";
 export const SHOP_PINS_LAYER_ID = "shop-pins";
+const SHOP_HOVER_LAYER_ID = "shop-hover";
 const SHOP_LABELS_LAYER_ID = "shop-labels";
 const SHOP_SELECTED_LAYER_ID = "shop-selected";
 const DRAFT_SOURCE_ID = "draft-shop";
@@ -115,6 +116,22 @@ function addShopLayers(map: MapLibreMap, initialSelectedId: string | null) {
     },
   });
 
+  // MapLibre layout `icon-size` does not accept feature-state expressions, so a
+  // filtered overlay symbol layer scales the hovered pin above its neighbors.
+  map.addLayer({
+    id: SHOP_HOVER_LAYER_ID,
+    type: "symbol",
+    source: SHOPS_SOURCE_ID,
+    filter: selectedShopFilter(null),
+    layout: {
+      "icon-image": ["get", "icon"],
+      "icon-anchor": "bottom",
+      "icon-size": 1.15,
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
+  });
+
   map.addLayer({
     id: SHOP_LABELS_LAYER_ID,
     type: "symbol",
@@ -158,7 +175,7 @@ function addShopLayers(map: MapLibreMap, initialSelectedId: string | null) {
       "text-font": ["Noto Sans Regular"],
       "text-size": 12,
       "text-anchor": "right",
-      "text-offset": [-1.5, -2],
+      "text-offset": [-1.5, -1.6],
       "text-max-width": 8,
       "text-allow-overlap": false,
       "text-ignore-placement": false,
@@ -231,6 +248,7 @@ export function createShopLayersController(
   let latestDraft: MapPoint | null = null;
   let latestUserLocation: MapPoint | null = null;
   let latestSelectedId: string | null = null;
+  let latestHoveredId: string | null = null;
 
   const setGeoJsonData = (
     sourceId: string,
@@ -340,6 +358,17 @@ export function createShopLayersController(
     map.setFilter(SHOP_SELECTED_LAYER_ID, selectedShopFilter(selectedId));
   };
 
+  const setHovered = (hoveredId: string | null) => {
+    if (hoveredId === latestHoveredId) {
+      return;
+    }
+    latestHoveredId = hoveredId;
+    if (!ready || disposed || !map.getLayer(SHOP_HOVER_LAYER_ID)) {
+      return;
+    }
+    map.setFilter(SHOP_HOVER_LAYER_ID, selectedShopFilter(hoveredId));
+  };
+
   const setDraft = (point: MapPoint | null) => {
     latestDraft = point;
     if (!ready || disposed) {
@@ -371,6 +400,7 @@ export function createShopLayersController(
     isReady: () => ready && !disposed,
     setShops,
     setSelected,
+    setHovered,
     setDraft,
     setUserLocation,
     dispose,

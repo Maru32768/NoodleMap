@@ -24,7 +24,7 @@
 }
 
 .nm-photo-pin:hover {
-  transform: scale(1.12);
+  transform: scale(1.15);
   box-shadow: 0 4px 12px rgba(26, 22, 20, 0.42);
 }
 
@@ -86,25 +86,6 @@
 
 .nm-photo-pin--udon .nm-photo-pin__score {
   background: #7c5823;
-}
-
-.nm-photo-pin__cat {
-  position: absolute;
-  bottom: -5px;
-  left: -5px;
-  width: 15px;
-  height: 15px;
-  border-radius: 4px;
-  border: 1px solid #faf6ec;
-  background: #7c5823;
-  color: #faf6ec;
-  font-family: "Shippori Mincho", serif;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
 }
 
 /* Keep attribution above the mobile bottom sheet; specificity wins regardless of CSS chunk order. */

@@ -99,12 +99,14 @@ export function createMapInteractionController({
   isSourceReady,
   onMoveEnd,
   stopTracking,
+  onHoverChange,
 }: {
   map: MapLibreMap;
   isMapDisposed: () => boolean;
   isSourceReady: () => boolean;
   onMoveEnd: (source: "user" | "programmatic") => void;
   stopTracking: () => void;
+  onHoverChange?: (hoveredId: string | null) => void;
 }) {
   let pendingProgrammaticMoveEnds = 0;
   let glideState: DragGlideState = { type: "idle" };
@@ -152,6 +154,7 @@ export function createMapInteractionController({
       glideState.type !== "idle" ||
       map.isMoving() ||
       map.isEasing(),
+    onHoverChange,
   );
 
   function settleWheelZoom() {

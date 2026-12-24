@@ -140,6 +140,7 @@ it("installs sources before layers in paint order, updates sources and selection
     "user-location",
     "shop-selected",
     "shop-pins",
+    "shop-hover",
     "shop-labels",
     "draft-shop-pin",
     "user-location-halo",
@@ -171,6 +172,18 @@ it("installs sources before layers in paint order, updates sources and selection
 
   controller.setSelected(null);
   expect(fake.setFilter).toHaveBeenCalledWith("shop-selected", [
+    "==",
+    ["get", "id"],
+    "",
+  ]);
+  controller.setHovered(shop.id);
+  expect(fake.setFilter).toHaveBeenCalledWith("shop-hover", [
+    "==",
+    ["get", "id"],
+    shop.id,
+  ]);
+  controller.setHovered(null);
+  expect(fake.setFilter).toHaveBeenCalledWith("shop-hover", [
     "==",
     ["get", "id"],
     "",

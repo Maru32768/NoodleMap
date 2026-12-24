@@ -81,7 +81,6 @@ interface MarkerRecord {
   button: HTMLButtonElement;
   img: HTMLImageElement;
   scoreEl: HTMLSpanElement;
-  catEl: HTMLSpanElement;
   photoUrl: string;
   broken: boolean;
   selected: boolean;
@@ -136,9 +135,6 @@ export function createPhotoMarkersController(
     rec.scoreEl.textContent = scoreText;
     rec.scoreEl.style.display = scoreText ? "inline-flex" : "none";
 
-    rec.catEl.textContent = isUdon ? "う" : "麺";
-    rec.catEl.style.display = isUdon ? "inline-flex" : "none";
-
     if (rec.lat !== shop.lat || rec.lng !== shop.lng) {
       rec.lat = shop.lat;
       rec.lng = shop.lng;
@@ -166,10 +162,7 @@ export function createPhotoMarkersController(
     const scoreEl = document.createElement("span");
     scoreEl.className = "nm-photo-pin__score";
 
-    const catEl = document.createElement("span");
-    catEl.className = "nm-photo-pin__cat";
-
-    button.append(img, scoreEl, catEl);
+    button.append(img, scoreEl);
     wrapper.append(button);
 
     const marker = new maplibregl.Marker({
@@ -186,7 +179,6 @@ export function createPhotoMarkersController(
       button,
       img,
       scoreEl,
-      catEl,
       photoUrl: "",
       broken: false,
       selected,

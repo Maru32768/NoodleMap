@@ -1,19 +1,27 @@
 import type { Map as MapLibreMap, MapMouseEvent, Point } from "maplibre-gl";
 import { SHOP_PINS_LAYER_ID } from "./shop-layers.ts";
 
-export function createPinHoverCursor(map: MapLibreMap, isBusy: () => boolean) {
+export function createPinHoverCursor(
+  map: MapLibreMap,
+  isBusy: () => boolean,
+  onHoverChange?: (hoveredId: string | null) => void,
+) {
   const canvas = map.getCanvas();
   let isHoveringPin = false;
+  let hoveredShopId: string | null = null;
   let lastHoverPoint: Point | null = null;
   let pendingHoverPoint: Point | null = null;
   let hoverCursorRafId: number | null = null;
 
-  const setPinHoverCursor = (hovering: boolean) => {
-    if (isHoveringPin === hovering) {
-      return;
+  const setPinHoverState = (hovering: boolean, shopId: string | null) => {
+    if (isHoveringPin !== hovering) {
+      isHoveringPin = hovering;
+      canvas.style.cursor = hovering ? "pointer" : "";
     }
-    isHoveringPin = hovering;
-    canvas.style.cursor = hovering ? "pointer" : "";
+    if (hoveredShopId !== shopId) {
+      hoveredShopId = shopId;
+      onHoverChange?.(shopId);
+    }
   };
 
   const cancelPendingHoverCursorCheck = () => {
@@ -26,7 +34,7 @@ export function createPinHoverCursor(map: MapLibreMap, isBusy: () => boolean) {
 
   const resetPointer = () => {
     cancelPendingHoverCursorCheck();
-    setPinHoverCursor(false);
+    setPinHoverState(false, null);
   };
 
   const scheduleHoverCursorCheck = (point: Point) => {
@@ -47,7 +55,9 @@ export function createPinHoverCursor(map: MapLibreMap, isBusy: () => boolean) {
       const features = map.queryRenderedFeatures(queryPoint, {
         layers: [SHOP_PINS_LAYER_ID],
       });
-      setPinHoverCursor(features.length > 0);
+      const rawId = features[0]?.properties?.id;
+      const nextHoveredId = typeof rawId === "string" ? rawId : null;
+      setPinHoverState(features.length > 0, nextHoveredId);
     });
   };
 

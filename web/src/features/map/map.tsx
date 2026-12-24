@@ -206,6 +206,7 @@ export const Map = memo(
         map,
         isMapDisposed,
         isSourceReady: layers.isReady,
+        onHoverChange: layers.setHovered,
         onMoveEnd: (source) => {
           if (handleRef.current) {
             onMoveEndEvent(handleRef.current, source);
