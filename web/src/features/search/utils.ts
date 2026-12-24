@@ -1,5 +1,5 @@
 import { distanceM } from "@/features/map/lat-lng.ts";
-import { isInBounds } from "@/features/map/map-handle.ts";
+import { isInBounds, type MapBounds } from "@/features/map/map-handle.ts";
 import {
   getShopSearchFields,
   normalizeForSearch,
@@ -198,4 +198,40 @@ export function sortShopsByDistance(
       return a.shop.name.localeCompare(b.shop.name, "ja");
     })
     .map((entry) => entry.shop);
+}
+
+/**
+ * Counts shops excluded solely because their business hours are unknown or
+ * irregular while an `openAt` filter is active.
+ */
+export function countExcludedUnknownHoursShops(
+  allShops: readonly Shop[] | undefined,
+  opts: {
+    query: string;
+    filters: SearchFilters;
+    mapBounds: MapBounds | null;
+    inViewport: boolean;
+    now?: Dayjs;
+  },
+): number {
+  const { query, filters, mapBounds, inViewport, now = dayjs() } = opts;
+  if (!allShops || filters.openAt === null) {
+    return 0;
+  }
+  const withoutHours = filterShops([...allShops], {
+    query,
+    filters: { ...filters, openAt: null },
+    now,
+  });
+  const hasQuery = query.trim().length > 0;
+  const scoped =
+    inViewport && mapBounds && !hasQuery
+      ? withoutHours.filter((s) => isInBounds(s, mapBounds))
+      : withoutHours;
+  return scoped.filter(
+    (s) =>
+      s.lifecycleStatus !== "closed" &&
+      s.closureStatus !== "temporarilyClosed" &&
+      (!s.businessHours || s.businessHours.kind === "irregular"),
+  ).length;
 }

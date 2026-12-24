@@ -85,30 +85,4 @@ describe("useSearchState", () => {
       "tag-kept",
     ]);
   });
-
-  it("keeps viewer edits when selecting or closing a shop while viewing a zine", () => {
-    const zineSearch = "?zine=1&title=test&cat=udon";
-    const { result, rerender } = renderHook(
-      ({ search }: { search: string }) => useSearchState(undefined, search),
-      { initialProps: { search: zineSearch } },
-    );
-
-    expect(result.current.zine?.title).toBe("test");
-    expect(result.current.filters.ramen).toBe(false);
-
-    act(() => {
-      result.current.handleQueryChange("手打ち");
-      result.current.handleFilterChange("favMin", 80);
-    });
-
-    // Opening a shop appends ?shop=... without changing the zine filters.
-    rerender({ search: `${zineSearch}&shop=shop-123` });
-    expect(result.current.query).toBe("手打ち");
-    expect(result.current.filters.favMin).toBe(80);
-
-    // Closing the shop removes ?shop=... and still preserves viewer edits.
-    rerender({ search: zineSearch });
-    expect(result.current.query).toBe("手打ち");
-    expect(result.current.filters.favMin).toBe(80);
-  });
 });

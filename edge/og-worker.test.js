@@ -123,21 +123,6 @@ test("a revalidation still gets the shop's tags, and the page carries no validat
   assert.ok((await res.text()).includes(META));
 });
 
-test("a live zine search URL requests zine metadata and rewrites the page", async () => {
-  const html = await get("/search?zine=1&title=%E6%96%B0%E5%AE%BF%E7%89%B9%E9%9B%86&fav=80");
-
-  assert.deepEqual(backendCalls, [
-    "/api/v1/og/zine?zine=1&title=%E6%96%B0%E5%AE%BF%E7%89%B9%E9%9B%86&fav=80",
-  ]);
-  assert.ok(html.includes(META));
-});
-
-test("a shop param takes precedence over zine=1 on /search", async () => {
-  await get("/search?shop=abc&zine=1&title=test");
-
-  assert.deepEqual(backendCalls, ["/api/v1/og/shops/abc"]);
-});
-
 test("a single meal record URL requests meal record metadata and rewrites the page", async () => {
   const html = await get("/meal-records/0f8e5d0c-1111-4222-8333-444455556666");
 

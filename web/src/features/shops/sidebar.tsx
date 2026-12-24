@@ -3,15 +3,11 @@ import { Button } from "@/components/ui/button.tsx";
 import { AccountLink } from "@/features/auth/account-link.tsx";
 import { MealRecordsPageLink } from "@/features/meal-records/record-navigation.tsx";
 import { PrivacyPolicyLink } from "@/features/search/search-navigation.tsx";
-import type { ZineHeaderInfo } from "@/features/search/search-url.ts";
 import { SearchFilters, toggleWishLevel } from "@/features/search/utils.ts";
-import { ZineBanner } from "@/features/search/zine-banner.tsx";
 import { Shop, Tag, useTags } from "@/features/shops/api/use-shops.ts";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
 import { stationLabel } from "@/features/shops/shop-display.ts";
-import type { ShopPick } from "@/features/shops/shop-picks.ts";
-import { ShopPicksStrip } from "@/features/shops/shop-picks-strip.tsx";
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
 import { UnknownHoursNotice } from "@/features/shops/unknown-hours-notice.tsx";
 import {
@@ -33,8 +29,8 @@ import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { Box, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
 import { isEqual } from "es-toolkit";
-import { memo, useCallback, useMemo, useState } from "react";
-import { LuBookOpen, LuSlidersHorizontal, LuX } from "react-icons/lu";
+import { memo, useCallback, useState } from "react";
+import { LuSlidersHorizontal, LuX } from "react-icons/lu";
 import { Virtuoso } from "react-virtuoso";
 
 const STATUS_PILL: Record<
@@ -78,29 +74,6 @@ function StatusPill({ shop }: { shop: Shop }) {
 
 const SIDEBAR_VIRTUOSO_STYLE = { flex: 1 } as const;
 const computeSidebarShopKey = (_index: number, shop: Shop) => shop.id;
-
-interface SidebarListContext {
-  picks?: readonly ShopPick[];
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-}
-
-function SidebarListHeader({ context }: { context?: SidebarListContext }) {
-  if (!context?.picks || context.picks.length === 0) {
-    return null;
-  }
-  return (
-    <ShopPicksStrip
-      picks={context.picks}
-      selectedId={context.selectedId}
-      onSelect={context.onSelect}
-    />
-  );
-}
-
-const SIDEBAR_VIRTUOSO_COMPONENTS = {
-  Header: SidebarListHeader,
-};
 
 const ShopCard = memo(function ShopCard({
   shop,
@@ -421,15 +394,11 @@ export interface SidebarProps {
   // undefined until the shop list has loaded.
   allShops: Shop[] | undefined;
   sortedShops: Shop[];
-  picks?: readonly ShopPick[];
   totalFilteredCount?: number;
   unknownHoursCount?: number;
   onClearOpenAt?: () => void;
   inViewport?: boolean;
   onInViewportChange?: (value: boolean) => void;
-  zine?: ZineHeaderInfo | null;
-  onShareZine?: () => void;
-  onExitZine?: () => void;
   query: string;
   onQueryChange: (q: string) => void;
   filters: SearchFilters;
@@ -836,15 +805,11 @@ function countActiveFilters(filters: SearchFilters): number {
 export const Sidebar = memo(function Sidebar({
   allShops,
   sortedShops,
-  picks,
   totalFilteredCount,
   unknownHoursCount = 0,
   onClearOpenAt,
   inViewport = false,
   onInViewportChange,
-  zine = null,
-  onShareZine,
-  onExitZine,
   query,
   onQueryChange,
   filters,
@@ -863,11 +828,6 @@ export const Sidebar = memo(function Sidebar({
       </Box>
     ),
     [selectedId, onSelect],
-  );
-
-  const virtuosoContext = useMemo<SidebarListContext>(
-    () => ({ picks, selectedId, onSelect }),
-    [picks, selectedId, onSelect],
   );
 
   return (
@@ -954,50 +914,9 @@ export const Sidebar = memo(function Sidebar({
         </Box>
       </Box>
 
-      <Box
-        px="1.25rem"
-        pt="0.625rem"
-        display="flex"
-        alignItems="center"
-        gap="0.5rem"
-        flexShrink={0}
-      >
-        <Box flex="1" minW="0">
-          <MealRecordsPageLink />
-        </Box>
-        {onShareZine && (
-          <Button
-            variant="plain"
-            minW="auto"
-            minH="auto"
-            h="auto"
-            px="0.625rem"
-            py="0.5rem"
-            borderRadius="nmMd"
-            fontSize="0.75rem"
-            fontWeight={600}
-            whiteSpace="nowrap"
-            flexShrink={0}
-            bg="nm.bg"
-            border="1px solid"
-            borderColor="nm.line"
-            color="nm.inkSoft"
-            _hover={{ borderColor: "nm.shu", color: "nm.shu" }}
-            onClick={onShareZine}
-          >
-            <LuBookOpen size={13} aria-hidden="true" />
-            特集Zine
-          </Button>
-        )}
+      <Box px="1.25rem" pt="0.625rem" flexShrink={0}>
+        <MealRecordsPageLink />
       </Box>
-
-      {zine && onExitZine && (
-        <ZineBanner
-          zine={zine}
-          shopCount={sortedShops.length}
-          onExit={onExitZine}
-        />
-      )}
 
       <SidebarSearchInput query={query} onQueryChange={onQueryChange} />
 
@@ -1230,8 +1149,6 @@ export const Sidebar = memo(function Sidebar({
             <Virtuoso
               style={SIDEBAR_VIRTUOSO_STYLE}
               data={sortedShops}
-              context={virtuosoContext}
-              components={SIDEBAR_VIRTUOSO_COMPONENTS}
               computeItemKey={computeSidebarShopKey}
               itemContent={renderShopItem}
               overscan={200}

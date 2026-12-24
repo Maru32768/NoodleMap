@@ -1,4 +1,5 @@
 import {
+  countExcludedUnknownHoursShops,
   createQueryMatcher,
   filterShops,
   isInBounds,
@@ -523,5 +524,41 @@ describe("isInBounds", () => {
     expect(isInBounds({ lat: 35.7, lng: 139.72 }, bounds)).toBe(true);
     expect(isInBounds({ lat: 35.71, lng: 139.7 }, bounds)).toBe(false);
     expect(isInBounds({ lat: 35.69, lng: 139.73 }, bounds)).toBe(false);
+  });
+});
+
+describe("countExcludedUnknownHoursShops", () => {
+  const weeklyHours = {
+    kind: "weekly" as const,
+    days: (["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const).map(
+      (day) => ({ day, periods: [{ opensAt: "00:00", closesAt: "24:00" }] }),
+    ),
+  };
+
+  it("counts shops without weekly business hours when openAt is active", () => {
+    const open = makeShop({ id: "open", businessHours: weeklyHours });
+    const unknown = makeShop({ id: "unknown", businessHours: undefined });
+    const irregular = makeShop({
+      id: "irregular",
+      businessHours: { kind: "irregular", days: [] },
+    });
+
+    expect(
+      countExcludedUnknownHoursShops([open, unknown, irregular], {
+        query: "",
+        filters: { ...showEverything, openAt: null },
+        mapBounds: null,
+        inViewport: false,
+      }),
+    ).toBe(0);
+
+    expect(
+      countExcludedUnknownHoursShops([open, unknown, irregular], {
+        query: "",
+        filters: { ...showEverything, openAt: "now" },
+        mapBounds: null,
+        inViewport: false,
+      }),
+    ).toBe(2);
   });
 });

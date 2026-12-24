@@ -1,5 +1,5 @@
 // Runs on `noodle-map.marulabs.dev/search*` and `/meal-records/*` (terraform/modules/cloudflare-worker-og).
-// Link-preview crawlers do not run the SPA, so shop, meal-record, and zine URLs get their OGP tags here.
+// Link-preview crawlers do not run the SPA, so shop and meal-record URLs get their OGP tags here.
 
 const DEFAULT_TAGS =
   'title, meta[name="description"], meta[property^="og:"], meta[name^="twitter:"], link[rel="canonical"]';
@@ -23,9 +23,7 @@ function targetMetaPath(request) {
   const url = new URL(request.url);
   if (url.pathname === "/search") {
     const shop = url.searchParams.get("shop");
-    if (shop) return `/api/v1/og/shops/${encodeURIComponent(shop)}`;
-    if (url.searchParams.get("zine") === "1") return `/api/v1/og/zine${url.search}`;
-    return null;
+    return shop ? `/api/v1/og/shops/${encodeURIComponent(shop)}` : null;
   }
   const mealMatch = /^\/meal-records\/([^/]+)$/.exec(url.pathname);
   if (mealMatch) {

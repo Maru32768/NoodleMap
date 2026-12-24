@@ -34,8 +34,6 @@ import kotlinx.coroutines.withTimeout
 import org.slf4j.LoggerFactory
 
 private const val IMMUTABLE = "public, max-age=31536000, immutable"
-private const val ZINE_CACHE_CONTROL = "public, max-age=3600"
-private const val MAX_ZINE_CACHE = 32
 
 private val log = LoggerFactory.getLogger("Og")
 
@@ -46,9 +44,6 @@ fun Route.ogRoutes(og: OgHandler) {
     get("$OG_MEAL_RECORDS_PATH{id}") { og.mealMeta(call) }
     get("$OG_MEAL_RECORDS_PATH{id}/{hash}.png") { og.mealImage(call, head = false) }
     head("$OG_MEAL_RECORDS_PATH{id}/{hash}.png") { og.mealImage(call, head = true) }
-    get(OG_ZINE_PATH) { og.zineMeta(call) }
-    get("$OG_ZINE_PATH/{hash}.png") { og.zineImage(call, head = false) }
-    head("$OG_ZINE_PATH/{hash}.png") { og.zineImage(call, head = true) }
 }
 
 /** The headers of a GET response without its body, for HEAD (crawlers probe with it). */
@@ -91,14 +86,6 @@ class OgHandler(
     // By image key; small and cleared when full, like R2OgImageStore's known keys.
     private val coverFailures = ConcurrentHashMap<String, CoverFailure>()
 
-    // Zine OGP URLs carry arbitrary title/note params, so cache rendered PNGs in bounded memory
-    // instead of persisting unbounded objects to R2.
-    private val zineCacheLock = Any()
-    private val zineCache = object : LinkedHashMap<String, ByteArray>(MAX_ZINE_CACHE, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>): Boolean =
-            size > MAX_ZINE_CACHE
-    }
-
     /** The `<head>` tags for the shop's page on the search page, as an HTML fragment. */
     suspend fun meta(call: ApplicationCall) {
         call.respondText(preview(call).metaHtml(), ContentType.Text.Html.withCharset(Charsets.UTF_8))
@@ -123,38 +110,6 @@ class OgHandler(
                 renderMealOgImage(preview.card, cover)
             }
         }
-    }
-
-    suspend fun zineMeta(call: ApplicationCall) {
-        call.respondText(zinePreview(call).metaHtml(), ContentType.Text.Html.withCharset(Charsets.UTF_8))
-    }
-
-    suspend fun zineImage(call: ApplicationCall, head: Boolean) {
-        val preview = zinePreview(call)
-        if (call.parameters["hash"] != preview.hash) return call.respondRedirect(preview.imagePath)
-
-        val cached = synchronized(zineCacheLock) { zineCache[preview.cacheKey] }
-        if (cached != null) {
-            call.response.header(HttpHeaders.CacheControl, ZINE_CACHE_CONTROL)
-            if (head) return call.respond(HeadOnly(ContentType.Image.PNG))
-            return call.respondBytes(cached, ContentType.Image.PNG)
-        }
-        if (head) {
-            call.response.header(HttpHeaders.CacheControl, ZINE_CACHE_CONTROL)
-            return call.respond(HeadOnly(ContentType.Image.PNG))
-        }
-
-        val produced = deduplicateInFlight(preview.cacheKey) {
-            produceZineOnce(preview.cacheKey, preview.card)
-        } ?: run {
-            call.retrySoon()
-            return call.respond(HttpStatusCode.ServiceUnavailable)
-        }
-        if (!produced.rendered.fallback) {
-            synchronized(zineCacheLock) { zineCache[preview.cacheKey] = produced.rendered.png }
-            call.response.header(HttpHeaders.CacheControl, ZINE_CACHE_CONTROL)
-        }
-        call.respondBytes(produced.rendered.png, ContentType.Image.PNG)
     }
 
     private suspend fun serveOgImage(
@@ -231,32 +186,6 @@ class OgHandler(
         return Produced(rendered, stored = stored)
     }
 
-    private suspend fun produceZineOnce(key: String, card: ZineOgCard): Produced? {
-        recentCoverFailure(key)?.let { failure ->
-            return failure.fallback?.let { Produced(Rendered(it, fallback = true), stored = false) }
-        }
-        val rendered = bitmapWork.withSlotOrNull {
-            val jpegs = card.photoKeys.map { photoKey ->
-                photoKey to (readCover(photoKey) ?: return@withSlotOrNull null.also { rememberCoverFailure(key, null) })
-            }
-            bitmapWork.exclusive {
-                var anyDecodeFailed = false
-                val decoded = jpegs.mapNotNull { (photoKey, bytes) ->
-                    try {
-                        decodeCover(bytes)
-                    } catch (e: Exception) {
-                        anyDecodeFailed = true
-                        log.warn("og: zine cover decode failed for {}", photoKey, e)
-                        null
-                    }
-                }
-                Rendered(renderZineOgImage(card, decoded), fallback = anyDecodeFailed)
-            }
-        } ?: return null
-        if (rendered.fallback) rememberCoverFailure(key, rendered.png)
-        return Produced(rendered, stored = false)
-    }
-
     /** The stored cover's bytes, or null when storage fails or is slower than [COVER_READ_TIMEOUT]. */
     private suspend fun readCover(coverKey: String): ByteArray? = try {
         withTimeout(COVER_READ_TIMEOUT) { mealRecordImages.read(coverKey) }
@@ -322,11 +251,5 @@ class OgHandler(
             ?: throw DomainException.NotFound()
         val card = loadMealOgCard(db, id) ?: throw DomainException.NotFound()
         return MealOgPreview(card, publicBaseUrl)
-    }
-
-    private fun zinePreview(call: ApplicationCall): ZineOgPreview {
-        val spec = ZineOgSpec.from(call.request.queryParameters)
-        val matched = filterZineShops(shops.list(), spec)
-        return ZineOgPreview(spec, ZineOgCard.of(spec, matched), publicBaseUrl)
     }
 }

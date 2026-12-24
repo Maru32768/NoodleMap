@@ -7,8 +7,6 @@ import { CloseButton } from "@/components/ui/close-button.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
 import { PrivacyPolicyLink } from "@/features/search/search-navigation.tsx";
-import type { ZineHeaderInfo } from "@/features/search/search-url.ts";
-import { ZineBanner } from "@/features/search/zine-banner.tsx";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { BusinessHoursSummary } from "@/features/shops/business-hours-summary.tsx";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
@@ -20,8 +18,6 @@ import {
 } from "@/features/shops/shop-actions.tsx";
 import { stationLabel } from "@/features/shops/shop-display.ts";
 import { ShopLinkList } from "@/features/shops/shop-link-list.tsx";
-import type { ShopPick } from "@/features/shops/shop-picks.ts";
-import { ShopPicksStrip } from "@/features/shops/shop-picks-strip.tsx";
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
 import { UnknownHoursNotice } from "@/features/shops/unknown-hours-notice.tsx";
 import {
@@ -58,15 +54,11 @@ export interface MobileSheetProps {
   hidden?: boolean;
   shop: Shop | undefined;
   sortedShops: Shop[];
-  picks?: readonly ShopPick[];
   totalFilteredCount?: number;
   unknownHoursCount?: number;
   onClearOpenAt?: () => void;
   inViewport?: boolean;
   onInViewportChange?: (value: boolean) => void;
-  zine?: ZineHeaderInfo | null;
-  onShareZine?: () => void;
-  onExitZine?: () => void;
   onAdminEdit: (id: string) => void;
   onSelect: (id: string) => void;
   onClose: () => void;
@@ -127,54 +119,6 @@ const VIRTUOSO_STYLE = {
 const disableSheetScroll = (state: { currentSnap?: number }) =>
   state.currentSnap !== FULL_SNAP;
 const computeShopKey = (_index: number, shop: Shop) => shop.id;
-
-interface MobileListContext {
-  picks?: readonly ShopPick[];
-  zine: ZineHeaderInfo | null;
-  onShareZine?: () => void;
-  onSelect: (id: string) => void;
-}
-
-function MobileListHeader({ context }: { context?: MobileListContext }) {
-  if (!context) {
-    return null;
-  }
-  const { picks, zine, onShareZine, onSelect } = context;
-  if (!(picks && picks.length > 0) && (!onShareZine || zine)) {
-    return null;
-  }
-  return (
-    <Box>
-      {picks && picks.length > 0 && (
-        <ShopPicksStrip picks={picks} selectedId={null} onSelect={onSelect} />
-      )}
-      {onShareZine && !zine && (
-        <Box
-          px="1rem"
-          py="0.5rem"
-          borderBottom="1px solid"
-          borderBottomColor="nm.lineFaint"
-          display="flex"
-          justifyContent="flex-end"
-        >
-          <Button
-            variant="outline"
-            size="xs"
-            borderColor="nm.lineStrong"
-            color="nm.inkSoft"
-            onClick={onShareZine}
-          >
-            今の地図で特集Zineを作る
-          </Button>
-        </Box>
-      )}
-    </Box>
-  );
-}
-
-const MOBILE_VIRTUOSO_COMPONENTS = {
-  Header: MobileListHeader,
-};
 
 const MobileListItem = memo(function MobileListItem({
   shop,
@@ -252,14 +196,10 @@ export const MobileSheet = memo(function MobileSheet({
   hidden = false,
   shop,
   sortedShops,
-  picks,
   unknownHoursCount = 0,
   onClearOpenAt,
   inViewport = false,
   onInViewportChange,
-  zine = null,
-  onShareZine,
-  onExitZine,
   onAdminEdit,
   onSelect,
   onClose,
@@ -397,16 +337,6 @@ export const MobileSheet = memo(function MobileSheet({
       <MobileListItem shop={r} onSelect={onSelect} />
     ),
     [onSelect],
-  );
-
-  const mobileVirtuosoContext = useMemo<MobileListContext>(
-    () => ({
-      picks,
-      zine,
-      onShareZine,
-      onSelect,
-    }),
-    [picks, zine, onShareZine, onSelect],
   );
 
   if (isPc) {
@@ -756,14 +686,6 @@ export const MobileSheet = memo(function MobileSheet({
                     <PrivacyPolicyLink />
                   </Box>
                 </Box>
-                {zine && onExitZine && (
-                  <ZineBanner
-                    zine={zine}
-                    shopCount={sortedShops.length}
-                    onExit={onExitZine}
-                    compact
-                  />
-                )}
                 <UnknownHoursNotice
                   count={unknownHoursCount}
                   onClearOpenAt={onClearOpenAt}
@@ -792,8 +714,6 @@ export const MobileSheet = memo(function MobileSheet({
                   <Virtuoso
                     style={VIRTUOSO_STYLE}
                     data={sortedShops}
-                    context={mobileVirtuosoContext}
-                    components={MOBILE_VIRTUOSO_COMPONENTS}
                     computeItemKey={computeShopKey}
                     itemContent={renderListItem}
                   />
