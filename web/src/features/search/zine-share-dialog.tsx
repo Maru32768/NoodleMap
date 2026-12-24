@@ -106,13 +106,15 @@ export function ZineShareDialog({
               bg="nm.paper"
               gridTemplateColumns={
                 previewPhotos.length === 1
-                  ? "1fr"
+                  ? "minmax(0, 1fr)"
                   : previewPhotos.length === 3
-                    ? "repeat(3, 1fr)"
-                    : "repeat(2, 1fr)"
+                    ? "repeat(3, minmax(0, 1fr))"
+                    : "repeat(2, minmax(0, 1fr))"
               }
               gridTemplateRows={
-                previewPhotos.length >= 4 ? "repeat(2, 1fr)" : "1fr"
+                previewPhotos.length >= 4
+                  ? "repeat(2, minmax(0, 1fr))"
+                  : "minmax(0, 1fr)"
               }
             >
               {previewPhotos.map((src, i) => (
@@ -122,6 +124,8 @@ export function ZineShareDialog({
                   alt=""
                   w="full"
                   h="full"
+                  minW="0"
+                  minH="0"
                   objectFit="cover"
                 />
               ))}

@@ -953,8 +953,41 @@ export const Sidebar = memo(function Sidebar({
         </Box>
       </Box>
 
-      <Box px="1.25rem" pt="0.625rem" flexShrink={0}>
-        <MealRecordsPageLink />
+      <Box
+        px="1.25rem"
+        pt="0.625rem"
+        display="flex"
+        alignItems="center"
+        gap="0.5rem"
+        flexShrink={0}
+      >
+        <Box flex="1" minW="0">
+          <MealRecordsPageLink />
+        </Box>
+        {onShareZine && (
+          <Button
+            variant="plain"
+            minW="auto"
+            minH="auto"
+            h="auto"
+            px="0.625rem"
+            py="0.5rem"
+            borderRadius="nmMd"
+            fontSize="0.75rem"
+            fontWeight={600}
+            whiteSpace="nowrap"
+            flexShrink={0}
+            bg="nm.bg"
+            border="1px solid"
+            borderColor="nm.line"
+            color="nm.inkSoft"
+            _hover={{ borderColor: "nm.shu", color: "nm.shu" }}
+            onClick={onShareZine}
+          >
+            <LuBookOpen size={13} aria-hidden="true" />
+            特集共有
+          </Button>
+        )}
       </Box>
 
       {zine && onExitZine && (
@@ -1096,7 +1129,12 @@ export const Sidebar = memo(function Sidebar({
         gap="0.5rem"
         flexShrink={0}
       >
-        <Box display="flex" alignItems="baseline" gap="0.375rem">
+        <Box
+          display="flex"
+          alignItems="baseline"
+          gap="0.375rem"
+          whiteSpace="nowrap"
+        >
           <Box
             as="span"
             fontFamily="display"
@@ -1125,51 +1163,30 @@ export const Sidebar = memo(function Sidebar({
           </Box>
         </Box>
 
-        <Box ml="auto" display="flex" alignItems="center" gap="0.375rem">
-          {onShareZine && (
-            <Button
-              variant="plain"
-              minW="auto"
-              minH="auto"
-              h="auto"
-              px="0.5rem"
-              py="0.25rem"
-              borderRadius="full"
-              fontSize="0.6875rem"
-              fontWeight={600}
-              bg="transparent"
-              border="1px solid"
-              borderColor="nm.line"
-              color="nm.inkSoft"
-              _hover={{ borderColor: "nm.shu", color: "nm.shu" }}
-              onClick={onShareZine}
-            >
-              <LuBookOpen size={11} aria-hidden="true" />
-              特集共有
-            </Button>
-          )}
-          {onInViewportChange && (
-            <Button
-              variant="plain"
-              minW="auto"
-              minH="auto"
-              h="auto"
-              px="0.5rem"
-              py="0.25rem"
-              borderRadius="full"
-              fontSize="0.6875rem"
-              fontWeight={600}
-              bg={inViewport ? "nm.bgSoft" : "transparent"}
-              border="1px solid"
-              borderColor={inViewport ? "nm.lineStrong" : "nm.line"}
-              color={inViewport ? "nm.ink" : "nm.inkMuted"}
-              aria-pressed={inViewport}
-              onClick={() => onInViewportChange(!inViewport)}
-            >
-              この地図範囲内
-            </Button>
-          )}
-        </Box>
+        {onInViewportChange && (
+          <Button
+            variant="plain"
+            ml="auto"
+            minW="auto"
+            minH="auto"
+            h="auto"
+            px="0.5rem"
+            py="0.25rem"
+            borderRadius="full"
+            fontSize="0.6875rem"
+            fontWeight={600}
+            whiteSpace="nowrap"
+            flexShrink={0}
+            bg={inViewport ? "nm.bgSoft" : "transparent"}
+            border="1px solid"
+            borderColor={inViewport ? "nm.lineStrong" : "nm.line"}
+            color={inViewport ? "nm.ink" : "nm.inkMuted"}
+            aria-pressed={inViewport}
+            onClick={() => onInViewportChange(!inViewport)}
+          >
+            この地図範囲内
+          </Button>
+        )}
       </Box>
 
       {unknownHoursCount > 0 && (

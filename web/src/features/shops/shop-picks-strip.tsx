@@ -131,7 +131,7 @@ export const ShopPicksStrip = memo(function ShopPicksStrip({
                         pick.role === "favorite"
                           ? "nm.shu"
                           : pick.role === "wish"
-                            ? "nm.kincha"
+                            ? "#7c5823"
                             : "nm.inkSoft"
                       }
                       color="nm.paper"
