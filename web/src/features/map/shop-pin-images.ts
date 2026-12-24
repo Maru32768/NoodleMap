@@ -114,16 +114,17 @@ function createDraftPinImage(
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-function drawCompactEatenPin(
+function drawPinImage(
   ctx: CanvasRenderingContext2D,
+  state: State,
   catType: string,
   accent: boolean,
   paused: boolean,
   glyphImage: HTMLImageElement | null,
 ) {
-  const { bodyColor, ringColor } = getPinStyle("eaten", catType);
+  const { bodyColor, ringColor, glyphColor } = getPinStyle(state, catType);
   const cx = PIN_IMAGE_WIDTH / 2;
-  const size = accent ? 28 : 26;
+  const size = accent && state !== "closed" ? 28 : 26;
   const cy = PIN_IMAGE_HEIGHT - size / 2 - 4;
 
   ctx.save();
@@ -154,11 +155,21 @@ function drawCompactEatenPin(
   ctx.fill();
 
   ctx.shadowColor = "transparent";
-  ctx.lineWidth = 2;
+  ctx.lineWidth = state === "wish" ? 2.4 : 2;
   ctx.strokeStyle = ringColor;
   ctx.stroke();
 
-  if (glyphImage) {
+  if (state === "closed") {
+    ctx.strokeStyle = glyphColor;
+    ctx.lineWidth = 2.1;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx - 4.5, cy - 4.5);
+    ctx.lineTo(cx + 4.5, cy + 4.5);
+    ctx.moveTo(cx + 4.5, cy - 4.5);
+    ctx.lineTo(cx - 4.5, cy + 4.5);
+    ctx.stroke();
+  } else if (glyphImage) {
     const glyphSize = accent ? 18 : 16.5;
     ctx.drawImage(
       glyphImage,
@@ -169,10 +180,10 @@ function drawCompactEatenPin(
     );
   }
 
-  if (accent) {
+  if (accent && state !== "closed") {
     ctx.beginPath();
     ctx.arc(cx + size / 2 - 2, cy - size / 2 + 2, 4, 0, Math.PI * 2);
-    ctx.fillStyle = "#f6b552";
+    ctx.fillStyle = state === "eaten" ? "#f6b552" : ringColor;
     ctx.fill();
     ctx.strokeStyle = "#fffaf0";
     ctx.lineWidth = 1;
@@ -196,95 +207,6 @@ function drawCompactEatenPin(
 
   ctx.restore();
 }
-
-function drawPinImage(
-  ctx: CanvasRenderingContext2D,
-  state: State,
-  catType: string,
-  accent: boolean,
-  paused: boolean,
-  glyphImage: HTMLImageElement | null,
-) {
-  if (state === "eaten") {
-    drawCompactEatenPin(ctx, catType, accent, paused, glyphImage);
-    return;
-  }
-  const { bodyColor, ringColor, glyphColor } = getPinStyle(state, catType);
-  const x = PIN_IMAGE_WIDTH / 2;
-  const top = 12;
-
-  ctx.save();
-  ctx.shadowColor = "rgba(26, 22, 20, 0.28)";
-  ctx.shadowBlur = 6;
-  ctx.shadowOffsetY = 2;
-  ctx.beginPath();
-  ctx.moveTo(x, top);
-  ctx.bezierCurveTo(x - 7.5, top, x - 12.5, top + 5, x - 12.5, top + 11.5);
-  ctx.bezierCurveTo(x - 12.5, top + 18, x, top + 30, x, top + 30);
-  ctx.bezierCurveTo(x, top + 30, x + 12.5, top + 18, x + 12.5, top + 11.5);
-  ctx.bezierCurveTo(x + 12.5, top + 5, x + 7.5, top, x, top);
-  ctx.closePath();
-  ctx.fillStyle = bodyColor;
-  ctx.fill();
-
-  ctx.shadowColor = "transparent";
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = ringColor;
-  ctx.stroke();
-
-  ctx.strokeStyle = glyphColor;
-  ctx.fillStyle = glyphColor;
-  ctx.lineWidth = 1.55;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-
-  if (state === "closed") {
-    ctx.lineWidth = 2.1;
-    ctx.beginPath();
-    ctx.moveTo(x - 4.5, top + 8);
-    ctx.lineTo(x + 4.5, top + 17);
-    ctx.moveTo(x + 4.5, top + 8);
-    ctx.lineTo(x - 4.5, top + 17);
-    ctx.stroke();
-  } else if (glyphImage) {
-    ctx.drawImage(
-      glyphImage,
-      x - GLYPH_SIZE / 2,
-      top + 3.5,
-      GLYPH_SIZE,
-      GLYPH_SIZE,
-    );
-  }
-
-  if (accent && state !== "closed") {
-    ctx.beginPath();
-    ctx.arc(x + 8.5, top + 6, 4.2, 0, Math.PI * 2);
-    ctx.fillStyle = ringColor;
-    ctx.fill();
-    ctx.strokeStyle = "#fffaf0";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
-
-  if (paused) {
-    ctx.beginPath();
-    ctx.arc(x - 8.5, top + 6, 5.8, 0, Math.PI * 2);
-    ctx.fillStyle = "#3f4c59";
-    ctx.fill();
-    ctx.strokeStyle = "#fffaf0";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = "#fffaf0";
-    ctx.font = "bold 7.5px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("休", x - 8.5, top + 6.5);
-  }
-
-  ctx.restore();
-}
-
-const GLYPH_SIZE = 16.5;
 
 function buildGlyphSvg(catType: "ramen" | "udon", color: string): string {
   const sw = 1.6;
