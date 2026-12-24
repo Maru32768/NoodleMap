@@ -5,6 +5,7 @@ import {
   pauseMapClock,
   readSavedView,
 } from "../../support/map.ts";
+import { waitForSheetPeek } from "../../support/mobile-sheet.ts";
 
 test("guest searches, filters and opens a shop from the mobile sheet", async ({
   page,
@@ -108,13 +109,11 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
     const share = scroller.getByRole("button", { name: "共有" });
     // Reachable at the peek, without lifting or scrolling the sheet.
     const footer = page.getByRole("navigation", { name: "メインメニュー" });
-    await expect
-      .poll(async () => {
-        const bounds = await share.boundingBox();
-        const footerTop = (await footer.boundingBox())!.y;
-        return bounds === null ? Infinity : bounds.y + bounds.height - footerTop;
-      })
-      .toBeLessThanOrEqual(0);
+    await waitForSheetPeek(page);
+    const shareBox = (await share.boundingBox())!;
+    expect(shareBox.y + shareBox.height).toBeLessThanOrEqual(
+      (await footer.boundingBox())!.y,
+    );
     await page.screenshot({
       path: testInfo.outputPath(`peek-${height}.png`),
     });

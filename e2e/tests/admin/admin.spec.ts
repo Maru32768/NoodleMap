@@ -4,6 +4,7 @@ import { openAdmin, openEditModal } from "../../support/admin.ts";
 import { seedSession } from "../../support/db.ts";
 import { ADMIN_EMAIL, BASE_URL, DB_PATH, SESSION_COOKIE } from "../../support/env.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
+import { waitForSheetPeek } from "../../support/mobile-sheet.ts";
 
 function measureHeaderLayout(page: Page) {
   return page.locator("header").evaluate((header) => {
@@ -160,6 +161,7 @@ test("admin opens the editor from the mobile sheet without lifting it", async ({
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/search?shop=${shop.id}`);
+  await waitForSheetPeek(page);
   await page.locator(".react-modal-sheet-container").getByRole("button", { name: "編集" }).click();
 
   await expect(page.getByRole("dialog").filter({ hasText: shop.name })).toBeVisible();
