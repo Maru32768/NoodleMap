@@ -398,16 +398,20 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     });
   }, [shops, deferredQuery, deferredFilters, now]);
 
-  const hasQuery = deferredQuery.trim().length > 0;
   const centerLat = mapView.center[0];
   const centerLng = mapView.center[1];
+  const sortedShops = useMemo(
+    () => sortShops(filteredShops, { lat: centerLat, lng: centerLng }),
+    [filteredShops, centerLat, centerLng],
+  );
+
+  const hasQuery = deferredQuery.trim().length > 0;
   const listShops = useMemo(() => {
-    const scope =
-      inViewport && mapBounds && !hasQuery
-        ? filteredShops.filter((shop) => isInBounds(shop, mapBounds))
-        : filteredShops;
-    return sortShops(scope, { lat: centerLat, lng: centerLng });
-  }, [filteredShops, inViewport, mapBounds, hasQuery, centerLat, centerLng]);
+    if (!inViewport || !mapBounds || hasQuery) {
+      return sortedShops;
+    }
+    return sortedShops.filter((shop) => isInBounds(shop, mapBounds));
+  }, [sortedShops, inViewport, mapBounds, hasQuery]);
 
   const unknownHoursCount = useMemo(
     () =>

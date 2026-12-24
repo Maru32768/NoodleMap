@@ -163,6 +163,13 @@ it("installs sources before layers in paint order, updates sources and selection
     1,
     expect.objectContaining({ filter: ["==", ["get", "id"], shop.id] }),
   );
+  expect(fake.addLayer).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({
+      id: "shop-pins",
+      layout: expect.objectContaining({ "symbol-z-order": "source" }),
+    }),
+  );
   expect(selectedShopFilter(null)).toEqual(["==", ["get", "id"], ""]);
 
   fake.firePinClick({

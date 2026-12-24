@@ -250,6 +250,7 @@ export function createMapInteractionController({
     if (pendingProgrammaticMoveEnds > 0) {
       pendingProgrammaticMoveEnds -= 1;
       onMoveEnd("programmatic");
+      hover.refresh();
       return;
     }
 
@@ -773,6 +774,8 @@ export function createMapInteractionController({
     handleMapClick: (e: maplibregl.MapMouseEvent) => void;
   }) {
     const { handleMapMouseMove, handleMapMouseOut } = hover;
+    map.on("movestart", hover.reset);
+    map.on("resize", hover.reset);
     map.on("moveend", handleMoveEnd);
     map.on("click", handleMapClick);
     map.on("mousemove", handleMapMouseMove);
@@ -810,6 +813,8 @@ export function createMapInteractionController({
       hover.cancel();
       map.off("mousemove", handleMapMouseMove);
       map.off("mouseout", handleMapMouseOut);
+      map.off("movestart", hover.reset);
+      map.off("resize", hover.reset);
       map.off("moveend", handleMoveEnd);
       map.off("click", handleMapClick);
       map.off("dragstart", handleDragStart);
@@ -834,5 +839,10 @@ export function createMapInteractionController({
     };
   }
 
-  return { attach, beginProgrammaticMove, refreshHoverCursor: hover.refresh };
+  return {
+    attach,
+    beginProgrammaticMove,
+    refreshHoverCursor: hover.refresh,
+    resetHover: hover.reset,
+  };
 }

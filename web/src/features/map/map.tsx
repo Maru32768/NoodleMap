@@ -93,6 +93,9 @@ export const Map = memo(
     const photoMarkersRef = useRef<ReturnType<
       typeof createPhotoMarkersController
     > | null>(null);
+    const interactionRef = useRef<ReturnType<
+      typeof createMapInteractionController
+    > | null>(null);
     const initialCenterRef = useRef(initialCenter);
     const initialZoomRef = useRef(initialZoom);
     const cooperativeWheelZoomRef = useRef(cooperativeWheelZoom);
@@ -196,9 +199,15 @@ export const Map = memo(
       let disposed = false;
       const isMapDisposed = () => disposed || mapRef.current !== map;
 
-      const layers = createShopLayersController(map, (id, latlng) => {
-        onSelectEvent(id, { source: "map", latlng });
-      });
+      const layers = createShopLayersController(
+        map,
+        (id, latlng) => {
+          onSelectEvent(id, { source: "map", latlng });
+        },
+        () => {
+          interactionRef.current?.refreshHoverCursor();
+        },
+      );
       layersRef.current = layers;
 
       const photoMarkers = createPhotoMarkersController(map, (id, latlng) => {
@@ -222,6 +231,8 @@ export const Map = memo(
         },
         stopTracking: () => setLocationTrackingMode("off"),
       });
+      interactionRef.current = interaction;
+      map.on("resize", photoMarkers.sync);
       handleRef.current = createMapHandle(
         map,
         userLocationRef,
@@ -270,6 +281,8 @@ export const Map = memo(
       pendingHandleRef.current?.flush(handleRef.current);
       return () => {
         disposed = true;
+        map.off("resize", photoMarkers.sync);
+        interactionRef.current = null;
         hoverOverlay.dispose();
         photoMarkers.dispose();
         photoMarkersRef.current = null;
@@ -313,6 +326,7 @@ export const Map = memo(
 
     const disablePhotoPins = Boolean(onMapClick);
     useEffect(() => {
+      interactionRef.current?.resetHover();
       layersRef.current?.setShops(shops);
       photoMarkersRef.current?.setShops(disablePhotoPins ? [] : shops);
     }, [shops, disablePhotoPins]);

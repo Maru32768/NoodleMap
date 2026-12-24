@@ -9,19 +9,27 @@ export function createPinHoverCursor(
 ) {
   const canvas = map.getCanvas();
   let isHoveringPin = false;
-  let hoveredShopId: string | null = null;
+  let hoveredPin: HoveredPin | null = null;
   let lastHoverPoint: Point | null = null;
   let pendingHoverPoint: Point | null = null;
   let hoverCursorRafId: number | null = null;
+
+  const isSameHoveredPin = (a: HoveredPin | null, b: HoveredPin | null) =>
+    a === b ||
+    (a !== null &&
+      b !== null &&
+      a.id === b.id &&
+      a.icon === b.icon &&
+      a.lngLat[0] === b.lngLat[0] &&
+      a.lngLat[1] === b.lngLat[1]);
 
   const setPinHoverState = (hovering: boolean, hovered: HoveredPin | null) => {
     if (isHoveringPin !== hovering) {
       isHoveringPin = hovering;
       canvas.style.cursor = hovering ? "pointer" : "";
     }
-    const nextId = hovered?.id ?? null;
-    if (hoveredShopId !== nextId) {
-      hoveredShopId = nextId;
+    if (!isSameHoveredPin(hoveredPin, hovered)) {
+      hoveredPin = hovered;
       onHoverChange?.(hovered);
     }
   };

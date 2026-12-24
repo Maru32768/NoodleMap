@@ -108,6 +108,7 @@ export function formatPhotoPinScore(rate: number | undefined): string {
 export function createPhotoMarkersController(
   map: MapLibreMap,
   onPinClick: (id: string, latlng: [number, number]) => void,
+  maxMarkers = DEFAULT_MAX_PHOTO_MARKERS,
 ) {
   let disposed = false;
   let sortedFavoritePhotoShops: Shop[] = [];
@@ -125,7 +126,7 @@ export function createPhotoMarkersController(
       }
     }
     for (const shop of sortedFavoritePhotoShops) {
-      if (visible.length >= DEFAULT_MAX_PHOTO_MARKERS) {
+      if (visible.length >= maxMarkers) {
         break;
       }
       if (shop.id === latestSelectedId) {

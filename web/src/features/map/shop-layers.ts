@@ -116,6 +116,9 @@ function addShopLayers(map: MapLibreMap, initialSelectedId: string | null) {
       "icon-size": 1,
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
+      // Keep the pre-sorted GeoJSON feature order instead of MapLibre's default
+      // viewport-y sort so accent pins always paint above normal/closed pins.
+      "symbol-z-order": "source",
     },
   });
 
@@ -227,6 +230,7 @@ function addUserLocationLayers(map: MapLibreMap) {
 export function createShopLayersController(
   map: MapLibreMap,
   onPinClick: (id: string, latlng?: [number, number]) => void,
+  onShopsApplied?: () => void,
 ) {
   let ready = false;
   let disposed = false;
@@ -326,6 +330,7 @@ export function createShopLayersController(
       }
       setGeoJsonData(SHOPS_SOURCE_ID, toShopsGeoJson(latestShops));
       appliedShopCount = latestShops.length;
+      onShopsApplied?.();
     };
     // Populate pins immediately on first load; coalesce rapid typing/filter
     // updates so MapLibre's worker does not stall the main thread per keystroke.

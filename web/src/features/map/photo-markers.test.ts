@@ -192,4 +192,93 @@ describe("createPhotoMarkersController", () => {
       removeSpy.mockRestore();
     }
   });
+
+  it("applies selected-shop priority, viewport culling, marker cap, and skips unchanged DOM writes on re-sync", () => {
+    const container = document.createElement("div");
+    const fakeMap = {
+      getContainer: () => container,
+      getBounds: () => ({
+        getNorth: () => 35.7,
+        getSouth: () => 35.68,
+        getEast: () => 139.71,
+        getWest: () => 139.69,
+      }),
+      project: () => new maplibregl.Point(100, 100),
+      transform: {
+        locationPoint: () => new maplibregl.Point(100, 100),
+        elevation: () => 0,
+      },
+      _getMapId: () => 1,
+      on: vi.fn(),
+      off: vi.fn(),
+    } as unknown as MapLibreMap;
+
+    const addToSpy = vi
+      .spyOn(maplibregl.Marker.prototype, "addTo")
+      .mockImplementation(function (this: maplibregl.Marker) {
+        const el = this.getElement();
+        el.classList.add("maplibregl-marker");
+        container.appendChild(el);
+        return this;
+      });
+    const removeSpy = vi
+      .spyOn(maplibregl.Marker.prototype, "remove")
+      .mockImplementation(function (this: maplibregl.Marker) {
+        this.getElement().remove();
+        return this;
+      });
+
+    try {
+      const low = makeShop({
+        id: "low",
+        name: "低レート",
+        lat: 35.69,
+        lng: 139.7,
+        rate: 80,
+        favorite: true,
+        coverThumbUrl: "https://img.example/low.jpg",
+      });
+      const high = makeShop({
+        id: "high",
+        name: "高レート",
+        lat: 35.695,
+        lng: 139.705,
+        rate: 95,
+        favorite: true,
+        coverThumbUrl: "https://img.example/high.jpg",
+      });
+      const far = makeShop({
+        id: "far",
+        name: "遠方",
+        lat: 34.0,
+        lng: 135.0,
+        rate: 60,
+        favorite: false,
+        coverThumbUrl: "https://img.example/far.jpg",
+      });
+
+      const controller = createPhotoMarkersController(fakeMap, vi.fn(), 2);
+      controller.setShops([low, high, far]);
+      expect(
+        Array.from(container.querySelectorAll("button")).map((b) => b.title),
+      ).toEqual(["高レート", "低レート"]);
+
+      // Selecting the off-screen non-favorite shop brings it in ahead of the lower-rated favorite.
+      controller.setSelected("far");
+      expect(
+        Array.from(container.querySelectorAll("button")).map((b) => b.title),
+      ).toEqual(["高レート", "遠方"]);
+
+      // Unchanged re-sync must not rewrite button attributes.
+      const btn = container.querySelector("button") as HTMLButtonElement;
+      const setAttrSpy = vi.spyOn(btn, "setAttribute");
+      controller.sync();
+      expect(setAttrSpy).not.toHaveBeenCalled();
+
+      controller.dispose();
+    } finally {
+      addToSpy.mockRestore();
+      removeSpy.mockRestore();
+    }
+  });
 });
