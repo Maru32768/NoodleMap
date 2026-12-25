@@ -93,8 +93,10 @@ DROP TABLE deletion_target;
 PRAGMA foreign_key_check;
 ```
 
-3. 最後の削除件数が1件で外部キー違反が0件なら`COMMIT`、それ以外なら`ROLLBACK`します。サービス再開後に新しいバックアップを確認します。復元時の再適用に必要な削除済みユーザーIDと削除日時だけを非公開で管理し、削除前の復元用コピーがすべて失効したら記録を消します。作業用コピーと不要になったフォーム回答も削除します。
-4. 写真の削除依頼では、対象の食事記録IDと関連店舗IDを先に控え、管理画面で画像を削除します。元画像･サムネイルと、OGPバケットの`og/meal-records/<記録ID>/`･`og/shops/<店舗ID>/`配下にある該当写真入りの旧カードを確認し、残存分を削除します。該当URLのCDNキャッシュをパージし、旧URLから写真が取得できないことを確認します。SNS側のキャッシュは必要に応じて各社に更新を依頼します。
+3. 最後の削除件数が1件で外部キー違反が0件なら`COMMIT`、それ以外なら`ROLLBACK`します。サービス再開後に新しいバックアップを確認します。
+4. 写真や食事記録の削除依頼では、対象の画像ID、食事記録ID、関連店舗IDを先に控え、管理画面で対象を削除します。元画像･サムネイルと、OGPバケットの`og/meal-records/<記録ID>/`･`og/shops/<店舗ID>/`配下にある該当写真入りの旧カードを確認し、残存分を削除します。該当URLのCDNキャッシュをパージし、旧URLから写真が取得できないことを確認します。SNS側のキャッシュは必要に応じて各社に更新を依頼します。
+
+復元時の再適用に備え、削除日時と対象の種類、必要なID(アカウントならユーザーID、写真･食事記録なら上記の該当ID)だけをDBとは別に非公開で管理します。作業用コピーと不要になったフォーム回答は対応後すぐに削除し、削除前の復元用コピーがすべて失効したら再適用用の記録も消します。
 
 ## 破損時のリストア
 
@@ -119,8 +121,14 @@ Renderダッシュボード → `noodle-map-backend` → **Suspend Service**
 set -euo pipefail
 
 # サービス停止後に現在のDBとWALサイドカー(-wal/-shm)をまとめて退避
-mkdir -p /work/db-data/backup-before-restore
-cp /work/db-data/noodle_map.db* /work/db-data/backup-before-restore/
+umask 077
+backup_dir=$(mktemp -d /work/db-data/backup-before-restore.XXXXXXXX)
+printf '%s\n' "$backup_dir"
+cp /work/db-data/noodle_map.db "$backup_dir/"
+for suffix in -wal -shm; do
+  sidecar="/work/db-data/noodle_map.db$suffix"
+  if test -f "$sidecar"; then cp "$sidecar" "$backup_dir/"; fi
+done
 
 # R2から復元したいバックアップをダウンロード(KEYは一覧に出た実際のオブジェクトキー)
 AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
@@ -130,13 +138,14 @@ aws --endpoint-url "$R2_ENDPOINT" --region auto \
 
 # 別ファイルへ解凍し、既存DBを置き換える前に空ファイルでないこと･整合性･主要テーブルを確認
 gzip -dc /work/db-data/noodle_map.db.gz > /work/db-data/noodle_map.db.restored
+rm /work/db-data/noodle_map.db.gz
 test -s /work/db-data/noodle_map.db.restored
 test "$(sqlite3 /work/db-data/noodle_map.db.restored "PRAGMA integrity_check;")" = "ok"
 test "$(sqlite3 /work/db-data/noodle_map.db.restored "SELECT count(*) FROM shops;")" -gt 0
 
 ```
 
-復元時点より後の削除依頼を非公開の記録と照合し、復元用DBで削除済みIDのセッション、APIトークン、ユーザーを再度削除します。存在する場合は対応する`legacy_admin`も無効にします。画面に戻してはいけない写真や食事記録も確認してください。削除対象が残っていないことと、`PRAGMA foreign_key_check`の結果が空であることを確認し、復元用DBの接続をすべて閉じます。
+復元時点より後の削除依頼を非公開の記録と照合し、復元用DBで削除済みIDのセッション、APIトークン、ユーザーを再度削除します。存在する場合は対応する`legacy_admin`も無効にします。写真は画像IDで、食事記録は記録IDで対象を特定し、削除を再適用します。削除対象が残っていないことと、`PRAGMA foreign_key_check`の結果が空であることを確認し、復元用DBの接続をすべて閉じます。
 
 ```sh
 set -euo pipefail
@@ -153,4 +162,4 @@ mv /work/db-data/noodle_map.db.restored /work/db-data/noodle_map.db
 
 Renderダッシュボード → **Resume Service**
 
-`/health` エンドポイントで正常動作を確認する。
+`/health`と復元データを確認したら、今回の`backup_dir`に退避したDB･WAL･SHMとそのディレクトリを削除します。途中で失敗した場合も、不要な`.gz`や`.restored`は直ちに削除します。復旧のために退避分の保管を続ける場合は、保管場所と削除期限を非公開で記録し、復旧完了時か退避から90日後の早い方までに手動で削除します。永続ディスクにはR2の自動削除が適用されません。
