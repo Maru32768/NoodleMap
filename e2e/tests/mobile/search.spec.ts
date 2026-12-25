@@ -901,8 +901,13 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
   const listScroller = page.locator('[data-mobile-sheet="scroller"]');
   await expect(listScroller).toHaveCSS("overflow-y", "auto");
   await expect
-    .poll(async () => (await header.boundingBox())?.y ?? 999)
-    .toBeLessThan(40);
+    .poll(() =>
+      sheet.evaluate(
+        (el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m42,
+      ),
+    )
+    .toBe(0);
+  expect((await header.boundingBox())!.y).toBeLessThan(40);
 
   await listScroller.evaluate((el) => {
     el.scrollTop = 300;
