@@ -49,7 +49,7 @@ test("guest searches, filters and opens a shop from the mobile sheet", async ({
 
   const sheetBottom = async () => {
     const bounds = await page
-      .locator(".react-modal-sheet-container")
+      .locator('[data-mobile-sheet="container"]')
       .boundingBox();
     return bounds === null ? 0 : bounds.y + bounds.height;
   };
@@ -103,9 +103,9 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
     });
     await page.setViewportSize({ width: 390, height });
     await page.goto(`/search?shop=${shop.id}`);
-    const header = page.locator(".react-modal-sheet-header-container");
+    const header = page.locator('[data-mobile-sheet="header"]');
     await expect(header).toBeVisible();
-    const scroller = page.locator(".react-modal-sheet-content-scroller");
+    const scroller = page.locator('[data-mobile-sheet="scroller"]');
     const share = scroller.getByRole("button", { name: "共有" });
     // Reachable at the peek, without lifting or scrolling the sheet.
     const footer = page.getByRole("navigation", { name: "メインメニュー" });
@@ -129,7 +129,7 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
     await expect
       .poll(async () => {
         const bounds = await page
-          .locator(".react-modal-sheet-container")
+          .locator('[data-mobile-sheet="container"]')
           .boundingBox();
         return bounds === null ? 0 : bounds.y + bounds.height;
       })
@@ -236,6 +236,16 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
       250, 270, 290, 310, 330, 350, 370, 390, 410, 430, 450, 470, 490, 510, 530,
       550,
     ]);
+    if (height === 844) {
+      // On tall viewports a moderate 300 px pull stops cleanly at the half detent first.
+      await expect
+        .poll(async () => (await header.boundingBox())?.y ?? 0)
+        .toBeGreaterThan(height * 0.45);
+      await expect(share).toBeInViewport({ ratio: 1 });
+      await expect(mealRecords).not.toBeInViewport();
+      const halfY = (await header.boundingBox())!.y;
+      await swipe([halfY + 40, halfY + 80, halfY + 130, halfY + 180]);
+    }
     await expect
       .poll(async () => (await header.boundingBox())?.y ?? 0)
       .toBeGreaterThan(height * 0.7);
@@ -295,7 +305,7 @@ test("a shop opened from a 食べた記録 album tile lifts the sheet to its pee
 
   await expect(page).toHaveURL(new RegExp(`shop=${shop.id}`));
   // Collapsed shows 56px over the 56px footer; the peek is about 190px.
-  const sheet = page.locator(".react-modal-sheet-container");
+  const sheet = page.locator('[data-mobile-sheet="container"]');
   await expect
     .poll(
       async () =>
@@ -315,7 +325,7 @@ test("guest long-presses a shop name in the mobile sheet to copy it", async ({
 
   await page.goto(`/search?shop=${shop.id}`);
   const heading = page
-    .locator(".react-modal-sheet-container")
+    .locator('[data-mobile-sheet="container"]')
     .getByRole("heading", { name: shop.name });
   await expect(heading).toBeVisible();
   const box = await heading.boundingBox();
@@ -815,4 +825,168 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
     afterPostPinchPanGlide.zoom + 1,
     1,
   );
+});
+
+test("mobile sheet responds lightly across peek, half, and full detents and scrolls the shop list without dragging down", async ({
+  page,
+  context,
+  api,
+}, testInfo) => {
+  const id = uid();
+  const shops = [];
+  for (let i = 0; i < 16; i++) {
+    shops.push(
+      await api.createShop({
+        name: `${id} テスト麺屋${String(i).padStart(2, "0")}`,
+        address: `東京都八王子市明神町4-27-${i + 1}`,
+        eaten: i === 0,
+        rate: i === 0 ? 75 : undefined,
+      }),
+    );
+  }
+  await api.updateShop(shops[0], {
+    links: [
+      { type: "official", url: "https://example.com/official", label: "公式サイト" },
+      { type: "tabelog", url: "https://example.com/tabelog", label: "食べログ" },
+    ],
+  });
+
+  // Match iPhone SE (375x667) where small screen height makes sheet ergonomics critical.
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/search");
+
+  const searchInput = page
+    .getByPlaceholder("店名・読み・エリア・タグで検索...")
+    .filter({ visible: true });
+  await searchInput.fill(id);
+  await expect(
+    page.getByText(/^16\s*件 \/ SHOPS$/).filter({ visible: true }),
+  ).toBeVisible();
+
+  const sheet = page.locator('[data-mobile-sheet="container"]');
+  const header = page.locator('[data-mobile-sheet="header"]');
+  const footer = page.getByRole("navigation", { name: "メインメニュー" });
+  const flyToBtn = page.getByRole("button", { name: "Current location" });
+
+  await expect(sheet).toHaveAttribute("data-detent", "collapsed");
+  // Map controls stay above the sheet without mutating documentElement CSS vars.
+  expect(
+    await page.evaluate(() =>
+      document.documentElement.style.getPropertyValue("--nm-mobile-sheet-offset"),
+    ),
+  ).toBe("");
+  const collapsedHeaderBox = (await header.boundingBox())!;
+  const flyToCollapsedBox = (await flyToBtn.boundingBox())!;
+  expect(flyToCollapsedBox.y + flyToCollapsedBox.height).toBeLessThanOrEqual(
+    collapsedHeaderBox.y + 1,
+  );
+  await page.screenshot({
+    path: testInfo.outputPath("sheet-list-collapsed.png"),
+  });
+
+  // 1. Tapping the collapsed count bar expands the list smoothly to half.
+  await page.getByText(/^16\s*件 \/ SHOPS$/).click();
+  await expect(sheet).toHaveAttribute("data-detent", "half");
+  await expect(page.getByText(shops[0].name, { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => {
+      const y = (await header.boundingBox())?.y ?? 999;
+      return y > 200 && y < 400;
+    })
+    .toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("sheet-list-half.png") });
+
+  // 2. Tapping the handle expands half -> full, then scrolling down and back up
+  // inside Virtuoso scrolls the list instead of dragging the sheet down.
+  await page.getByRole("button", { name: "パネルを広げる" }).click();
+  await expect(sheet).toHaveAttribute("data-detent", "full");
+  const listScroller = page.locator('[data-mobile-sheet="scroller"]');
+  await expect(listScroller).toHaveCSS("overflow-y", "auto");
+  await expect
+    .poll(async () => (await header.boundingBox())?.y ?? 999)
+    .toBeLessThan(40);
+
+  await listScroller.evaluate((el) => {
+    el.scrollTop = 300;
+  });
+  await expect
+    .poll(() => listScroller.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(100);
+
+  const cdp = await context.newCDPSession(page);
+  const touchSwipe = async (positions: number[], x = 188) => {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y: positions[0], id: 1 }],
+    });
+    for (const y of positions.slice(1)) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y, id: 1 }],
+      });
+      await page.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+      );
+    }
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+  };
+
+  const fullHeaderY = (await header.boundingBox())!.y;
+  const beforeScrollUp = await listScroller.evaluate((el) => el.scrollTop);
+  await touchSwipe([300, 320, 340, 360, 380, 400]);
+  await expect
+    .poll(() => listScroller.evaluate((el) => el.scrollTop))
+    .toBeLessThan(beforeScrollUp);
+  await expect(sheet).toHaveAttribute("data-detent", "full");
+  expect((await header.boundingBox())!.y).toBeCloseTo(fullHeaderY, 0);
+
+  // 3. Open the first shop on /search?shop=... -> mounts directly at peek without slicing.
+  await page.goto(`/search?shop=${shops[0].id}`);
+  await expect(sheet).toHaveAttribute("data-detent", "peek");
+  await waitForSheetPeek(page);
+  const peekHeaderBox = (await header.boundingBox())!;
+  const flyToPeekBox = (await flyToBtn.boundingBox())!;
+  expect(flyToPeekBox.y + flyToPeekBox.height).toBeLessThanOrEqual(
+    peekHeaderBox.y + 1,
+  );
+  const shareBtn = page.getByRole("button", { name: "共有" });
+  const sharePeekBox = (await shareBtn.boundingBox())!;
+  expect(sharePeekBox.y + sharePeekBox.height).toBeLessThanOrEqual(
+    (await footer.boundingBox())!.y,
+  );
+  await page.screenshot({ path: testInfo.outputPath("sheet-detail-peek.png") });
+
+  // 4. Pulling down below peek rubber-bands and returns to peek (never slices at 56px).
+  await touchSwipe([peekHeaderBox.y + 30, peekHeaderBox.y + 80, peekHeaderBox.y + 130]);
+  await expect(sheet).toHaveAttribute("data-detent", "peek");
+  await waitForSheetPeek(page);
+
+  // 5. A short, comfortable upward flick (~80 px) from peek advances smoothly to half
+  // instead of snapping back down to peek.
+  const peekStartY = peekHeaderBox.y + 40;
+  await touchSwipe([peekStartY, peekStartY - 20, peekStartY - 45, peekStartY - 70, peekStartY - 90]);
+  await expect(sheet).toHaveAttribute("data-detent", "half");
+  await expect
+    .poll(async () => {
+      const y = (await header.boundingBox())?.y ?? 0;
+      return y > 180 && y < 400;
+    })
+    .toBe(true);
+  await expect(page.getByText("お気に入り度")).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath("sheet-detail-half.png") });
+
+  // 6. Another short upward flick from half advances cleanly to full.
+  const halfHeaderBox = (await header.boundingBox())!;
+  const halfStartY = halfHeaderBox.y + 40;
+  await touchSwipe([halfStartY, halfStartY - 25, halfStartY - 50, halfStartY - 80]);
+  await expect(sheet).toHaveAttribute("data-detent", "full");
+  await expect
+    .poll(async () => (await header.boundingBox())?.y ?? 999)
+    .toBeLessThan(40);
+  await page.screenshot({ path: testInfo.outputPath("sheet-detail-full.png") });
+
+  await cdp.detach();
 });

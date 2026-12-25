@@ -1,0 +1,261 @@
+import {
+  appendVelocitySample,
+  applyDragBounds,
+  COLLAPSED_ABOVE_FOOTER_PX,
+  computeMapControlsOffset,
+  computePeekAboveFooter,
+  computeReleaseVelocity,
+  computeSheetDetents,
+  DEFAULT_SPRING_CONFIG,
+  evaluateSpring,
+  findDetentByName,
+  nextTapDetent,
+  resolveTargetDetent,
+  type VelocitySample,
+} from "@/features/shops/mobile-sheet-physics.ts";
+import { describe, expect, it } from "vitest";
+
+describe("computeSheetDetents", () => {
+  it("creates full, half, and collapsed detents for list mode", () => {
+    const detents = computeSheetDetents("list", {
+      sheetHeight: 828,
+      viewportHeight: 844,
+      footerHeight: 56,
+    });
+    expect(detents.map((d) => d.name)).toEqual(["full", "half", "collapsed"]);
+    expect(detents[0]).toEqual({ name: "full", visibleHeight: 828, y: 0 });
+    expect(detents[2]).toEqual({
+      name: "collapsed",
+      visibleHeight: 56 + COLLAPSED_ABOVE_FOOTER_PX,
+      y: 828 - (56 + COLLAPSED_ABOVE_FOOTER_PX),
+    });
+    expect(detents[1].y).toBeGreaterThan(detents[0].y + 72);
+    expect(detents[1].y).toBeLessThan(detents[2].y - 72);
+  });
+
+  it("creates full, half, and peek detents for detail mode without slicing at collapsed", () => {
+    const detents = computeSheetDetents("detail", {
+      sheetHeight: 624,
+      viewportHeight: 640,
+      footerHeight: 56,
+    });
+    expect(detents.map((d) => d.name)).toEqual(["full", "half", "peek"]);
+    const peek = findDetentByName(detents, "peek");
+    expect(peek.visibleHeight).toBe(56 + 132);
+    expect(640 - peek.visibleHeight).toBeGreaterThan(640 * 0.7);
+  });
+
+  it("omits half detent on very short landscape viewports", () => {
+    const detents = computeSheetDetents("detail", {
+      sheetHeight: 280,
+      viewportHeight: 296,
+      footerHeight: 56,
+    });
+    expect(detents.map((d) => d.name)).toEqual(["full", "peek"]);
+  });
+
+  it("handles zero height gracefully before layout measurement", () => {
+    const detents = computeSheetDetents("list", {
+      sheetHeight: 0,
+      viewportHeight: 0,
+      footerHeight: 0,
+    });
+    expect(detents).toEqual([{ name: "full", visibleHeight: 0, y: 0 }]);
+  });
+});
+
+describe("resolveTargetDetent", () => {
+  const detailDetents = computeSheetDetents("detail", {
+    sheetHeight: 828,
+    viewportHeight: 844,
+    footerHeight: 56,
+  });
+  const [full, half, peek] = detailDetents;
+
+  it("steps up to half on a light upward flick from peek instead of snapping back", () => {
+    const target = resolveTargetDetent({
+      detents: detailDetents,
+      currentY: peek.y - 45,
+      startY: peek.y,
+      velocityY: -340,
+    });
+    expect(target.name).toBe("half");
+  });
+
+  it("glides straight from peek to full on a brisk upward flick", () => {
+    const target = resolveTargetDetent({
+      detents: detailDetents,
+      currentY: peek.y - 110,
+      startY: peek.y,
+      velocityY: -1150,
+    });
+    expect(target.name).toBe("full");
+  });
+
+  it("steps down to half on a gentle downward flick from full", () => {
+    const target = resolveTargetDetent({
+      detents: detailDetents,
+      currentY: 50,
+      startY: full.y,
+      velocityY: 360,
+    });
+    expect(target.name).toBe("half");
+  });
+
+  it("glides straight from full to peek on a brisk downward swipe", () => {
+    const target = resolveTargetDetent({
+      detents: detailDetents,
+      currentY: 300,
+      startY: full.y,
+      velocityY: 1200,
+    });
+    expect(target.name).toBe("peek");
+  });
+
+  it("returns to full when pulling down and reversing upward before release", () => {
+    const target = resolveTargetDetent({
+      detents: detailDetents,
+      currentY: 80,
+      startY: full.y,
+      velocityY: -900,
+    });
+    expect(target.name).toBe("full");
+  });
+
+  it("commits slow drags after 56 px without requiring hauling halfway across the screen", () => {
+    const target = resolveTargetDetent({
+      detents: detailDetents,
+      currentY: peek.y - 60,
+      startY: peek.y,
+      velocityY: 0,
+    });
+    expect(target.name).toBe("half");
+  });
+
+  it("ignores tiny slow touch jitter below commit threshold", () => {
+    const target = resolveTargetDetent({
+      detents: detailDetents,
+      currentY: half.y + 10,
+      startY: half.y,
+      velocityY: 20,
+    });
+    expect(target.name).toBe("half");
+  });
+});
+
+describe("velocity sampling and drag bounds", () => {
+  it("computes release velocity from recent samples and decays to zero on stationary hold", () => {
+    let samples: VelocitySample[] = [];
+    samples = appendVelocitySample(samples, 500, 100);
+    samples = appendVelocitySample(samples, 460, 116);
+    samples = appendVelocitySample(samples, 420, 132);
+    samples = appendVelocitySample(samples, 380, 148);
+
+    // Immediate release preserves brisk upward velocity (~ -2500 px/s).
+    const brisk = computeReleaseVelocity(samples, 152);
+    expect(brisk).toBeLessThan(-2000);
+
+    // Pausing 140 ms before lifting cancels flick momentum completely.
+    const held = computeReleaseVelocity(samples, 288);
+    expect(held).toBe(0);
+  });
+
+  it("clamps above minY and rubber-bands below maxY", () => {
+    expect(applyDragBounds(-50, 0, 600)).toBe(0);
+    expect(applyDragBounds(250, 0, 600)).toBe(250);
+    const pulled = applyDragBounds(660, 0, 600);
+    expect(pulled).toBeGreaterThan(600);
+    expect(pulled).toBeLessThan(640);
+  });
+});
+
+describe("evaluateSpring", () => {
+  it("preserves initial velocity and settles smoothly to target across damping regimes", () => {
+    const initial = evaluateSpring({
+      initialValue: 600,
+      targetValue: 0,
+      initialVelocity: -1200,
+      elapsedSec: 0,
+    });
+    expect(initial).toEqual({ value: 600, velocity: -1200, settled: false });
+
+    const early = evaluateSpring({
+      initialValue: 600,
+      targetValue: 0,
+      initialVelocity: -1200,
+      elapsedSec: 0.05,
+    });
+    expect(early.value).toBeLessThan(540);
+    expect(early.velocity).toBeLessThan(0);
+
+    const late = evaluateSpring({
+      initialValue: 600,
+      targetValue: 0,
+      initialVelocity: -1200,
+      elapsedSec: 1.0,
+    });
+    expect(late).toEqual({ value: 0, velocity: 0, settled: true });
+
+    // Also verify critically damped and overdamped branches.
+    const critical = evaluateSpring({
+      initialValue: 200,
+      targetValue: 0,
+      initialVelocity: 0,
+      elapsedSec: 0.1,
+      config: { stiffness: 400, damping: 40, mass: 1 },
+    });
+    expect(critical.value).toBeGreaterThan(0);
+    expect(critical.value).toBeLessThan(200);
+
+    const overdamped = evaluateSpring({
+      initialValue: 200,
+      targetValue: 0,
+      initialVelocity: 0,
+      elapsedSec: 0.1,
+      config: { stiffness: 400, damping: 60, mass: 1 },
+    });
+    expect(overdamped.value).toBeGreaterThan(critical.value);
+    expect(DEFAULT_SPRING_CONFIG.stiffness).toBe(380);
+  });
+});
+
+describe("nextTapDetent and computeMapControlsOffset", () => {
+  it("cycles tap detents up then back to lowest", () => {
+    const detents = computeSheetDetents("detail", {
+      sheetHeight: 828,
+      viewportHeight: 844,
+      footerHeight: 56,
+    });
+    expect(nextTapDetent(detents, "peek").name).toBe("half");
+    expect(nextTapDetent(detents, "half").name).toBe("full");
+    expect(nextTapDetent(detents, "full").name).toBe("peek");
+  });
+
+  it("caps map control offset at peek above footer so peek-to-full drags trigger zero updates", () => {
+    const peekAbove = computePeekAboveFooter(844);
+    expect(
+      computeMapControlsOffset({
+        sheetHeight: 828,
+        currentY: 828 - (56 + 56),
+        footerHeight: 56,
+        viewportHeight: 844,
+      }),
+    ).toBe(56);
+    expect(
+      computeMapControlsOffset({
+        sheetHeight: 828,
+        currentY: 828 - (56 + peekAbove),
+        footerHeight: 56,
+        viewportHeight: 844,
+      }),
+    ).toBe(peekAbove);
+    expect(
+      computeMapControlsOffset({
+        sheetHeight: 828,
+        currentY: 0,
+        footerHeight: 56,
+        viewportHeight: 844,
+      }),
+    ).toBe(peekAbove);
+  });
+});

@@ -2,11 +2,10 @@ import type { Page } from "@playwright/test";
 import { expect } from "./fixtures.ts";
 
 /**
- * Waits until the mobile sheet rests at its peek. It opens fully before settling there, so a click
- * on a button in the still-moving sheet can miss it.
+ * Waits until the mobile sheet settles at its peek detent.
  */
 export async function waitForSheetPeek(page: Page) {
-  const header = page.locator(".react-modal-sheet-header-container");
+  const header = page.locator('[data-mobile-sheet="header"]');
   let previousY: number | undefined;
   await expect
     .poll(

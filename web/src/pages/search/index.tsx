@@ -175,6 +175,7 @@ const MobileSearchBar = memo(function MobileSearchBar({
 const SearchMapViewport = memo(function SearchMapViewport({
   isPc,
   mapHandleRef,
+  controlsHostRef,
   onMapReady,
   initialCenter,
   initialZoom,
@@ -185,6 +186,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
 }: {
   isPc: boolean;
   mapHandleRef: React.RefObject<MapHandle | null>;
+  controlsHostRef: React.RefObject<HTMLDivElement | null>;
   onMapReady: () => void;
   initialCenter: [number, number];
   initialZoom: number;
@@ -213,6 +215,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
 
   return (
     <Box
+      ref={controlsHostRef}
       position="relative"
       bg="nm.bgSoft"
       overflow="hidden"
@@ -296,9 +299,11 @@ const SearchMapViewport = memo(function SearchMapViewport({
         position="absolute"
         bg="nm.bg"
         borderRadius="full"
-        bottom="calc(var(--nm-mobile-sheet-peek) + 0.75rem)"
+        bottom="calc(var(--nm-footer-h) + 0.75rem)"
+        transform="translate3d(0, calc(-1 * var(--nm-mobile-sheet-offset, 0px)), 0)"
+        willChange="transform"
         right={3}
-        lg={{ bottom: 20, right: 5 }}
+        lg={{ bottom: 20, right: 5, transform: "none", willChange: "auto" }}
       >
         <FlyToLocationButton
           trackingMode={locationTrackingMode}
@@ -339,6 +344,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const [mapBounds, setMapBounds] = useState<MapBounds | null>(null);
 
   const mapRef = useRef<MapHandle>(null);
+  const mapControlsHostRef = useRef<HTMLDivElement>(null);
 
   const handleMapReady = useCallback(() => {
     setMapReady(true);
@@ -536,6 +542,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
         <SearchMapViewport
           isPc={isPc}
           mapHandleRef={mapRef}
+          controlsHostRef={mapControlsHostRef}
           onMapReady={handleMapReady}
           initialCenter={initialMapView.center}
           initialZoom={initialMapView.zoom}
@@ -570,6 +577,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             onAdminEdit={handleEditOpen}
             onSelect={select}
             onClose={clear}
+            mapControlsHostRef={mapControlsHostRef}
           />
         </LazyBoundary>
       )}

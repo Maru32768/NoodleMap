@@ -162,7 +162,7 @@ test("admin opens the editor from the mobile sheet without lifting it", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/search?shop=${shop.id}`);
   await waitForSheetPeek(page);
-  await page.locator(".react-modal-sheet-container").getByRole("button", { name: "編集" }).click();
+  await page.locator('[data-mobile-sheet="container"]').getByRole("button", { name: "編集" }).click();
 
   await expect(page.getByRole("dialog").filter({ hasText: shop.name })).toBeVisible();
 });

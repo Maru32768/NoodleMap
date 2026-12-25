@@ -49,8 +49,6 @@ body {
 /* The mobile footer's height; pages keep this much free at their bottom. */
 :root {
   --nm-footer-h: calc(3.5rem + env(safe-area-inset-bottom));
-  /* How far the phone shop sheet reaches up; MobileSheet keeps it current. */
-  --nm-mobile-sheet-peek: var(--nm-footer-h);
 }
 
 @media (min-width: 48em) {

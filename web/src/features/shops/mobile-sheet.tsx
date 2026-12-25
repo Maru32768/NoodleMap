@@ -19,28 +19,27 @@ import {
 import { stationLabel } from "@/features/shops/shop-display.ts";
 import { ShopLinkList } from "@/features/shops/shop-link-list.tsx";
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
-import { UnknownHoursNotice } from "@/features/shops/unknown-hours-notice.tsx";
 import {
   shopDisplaySystemTags,
   shopStatusLabel,
   temporaryClosureLabel,
 } from "@/features/shops/status.ts";
 import { SystemTagChips, TagChips } from "@/features/shops/tag-chips.tsx";
+import { UnknownHoursNotice } from "@/features/shops/unknown-hours-notice.tsx";
 import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
+import { useMobileSheetController } from "@/features/shops/use-mobile-sheet-controller.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
-import { Box } from "@chakra-ui/react";
+import { Box, chakra } from "@chakra-ui/react";
 import {
   lazy,
   memo,
   useCallback,
-  useEffect,
-  useLayoutEffect,
   useMemo,
-  useRef,
   useState,
+  type MouseEvent,
+  type RefObject,
 } from "react";
 import { LuSettings, LuShare2 } from "react-icons/lu";
-import { Sheet, type SheetRef } from "react-modal-sheet";
 import { Virtuoso } from "react-virtuoso";
 
 const LazyShopMealRecordHistory = lazy(() =>
@@ -62,41 +61,10 @@ export interface MobileSheetProps {
   onAdminEdit: (id: string) => void;
   onSelect: (id: string) => void;
   onClose: () => void;
+  /** Map viewport wrapper that receives GPU-composited `--nm-mobile-sheet-offset`. */
+  mapControlsHostRef?: RefObject<HTMLDivElement | null>;
 }
 
-// Peek heights are clamped so short and tall screens stay usable.
-const PEEK = { minPx: 132, ratio: 0.205, maxPx: 144 };
-// Collapsed: the drag handle and the 件 / SHOPS count row only.
-const COLLAPSED_PX = 56;
-const COLLAPSED_SNAP = 1;
-const PEEK_SNAP = 2;
-const FULL_SNAP = 3;
-
-// The peek stays this tall above the footer, which covers the sheet's bottom.
-function getPeekRatio(
-  viewportHeight: number,
-  config: { minPx: number; ratio: number; maxPx: number },
-  footerHeight: number,
-) {
-  if (viewportHeight <= 0) {
-    return config.ratio;
-  }
-  const height = Math.min(
-    config.maxPx,
-    Math.max(config.minPx, viewportHeight * config.ratio),
-  );
-  return (height + footerHeight) / viewportHeight;
-}
-
-const SHEET_VISIBLE_STYLE = { zIndex: 800 } as const;
-const SHEET_HIDDEN_STYLE = { zIndex: 800, visibility: "hidden" } as const;
-const SHEET_CONTAINER_STYLE = {
-  backgroundColor: "var(--chakra-colors-nm-paper)",
-  borderTopLeftRadius: "var(--chakra-radii-nmLg)",
-  borderTopRightRadius: "var(--chakra-radii-nmLg)",
-  boxShadow: "0 -10px 40px rgba(26,22,20,0.18)",
-  overflow: "hidden",
-} as const;
 const headerButtonProps = {
   w: "30px",
   h: "30px",
@@ -109,15 +77,7 @@ const headerButtonProps = {
   placeItems: "center",
   flexShrink: 0,
 } as const;
-const SHEET_CONTENT_STYLE = { paddingBottom: "var(--nm-footer-h)" } as const;
-const VIRTUOSO_STYLE = {
-  // The open sheet's height (react-modal-sheet's default) less
-  // the drag handle and count row above, and the footer below.
-  height:
-    "calc(100dvh - env(safe-area-inset-top) - 34px - 50px - var(--nm-footer-h))",
-} as const;
-const disableSheetScroll = (state: { currentSnap?: number }) =>
-  state.currentSnap !== FULL_SNAP;
+
 const computeShopKey = (_index: number, shop: Shop) => shop.id;
 
 const MobileListItem = memo(function MobileListItem({
@@ -204,133 +164,49 @@ export const MobileSheet = memo(function MobileSheet({
   onAdminEdit,
   onSelect,
   onClose,
+  mapControlsHostRef,
 }: MobileSheetProps) {
   const currentUser = useCurrentUser();
   const isPc = useIsPc();
-  const sheetRef = useRef<SheetRef>(null);
   const mapsUrl = shop ? buildGoogleMapsUrl(shop) : "";
   const copyNameProps = useLongPressCopy(shop?.name);
-  const [viewportHeight, setViewportHeight] = useState(() =>
-    typeof window === "undefined" ? 0 : window.innerHeight,
-  );
-  // --nm-footer-h includes the safe area, which only CSS knows; a probe measures it.
-  const footerProbeRef = useRef<HTMLDivElement>(null);
-  const [footerHeight, setFooterHeight] = useState(0);
-  const footerHeightRef = useRef(0);
   // Skip mounting the virtualized list while the sheet starts collapsed so
   // startup and immediate search typing pay zero list/row rendering cost.
   const [listRevealed, setListRevealed] = useState(() => shop !== undefined);
-  const openEndedRef = useRef(false);
-  const settledRef = useRef(false);
-
-  useLayoutEffect(() => {
-    const fh = footerProbeRef.current?.offsetHeight ?? 0;
-    footerHeightRef.current = fh;
-    setFooterHeight(fh);
-  }, []);
-
-  useEffect(() => {
-    const handleResize = () => {
-      setViewportHeight(window.innerHeight);
-      const fh = footerProbeRef.current?.offsetHeight ?? 0;
-      footerHeightRef.current = fh;
-      setFooterHeight(fh);
-    };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
-
-  const handleClose = useCallback(() => {
-    onClose();
-    sheetRef.current?.snapTo(COLLAPSED_SNAP);
-  }, [onClose]);
 
   const revealList = useCallback(() => {
     setListRevealed(true);
   }, []);
 
-  // The map's controls ride just above the sheet, up to its peek height.
-  useEffect(() => {
-    const sheet = sheetRef.current;
-    if (!sheet) {
-      return;
-    }
-    const root = document.documentElement;
-    let lastPeek = "";
-    const update = (visible: number) => {
-      const peek = sheetRef.current?.snapPoints[PEEK_SNAP]?.snapValue;
-      const next = `${peek === undefined ? visible : Math.min(visible, peek)}px`;
-      if (next !== lastPeek) {
-        lastPeek = next;
-        root.style.setProperty("--nm-mobile-sheet-peek", next);
-      }
-      const isCollapsed = visible <= COLLAPSED_PX + footerHeightRef.current + 16;
-      if (openEndedRef.current && isCollapsed) {
-        settledRef.current = true;
-      } else if (settledRef.current && !isCollapsed) {
-        setListRevealed(true);
-      }
-    };
-    update(sheet.yInverted.get());
-    const unsubscribe = sheet.yInverted.on("change", update);
-    return () => {
-      unsubscribe();
-      root.style.removeProperty("--nm-mobile-sheet-peek");
-    };
-  }, [isPc]);
+  const {
+    sheetRef,
+    headerRef,
+    footerProbeRef,
+    setScrollerEl,
+    currentDetent,
+    isFull,
+    handleStepToggle,
+    handleExpandFromCollapsed,
+  } = useMobileSheetController({
+    mode: shop ? "detail" : "list",
+    shopId: shop?.id,
+    hidden,
+    enabled: !isPc,
+    mapControlsHostRef,
+    onRevealList: revealList,
+  });
 
-  // A shop picked while the sheet is collapsed would show only its first line.
-  const shopId = shop?.id;
-  const shopSelectedRef = useRef(false);
-  useEffect(() => {
-    shopSelectedRef.current = shopId !== undefined;
-    const sheet = sheetRef.current;
-    if (
-      shopId !== undefined &&
-      sheet &&
-      sheet.snapPoints.length > 0 &&
-      (sheet.currentSnap ?? 0) < PEEK_SNAP
-    ) {
-      sheet.snapTo(PEEK_SNAP);
-    }
-  }, [shopId]);
-
-  // The sheet opens before it has measured itself, which makes initialSnap
-  // fall back to fully open; settle once the snap points exist.
-  const handleOpenEnd = useCallback(() => {
-    const settle = () => {
-      const sheet = sheetRef.current;
-      if (!sheet) {
-        return;
-      }
-      if (sheet.snapPoints.length === 0) {
-        requestAnimationFrame(settle);
-        return;
-      }
-      openEndedRef.current = true;
-      sheet.snapTo(shopSelectedRef.current ? PEEK_SNAP : COLLAPSED_SNAP);
+  const handleCountBarClick = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
       if (
-        !shopSelectedRef.current &&
-        sheet.yInverted.get() <= COLLAPSED_PX + footerHeightRef.current + 16
+        event.target instanceof Element &&
+        event.target.closest("a, button")
       ) {
-        settledRef.current = true;
+        return;
       }
-    };
-    settle();
-  }, []);
-
-  const snapPoints = useMemo(
-    () => [
-      0,
-      getPeekRatio(
-        viewportHeight,
-        { minPx: COLLAPSED_PX, ratio: 0, maxPx: COLLAPSED_PX },
-        footerHeight,
-      ),
-      getPeekRatio(viewportHeight, PEEK, footerHeight),
-      1,
-    ],
-    [viewportHeight, footerHeight],
+      handleExpandFromCollapsed();
+    },
+    [handleExpandFromCollapsed],
   );
 
   const renderListItem = useCallback(
@@ -338,6 +214,23 @@ export const MobileSheet = memo(function MobileSheet({
       <MobileListItem shop={r} onSelect={onSelect} />
     ),
     [onSelect],
+  );
+
+  const virtuosoStyle = useMemo(
+    () => ({
+      flex: 1,
+      minHeight: 0,
+      overflowY: (isFull ? "auto" : "clip") as "auto" | "clip",
+      overscrollBehaviorY: "none" as const,
+    }),
+    [isFull],
+  );
+
+  const setVirtuosoScroller = useCallback(
+    (el: HTMLElement | Window | null) => {
+      setScrollerEl(el instanceof HTMLElement ? el : null);
+    },
+    [setScrollerEl],
   );
 
   if (isPc) {
@@ -353,40 +246,78 @@ export const MobileSheet = memo(function MobileSheet({
         visibility="hidden"
         pointerEvents="none"
       />
-      <Sheet
-        ref={sheetRef}
-        isOpen
-        snapPoints={snapPoints}
-        onClose={onClose}
-        initialSnap={COLLAPSED_SNAP}
-        onOpenEnd={handleOpenEnd}
-        disableDismiss
-        // The sheet is portalled, so hiding the page does not hide it.
-        disableScrollLocking={hidden}
-        // Hidden without display: none, which would measure the sheet as 0px and empty its snap points.
-        // Spread only when hidden: a visibility key overrides the sheet's own.
-        style={hidden ? SHEET_HIDDEN_STYLE : SHEET_VISIBLE_STYLE}
+      {/* clip (not hidden) prevents browser scrollIntoView from scrolling this wrapper and desyncing translate3d */}
+      <Box
+        position="fixed"
+        inset="0"
+        zIndex={800}
+        overflow="clip"
+        pointerEvents="none"
+        visibility={hidden ? "hidden" : "visible"}
       >
-        <Sheet.Container
-          style={SHEET_CONTAINER_STYLE}
-          onPointerDown={revealList}
+        <Box
+          ref={sheetRef}
+          role="region"
+          aria-label={shop ? shop.name : "店舗一覧"}
+          data-mobile-sheet="container"
+          data-detent={currentDetent}
+          position="absolute"
+          left="0"
+          right="0"
+          bottom="0"
+          h="calc(100% - env(safe-area-inset-top) - 16px)"
+          bg="nm.paper"
+          borderTopLeftRadius="nmLg"
+          borderTopRightRadius="nmLg"
+          boxShadow="0 -2px 14px rgba(26,22,20,0.12), 0 -1px 0 rgba(26,22,20,0.06)"
+          display="flex"
+          flexDirection="column"
+          overflow="hidden"
+          pointerEvents={hidden ? "none" : "auto"}
+          willChange="transform"
+          css={{
+            contain: "layout style",
+            touchAction: isFull ? "auto" : "none",
+          }}
         >
-          <Sheet.Header>
-            <Box
+          {/* Dedicated drag handle zone: generous hit target + tap-to-step */}
+          <Box
+            ref={headerRef}
+            data-mobile-sheet="header"
+            flexShrink={0}
+            userSelect="none"
+            css={{ touchAction: "none" }}
+          >
+            <chakra.button
+              type="button"
+              w="100%"
               display="flex"
               justifyContent="center"
-              py="0.5rem"
-              pb="0.25rem"
+              alignItems="center"
+              pt="0.625rem"
+              pb="0.5rem"
+              bg="transparent"
+              border="none"
+              cursor="grab"
+              _active={{ cursor: "grabbing" }}
+              aria-label={isFull ? "パネルを下げる" : "パネルを広げる"}
+              onClick={handleStepToggle}
             >
-              <Box w="36px" h="4px" bg="nm.inkFaint" borderRadius="2px" />
-            </Box>
-          </Sheet.Header>
+              <Box w="40px" h="4px" bg="nm.inkFaint" borderRadius="full" />
+            </chakra.button>
+          </Box>
 
-          <Sheet.Content
-            disableScroll={disableSheetScroll}
-            style={SHEET_CONTENT_STYLE}
-          >
-            {shop ? (
+          {shop ? (
+            <Box
+              ref={setScrollerEl}
+              data-mobile-sheet="scroller"
+              flex="1"
+              minH="0"
+              overflowY={isFull ? "auto" : "clip"}
+              overscrollBehaviorY="none"
+              pb="var(--nm-footer-h)"
+              css={{ WebkitOverflowScrolling: "touch" }}
+            >
               <Box px="1.125rem" pb="1.125rem">
                 {/* Header row */}
                 <Box display="flex" gap="0.75rem" alignItems="flex-start">
@@ -479,7 +410,7 @@ export const MobileSheet = memo(function MobileSheet({
                     )}
                     <CloseButton
                       {...headerButtonProps}
-                      onClick={handleClose}
+                      onClick={onClose}
                       aria-label="閉じる"
                     />
                   </Box>
@@ -612,7 +543,15 @@ export const MobileSheet = memo(function MobileSheet({
                   </Box>
                 )}
               </Box>
-            ) : (
+            </Box>
+          ) : (
+            <Box
+              flex="1"
+              minH="0"
+              display="flex"
+              flexDirection="column"
+              pb="var(--nm-footer-h)"
+            >
               <ShopsLoadState>
                 <Box
                   px="0.875rem"
@@ -623,6 +562,11 @@ export const MobileSheet = memo(function MobileSheet({
                   gap="0.375rem"
                   borderBottom="1px solid"
                   borderBottomColor="nm.lineFaint"
+                  flexShrink={0}
+                  userSelect="none"
+                  cursor={currentDetent === "collapsed" ? "pointer" : "grab"}
+                  css={{ touchAction: "none" }}
+                  onClick={handleCountBarClick}
                 >
                   <Box
                     display="flex"
@@ -658,8 +602,6 @@ export const MobileSheet = memo(function MobileSheet({
                     color="nm.inkMuted"
                     whiteSpace="nowrap"
                     flexShrink={0}
-                    // Keep tapping the controls from bubbling into revealList on the sheet container.
-                    onPointerDown={(e) => e.stopPropagation()}
                   >
                     {onInViewportChange && (
                       <Button
@@ -716,17 +658,19 @@ export const MobileSheet = memo(function MobileSheet({
                   </Box>
                 ) : listRevealed ? (
                   <Virtuoso
-                    style={VIRTUOSO_STYLE}
+                    data-mobile-sheet="scroller"
+                    scrollerRef={setVirtuosoScroller}
+                    style={virtuosoStyle}
                     data={sortedShops}
                     computeItemKey={computeShopKey}
                     itemContent={renderListItem}
                   />
                 ) : null}
               </ShopsLoadState>
-            )}
-          </Sheet.Content>
-        </Sheet.Container>
-      </Sheet>
+            </Box>
+          )}
+        </Box>
+      </Box>
     </>
   );
 });
