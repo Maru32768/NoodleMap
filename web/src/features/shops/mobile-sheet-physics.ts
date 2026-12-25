@@ -50,32 +50,34 @@ const DETAIL_HALF_MAX_PX = 420;
 
 const MIN_DETENT_GAP_PX = 72;
 
-export const FLICK_VELOCITY_PX_S = 260;
-export const STRONG_FLICK_VELOCITY_PX_S = 950;
-export const MOMENTUM_PROJECTION_S = 0.24;
+export const FLICK_VELOCITY_PX_S = 240;
+export const MOMENTUM_PROJECTION_S = 0.2;
+export const SKIP_DETENT_MIN_PROGRESS_RATIO = 0.55;
+export const SKIP_DETENT_MIN_DRAG_PX = 130;
 export const MIN_DRAG_COMMIT_PX = 18;
 export const SLOW_DRAG_COMMIT_RATIO = 0.25;
 export const SLOW_DRAG_MAX_COMMIT_PX = 56;
 export const MAX_RELEASE_VELOCITY_PX_S = 3200;
 
 // Mirrors drag-inertia.ts so stationary holds before lift shed stale momentum.
-export const VELOCITY_WINDOW_MS = 100;
+export const VELOCITY_WINDOW_MS = 90;
 export const VELOCITY_FULL_SPEED_IDLE_MS = 75;
 export const VELOCITY_MAX_IDLE_MS = 130;
-const VELOCITY_MIN_DT_MS = 4;
+const VELOCITY_MIN_DT_MS = 6;
+const VELOCITY_TARGET_SPAN_MS = 28;
 
 const RUBBER_BAND_DIMENSION_PX = 72;
 const RUBBER_BAND_CONSTANT = 0.55;
 
-// Near-critically damped spring (zeta ≈ 0.975): snappy, velocity-preserving, no wobble.
+// Critically damped spring (zeta ≈ 1.00, response ≈ 0.39 s) matching iOS sheet dynamics.
 export const DEFAULT_SPRING_CONFIG: SpringConfig = {
-  stiffness: 380,
-  damping: 38,
+  stiffness: 260,
+  damping: 32.25,
   mass: 1,
 };
 
-const SPRING_REST_DISPLACEMENT_PX = 0.5;
-const SPRING_REST_VELOCITY_PX_S = 5;
+const SPRING_REST_DISPLACEMENT_PX = 0.25;
+const SPRING_REST_VELOCITY_PX_S = 3;
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -299,14 +301,14 @@ export function computeReleaseVelocity(
         (idleMs - VELOCITY_FULL_SPEED_IDLE_MS) /
           (VELOCITY_MAX_IDLE_MS - VELOCITY_FULL_SPEED_IDLE_MS);
 
-  // Walk backward to span roughly 48 ms within the window so single-frame timestamp
-  // jitter is smoothed out without averaging in stale earlier motion.
+  // Walk backward across ~28 ms (~2 frames) so the spring inherits the finger's
+  // instantaneous lift-off velocity rather than lagging behind thumb acceleration.
   let anchor = samples[0];
   for (let i = samples.length - 2; i >= 0; i--) {
     const candidate = samples[i];
     if (latest.time - candidate.time >= VELOCITY_MIN_DT_MS) {
       anchor = candidate;
-      if (latest.time - candidate.time >= 48) {
+      if (latest.time - candidate.time >= VELOCITY_TARGET_SPAN_MS) {
         break;
       }
     }
@@ -326,9 +328,12 @@ export function computeReleaseVelocity(
 }
 
 /**
- * Resolves the target detent after a drag ends: strong flicks glide to an extreme,
- * lighter flicks advance at least one detent in the flick direction, and slow drags
- * commit once past a bounded fraction of the interval.
+ * Resolves the target detent after a drag ends:
+ * - Short flicks always step one detent so a quick thumb flick from `full` stops
+ *   predictably at `half` instead of collapsing all the way down.
+ * - Long follow-through throws that carry past the intermediate detent's approach
+ *   zone can glide across multiple detents via momentum projection.
+ * - Slow drags commit once past a bounded fraction of the current interval.
  */
 export function resolveTargetDetent({
   detents,
@@ -351,7 +356,6 @@ export function resolveTargetDetent({
   const offsetY = clampedY - startY;
   const absVelocity = Math.abs(velocityY);
 
-  // Tiny slow wiggle: keep the nearest detent without accidental switching.
   if (
     absVelocity < FLICK_VELOCITY_PX_S &&
     Math.abs(offsetY) < MIN_DRAG_COMMIT_PX
@@ -359,18 +363,14 @@ export function resolveTargetDetent({
     return findNearestDetent(detents, clampedY);
   }
 
-  const projectedY = clamp(
-    clampedY + velocityY * MOMENTUM_PROJECTION_S,
-    minY,
-    maxY,
-  );
-  const projectedDetent = findNearestDetent(detents, projectedY);
-
-  if (absVelocity >= STRONG_FLICK_VELOCITY_PX_S) {
-    return velocityY < 0 ? detents[0] : detents[detents.length - 1];
-  }
-
   if (absVelocity >= FLICK_VELOCITY_PX_S) {
+    const projectedY = clamp(
+      clampedY + velocityY * MOMENTUM_PROJECTION_S,
+      minY,
+      maxY,
+    );
+    const projectedDetent = findNearestDetent(detents, projectedY);
+
     if (velocityY < 0) {
       let nextAbove: SheetDetent = detents[0];
       for (let i = detents.length - 1; i >= 0; i--) {
@@ -379,7 +379,17 @@ export function resolveTargetDetent({
           break;
         }
       }
-      return projectedDetent.y < nextAbove.y ? projectedDetent : nextAbove;
+      const dragUpPx = Math.max(0, startY - clampedY);
+      const spanToNext = Math.max(0, startY - nextAbove.y);
+      const canSkipIntermediate =
+        dragUpPx >=
+        Math.max(
+          spanToNext * SKIP_DETENT_MIN_PROGRESS_RATIO,
+          SKIP_DETENT_MIN_DRAG_PX,
+        );
+      return canSkipIntermediate && projectedDetent.y < nextAbove.y
+        ? projectedDetent
+        : nextAbove;
     }
 
     let nextBelow: SheetDetent = detents[detents.length - 1];
@@ -389,7 +399,17 @@ export function resolveTargetDetent({
         break;
       }
     }
-    return projectedDetent.y > nextBelow.y ? projectedDetent : nextBelow;
+    const dragDownPx = Math.max(0, clampedY - startY);
+    const spanToNext = Math.max(0, nextBelow.y - startY);
+    const canSkipIntermediate =
+      dragDownPx >=
+      Math.max(
+        spanToNext * SKIP_DETENT_MIN_PROGRESS_RATIO,
+        SKIP_DETENT_MIN_DRAG_PX,
+      );
+    return canSkipIntermediate && projectedDetent.y > nextBelow.y
+      ? projectedDetent
+      : nextBelow;
   }
 
   // Slow drag: locate bracketing detents around clampedY.
@@ -550,5 +570,5 @@ export function computeMapControlsOffset({
   const visibleHeight = Math.max(0, sheetHeight - currentY);
   const aboveFooter = Math.max(0, visibleHeight - footerHeight);
   const maxOffset = computePeekAboveFooter(viewportHeight);
-  return Math.round(Math.min(aboveFooter, maxOffset) * 2) / 2;
+  return Math.round(Math.min(aboveFooter, maxOffset) * 100) / 100;
 }

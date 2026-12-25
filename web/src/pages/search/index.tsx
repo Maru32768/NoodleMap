@@ -296,14 +296,14 @@ const SearchMapViewport = memo(function SearchMapViewport({
       )}
 
       <Box
+        data-map-sheet-control=""
         position="absolute"
         bg="nm.bg"
         borderRadius="full"
         bottom="calc(var(--nm-footer-h) + 0.75rem)"
-        transform="translate3d(0, calc(-1 * var(--nm-mobile-sheet-offset, 0px)), 0)"
         willChange="transform"
         right={3}
-        lg={{ bottom: 20, right: 5, transform: "none", willChange: "auto" }}
+        lg={{ bottom: 20, right: 5, willChange: "auto" }}
       >
         <FlyToLocationButton
           trackingMode={locationTrackingMode}

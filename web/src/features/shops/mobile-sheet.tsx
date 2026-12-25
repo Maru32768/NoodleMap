@@ -61,7 +61,7 @@ export interface MobileSheetProps {
   onAdminEdit: (id: string) => void;
   onSelect: (id: string) => void;
   onClose: () => void;
-  /** Map viewport wrapper that receives GPU-composited `--nm-mobile-sheet-offset`. */
+  /** Map viewport wrapper containing leaf controls that ride above the sheet. */
   mapControlsHostRef?: RefObject<HTMLDivElement | null>;
 }
 
@@ -277,8 +277,7 @@ export const MobileSheet = memo(function MobileSheet({
           pointerEvents={hidden ? "none" : "auto"}
           willChange="transform"
           css={{
-            contain: "layout style",
-            touchAction: isFull ? "auto" : "none",
+            contain: "layout paint style",
           }}
         >
           <Box
@@ -662,6 +661,8 @@ export const MobileSheet = memo(function MobileSheet({
                     scrollerRef={setVirtuosoScroller}
                     style={virtuosoStyle}
                     data={sortedShops}
+                    defaultItemHeight={84}
+                    increaseViewportBy={160}
                     computeItemKey={computeShopKey}
                     itemContent={renderListItem}
                   />

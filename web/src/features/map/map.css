@@ -107,11 +107,6 @@
 @media (max-width: 61.98em) {
   .nm-maplibre--above-sheet.maplibregl-map .maplibregl-ctrl-bottom-left {
     bottom: calc(var(--nm-footer-h) + 0.25rem);
-    transform: translate3d(
-      0,
-      calc(-1 * var(--nm-mobile-sheet-offset, 0px)),
-      0
-    );
     will-change: transform;
   }
 }

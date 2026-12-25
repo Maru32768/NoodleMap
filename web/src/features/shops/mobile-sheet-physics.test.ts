@@ -83,27 +83,43 @@ describe("resolveTargetDetent", () => {
     expect(target.name).toBe("half");
   });
 
-  it("glides straight from peek to full on a brisk upward flick", () => {
-    const target = resolveTargetDetent({
+  it("stops at half on a short, strong upward flick from peek and glides to full only on a long follow-through throw", () => {
+    const shortStrongUp = resolveTargetDetent({
       detents: detailDetents,
-      currentY: peek.y - 110,
+      currentY: peek.y - 80,
       startY: peek.y,
-      velocityY: -1150,
+      velocityY: -1800,
     });
-    expect(target.name).toBe("full");
+    expect(shortStrongUp.name).toBe("half");
+
+    const longThrowUp = resolveTargetDetent({
+      detents: detailDetents,
+      currentY: peek.y - 220,
+      startY: peek.y,
+      velocityY: -1500,
+    });
+    expect(longThrowUp.name).toBe("full");
   });
 
-  it("steps down to half on a gentle downward flick from full", () => {
-    const target = resolveTargetDetent({
+  it("steps down to half on both gentle and short-strong downward flicks from full", () => {
+    const gentle = resolveTargetDetent({
       detents: detailDetents,
       currentY: 50,
       startY: full.y,
       velocityY: 360,
     });
-    expect(target.name).toBe("half");
+    expect(gentle.name).toBe("half");
+
+    const shortStrongDown = resolveTargetDetent({
+      detents: detailDetents,
+      currentY: 75,
+      startY: full.y,
+      velocityY: 1850,
+    });
+    expect(shortStrongDown.name).toBe("half");
   });
 
-  it("glides straight from full to peek on a brisk downward swipe", () => {
+  it("glides straight from full to peek on a long follow-through downward throw", () => {
     const target = resolveTargetDetent({
       detents: detailDetents,
       currentY: 300,

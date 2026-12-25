@@ -1033,6 +1033,17 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
     .poll(async () => (await header.boundingBox())?.y ?? 999)
     .toBeLessThan(40);
   await page.screenshot({ path: testInfo.outputPath("sheet-detail-full.png") });
+
+  // A short, fast downward flick (~72 px in 32 ms = ~2250 px/s) from full must
+  // step cleanly to half instead of collapsing all the way down to peek.
+  const detailFullHeaderBox = (await header.boundingBox())!;
+  const pullStartY = detailFullHeaderBox.y + 12;
+  await touchSwipe(
+    [pullStartY, pullStartY + 36, pullStartY + 75],
+    { advanceStep: () => clock.frames(1) },
+  );
+  await clock.settle();
+  await expect(sheet).toHaveAttribute("data-detent", "half");
   await clock.resume();
 
   await cdp.detach();

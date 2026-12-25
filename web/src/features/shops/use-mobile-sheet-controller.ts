@@ -18,6 +18,7 @@ import {
   type VelocitySample,
 } from "@/features/shops/mobile-sheet-physics.ts";
 import {
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -28,7 +29,7 @@ import {
 
 const TOUCH_DRAG_SLOP_PX = 5;
 const SCROLL_TOP_PULL_SLOP_PX = 3;
-const CAUGHT_MID_FLIGHT_SLOP_PX = 2;
+const CAUGHT_MID_FLIGHT_SLOP_PX = 1;
 const FULL_SETTLE_SCROLL_TOLERANCE_PX = 40;
 const HORIZONTAL_LOCK_RATIO = 1.2;
 const CLICK_SUPPRESS_FALLBACK_MS = 80;
@@ -157,6 +158,9 @@ export function useMobileSheetController({
   const springRafRef = useRef<number | null>(null);
   const springTargetNameRef = useRef<SheetDetentName | null>(null);
   const lastControlsOffsetRef = useRef<number | null>(null);
+  const flyToControlElRef = useRef<HTMLElement | null>(null);
+  const mapBottomLeftCtrlElRef = useRef<HTMLElement | null>(null);
+  const listRevealedOnceRef = useRef(mode === "detail");
   const suppressNextClickRef = useRef(false);
   const suppressClickTimerRef = useRef<number | null>(null);
   const activeTouchRef = useRef<ActiveTouch | null>(null);
@@ -170,9 +174,11 @@ export function useMobileSheetController({
   useLayoutEffect(() => {
     modeRef.current = mode;
     hiddenRef.current = hidden;
-    detentNameRef.current = currentDetent;
     onRevealListRef.current = onRevealList;
     mapControlsHostRefStable.current = mapControlsHostRef;
+    if (sheetRef.current) {
+      sheetRef.current.dataset.detent = detentNameRef.current;
+    }
   });
 
   const clearClickSuppression = useCallback(() => {
@@ -210,44 +216,101 @@ export function useMobileSheetController({
       scroller.scrollTop <= 0 ? fullTopTouchAction : "pan-y";
   }, []);
 
+  const writeLeafMapControlTransforms = useCallback(
+    (host: HTMLElement, transformValue: string) => {
+      if (!flyToControlElRef.current?.isConnected) {
+        flyToControlElRef.current = host.querySelector<HTMLElement>(
+          "[data-map-sheet-control]",
+        );
+      }
+      if (!mapBottomLeftCtrlElRef.current?.isConnected) {
+        mapBottomLeftCtrlElRef.current = host.querySelector<HTMLElement>(
+          ".maplibregl-ctrl-bottom-left",
+        );
+      }
+      if (flyToControlElRef.current) {
+        flyToControlElRef.current.style.transform = transformValue;
+      }
+      if (mapBottomLeftCtrlElRef.current) {
+        mapBottomLeftCtrlElRef.current.style.transform = transformValue;
+      }
+    },
+    [],
+  );
+
   const clearMapControlsOffset = useCallback(() => {
     lastControlsOffsetRef.current = null;
-    mapControlsHostRefStable.current?.current?.style.removeProperty(
-      "--nm-mobile-sheet-offset",
-    );
+    flyToControlElRef.current?.style.removeProperty("transform");
+    mapBottomLeftCtrlElRef.current?.style.removeProperty("transform");
+    const host = mapControlsHostRefStable.current?.current;
+    if (host) {
+      host
+        .querySelector<HTMLElement>("[data-map-sheet-control]")
+        ?.style.removeProperty("transform");
+      host
+        .querySelector<HTMLElement>(".maplibregl-ctrl-bottom-left")
+        ?.style.removeProperty("transform");
+    }
+    flyToControlElRef.current = null;
+    mapBottomLeftCtrlElRef.current = null;
   }, []);
 
-  const applyY = useCallback((nextY: number) => {
-    currentYRef.current = nextY;
-    const sheetEl = sheetRef.current;
-    if (sheetEl) {
-      sheetEl.style.transform = `translate3d(0, ${nextY}px, 0)`;
+  const revealListOnce = useCallback((urgent: boolean) => {
+    if (listRevealedOnceRef.current) {
+      return;
     }
+    listRevealedOnceRef.current = true;
+    if (urgent) {
+      onRevealListRef.current?.();
+    } else {
+      startTransition(() => {
+        onRevealListRef.current?.();
+      });
+    }
+  }, []);
 
-    const { sheetHeight, footerHeight, viewportHeight } = geometryRef.current;
-    if (sheetHeight > 0) {
-      const host = mapControlsHostRefStable.current?.current;
-      if (host && !hiddenRef.current) {
-        const offset = computeMapControlsOffset({
-          sheetHeight,
-          currentY: nextY,
-          footerHeight,
-          viewportHeight,
-        });
-        if (offset !== lastControlsOffsetRef.current) {
-          lastControlsOffsetRef.current = offset;
-          host.style.setProperty("--nm-mobile-sheet-offset", `${offset}px`);
+  const applyY = useCallback(
+    (nextY: number) => {
+      currentYRef.current = nextY;
+      const sheetEl = sheetRef.current;
+      if (sheetEl) {
+        sheetEl.style.transform = `translate3d(0, ${nextY}px, 0)`;
+      }
+
+      const { sheetHeight, footerHeight, viewportHeight } = geometryRef.current;
+      if (sheetHeight > 0) {
+        const host = mapControlsHostRefStable.current?.current;
+        if (host && !hiddenRef.current) {
+          const offset = computeMapControlsOffset({
+            sheetHeight,
+            currentY: nextY,
+            footerHeight,
+            viewportHeight,
+          });
+          if (
+            offset !== lastControlsOffsetRef.current ||
+            !mapBottomLeftCtrlElRef.current?.isConnected
+          ) {
+            lastControlsOffsetRef.current = offset;
+            writeLeafMapControlTransforms(
+              host,
+              offset > 0
+                ? `translate3d(0, -${offset}px, 0)`
+                : "translate3d(0, 0px, 0)",
+            );
+          }
+        }
+
+        if (
+          modeRef.current === "list" &&
+          sheetHeight - nextY > footerHeight + COLLAPSED_ABOVE_FOOTER_PX + 8
+        ) {
+          revealListOnce(false);
         }
       }
-
-      if (
-        modeRef.current === "list" &&
-        sheetHeight - nextY > footerHeight + COLLAPSED_ABOVE_FOOTER_PX + 8
-      ) {
-        onRevealListRef.current?.();
-      }
-    }
-  }, []);
+    },
+    [revealListOnce, writeLeafMapControlTransforms],
+  );
 
   const cancelSpring = useCallback(() => {
     if (springRafRef.current !== null) {
@@ -257,6 +320,21 @@ export function useMobileSheetController({
     springTargetNameRef.current = null;
   }, []);
 
+  const finalizeSettledDetent = useCallback(
+    (name: SheetDetentName) => {
+      detentNameRef.current = name;
+      if (sheetRef.current) {
+        sheetRef.current.dataset.detent = name;
+      }
+      if (name !== "full" && scrollerElRef.current) {
+        scrollerElRef.current.scrollTop = 0;
+      }
+      syncScrollerTouchAction();
+      setCurrentDetent((prev) => (prev === name ? prev : name));
+    },
+    [syncScrollerTouchAction],
+  );
+
   const startMotionTo = useCallback(
     (
       target: SheetDetent,
@@ -265,14 +343,20 @@ export function useMobileSheetController({
     ) => {
       cancelSpring();
       detentNameRef.current = target.name;
-      if (target.name !== "full" && scrollerElRef.current) {
-        scrollerElRef.current.scrollTop = 0;
+      if (sheetRef.current) {
+        sheetRef.current.dataset.detent = target.name;
       }
-      syncScrollerTouchAction();
+      // Lock scroller touch-action immediately when leaving `full`, while deferring
+      // React re-renders, overflowY layer changes, and scrollTop reset until settle
+      // so frame 0 of the spring never drops frames on layout or layer rebuilds.
+      if (target.name !== "full" && scrollerElRef.current) {
+        scrollerElRef.current.style.touchAction = "none";
+      }
 
       if (!animate || hiddenRef.current || prefersReducedMotion()) {
         currentVelocityRef.current = 0;
         applyY(target.y);
+        finalizeSettledDetent(target.name);
         return;
       }
 
@@ -286,11 +370,12 @@ export function useMobileSheetController({
         minY,
       });
       if (
-        Math.abs(startValue - targetValue) < 0.5 &&
-        Math.abs(effectiveVelocity) < 5
+        Math.abs(startValue - targetValue) < 0.25 &&
+        Math.abs(effectiveVelocity) < 3
       ) {
         currentVelocityRef.current = 0;
         applyY(targetValue);
+        finalizeSettledDetent(target.name);
         return;
       }
 
@@ -316,13 +401,14 @@ export function useMobileSheetController({
           springRafRef.current = null;
           springTargetNameRef.current = null;
           currentVelocityRef.current = 0;
+          finalizeSettledDetent(target.name);
           return;
         }
         springRafRef.current = requestAnimationFrame(step);
       };
       springRafRef.current = requestAnimationFrame(step);
     },
-    [applyY, cancelSpring, syncScrollerTouchAction],
+    [applyY, cancelSpring, finalizeSettledDetent],
   );
 
   const commitDetent = useCallback(
@@ -332,12 +418,11 @@ export function useMobileSheetController({
       options?: { animate?: boolean },
     ) => {
       if (target.name !== "collapsed" && modeRef.current === "list") {
-        onRevealListRef.current?.();
+        revealListOnce(false);
       }
-      setCurrentDetent(target.name);
       startMotionTo(target, initialVelocity, options);
     },
-    [startMotionTo],
+    [revealListOnce, startMotionTo],
   );
 
   const measureGeometry = useCallback(
@@ -482,8 +567,11 @@ export function useMobileSheetController({
     }
 
     const shopChanged = prevShopId !== shopId;
-    if (shopChanged && scrollerElRef.current) {
-      scrollerElRef.current.scrollTop = 0;
+    if (shopChanged) {
+      detentNameRef.current = currentDetent;
+      if (scrollerElRef.current) {
+        scrollerElRef.current.scrollTop = 0;
+      }
     }
 
     if (hidden) {
@@ -501,8 +589,9 @@ export function useMobileSheetController({
     }
 
     let cancelled = false;
-    const target = findDetentByName(detents, currentDetent);
-    if (target.name !== currentDetent) {
+    const desiredName = shopChanged ? currentDetent : detentNameRef.current;
+    const target = findDetentByName(detents, desiredName);
+    if (target.name !== currentDetent && springRafRef.current === null) {
       queueMicrotask(() => {
         if (!cancelled) {
           setCurrentDetent((prev) =>
@@ -539,6 +628,38 @@ export function useMobileSheetController({
     startMotionTo,
     syncScrollerTouchAction,
   ]);
+
+  // Apply initial offset to MapLibre's bottom-left attribution control as soon as
+  // LazyMap mounts it, without setting inherited CSS variables on SearchMapViewport.
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    const host = mapControlsHostRefStable.current?.current;
+    if (!host || host.querySelector(".maplibregl-ctrl-bottom-left")) {
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      const ctrl = host.querySelector<HTMLElement>(
+        ".maplibregl-ctrl-bottom-left",
+      );
+      if (ctrl) {
+        mapBottomLeftCtrlElRef.current = ctrl;
+        const offset = lastControlsOffsetRef.current ?? 0;
+        if (!hiddenRef.current) {
+          ctrl.style.transform =
+            offset > 0
+              ? `translate3d(0, -${offset}px, 0)`
+              : "translate3d(0, 0px, 0)";
+        }
+        observer.disconnect();
+      }
+    });
+    observer.observe(host, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+    };
+  }, [enabled]);
 
   // visualViewport resize catches iOS software keyboard and dynamic toolbar changes.
   useEffect(() => {
@@ -790,11 +911,13 @@ export function useMobileSheetController({
                 event.preventDefault();
               }
               active.phase = "sheet-drag";
-              active.dragAnchorFingerY = active.startY;
+              active.dragAnchorFingerY =
+                active.startY + SCROLL_TOP_PULL_SLOP_PX;
               active.dragAnchorSheetY = currentYRef.current;
             } else {
               if (currentYRef.current > 0) {
                 applyY(0);
+                finalizeSettledDetent("full");
               }
               active.caughtMidFlight = false;
               active.phase = "native-scroll";
@@ -806,6 +929,7 @@ export function useMobileSheetController({
           ) {
             if (currentYRef.current > 0) {
               applyY(0);
+              finalizeSettledDetent("full");
             }
             active.caughtMidFlight = false;
             active.phase = "native-scroll";
@@ -831,7 +955,7 @@ export function useMobileSheetController({
             event.preventDefault();
           }
           active.phase = "sheet-drag";
-          active.dragAnchorFingerY = active.startY;
+          active.dragAnchorFingerY = active.startY + Math.sign(totalDy) * slop;
           active.dragAnchorSheetY = currentYRef.current;
         }
       } else if (active.phase === "native-scroll") {
@@ -907,7 +1031,7 @@ export function useMobileSheetController({
         }
         window.getSelection()?.removeAllRanges();
         active.phase = "sheet-drag";
-        active.dragAnchorFingerY = active.startY;
+        active.dragAnchorFingerY = active.startY + Math.sign(totalDy) * slop;
         active.dragAnchorSheetY = currentYRef.current;
       }
 
@@ -1007,6 +1131,7 @@ export function useMobileSheetController({
     clearClickSuppression,
     commitDetent,
     enabled,
+    finalizeSettledDetent,
     measureGeometry,
   ]);
 

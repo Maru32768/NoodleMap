@@ -129,7 +129,9 @@ describe("MobileSheet", () => {
         <VirtuosoMockContext.Provider
           value={{ viewportHeight: 800, itemHeight: 96 }}
         >
-          <div ref={hostRef} />
+          <div ref={hostRef}>
+            <div data-map-sheet-control="" />
+          </div>
           <MobileSheet
             shop={undefined}
             sortedShops={SHOPS}
@@ -153,9 +155,11 @@ describe("MobileSheet", () => {
         "--nm-mobile-sheet-offset",
       ),
     ).toBe("");
+    expect(hostRef.current?.style.cssText).toBe("");
     expect(
-      hostRef.current?.style.getPropertyValue("--nm-mobile-sheet-offset"),
-    ).toBe("56px");
+      hostRef.current?.querySelector<HTMLElement>("[data-map-sheet-control]")
+        ?.style.transform,
+    ).toBe("translate3d(0, -56px, 0)");
 
     fireEvent.click(screen.getByRole("button", { name: "この地図の範囲内" }));
     expect(onInViewportChange).toHaveBeenCalledWith(true);
