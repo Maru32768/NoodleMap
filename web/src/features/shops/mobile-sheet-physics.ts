@@ -50,7 +50,6 @@ const DETAIL_HALF_MAX_PX = 420;
 
 const MIN_DETENT_GAP_PX = 72;
 
-// Responsive Google Maps / iOS sheet snap thresholds.
 export const FLICK_VELOCITY_PX_S = 260;
 export const STRONG_FLICK_VELOCITY_PX_S = 950;
 export const MOMENTUM_PROJECTION_S = 0.24;
@@ -59,13 +58,12 @@ export const SLOW_DRAG_COMMIT_RATIO = 0.25;
 export const SLOW_DRAG_MAX_COMMIT_PX = 56;
 export const MAX_RELEASE_VELOCITY_PX_S = 3200;
 
-// Velocity sampling window and stationary-hold decay (mirrors drag-inertia.ts).
+// Mirrors drag-inertia.ts so stationary holds before lift shed stale momentum.
 export const VELOCITY_WINDOW_MS = 100;
 export const VELOCITY_FULL_SPEED_IDLE_MS = 75;
 export const VELOCITY_MAX_IDLE_MS = 130;
 const VELOCITY_MIN_DT_MS = 4;
 
-// Rubber-band dimension when pulling past the lowest detent.
 const RUBBER_BAND_DIMENSION_PX = 72;
 const RUBBER_BAND_CONSTANT = 0.55;
 
@@ -305,8 +303,8 @@ export function computeReleaseVelocity(
         (idleMs - VELOCITY_FULL_SPEED_IDLE_MS) /
           (VELOCITY_MAX_IDLE_MS - VELOCITY_FULL_SPEED_IDLE_MS);
 
-  // Pick the oldest sample inside the window whose span is >= VELOCITY_MIN_DT_MS
-  // to avoid single-frame sub-millisecond spikes.
+  // Walk backward to span roughly 48 ms within the window so single-frame timestamp
+  // jitter is smoothed out without averaging in stale earlier motion.
   let anchor = samples[0];
   for (let i = samples.length - 2; i >= 0; i--) {
     const candidate = samples[i];
@@ -332,11 +330,9 @@ export function computeReleaseVelocity(
 }
 
 /**
- * Resolves the target detent after a drag ends:
- * - Strong flick (>= 950 px/s) or high momentum glides across multiple detents.
- * - Light/medium flick (>= 260 px/s) always advances at least one detent in the
- *   flick direction instead of snapping back.
- * - Slow drags commit once past `min(25% of interval, 56 px)` in the drag direction.
+ * Resolves the target detent after a drag ends: strong flicks glide to an extreme,
+ * lighter flicks advance at least one detent in the flick direction, and slow drags
+ * commit once past a bounded fraction of the interval.
  */
 export function resolveTargetDetent({
   detents,
@@ -428,6 +424,34 @@ export function resolveTargetDetent({
     return lower.y - clampedY >= commitDistance ? upper : lower;
   }
   return findNearestDetent(detents, clampedY);
+}
+
+/**
+ * Caps upward release velocity toward `minY` to `omega0 * distance` so the spring
+ * glides smoothly into the top edge without lifting the sheet bottom off screen.
+ */
+export function clampSpringInitialVelocity({
+  initialValue,
+  targetValue,
+  initialVelocity,
+  minY,
+  config = DEFAULT_SPRING_CONFIG,
+}: {
+  initialValue: number;
+  targetValue: number;
+  initialVelocity: number;
+  minY: number;
+  config?: SpringConfig;
+}): number {
+  if (targetValue <= minY && initialVelocity < 0) {
+    const distance = Math.max(0, initialValue - targetValue);
+    if (distance === 0) {
+      return 0;
+    }
+    const omega0 = Math.sqrt(config.stiffness / config.mass);
+    return Math.max(initialVelocity, -omega0 * distance);
+  }
+  return initialVelocity;
 }
 
 /**

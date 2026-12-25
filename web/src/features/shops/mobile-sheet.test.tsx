@@ -2,7 +2,7 @@ import { MobileSheet } from "@/features/shops/mobile-sheet.tsx";
 import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { createRef } from "react";
 import { MemoryRouter } from "react-router";
@@ -14,11 +14,27 @@ const SHOPS = [
   makeShop({ name: "煮干しラーメン 二番" }),
 ];
 
-function stubSheetLayout(sheetHeight = 828, footerHeight = 56) {
-  Object.defineProperty(window, "innerHeight", {
-    configurable: true,
-    value: sheetHeight + 16,
-  });
+interface SheetLayoutStub {
+  setHeights: (sheetHeight: number, footerHeight?: number) => void;
+}
+
+function stubSheetLayout(
+  initialSheetHeight = 828,
+  initialFooterHeight = 56,
+): SheetLayoutStub {
+  let sheetHeight = initialSheetHeight;
+  let footerHeight = initialFooterHeight;
+
+  const setHeights = (nextSheetHeight: number, nextFooterHeight = footerHeight) => {
+    sheetHeight = nextSheetHeight;
+    footerHeight = nextFooterHeight;
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: sheetHeight + 16,
+    });
+  };
+  setHeights(initialSheetHeight, initialFooterHeight);
+
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
     function (this: HTMLElement) {
       if (this.getAttribute("data-mobile-sheet") === "container") {
@@ -33,6 +49,38 @@ function stubSheetLayout(sheetHeight = 828, footerHeight = 56) {
       return 0;
     },
   );
+
+  return { setHeights };
+}
+
+function dispatchTouch(
+  target: EventTarget,
+  type: "touchstart" | "touchmove" | "touchend" | "touchcancel",
+  touches: Array<{ id: number; x: number; y: number }>,
+) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  const touchList = touches.map((t) => ({
+    identifier: t.id,
+    clientX: t.x,
+    clientY: t.y,
+    pageX: t.x,
+    pageY: t.y,
+  }));
+  Object.defineProperty(event, "touches", { value: touchList });
+  Object.defineProperty(event, "changedTouches", { value: touchList });
+  target.dispatchEvent(event);
+  return event;
+}
+
+function parseTranslateY(el: HTMLElement): number {
+  const match =
+    /translate3d\(0(?:px)?,\s*(-?\d+(?:\.\d+)?)px,\s*0(?:px)?\)/.exec(
+      el.style.transform,
+    );
+  if (!match) {
+    throw new Error(`Unexpected transform: ${el.style.transform}`);
+  }
+  return Number(match[1]);
 }
 
 describe("MobileSheet", () => {
@@ -40,6 +88,9 @@ describe("MobileSheet", () => {
     server.use(
       http.get("/api/v1/shops", () => HttpResponse.json({ shops: SHOPS })),
       http.get("/api/v1/meal-records", () =>
+        HttpResponse.json({ mealRecords: [] }),
+      ),
+      http.get("/api/v1/shops/:id/meal-records", () =>
         HttpResponse.json({ mealRecords: [] }),
       ),
     );
@@ -97,7 +148,6 @@ describe("MobileSheet", () => {
     const sheet = document.querySelector('[data-mobile-sheet="container"]')!;
     expect(sheet).toHaveAttribute("data-detent", "collapsed");
 
-    // Offset is scoped to mapControlsHostRef, never mutating document.documentElement.
     expect(
       document.documentElement.style.getPropertyValue(
         "--nm-mobile-sheet-offset",
@@ -107,17 +157,14 @@ describe("MobileSheet", () => {
       hostRef.current?.style.getPropertyValue("--nm-mobile-sheet-offset"),
     ).toBe("56px");
 
-    // Tapping the viewport toggle button must NOT expand the collapsed sheet.
     fireEvent.click(screen.getByRole("button", { name: "この地図の範囲内" }));
     expect(onInViewportChange).toHaveBeenCalledWith(true);
     expect(sheet).toHaveAttribute("data-detent", "collapsed");
 
-    // Tapping the count label area expands the sheet to half and reveals list items.
     fireEvent.click(screen.getByText(/件 \/ SHOPS/));
     expect(sheet).toHaveAttribute("data-detent", "half");
     expect(await screen.findByText("中華そば むぎすけ")).toBeInTheDocument();
 
-    // Tapping the handle advances half -> full -> collapsed.
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
     expect(sheet).toHaveAttribute("data-detent", "full");
     fireEvent.click(screen.getByRole("button", { name: "パネルを下げる" }));
@@ -158,6 +205,10 @@ describe("MobileSheet", () => {
 
   it("lets Virtuoso list scroll up without dragging sheet when scrolled down at full", async () => {
     stubSheetLayout(651, 56);
+    vi.stubGlobal("CSS", {
+      supports: (prop: string, value: string) =>
+        prop === "touch-action" && value === "pan-down",
+    });
     const manyShops = Array.from({ length: 16 }, (_, i) =>
       makeShop({ name: `テスト麺屋${i}` }),
     );
@@ -199,15 +250,357 @@ describe("MobileSheet", () => {
     expect(scroller.style.touchAction).toBe("pan-y");
 
     const item = await screen.findByText("テスト麺屋2");
-    fireEvent.touchStart(item, {
-      touches: [{ identifier: 1, clientX: 180, clientY: 300, pageX: 180, pageY: 300 }],
-    });
-    const moveEvent = new Event("touchmove", { bubbles: true, cancelable: true });
-    Object.defineProperty(moveEvent, "touches", {
-      value: [{ identifier: 1, clientX: 180, clientY: 340, pageX: 180, pageY: 340 }],
-    });
-    item.dispatchEvent(moveEvent);
+    dispatchTouch(item, "touchstart", [{ id: 1, x: 180, y: 300 }]);
+    const moveEvent = dispatchTouch(item, "touchmove", [
+      { id: 1, x: 180, y: 340 },
+    ]);
     expect(moveEvent.defaultPrevented).toBe(false);
     expect(sheet.style.transform).toBe("translate3d(0, 0px, 0)");
+  });
+
+  it("keeps the detail scroller scrollable after transitioning from an expanded Virtuoso list", async () => {
+    stubSheetLayout(651, 56);
+    vi.stubGlobal("CSS", {
+      supports: () => false,
+    });
+
+    const renderSheet = (shop: (typeof SHOPS)[number] | undefined) => (
+      <MemoryRouter initialEntries={["/search"]}>
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 500, itemHeight: 80 }}
+        >
+          <MobileSheet
+            shop={shop}
+            sortedShops={SHOPS}
+            onAdminEdit={() => {}}
+            onSelect={() => {}}
+            onClose={() => {}}
+          />
+        </VirtuosoMockContext.Provider>
+      </MemoryRouter>
+    );
+
+    const { rerender } = renderWithProviders(renderSheet(undefined));
+    await screen.findByText(/件 \/ SHOPS/);
+    fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    expect(await screen.findByText("中華そば むぎすけ")).toBeInTheDocument();
+
+    rerender(renderSheet(SHOPS[0]));
+    fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+
+    const sheet = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="container"]',
+    )!;
+    const detailScroller = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="scroller"]',
+    )!;
+    expect(sheet).toHaveAttribute("data-detent", "full");
+    expect(detailScroller.style.touchAction).toBe("pan-y");
+
+    const heading = screen.getByRole("heading", { name: "中華そば むぎすけ" });
+    dispatchTouch(heading, "touchstart", [{ id: 1, x: 180, y: 400 }]);
+    const upwardScroll = dispatchTouch(heading, "touchmove", [
+      { id: 1, x: 180, y: 340 },
+    ]);
+    expect(upwardScroll.defaultPrevented).toBe(false);
+    expect(parseTranslateY(sheet)).toBe(0);
+  });
+
+  it("falls back to pan-y on browsers without touch-action pan-down support instead of staying stuck on none", () => {
+    stubSheetLayout(828, 56);
+    vi.stubGlobal("CSS", {
+      supports: () => false,
+    });
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={["/search"]}>
+        <MobileSheet
+          shop={SHOPS[0]}
+          sortedShops={SHOPS}
+          onAdminEdit={() => {}}
+          onSelect={() => {}}
+          onClose={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+    const scroller = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="scroller"]',
+    )!;
+    expect(scroller.style.touchAction).toBe("none");
+
+    fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    expect(scroller.style.touchAction).toBe("pan-y");
+  });
+
+  it("snaps cleanly to a detent when a second finger interrupts a drag or touchcancel fires", async () => {
+    stubSheetLayout(828, 56);
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={["/search"]}>
+        <MobileSheet
+          shop={undefined}
+          sortedShops={SHOPS}
+          onAdminEdit={() => {}}
+          onSelect={() => {}}
+          onClose={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText(/件 \/ SHOPS/);
+    const sheet = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="container"]',
+    )!;
+    const header = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="header"]',
+    )!;
+    const collapsedY = parseTranslateY(sheet);
+
+    act(() => {
+      dispatchTouch(header, "touchstart", [{ id: 1, x: 180, y: 740 }]);
+      dispatchTouch(header, "touchmove", [{ id: 1, x: 180, y: 620 }]);
+    });
+    expect(parseTranslateY(sheet)).toBeLessThan(collapsedY);
+
+    act(() => {
+      dispatchTouch(header, "touchmove", [
+        { id: 1, x: 180, y: 620 },
+        { id: 2, x: 90, y: 200 },
+      ]);
+      dispatchTouch(header, "touchend", []);
+    });
+    expect(parseTranslateY(sheet)).toBe(collapsedY);
+    expect(sheet).toHaveAttribute("data-detent", "collapsed");
+
+    // touchcancel settles to nearest detent instead of flicking across detents.
+    act(() => {
+      dispatchTouch(header, "touchstart", [{ id: 1, x: 180, y: 740 }]);
+      dispatchTouch(header, "touchmove", [{ id: 1, x: 180, y: 680 }]);
+      dispatchTouch(header, "touchcancel", []);
+    });
+    expect(parseTranslateY(sheet)).toBe(collapsedY);
+    expect(sheet).toHaveAttribute("data-detent", "collapsed");
+  });
+
+  it("applies a resize that occurred during touch once the gesture ends", async () => {
+    const layout = stubSheetLayout(828, 56);
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={["/search"]}>
+        <MobileSheet
+          shop={undefined}
+          sortedShops={SHOPS}
+          onAdminEdit={() => {}}
+          onSelect={() => {}}
+          onClose={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText(/件 \/ SHOPS/);
+    const sheet = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="container"]',
+    )!;
+    const header = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="header"]',
+    )!;
+    expect(parseTranslateY(sheet)).toBe(716);
+
+    act(() => {
+      dispatchTouch(header, "touchstart", [{ id: 1, x: 180, y: 740 }]);
+      layout.setHeights(344, 56);
+      window.dispatchEvent(new Event("resize"));
+      dispatchTouch(header, "touchend", []);
+    });
+
+    expect(parseTranslateY(sheet)).toBe(344 - 112);
+  });
+
+  it("expands from collapsed on short screens without half and syncs state when detail omits half", async () => {
+    const layout = stubSheetLayout(304, 56);
+
+    const renderSheet = (shop: (typeof SHOPS)[number] | undefined) => (
+      <MemoryRouter initialEntries={["/search"]}>
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 240, itemHeight: 80 }}
+        >
+          <MobileSheet
+            shop={shop}
+            sortedShops={SHOPS}
+            onAdminEdit={() => {}}
+            onSelect={() => {}}
+            onClose={() => {}}
+          />
+        </VirtuosoMockContext.Provider>
+      </MemoryRouter>
+    );
+
+    const { rerender } = renderWithProviders(renderSheet(undefined));
+    await screen.findByText(/件 \/ SHOPS/);
+    const sheet = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="container"]',
+    )!;
+    expect(sheet).toHaveAttribute("data-detent", "collapsed");
+
+    fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    expect(sheet).toHaveAttribute("data-detent", "full");
+
+    // On 359 px sheet height (375 px viewport), list has half but detail omits half.
+    fireEvent.click(screen.getByRole("button", { name: "パネルを下げる" }));
+    layout.setHeights(359, 56);
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    expect(sheet).toHaveAttribute("data-detent", "half");
+
+    rerender(renderSheet(SHOPS[0]));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(sheet).toHaveAttribute("data-detent", "peek");
+
+    fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    expect(sheet).toHaveAttribute("data-detent", "full");
+  });
+
+  it("detaches window pointer listeners if the sheet becomes hidden mid-drag", async () => {
+    stubSheetLayout(828, 56);
+    const removeSpy = vi.spyOn(window, "removeEventListener");
+
+    const renderSheet = (hidden: boolean) => (
+      <MemoryRouter initialEntries={["/search"]}>
+        <MobileSheet
+          hidden={hidden}
+          shop={undefined}
+          sortedShops={SHOPS}
+          onAdminEdit={() => {}}
+          onSelect={() => {}}
+          onClose={() => {}}
+        />
+      </MemoryRouter>
+    );
+
+    const { rerender } = renderWithProviders(renderSheet(false));
+    await screen.findByText(/件 \/ SHOPS/);
+    const header = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="header"]',
+    )!;
+
+    act(() => {
+      header.dispatchEvent(
+        new MouseEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          clientX: 180,
+          clientY: 740,
+        }),
+      );
+    });
+
+    removeSpy.mockClear();
+    rerender(renderSheet(true));
+
+    expect(removeSpy).toHaveBeenCalledWith("pointermove", expect.any(Function));
+    expect(removeSpy).toHaveBeenCalledWith("pointerup", expect.any(Function));
+    expect(removeSpy).toHaveBeenCalledWith(
+      "pointercancel",
+      expect.any(Function),
+    );
+  });
+
+  it("clamps animated springs at y = 0 and retargets in-flight springs on resize without teleporting", async () => {
+    const layout = stubSheetLayout(500, 56);
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+      })),
+    );
+
+    let nowMs = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => nowMs);
+    let nextRafId = 1;
+    const rafQueue = new Map<number, FrameRequestCallback>();
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+      rafQueue.delete(id);
+    });
+    const runFrame = (advanceMs: number) => {
+      nowMs += advanceMs;
+      const entries = Array.from(rafQueue.entries());
+      rafQueue.clear();
+      for (const [, cb] of entries) {
+        cb(nowMs);
+      }
+    };
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={["/search"]}>
+        <MobileSheet
+          shop={SHOPS[0]}
+          sortedShops={SHOPS}
+          onAdminEdit={() => {}}
+          onSelect={() => {}}
+          onClose={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+    const sheet = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="container"]',
+    )!;
+    const header = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="header"]',
+    )!;
+
+    fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    runFrame(32);
+    const midFlightY = parseTranslateY(sheet);
+    expect(midFlightY).toBeGreaterThan(0);
+
+    layout.setHeights(828, 56);
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(rafQueue.size).toBeGreaterThan(0);
+    expect(parseTranslateY(sheet)).toBeCloseTo(midFlightY, 0);
+
+    for (let i = 0; i < 60 && rafQueue.size > 0; i++) {
+      runFrame(16);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    for (let i = 0; i < 60 && rafQueue.size > 0; i++) {
+      runFrame(16);
+    }
+    expect(parseTranslateY(sheet)).toBe(0);
+
+    act(() => {
+      dispatchTouch(header, "touchstart", [{ id: 1, x: 180, y: 80 }]);
+      nowMs += 16;
+      dispatchTouch(header, "touchmove", [{ id: 1, x: 180, y: 120 }]);
+      nowMs += 16;
+      dispatchTouch(header, "touchmove", [{ id: 1, x: 180, y: 95 }]);
+      nowMs += 16;
+      dispatchTouch(header, "touchmove", [{ id: 1, x: 180, y: 40 }]);
+      dispatchTouch(header, "touchend", []);
+    });
+
+    for (let i = 0; i < 40 && rafQueue.size > 0; i++) {
+      runFrame(16);
+      expect(parseTranslateY(sheet)).toBeGreaterThanOrEqual(0);
+    }
+    expect(parseTranslateY(sheet)).toBe(0);
   });
 });

@@ -1,6 +1,7 @@
 import {
   appendVelocitySample,
   applyDragBounds,
+  clampSpringInitialVelocity,
   COLLAPSED_ABOVE_FOOTER_PX,
   computeMapControlsOffset,
   computePeekAboveFooter,
@@ -151,11 +152,9 @@ describe("velocity sampling and drag bounds", () => {
     samples = appendVelocitySample(samples, 420, 132);
     samples = appendVelocitySample(samples, 380, 148);
 
-    // Immediate release preserves brisk upward velocity (~ -2500 px/s).
     const brisk = computeReleaseVelocity(samples, 152);
     expect(brisk).toBeLessThan(-2000);
 
-    // Pausing 140 ms before lifting cancels flick momentum completely.
     const held = computeReleaseVelocity(samples, 288);
     expect(held).toBe(0);
   });
@@ -196,7 +195,6 @@ describe("evaluateSpring", () => {
     });
     expect(late).toEqual({ value: 0, velocity: 0, settled: true });
 
-    // Also verify critically damped and overdamped branches.
     const critical = evaluateSpring({
       initialValue: 200,
       targetValue: 0,
@@ -215,7 +213,51 @@ describe("evaluateSpring", () => {
       config: { stiffness: 400, damping: 60, mass: 1 },
     });
     expect(overdamped.value).toBeGreaterThan(critical.value);
-    expect(DEFAULT_SPRING_CONFIG.stiffness).toBe(380);
+
+    const zeta =
+      DEFAULT_SPRING_CONFIG.damping /
+      (2 *
+        Math.sqrt(
+          DEFAULT_SPRING_CONFIG.stiffness * DEFAULT_SPRING_CONFIG.mass,
+        ));
+    expect(zeta).toBeGreaterThanOrEqual(0.85);
+    expect(zeta).toBeLessThanOrEqual(1.05);
+  });
+
+  it("caps upward release velocity toward minY so the sheet never lifts past the top edge", () => {
+    expect(
+      clampSpringInitialVelocity({
+        initialValue: 0,
+        targetValue: 0,
+        initialVelocity: -3000,
+        minY: 0,
+      }),
+    ).toBe(0);
+
+    const nearTopVelocity = clampSpringInitialVelocity({
+      initialValue: 20,
+      targetValue: 0,
+      initialVelocity: -3000,
+      minY: 0,
+    });
+    for (let t = 0; t <= 0.4; t += 0.01) {
+      const state = evaluateSpring({
+        initialValue: 20,
+        targetValue: 0,
+        initialVelocity: nearTopVelocity,
+        elapsedSec: t,
+      });
+      expect(state.value).toBeGreaterThanOrEqual(-0.5);
+    }
+
+    expect(
+      clampSpringInitialVelocity({
+        initialValue: 300,
+        targetValue: 0,
+        initialVelocity: -3000,
+        minY: 0,
+      }),
+    ).toBe(-3000);
   });
 });
 

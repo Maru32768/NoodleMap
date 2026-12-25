@@ -232,12 +232,13 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
       downwardScrollAllowed: false,
       upwardScrollAllowed: true,
     });
+    const sheet = page.locator('[data-mobile-sheet="container"]');
     await swipe([
       250, 270, 290, 310, 330, 350, 370, 390, 410, 430, 450, 470, 490, 510, 530,
       550,
     ]);
     if (height === 844) {
-      // On tall viewports a moderate 300 px pull stops cleanly at the half detent first.
+      await expect(sheet).toHaveAttribute("data-detent", "half");
       await expect
         .poll(async () => (await header.boundingBox())?.y ?? 0)
         .toBeGreaterThan(height * 0.45);
@@ -246,6 +247,7 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
       const halfY = (await header.boundingBox())!.y;
       await swipe([halfY + 40, halfY + 80, halfY + 130, halfY + 180]);
     }
+    await expect(sheet).toHaveAttribute("data-detent", "peek");
     await expect
       .poll(async () => (await header.boundingBox())?.y ?? 0)
       .toBeGreaterThan(height * 0.7);
@@ -869,7 +871,6 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
   const flyToBtn = page.getByRole("button", { name: "Current location" });
 
   await expect(sheet).toHaveAttribute("data-detent", "collapsed");
-  // Map controls stay above the sheet without mutating documentElement CSS vars.
   expect(
     await page.evaluate(() =>
       document.documentElement.style.getPropertyValue("--nm-mobile-sheet-offset"),
@@ -884,7 +885,6 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
     path: testInfo.outputPath("sheet-list-collapsed.png"),
   });
 
-  // 1. Tapping the collapsed count bar expands the list smoothly to half.
   await page.getByText(/^16\s*件 \/ SHOPS$/).click();
   await expect(sheet).toHaveAttribute("data-detent", "half");
   await expect(page.getByText(shops[0].name, { exact: true })).toBeVisible();
@@ -896,8 +896,6 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
     .toBe(true);
   await page.screenshot({ path: testInfo.outputPath("sheet-list-half.png") });
 
-  // 2. Tapping the handle expands half -> full, then scrolling down and back up
-  // inside Virtuoso scrolls the list instead of dragging the sheet down.
   await page.getByRole("button", { name: "パネルを広げる" }).click();
   await expect(sheet).toHaveAttribute("data-detent", "full");
   const listScroller = page.locator('[data-mobile-sheet="scroller"]');
@@ -914,12 +912,18 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
     .toBeGreaterThan(100);
 
   const cdp = await context.newCDPSession(page);
-  const touchSwipe = async (positions: number[], x = 188) => {
+  const touchSwipe = async (
+    positions: number[],
+    { x = 188, stepDelayMs = 0 }: { x?: number; stepDelayMs?: number } = {},
+  ) => {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart",
       touchPoints: [{ x, y: positions[0], id: 1 }],
     });
     for (const y of positions.slice(1)) {
+      if (stepDelayMs > 0) {
+        await page.waitForTimeout(stepDelayMs);
+      }
       await cdp.send("Input.dispatchTouchEvent", {
         type: "touchMove",
         touchPoints: [{ x, y, id: 1 }],
@@ -943,7 +947,19 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
   await expect(sheet).toHaveAttribute("data-detent", "full");
   expect((await header.boundingBox())!.y).toBeCloseTo(fullHeaderY, 0);
 
-  // 3. Open the first shop on /search?shop=... -> mounts directly at peek without slicing.
+  // Selecting a shop from the expanded Virtuoso list must keep detail content scrollable.
+  await listScroller.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await page.getByText(shops[0].name, { exact: true }).click();
+  await expect(page.getByRole("button", { name: "閉じる" })).toBeVisible();
+  const detailScrollerFromList = page.locator('[data-mobile-sheet="scroller"]');
+  await expect(sheet).toHaveAttribute("data-detent", "full");
+  await touchSwipe([480, 440, 400, 360, 320, 280]);
+  await expect
+    .poll(() => detailScrollerFromList.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
+
   await page.goto(`/search?shop=${shops[0].id}`);
   await expect(sheet).toHaveAttribute("data-detent", "peek");
   await waitForSheetPeek(page);
@@ -959,15 +975,23 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
   );
   await page.screenshot({ path: testInfo.outputPath("sheet-detail-peek.png") });
 
-  // 4. Pulling down below peek rubber-bands and returns to peek (never slices at 56px).
   await touchSwipe([peekHeaderBox.y + 30, peekHeaderBox.y + 80, peekHeaderBox.y + 130]);
   await expect(sheet).toHaveAttribute("data-detent", "peek");
   await waitForSheetPeek(page);
 
-  // 5. A short, comfortable upward flick (~80 px) from peek advances smoothly to half
-  // instead of snapping back down to peek.
+  // Explicit 35 ms spacing keeps release velocity below the strong-flick threshold on any frame rate.
   const peekStartY = peekHeaderBox.y + 40;
-  await touchSwipe([peekStartY, peekStartY - 20, peekStartY - 45, peekStartY - 70, peekStartY - 90]);
+  await touchSwipe(
+    [
+      peekStartY,
+      peekStartY - 16,
+      peekStartY - 32,
+      peekStartY - 48,
+      peekStartY - 64,
+      peekStartY - 80,
+    ],
+    { stepDelayMs: 35 },
+  );
   await expect(sheet).toHaveAttribute("data-detent", "half");
   await expect
     .poll(async () => {
@@ -978,10 +1002,19 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
   await expect(page.getByText("お気に入り度")).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath("sheet-detail-half.png") });
 
-  // 6. Another short upward flick from half advances cleanly to full.
   const halfHeaderBox = (await header.boundingBox())!;
   const halfStartY = halfHeaderBox.y + 40;
-  await touchSwipe([halfStartY, halfStartY - 25, halfStartY - 50, halfStartY - 80]);
+  await touchSwipe(
+    [
+      halfStartY,
+      halfStartY - 16,
+      halfStartY - 32,
+      halfStartY - 48,
+      halfStartY - 64,
+      halfStartY - 80,
+    ],
+    { stepDelayMs: 35 },
+  );
   await expect(sheet).toHaveAttribute("data-detent", "full");
   await expect
     .poll(async () => (await header.boundingBox())?.y ?? 999)

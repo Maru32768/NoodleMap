@@ -1,6 +1,8 @@
 import {
   appendVelocitySample,
   applyDragBounds,
+  clamp,
+  clampSpringInitialVelocity,
   COLLAPSED_ABOVE_FOOTER_PX,
   computeMapControlsOffset,
   computeReleaseVelocity,
@@ -86,6 +88,16 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+function supportsTouchActionPanDown(): boolean {
+  return (
+    typeof CSS !== "undefined" &&
+    typeof CSS.supports === "function" &&
+    CSS.supports("touch-action", "pan-down")
+  );
+}
+
+type ScrollerOwner = "detail" | "list";
+
 export interface UseMobileSheetControllerOptions {
   mode: SheetMode;
   shopId: string | undefined;
@@ -107,6 +119,7 @@ export function useMobileSheetController({
   const headerRef = useRef<HTMLDivElement | null>(null);
   const footerProbeRef = useRef<HTMLDivElement | null>(null);
   const scrollerElRef = useRef<HTMLElement | null>(null);
+  const scrollerOwnerRef = useRef<ScrollerOwner | null>(null);
 
   const [currentDetent, setCurrentDetent] = useState<SheetDetentName>(() =>
     mode === "detail" ? "peek" : "collapsed",
@@ -148,6 +161,8 @@ export function useMobileSheetController({
   const suppressClickTimerRef = useRef<number | null>(null);
   const activeTouchRef = useRef<ActiveTouch | null>(null);
   const activePointerRef = useRef<ActivePointer | null>(null);
+  const detachPointerListenersRef = useRef<(() => void) | null>(null);
+  const pendingResyncRef = useRef(false);
   const prevShopIdRef = useRef<string | undefined>(shopId);
   const prevHiddenRef = useRef<boolean>(hidden);
   const hasPositionedRef = useRef(false);
@@ -186,7 +201,13 @@ export function useMobileSheetController({
       scroller.style.touchAction = "none";
       return;
     }
-    scroller.style.touchAction = scroller.scrollTop <= 0 ? "pan-down" : "pan-y";
+    // Safari and Firefox ignore `pan-down` assignments, which would leave the
+    // non-full `"none"` value stuck and block native scrolling; fall back to `pan-y`.
+    const fullTopTouchAction = supportsTouchActionPanDown()
+      ? "pan-down"
+      : "pan-y";
+    scroller.style.touchAction =
+      scroller.scrollTop <= 0 ? fullTopTouchAction : "pan-y";
   }, []);
 
   const clearMapControlsOffset = useCallback(() => {
@@ -255,11 +276,18 @@ export function useMobileSheetController({
         return;
       }
 
+      const minY = detentsRef.current[0]?.y ?? 0;
       const startValue = currentYRef.current;
       const targetValue = target.y;
+      const effectiveVelocity = clampSpringInitialVelocity({
+        initialValue: startValue,
+        targetValue,
+        initialVelocity,
+        minY,
+      });
       if (
         Math.abs(startValue - targetValue) < 0.5 &&
-        Math.abs(initialVelocity) < 5
+        Math.abs(effectiveVelocity) < 5
       ) {
         currentVelocityRef.current = 0;
         applyY(targetValue);
@@ -273,12 +301,18 @@ export function useMobileSheetController({
         const state = evaluateSpring({
           initialValue: startValue,
           targetValue,
-          initialVelocity,
+          initialVelocity: effectiveVelocity,
           elapsedSec,
         });
-        currentVelocityRef.current = state.velocity;
-        applyY(state.value);
-        if (state.settled) {
+        const activeMinY = detentsRef.current[0]?.y ?? 0;
+        const clampedValue = Math.max(activeMinY, state.value);
+        const hitTopCeiling =
+          state.value <= activeMinY &&
+          targetValue <= activeMinY &&
+          state.velocity <= 0;
+        currentVelocityRef.current = hitTopCeiling ? 0 : state.velocity;
+        applyY(clampedValue);
+        if (state.settled || hitTopCeiling) {
           springRafRef.current = null;
           springTargetNameRef.current = null;
           currentVelocityRef.current = 0;
@@ -346,32 +380,91 @@ export function useMobileSheetController({
       return;
     }
     const detents = measureGeometry(modeRef.current) ?? detentsRef.current;
-    const target = findDetentByName(detents, "half");
+    const target = nextTapDetent(detents, detentNameRef.current);
     commitDetent(target, 0);
   }, [commitDetent, measureGeometry]);
 
-  const setScrollerEl = useCallback(
-    (el: HTMLElement | null) => {
+  const applyDeferredResync = useCallback(
+    ({ allowSpringRetarget }: { allowSpringRetarget: boolean }) => {
+      pendingResyncRef.current = false;
+      if (hiddenRef.current) {
+        return;
+      }
+      const detents = measureGeometry(modeRef.current);
+      if (!detents) {
+        return;
+      }
+      const target = findDetentByName(detents, detentNameRef.current);
+      hasPositionedRef.current = true;
+      if (target.name !== detentNameRef.current) {
+        setCurrentDetent(target.name);
+      }
+      if (allowSpringRetarget && springRafRef.current !== null) {
+        const clampedCurrentY = clamp(
+          currentYRef.current,
+          detents[0].y,
+          detents[detents.length - 1].y,
+        );
+        if (clampedCurrentY !== currentYRef.current) {
+          applyY(clampedCurrentY);
+        }
+        startMotionTo(target, currentVelocityRef.current, { animate: true });
+        return;
+      }
+      startMotionTo(target, 0, { animate: false });
+    },
+    [applyY, measureGeometry, startMotionTo],
+  );
+
+  // Scroller registration is tagged by owner because react-virtuoso reports
+  // scrollerRef(null) in a passive effect cleanup *after* the detail pane's
+  // layout ref has already registered the new scroller element.
+  const registerScrollerEl = useCallback(
+    (owner: ScrollerOwner, el: HTMLElement | null) => {
       const prev = scrollerElRef.current;
+      if (el === null) {
+        if (scrollerOwnerRef.current !== owner) {
+          return;
+        }
+        if (prev) {
+          prev.removeEventListener("scroll", syncScrollerTouchAction);
+        }
+        scrollerElRef.current = null;
+        scrollerOwnerRef.current = null;
+        return;
+      }
       if (prev === el) {
+        scrollerOwnerRef.current = owner;
         return;
       }
       if (prev) {
         prev.removeEventListener("scroll", syncScrollerTouchAction);
       }
       scrollerElRef.current = el;
-      if (el) {
-        el.addEventListener("scroll", syncScrollerTouchAction, {
-          passive: true,
-        });
-        syncScrollerTouchAction();
-      }
+      scrollerOwnerRef.current = owner;
+      el.addEventListener("scroll", syncScrollerTouchAction, {
+        passive: true,
+      });
+      syncScrollerTouchAction();
     },
     [syncScrollerTouchAction],
   );
 
-  // Pure DOM synchronization for initial mount, tab visibility return,
-  // and shop <-> list mode changes (no setState inside the effect).
+  const setDetailScrollerEl = useCallback(
+    (el: HTMLElement | null) => {
+      registerScrollerEl("detail", el);
+    },
+    [registerScrollerEl],
+  );
+
+  const setListScrollerEl = useCallback(
+    (el: HTMLElement | null) => {
+      registerScrollerEl("list", el);
+    },
+    [registerScrollerEl],
+  );
+
+  // Synchronize DOM position on mount, hidden prop return, and shop <-> list changes.
   useLayoutEffect(() => {
     const prevShopId = prevShopIdRef.current;
     const prevHidden = prevHiddenRef.current;
@@ -380,6 +473,9 @@ export function useMobileSheetController({
 
     if (!enabled) {
       cancelSpring();
+      activeTouchRef.current = null;
+      detachPointerListenersRef.current?.();
+      pendingResyncRef.current = false;
       clearMapControlsOffset();
       hasPositionedRef.current = false;
       return;
@@ -393,7 +489,8 @@ export function useMobileSheetController({
     if (hidden) {
       cancelSpring();
       activeTouchRef.current = null;
-      activePointerRef.current = null;
+      detachPointerListenersRef.current?.();
+      pendingResyncRef.current = false;
       return;
     }
 
@@ -403,17 +500,33 @@ export function useMobileSheetController({
       return;
     }
 
+    let cancelled = false;
     const target = findDetentByName(detents, currentDetent);
+    if (target.name !== currentDetent) {
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setCurrentDetent((prev) =>
+            prev === currentDetent ? target.name : prev,
+          );
+        }
+      });
+    }
+
     const returnedFromHidden = prevHidden && !hidden;
     if (!hasPositionedRef.current || returnedFromHidden) {
       hasPositionedRef.current = true;
       startMotionTo(target, 0, { animate: false });
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (shopChanged) {
       startMotionTo(target, currentVelocityRef.current, { animate: true });
     }
+    return () => {
+      cancelled = true;
+    };
   }, [
     cancelSpring,
     clearMapControlsOffset,
@@ -427,7 +540,7 @@ export function useMobileSheetController({
     syncScrollerTouchAction,
   ]);
 
-  // Keep detents synchronized with viewport / dynamic toolbar resizes.
+  // visualViewport resize catches iOS software keyboard and dynamic toolbar changes.
   useEffect(() => {
     if (!enabled) {
       return;
@@ -438,23 +551,14 @@ export function useMobileSheetController({
     }
 
     const resync = () => {
-      if (
-        hiddenRef.current ||
-        activeTouchRef.current ||
-        activePointerRef.current
-      ) {
+      if (hiddenRef.current) {
         return;
       }
-      const detents = measureGeometry(modeRef.current);
-      if (!detents) {
+      if (activeTouchRef.current || activePointerRef.current) {
+        pendingResyncRef.current = true;
         return;
       }
-      const target = findDetentByName(detents, detentNameRef.current);
-      hasPositionedRef.current = true;
-      if (target.name !== detentNameRef.current) {
-        setCurrentDetent(target.name);
-      }
-      startMotionTo(target, 0, { animate: false });
+      applyDeferredResync({ allowSpringRetarget: true });
     };
 
     const observer =
@@ -468,7 +572,7 @@ export function useMobileSheetController({
       window.removeEventListener("resize", resync);
       window.visualViewport?.removeEventListener("resize", resync);
     };
-  }, [enabled, measureGeometry, startMotionTo]);
+  }, [applyDeferredResync, enabled]);
 
   // Scoped strictly to the sheet element so non-passive touchmove never blocks MapLibre gestures.
   useEffect(() => {
@@ -502,10 +606,17 @@ export function useMobileSheetController({
       startSheetY: number,
       samples: VelocitySample[],
       releaseTime: number,
+      cancelled: boolean,
     ) => {
       armClickSuppression();
+      pendingResyncRef.current = false;
+      const detents = measureGeometry(modeRef.current) ?? detentsRef.current;
+      if (cancelled) {
+        const nearest = findNearestDetent(detents, currentYRef.current);
+        commitDetent(nearest, 0);
+        return;
+      }
       const velocityY = computeReleaseVelocity(samples, releaseTime);
-      const detents = detentsRef.current;
       const target = resolveTargetDetent({
         detents,
         currentY: currentYRef.current,
@@ -515,10 +626,29 @@ export function useMobileSheetController({
       commitDetent(target, velocityY);
     };
 
+    const abortActiveTouch = () => {
+      const active = activeTouchRef.current;
+      activeTouchRef.current = null;
+      if (!active) {
+        return;
+      }
+      if (active.phase === "sheet-drag" || active.caughtMidFlight) {
+        if (active.phase === "sheet-drag") {
+          armClickSuppression();
+        }
+        pendingResyncRef.current = false;
+        const detents = measureGeometry(modeRef.current) ?? detentsRef.current;
+        const nearest = findNearestDetent(detents, currentYRef.current);
+        commitDetent(nearest, 0);
+      } else if (pendingResyncRef.current) {
+        applyDeferredResync({ allowSpringRetarget: false });
+      }
+    };
+
     const onTouchStart = (event: TouchEvent) => {
       clearClickSuppression();
       if (hiddenRef.current || event.touches.length !== 1) {
-        activeTouchRef.current = null;
+        abortActiveTouch();
         return;
       }
       measureGeometry(modeRef.current);
@@ -553,7 +683,7 @@ export function useMobileSheetController({
         return;
       }
       if (event.touches.length !== 1) {
-        activeTouchRef.current = null;
+        abortActiveTouch();
         return;
       }
       const touch =
@@ -596,6 +726,16 @@ export function useMobileSheetController({
           ) {
             active.phase = "ignore";
             return;
+          }
+          // Block WebKit from latching onto downward overscroll on the first 1-2 px
+          // move while at scrollTop === 0 before the drag slop threshold is crossed.
+          if (
+            scroller.scrollTop <= 0 &&
+            totalDy > 0 &&
+            Math.abs(totalDy) >= Math.abs(totalDx) &&
+            event.cancelable
+          ) {
+            event.preventDefault();
           }
           if (
             totalDy >= SCROLL_TOP_PULL_SLOP_PX &&
@@ -698,9 +838,9 @@ export function useMobileSheetController({
       if (!active) {
         return;
       }
-      const stillDown = Array.from(event.touches).some(
-        (t) => t.identifier === active.id,
-      );
+      const stillDown =
+        event.type !== "touchcancel" &&
+        Array.from(event.touches).some((t) => t.identifier === active.id);
       if (stillDown) {
         return;
       }
@@ -711,13 +851,15 @@ export function useMobileSheetController({
           active.dragStartSheetY,
           active.samples,
           resolveEventTime(event),
+          event.type === "touchcancel",
         );
       } else if (active.caughtMidFlight) {
-        const nearest = findNearestDetent(
-          detentsRef.current,
-          currentYRef.current,
-        );
+        pendingResyncRef.current = false;
+        const detents = measureGeometry(modeRef.current) ?? detentsRef.current;
+        const nearest = findNearestDetent(detents, currentYRef.current);
         commitDetent(nearest, 0);
+      } else if (pendingResyncRef.current) {
+        applyDeferredResync({ allowSpringRetarget: false });
       }
     };
 
@@ -769,28 +911,35 @@ export function useMobileSheetController({
       );
     };
 
+    const detachPointerListeners = () => {
+      activePointerRef.current = null;
+      detachPointerListenersRef.current = null;
+      window.removeEventListener("pointermove", onWindowPointerMove);
+      window.removeEventListener("pointerup", endPointerDrag);
+      window.removeEventListener("pointercancel", endPointerDrag);
+    };
+
     const endPointerDrag = (event: PointerEvent) => {
       const active = activePointerRef.current;
       if (!active || event.pointerId !== active.id) {
         return;
       }
-      activePointerRef.current = null;
-      window.removeEventListener("pointermove", onWindowPointerMove);
-      window.removeEventListener("pointerup", endPointerDrag);
-      window.removeEventListener("pointercancel", endPointerDrag);
+      detachPointerListeners();
 
       if (active.phase === "sheet-drag") {
         finishDrag(
           active.dragStartSheetY,
           active.samples,
           resolveEventTime(event),
+          event.type === "pointercancel",
         );
       } else if (active.caughtMidFlight) {
-        const nearest = findNearestDetent(
-          detentsRef.current,
-          currentYRef.current,
-        );
+        pendingResyncRef.current = false;
+        const detents = measureGeometry(modeRef.current) ?? detentsRef.current;
+        const nearest = findNearestDetent(detents, currentYRef.current);
         commitDetent(nearest, 0);
+      } else if (pendingResyncRef.current) {
+        applyDeferredResync({ allowSpringRetarget: false });
       }
     };
 
@@ -810,6 +959,7 @@ export function useMobileSheetController({
       if (isAtFull && !inHeader) {
         return;
       }
+      detachPointerListeners();
       measureGeometry(modeRef.current);
       const caughtMidFlight = springRafRef.current !== null;
       if (caughtMidFlight) {
@@ -827,6 +977,7 @@ export function useMobileSheetController({
         dragStartSheetY: currentYRef.current,
         samples: [{ y: currentYRef.current, time: now }],
       };
+      detachPointerListenersRef.current = detachPointerListeners;
       window.addEventListener("pointermove", onWindowPointerMove);
       window.addEventListener("pointerup", endPointerDrag);
       window.addEventListener("pointercancel", endPointerDrag);
@@ -854,11 +1005,10 @@ export function useMobileSheetController({
       sheetEl.removeEventListener("touchcancel", onTouchEnd);
       sheetEl.removeEventListener("pointerdown", onPointerDown);
       sheetEl.removeEventListener("click", onClickCapture, { capture: true });
-      window.removeEventListener("pointermove", onWindowPointerMove);
-      window.removeEventListener("pointerup", endPointerDrag);
-      window.removeEventListener("pointercancel", endPointerDrag);
+      detachPointerListeners();
     };
   }, [
+    applyDeferredResync,
     applyY,
     armClickSuppression,
     cancelSpring,
@@ -872,6 +1022,7 @@ export function useMobileSheetController({
     return () => {
       cancelSpring();
       clearClickSuppression();
+      detachPointerListenersRef.current?.();
       scrollerElRef.current?.removeEventListener(
         "scroll",
         syncScrollerTouchAction,
@@ -889,7 +1040,8 @@ export function useMobileSheetController({
     sheetRef,
     headerRef,
     footerProbeRef,
-    setScrollerEl,
+    setDetailScrollerEl,
+    setListScrollerEl,
     currentDetent,
     isFull: currentDetent === "full",
     handleStepToggle,

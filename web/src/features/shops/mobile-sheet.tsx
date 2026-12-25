@@ -182,7 +182,8 @@ export const MobileSheet = memo(function MobileSheet({
     sheetRef,
     headerRef,
     footerProbeRef,
-    setScrollerEl,
+    setDetailScrollerEl,
+    setListScrollerEl,
     currentDetent,
     isFull,
     handleStepToggle,
@@ -228,9 +229,9 @@ export const MobileSheet = memo(function MobileSheet({
 
   const setVirtuosoScroller = useCallback(
     (el: HTMLElement | Window | null) => {
-      setScrollerEl(el instanceof HTMLElement ? el : null);
+      setListScrollerEl(el instanceof HTMLElement ? el : null);
     },
-    [setScrollerEl],
+    [setListScrollerEl],
   );
 
   if (isPc) {
@@ -280,7 +281,6 @@ export const MobileSheet = memo(function MobileSheet({
             touchAction: isFull ? "auto" : "none",
           }}
         >
-          {/* Dedicated drag handle zone: generous hit target + tap-to-step */}
           <Box
             ref={headerRef}
             data-mobile-sheet="header"
@@ -309,7 +309,7 @@ export const MobileSheet = memo(function MobileSheet({
 
           {shop ? (
             <Box
-              ref={setScrollerEl}
+              ref={setDetailScrollerEl}
               data-mobile-sheet="scroller"
               flex="1"
               minH="0"
