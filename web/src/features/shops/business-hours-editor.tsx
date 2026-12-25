@@ -225,6 +225,7 @@ export function BusinessHoursEditor({
               }}
               fontFamily="mono"
               w="auto"
+              minW="8.5rem"
               {...inputProps}
             />
           </Box>

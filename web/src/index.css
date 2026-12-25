@@ -118,3 +118,17 @@ body {
   background: none !important;
   border: none !important;
 }
+
+/* Mobile WebKit collapses empty date/time inputs when height is auto; keep a usable tap target. */
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"] {
+  min-height: 2.25rem;
+}
+
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value,
+input[type="datetime-local"]::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.4em;
+}
