@@ -150,7 +150,7 @@ terraform init
 terraform plan
 ```
 
-Applying changes requires valid Cloudflare/R2 credentials in the environment. `.env.example` lists the currently expected secret variables.
+CI applies changes on `master`, except those that delete or replace a resource; see [`terraform/README.md`](terraform/README.md#apply). Running Terraform locally requires valid Cloudflare/R2 credentials in the environment. `.env.example` lists the currently expected secret variables.
 
 ## Deployment Notes
 

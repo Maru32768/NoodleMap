@@ -4,16 +4,16 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const SERVICES = [
-  { name: "noodle-map-backend", dir: "server", hookEnv: "RENDER_DEPLOY_HOOK_BACKEND" },
-  { name: "noodle-map-front", dir: "web", hookEnv: "RENDER_DEPLOY_HOOK_FRONT" },
+  { name: "noodle-map-backend", dirs: ["server"], hookEnv: "RENDER_DEPLOY_HOOK_BACKEND" },
+  { name: "noodle-map-front", dirs: ["web"], hookEnv: "RENDER_DEPLOY_HOOK_FRONT" },
 ];
 
 /**
- * Whether `head` must be deployed for the service in `dir`. `last` is the service's newest deploy
+ * Whether `head` must be deployed for the service in `dirs`. `last` is the service's newest deploy
  * record. Comparing with it rather than with the previous push also picks up changes that failed
  * runs held back.
  */
-export function needsDeploy(last, head, dir, cwd = process.cwd()) {
+export function needsDeploy(last, head, dirs, cwd = process.cwd()) {
   if (!last) {
     return true;
   }
@@ -22,8 +22,8 @@ export function needsDeploy(last, head, dir, cwd = process.cwd()) {
   if (last.sha !== head && git("merge-base", last.sha, head) === head) {
     return false;
   }
-  // Render may or may not have taken an unfinished deploy, so its commit is no basis for a diff.
-  return !last.succeeded || git("diff", "--name-only", last.sha, head, "--", dir) !== "";
+  // An unfinished deploy may or may not have taken effect, so its commit is no basis for a diff.
+  return !last.succeeded || git("diff", "--name-only", last.sha, head, "--", ...dirs) !== "";
 }
 
 function github(path, body) {
@@ -44,10 +44,11 @@ function lastDeploy(name) {
   return { sha: deployment.sha, succeeded: status?.state === "success" };
 }
 
-async function deploy({ name, hookEnv }, sha) {
-  const hook = process.env[hookEnv];
-  if (!hook) {
-    throw new Error(`${hookEnv} is not set`);
+/** Runs `run` and records it as a deploy of `name`, if `sha` must be deployed for `dirs`. */
+export async function deployIfNeeded({ name, dirs }, sha, run) {
+  if (!needsDeploy(lastDeploy(name), sha, dirs)) {
+    console.log(`${name}: nothing to deploy`);
+    return;
   }
   // Recorded before the request, so a run that dies in between is not mistaken for the older deploy.
   const { id } = github("deployments", {
@@ -57,6 +58,15 @@ async function deploy({ name, hookEnv }, sha) {
     // This job is itself one of the commit's unfinished checks.
     required_contexts: [],
   });
+  await run();
+  github(`deployments/${id}/statuses`, { state: "success" });
+}
+
+async function callHook({ name, hookEnv }, sha) {
+  const hook = process.env[hookEnv];
+  if (!hook) {
+    throw new Error(`${hookEnv} is not set`);
+  }
   const url = new URL(hook);
   // Without ref, Render deploys the newest commit on master, which may not have passed CI.
   url.searchParams.set("ref", sha);
@@ -64,18 +74,13 @@ async function deploy({ name, hookEnv }, sha) {
   if (!res.ok) {
     throw new Error(`Render refused to deploy ${name}: HTTP ${res.status}`);
   }
-  github(`deployments/${id}/statuses`, { state: "success" });
   console.log(`${name}: deploy of ${sha} requested (HTTP ${res.status})`);
 }
 
 async function main() {
   const sha = process.env.GITHUB_SHA;
   for (const service of SERVICES) {
-    if (needsDeploy(lastDeploy(service.name), sha, service.dir)) {
-      await deploy(service, sha);
-    } else {
-      console.log(`${service.name}: nothing to deploy`);
-    }
+    await deployIfNeeded(service, sha, () => callHook(service, sha));
   }
 }
 

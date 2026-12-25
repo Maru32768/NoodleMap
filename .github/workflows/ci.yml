@@ -130,7 +130,7 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  # terraform deploys edge/og-worker.js straight from the checkout.
+  # The terraform job deploys edge/og-worker.js straight from the checkout.
   edge:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -209,9 +209,35 @@ jobs:
           name: playwright-report-${{ matrix.shard }}
           path: e2e/playwright-report
 
-  deploy:
+  # Runs before deploy because the services may need the resources it creates. Its secrets reach
+  # every R2 bucket in the account, so the actions are pinned and no cache from other jobs is restored.
+  terraform:
     if: github.ref == 'refs/heads/master'
     needs: [contracts, web, web-unit, web-storybook, enrichment, mcp, edge, server, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: terraform
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+        with:
+          install_args: node terraform
+          cache: false
+      - run: node scripts/deploy-terraform.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    needs: terraform
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

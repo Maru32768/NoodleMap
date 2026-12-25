@@ -41,11 +41,31 @@ $env:AWS_RESPONSE_CHECKSUM_VALIDATION="when_required"
 
 ## Apply
 
+On `master`, the CI `terraform` job ([`scripts/deploy-terraform.mjs`](../scripts/deploy-terraform.mjs))
+applies this module once every check has passed, if `terraform/` or `edge/` changed since its
+last apply. The Render deploys wait for it. It refuses a plan that deletes or replaces a
+resource and fails. To release such a change, review and apply it by hand from the same
+commit, then rerun the failed job:
+
 ```powershell
 terraform init
 terraform plan
 terraform apply
 ```
+
+CI and local runs lock the state with a `.tflock` object in the state bucket. If a run was
+killed and left it behind, make sure nothing is still applying, then run
+`terraform force-unlock <lock-id>` with the ID from the error message.
+
+The job reads its credentials from the secrets of the GitHub Environment `terraform`, which
+only `master` can use:
+
+- `CLOUDFLARE_API_TOKEN`: a token for CI only, with the permissions listed under Setup.
+- `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`: an R2 API token for CI only, with Object
+  Read & Write on `noodle-map-terraform-state` alone.
+
+The repository is public, and so are the job's logs, including the plan. Do not put secret
+values in this module unless Terraform marks them sensitive.
 
 ## Upload PMTiles
 
@@ -115,8 +135,8 @@ after Render shows the custom domain's certificate as issued:
 2. Set the `noodle-map.marulabs.dev` CNAME record to Proxied. Render does not
    support IPv6, so the zone must have no AAAA record for the hostname.
 
-Test the Worker with `npm install` and `npm test` from `edge/`. After `terraform
-apply`, check it with a request that does not run JavaScript:
+Test the Worker with `npm install` and `npm test` from `edge/`. After it is
+applied, check it with a request that does not run JavaScript:
 
 ```bash
 curl -s "https://noodle-map.marulabs.dev/search?shop=<id>" | grep og:title

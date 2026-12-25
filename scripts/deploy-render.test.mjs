@@ -24,7 +24,7 @@ function makeRepo(t) {
     return git("rev-parse", "HEAD");
   };
   const needs = (last, head, dir, succeeded = true) =>
-    needsDeploy(last && { sha: last, succeeded }, head, dir, cwd);
+    needsDeploy(last && { sha: last, succeeded }, head, [dir].flat(), cwd);
   return { commit, needs };
 }
 
@@ -40,6 +40,14 @@ test("deploys only the service that changed", (t) => {
   assert.equal(needs(last, head, "server"), true);
   assert.equal(needs(last, head, "web"), false);
   assert.equal(needs(head, head, "server"), false);
+});
+
+test("deploys a service made of several directories when any of them changed", (t) => {
+  const { commit, needs } = makeRepo(t);
+  const last = commit("README.md");
+  const head = commit("edge/og-worker.js");
+  assert.equal(needs(last, head, ["terraform", "edge"]), true);
+  assert.equal(needs(last, head, ["terraform", "web"]), false);
 });
 
 test("a fix that touches only web also releases the server change a failed run held back", (t) => {
