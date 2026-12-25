@@ -18,7 +18,7 @@ import { http, HttpResponse } from "msw";
 import { useCallback, useMemo, useState } from "react";
 import { MemoryRouter } from "react-router";
 import { VirtuosoMockContext } from "react-virtuoso";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const SAMPLE_TAGS = [
   makeTag({ label: "煮干し", slug: "niboshi", category: "ramen" }),
@@ -149,6 +149,13 @@ describe("search component render-count contracts", () => {
   });
 
   it("MobileSheet skips mounting MobileListItem rows while initially collapsed", async () => {
+    // An opening sheet polls `document` for up to 1 s, even once unmounted, which throws if jsdom is
+    // torn down in the meantime.
+    const intervals = vi.spyOn(globalThis, "setInterval");
+    onTestFinished(() => {
+      intervals.mock.results.forEach(({ value }) => clearInterval(value));
+      intervals.mockRestore();
+    });
     installRenderProbe();
     const { container } = renderWithProviders(
       <MemoryRouter initialEntries={["/search"]}>
