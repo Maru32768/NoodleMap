@@ -5,11 +5,43 @@ import {
 } from "@/features/search/search-navigation.tsx";
 import { MEAL_RECORDS_PATH, SEARCH_PATH, SHOP_PARAM } from "@/utils/path.ts";
 import { chakra } from "@chakra-ui/react";
-import { ReactNode } from "react";
+import { createContext, ReactNode, useContext, useState } from "react";
 import { LuArrowRight, LuBookOpen } from "react-icons/lu";
 import { Link, type LinkProps, useLocation } from "react-router";
 
 const ChakraLink = chakra(Link);
+const LastMealRecordsSearchContext = createContext("");
+
+/**
+ * Remembers the latest `/meal-records` query string across in-app navigation so
+ * returning via the bottom 食べた記録 tab (or PC link) restores filters and map state.
+ */
+export function MealRecordsNavigationProvider({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const location = useLocation();
+  const [lastSearch, setLastSearch] = useState(
+    location.pathname === MEAL_RECORDS_PATH ? location.search : "",
+  );
+  if (
+    location.pathname === MEAL_RECORDS_PATH &&
+    lastSearch !== location.search
+  ) {
+    setLastSearch(location.search);
+  }
+  return (
+    <LastMealRecordsSearchContext value={lastSearch}>
+      {children}
+    </LastMealRecordsSearchContext>
+  );
+}
+
+export function useMealRecordsTarget(): LinkProps["to"] {
+  const lastSearch = useContext(LastMealRecordsSearchContext);
+  return lastSearch ? `${MEAL_RECORDS_PATH}${lastSearch}` : MEAL_RECORDS_PATH;
+}
 
 export function RecordVenueLink({
   venueId,
@@ -32,9 +64,10 @@ export function RecordVenueLink({
 /** Row link to the 食べた記録 page; 地図に戻る there returns to this map view. */
 export function MealRecordsPageLink() {
   const returnToSearch = useReturnToSearch();
+  const target = useMealRecordsTarget();
   return (
     <ChakraLink
-      to={MEAL_RECORDS_PATH}
+      to={target}
       state={{ returnToSearch }}
       display="flex"
       alignItems="center"

@@ -3,9 +3,14 @@ import {
   type CurrentUser,
   CurrentUserProvider,
 } from "@/features/auth/use-current-user.ts";
+import {
+  MealRecordsNavigationProvider,
+  RecordShopLink,
+} from "@/features/meal-records/record-navigation.tsx";
 import { renderWithProviders } from "@/test/render.tsx";
 import { screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
 
 function renderFooter(url: string, user: CurrentUser = { type: "guest" }) {
@@ -50,5 +55,42 @@ describe("MobileFooter", () => {
       "/account",
     );
     expect(nav.queryByRole("link", { name: "地図" })).toBeNull();
+  });
+
+  it("restores the previous /meal-records query params after visiting a shop on the map", async () => {
+    const user = userEvent.setup();
+    function CurrentLocation() {
+      const loc = useLocation();
+      return <div data-testid="loc">{loc.pathname + loc.search}</div>;
+    }
+
+    renderWithProviders(
+      <CurrentUserProvider value={{ type: "guest" }}>
+        <MemoryRouter initialEntries={["/meal-records?q=ramen&map=1&shop=s1"]}>
+          <MealRecordsNavigationProvider>
+            <Routes>
+              <Route
+                path="/meal-records"
+                element={<RecordShopLink shopId="s1">店舗を見る</RecordShopLink>}
+              />
+              <Route path="/search" element={<div>map</div>} />
+            </Routes>
+            <CurrentLocation />
+            <MobileFooter />
+          </MealRecordsNavigationProvider>
+        </MemoryRouter>
+      </CurrentUserProvider>,
+    );
+
+    await user.click(screen.getByRole("link", { name: "店舗を見る" }));
+    expect(screen.getByTestId("loc")).toHaveTextContent("/search?shop=s1");
+
+    const nav = within(
+      screen.getByRole("navigation", { name: "メインメニュー" }),
+    );
+    await user.click(nav.getByRole("link", { name: "食べた記録" }));
+    expect(screen.getByTestId("loc")).toHaveTextContent(
+      "/meal-records?q=ramen&map=1&shop=s1",
+    );
   });
 });

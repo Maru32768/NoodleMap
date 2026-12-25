@@ -1,4 +1,5 @@
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
+import { useMealRecordsTarget } from "@/features/meal-records/record-navigation.tsx";
 import {
   useBackToMapTarget,
   useReturnToSearch,
@@ -70,6 +71,7 @@ export function MobileFooter() {
   const currentUser = useCurrentUser();
   const returnToSearch = useReturnToSearch();
   const backToMap = useBackToMapTarget();
+  const mealRecordsTarget = useMealRecordsTarget();
   const guest = currentUser.type === "guest";
 
   return (
@@ -97,7 +99,7 @@ export function MobileFooter() {
         地図
       </FooterTab>
       <FooterTab
-        to={MEAL_RECORDS_PATH}
+        to={mealRecordsTarget}
         state={{ returnToSearch }}
         icon={LuBookOpen}
         active={pathname === MEAL_RECORDS_PATH}

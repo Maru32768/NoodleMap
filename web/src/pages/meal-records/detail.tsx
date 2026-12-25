@@ -8,10 +8,11 @@ import {
   formatMealRecordDate,
   MealRecordList,
 } from "@/features/meal-records/meal-record-list.tsx";
+import { useMealRecordsTarget } from "@/features/meal-records/record-navigation.tsx";
 import { BackToMapLink } from "@/features/search/search-navigation.tsx";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
-import { MEAL_RECORDS_PATH, mealRecordShareUrl } from "@/utils/path.ts";
+import { mealRecordShareUrl } from "@/utils/path.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { toastError } from "@/utils/toast.ts";
 import { Box, Link } from "@chakra-ui/react";
@@ -40,6 +41,7 @@ async function shareMealRecord(id: string, title: string) {
 
 export default function MealRecordDetailPage() {
   const { mealRecordId } = useParams();
+  const mealRecordsTarget = useMealRecordsTarget();
   const { data: record, error, isValidating, mutate } = useMealRecord(mealRecordId);
   const title = record ? mealRecordTitle(record) : undefined;
   useDocumentTitle(title ? `${title}の記録` : "食べた記録");
@@ -56,7 +58,7 @@ export default function MealRecordDetailPage() {
           color="nm.inkMuted"
           _hover={{ color: "nm.shu" }}
         >
-          <RouterLink to={MEAL_RECORDS_PATH}>食べた記録一覧</RouterLink>
+          <RouterLink to={mealRecordsTarget}>食べた記録一覧</RouterLink>
         </Link>
       </Box>
 

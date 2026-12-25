@@ -6,6 +6,7 @@ import {
   CurrentUserProvider,
   toCurrentUser,
 } from "@/features/auth/use-current-user.ts";
+import { MealRecordsNavigationProvider } from "@/features/meal-records/record-navigation.tsx";
 import {
   ACCOUNT_PATH,
   ADMIN_ACCOUNT_PATH,
@@ -64,7 +65,8 @@ function App() {
 
   return (
     <CurrentUserProvider value={currentUser}>
-      {/* Before <Routes> so a page's title effect runs after the hidden map's. */}
+      <MealRecordsNavigationProvider>
+        {/* Before <Routes> so a page's title effect runs after the hidden map's. */}
       {showSearch && (
         <Box boxSize="full" display={onSearch ? undefined : "none"}>
           <Suspense
@@ -158,6 +160,7 @@ function App() {
       </Routes>
       {!location.pathname.startsWith(ADMIN_PATH) &&
         location.pathname !== LOGIN_PATH && <MobileFooter />}
+      </MealRecordsNavigationProvider>
     </CurrentUserProvider>
   );
 }
