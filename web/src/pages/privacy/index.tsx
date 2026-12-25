@@ -6,6 +6,8 @@ import { Box, Heading } from "@chakra-ui/react";
 import type { ReactNode } from "react";
 
 const ISSUES_URL = "https://github.com/Maru32768/NoodleMap/issues";
+const CONTACT_URL =
+  "https://docs.google.com/forms/d/e/1FAIpQLSdgfRss7sVtDRWDtao-zDIfPV3f_jzb_b5umTL6CDnu2GB4Qw/viewform?hl=ja&usp=pp_url&entry.1319282868=NoodleMap";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -82,6 +84,7 @@ export default function PrivacyPage() {
           <li>管理者かどうかの確認</li>
           <li>マイページでの、ログイン中の端末の表示</li>
           <li>不正な利用の防止と、セキュリティの確保</li>
+          <li>お問い合わせへの返信と、開示･削除依頼の本人確認</li>
         </ul>
       </Section>
 
@@ -92,7 +95,10 @@ export default function PrivacyPage() {
       <Section title="保存と管理">
         <p>
           取得した情報は、米国の事業者であるRender Services, Inc.とCloudflare,
-          Inc.のサービスに保存します。通信はHTTPSで暗号化し、ログイン状態を表すトークンはハッシュ値にして保存します。データベースのバックアップは非公開の保存先に置きます。
+          Inc.のサービスに保存します。通信はHTTPSで暗号化し、ログイン状態を表すトークンはハッシュ値にして保存します。
+        </p>
+        <p>
+          データベースのバックアップは非公開で保管します。作成から90日を過ぎると自動削除の対象になり、処理の完了まで時間がかかることがあります。
         </p>
       </Section>
 
@@ -134,24 +140,61 @@ export default function PrivacyPage() {
         </p>
       </Section>
 
+      <Section title="地図と駅データの出典">
+        <p>
+          背景地図には
+          <ExternalLink href="https://protomaps.com/">Protomaps</ExternalLink>と
+          <ExternalLink href="https://www.openstreetmap.org/copyright">
+            © OpenStreetMap contributors
+          </ExternalLink>
+          のデータを使っています。
+        </p>
+        <p>
+          店舗の位置の取得には国土地理院の住所検索を通じて
+          <ExternalLink href="https://geocode.csis.u-tokyo.ac.jp/">
+            CSISシンプルジオコーディング実験(街区レベル位置参照情報)
+          </ExternalLink>
+          を利用しています。
+        </p>
+        <p>
+          最寄駅の表示には、国土交通省の
+          <ExternalLink href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html">
+            国土数値情報(鉄道データ)
+          </ExternalLink>
+          (
+          <ExternalLink href="https://creativecommons.org/licenses/by/4.0/deed.ja">
+            CC BY 4.0
+          </ExternalLink>
+          )を加工し、同じ駅の複数の路線をまとめて求めた駅の中心位置を使っています。
+        </p>
+      </Section>
+
       <Section title="開示と削除の依頼">
         <p>
-          保存している情報の開示、訂正、利用停止、アカウントの削除を希望するときは、下の連絡先から依頼してください。本人であることを確かめてから対応します。
+          保存している情報の開示、訂正、利用停止、アカウントの削除を希望するときは、本サイトにログインしたGoogleアカウントで
+          <ExternalLink href={CONTACT_URL}>お問い合わせフォーム</ExternalLink>
+          から依頼してください。本人であることを確かめてから対応します。
+        </p>
+        <p>
+          アカウントを削除すると、登録情報とログイン中の全端末のセッションを削除します。削除前のバックアップには保管期間中、情報が残る場合があります。復元時には削除依頼を再適用します。
         </p>
       </Section>
 
       <Section title="連絡先">
         <p>
-          <ExternalLink href={ISSUES_URL}>
-            GitHubのリポジトリのIssue
-          </ExternalLink>
-          から連絡してください。Issueは公開されるため、メールアドレスなどの個人情報は書かないでください。本人確認の方法は返信で案内します。
+          <ExternalLink href={CONTACT_URL}>Googleフォーム</ExternalLink>
+          の送信にはGoogleへのログインが必要です。フォームにはお問い合わせ内容と、返信先としてGoogleアカウントの確認済みメールアドレスが記録されます。パスワードや認証情報は送らないでください。
+        </p>
+        <p>
+          不具合は<ExternalLink href={ISSUES_URL}>GitHub Issues</ExternalLink>
+          でも報告できます。内容は公開されるため、個人情報や削除依頼は書き込まないでください。
         </p>
         <p>運営者の氏名と住所は、求めに応じて遅滞なく回答します。</p>
       </Section>
 
       <Section title="改定">
         <p>内容を変えるときは、このページを更新します。</p>
+        <p>2026年12月26日 改定</p>
         <p>2026年12月18日 制定</p>
       </Section>
     </ScrollPage>

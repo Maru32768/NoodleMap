@@ -303,11 +303,8 @@ export const Map = memo(
       if (!map || !container) {
         return;
       }
-      const control = new maplibregl.AttributionControl({ compact: true });
+      const control = new maplibregl.AttributionControl({ compact: !isPc });
       map.addControl(control, isPc ? "bottom-right" : "bottom-left");
-      container
-        .querySelector(".maplibregl-ctrl-attrib")
-        ?.classList.remove("maplibregl-compact-show");
       return () => {
         if (mapRef.current === map) {
           map.removeControl(control);

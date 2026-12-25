@@ -6,6 +6,16 @@ Live app: https://noodle-map.marulabs.dev/
 
 ![NoodleMap screenshot](img.png)
 
+## Contact and data licences
+
+Use the [private contact form](https://docs.google.com/forms/d/e/1FAIpQLSdgfRss7sVtDRWDtao-zDIfPV3f_jzb_b5umTL6CDnu2GB4Qw/viewform?hl=ja&usp=pp_url&entry.1319282868=NoodleMap) for account requests. Google sign-in is required and the form records your verified reply address. Use [GitHub Issues](https://github.com/Maru32768/NoodleMap/issues) for public bug reports without personal data.
+
+The [MIT licence](LICENSE) covers the application code. Third-party data, fonts and photos have their own terms.
+
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via [Protomaps](https://protomaps.com/). Shop geocoding uses [GSI](https://maps.gsi.go.jp/) and [CSIS Simple Geocoding](https://geocode.csis.u-tokyo.ac.jp/).
+- Station coordinates in [stations.csv](server/src/main/resources/stations.csv) average station geometry and group lines by station using the Ministry of Land, Infrastructure, Transport and Tourism's [National Land Numerical Information Railway Data](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Noto Sans JP Medium © 2014–2021 Adobe, reserved font name Source, [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/).
+
 ## Stack
 
 - Frontend: React, TypeScript, React Router, Vite, Chakra UI, MapLibre GL, Google Maps APIs

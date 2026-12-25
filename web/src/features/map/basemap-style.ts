@@ -127,6 +127,8 @@ export function createBasemapStyle(): StyleSpecification {
       osm: {
         type: "raster",
         tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+        attribution:
+          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
         tileSize: 256,
       },
     },

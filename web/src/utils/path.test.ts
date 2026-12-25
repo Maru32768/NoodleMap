@@ -1,5 +1,23 @@
-import { shopShareUrl } from "@/utils/path.ts";
+import { loginReturnPath, shopShareUrl } from "@/utils/path.ts";
 import { describe, expect, it } from "vitest";
+
+describe("loginReturnPath", () => {
+  it("keeps the path, query and fragment of the requested admin page", () => {
+    const path = "/admin/account?view=devices#active";
+    expect(loginReturnPath(path)).toBe(path);
+  });
+
+  it.each([
+    null,
+    "",
+    "https://example.org",
+    "//example.org",
+    "/\\example.org",
+    "/..//example.org",
+  ])("returns to search for an invalid destination %s", (value) =>
+    expect(loginReturnPath(value)).toBe("/search"),
+  );
+});
 
 describe("shopShareUrl", () => {
   it("links to the shop on this origin's search page", () => {

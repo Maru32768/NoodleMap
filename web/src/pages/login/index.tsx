@@ -1,7 +1,7 @@
 import { UnderlineLink } from "@/components/underline-link.tsx";
 import { useAuth } from "@/features/auth/use-auth.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
-import { PRIVACY_PATH, SEARCH_PATH } from "@/utils/path.ts";
+import { loginReturnPath, PRIVACY_PATH } from "@/utils/path.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { Box, Flex, VStack } from "@chakra-ui/react";
 import { useEffect, useRef } from "react";
@@ -78,27 +78,13 @@ function loadGoogleIdentityScript() {
   return googleIdentityScriptPromise;
 }
 
-function getSafeRedirectTo(searchParams: URLSearchParams) {
-  const redirectTo = searchParams.get("redirectTo");
-
-  if (
-    !redirectTo ||
-    !redirectTo.startsWith("/") ||
-    redirectTo.startsWith("//")
-  ) {
-    return SEARCH_PATH;
-  }
-
-  return redirectTo;
-}
-
 export default function LoginPage() {
   useDocumentTitle("ログイン");
   const { loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const buttonRef = useRef<HTMLDivElement>(null);
-  const redirectTo = getSafeRedirectTo(searchParams);
+  const redirectTo = loginReturnPath(searchParams.get("redirectTo"));
 
   useEffect(() => {
     const clientId = import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID;
