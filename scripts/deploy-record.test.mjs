@@ -4,10 +4,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { needsDeploy } from "./deploy-render.mjs";
+import { needsDeploy } from "./deploy-record.mjs";
 
 function makeRepo(t) {
-  const cwd = mkdtempSync(join(tmpdir(), "deploy-render-"));
+  const cwd = mkdtempSync(join(tmpdir(), "deploy-record-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
   git("init", "-q");

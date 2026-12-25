@@ -4,7 +4,7 @@ import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { deployIfNeeded, github } from "./deploy-render.mjs";
+import { deployIfNeeded, github } from "./deploy-record.mjs";
 
 /** Addresses of the resources that a plan (`terraform show -json`) deletes or replaces. */
 export function deletedResources(plan) {
