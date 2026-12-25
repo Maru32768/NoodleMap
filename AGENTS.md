@@ -60,7 +60,7 @@ Pushing to `master` releases: after every check passes, the `terraform` job appl
 
 When a task is finished and its checks pass, land its commits on `master` and push without asking. This overrides general rules that hold a push back because `master` deploys to production. Then confirm that CI passed; if a check failed, the change is not released, so fix it with a follow-up commit. If only the `deploy` job failed, one service may already be deployed: rerun it with `gh run rerun <run-id> --failed`.
 
-The `terraform` job fails on a plan that deletes or replaces a resource, which also holds back `deploy`. Show the user that plan and ask before applying it by hand; then rerun the job. See `terraform/README.md`.
+The `terraform` job fails on a plan that deletes or replaces a resource, which also holds back `deploy`. Show the user that plan and ask before applying it by hand; then rerun the newest `master` run, since reruns for older commits fail. See `terraform/README.md`.
 
 A green `deploy` job means only that Render accepted the request, not that the build succeeded, so confirm the change on https://noodle-map.marulabs.dev. If a Render build failed, the job does not retry it: ask the user to deploy from the Render dashboard, or push a fix under that directory.
 

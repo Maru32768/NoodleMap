@@ -44,8 +44,9 @@ $env:AWS_RESPONSE_CHECKSUM_VALIDATION="when_required"
 On `master`, the CI `terraform` job ([`scripts/deploy-terraform.mjs`](../scripts/deploy-terraform.mjs))
 applies this module once every check has passed, if `terraform/` or `edge/` changed since its
 last apply. The Render deploys wait for it. It refuses a plan that deletes or replaces a
-resource and fails. To release such a change, review and apply it by hand from the same
-commit, then rerun the failed job:
+resource and fails. To release such a change, review and apply it by hand from the newest
+commit on `master`, then rerun the failed jobs of that commit's run (`gh run rerun <run-id>
+--failed`). Reruns for older commits fail, because they could undo a newer change:
 
 ```powershell
 terraform init

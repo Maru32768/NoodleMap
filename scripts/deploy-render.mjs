@@ -26,7 +26,7 @@ export function needsDeploy(last, head, dirs, cwd = process.cwd()) {
   return !last.succeeded || git("diff", "--name-only", last.sha, head, "--", ...dirs) !== "";
 }
 
-function github(path, body) {
+export function github(path, body) {
   const args = ["api", `repos/${process.env.GITHUB_REPOSITORY}/${path}`];
   const out = execFileSync("gh", body ? [...args, "--input", "-"] : args, {
     encoding: "utf8",
