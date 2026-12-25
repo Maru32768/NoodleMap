@@ -193,81 +193,63 @@ export function AdminTodayView({
 
         <Box
           display="grid"
-          gridTemplateColumns={{ base: "repeat(3, 1fr)" }}
+          gridTemplateColumns="repeat(3, minmax(0, 1fr))"
           gap="8px"
         >
-          <Button
-            variant="plain"
-            justifyContent="flex-start"
-            gap="8px"
-            px="12px"
-            py="10px"
-            h="auto"
-            minH="auto"
-            rounded="nmMd"
-            bg="nm.paper"
-            border="1px solid"
-            borderColor="nm.line"
-            fontSize="12px"
-            fontWeight={600}
-            color="nm.ink"
-            _hover={{ borderColor: "nm.shu" }}
-            onClick={() => {
-              cancelExifRead();
-              onOpenAddShop();
-            }}
-          >
-            <LuPlus size={14} aria-hidden="true" />
-            気になる店を追加
-          </Button>
-          <Button
-            variant="plain"
-            justifyContent="flex-start"
-            gap="8px"
-            px="12px"
-            py="10px"
-            h="auto"
-            minH="auto"
-            rounded="nmMd"
-            bg="nm.paper"
-            border="1px solid"
-            borderColor="nm.line"
-            fontSize="12px"
-            fontWeight={600}
-            color="nm.ink"
-            _hover={{ borderColor: "nm.shu" }}
-            onClick={() => {
-              cancelExifRead();
-              onGoInbox();
-            }}
-          >
-            <LuInbox size={14} aria-hidden="true" />
-            整理する({inboxCount})
-          </Button>
-          <Button
-            variant="plain"
-            justifyContent="flex-start"
-            gap="8px"
-            px="12px"
-            py="10px"
-            h="auto"
-            minH="auto"
-            rounded="nmMd"
-            bg="nm.paper"
-            border="1px solid"
-            borderColor="nm.line"
-            fontSize="12px"
-            fontWeight={600}
-            color="nm.ink"
-            _hover={{ borderColor: "nm.shu" }}
-            onClick={() => {
-              cancelExifRead();
-              onGoLedger();
-            }}
-          >
-            <LuBookOpen size={14} aria-hidden="true" />
-            店舗台帳を開く
-          </Button>
+          {[
+            {
+              id: "add-shop",
+              label: "気になる店を追加",
+              icon: <LuPlus size={15} aria-hidden="true" />,
+              onClick: onOpenAddShop,
+            },
+            {
+              id: "inbox",
+              label: `整理する(${inboxCount})`,
+              icon: <LuInbox size={15} aria-hidden="true" />,
+              onClick: onGoInbox,
+            },
+            {
+              id: "ledger",
+              label: "店舗台帳を開く",
+              icon: <LuBookOpen size={15} aria-hidden="true" />,
+              onClick: onGoLedger,
+            },
+          ].map(({ id, label, icon, onClick }) => (
+            <Button
+              key={id}
+              variant="plain"
+              flexDirection={{ base: "column", md: "row" }}
+              justifyContent={{ base: "center", md: "flex-start" }}
+              alignItems="center"
+              gap={{ base: "4px", md: "8px" }}
+              px={{ base: "6px", md: "12px" }}
+              py="10px"
+              h="auto"
+              minH="auto"
+              minW="0"
+              whiteSpace="normal"
+              textAlign={{ base: "center", md: "left" }}
+              lineHeight="1.3"
+              rounded="nmMd"
+              bg="nm.paper"
+              border="1px solid"
+              borderColor="nm.line"
+              fontSize={{ base: "11px", md: "12px" }}
+              fontWeight={600}
+              color="nm.ink"
+              _hover={{ borderColor: "nm.shu" }}
+              onClick={() => {
+                cancelExifRead();
+                onClick();
+              }}
+            >
+              <Box as="span" flexShrink={0} display="inline-flex">
+                {icon}
+              </Box>
+              <Box as="span">{label}</Box>
+            </Button>
+          ))}
         </Box>
 
         <Box
