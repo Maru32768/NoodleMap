@@ -470,52 +470,6 @@ export default function MealRecordsPage() {
               </>
             )}
 
-            {mapOpen &&
-              (shopsError && !shopById ? (
-                <Box
-                  mb="16px"
-                  p="16px"
-                  borderRadius="nmMd"
-                  border="1px solid"
-                  borderColor="nm.line"
-                  bg="nm.paper"
-                  display="flex"
-                  alignItems="center"
-                  justifyContent="space-between"
-                  gap="12px"
-                  fontSize="13px"
-                  color="nm.inkMuted"
-                >
-                  <span>店舗の位置情報を読み込めませんでした</span>
-                  <LoadableButton
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    onClick={() => mutateShops()}
-                  >
-                    再試行
-                  </LoadableButton>
-                </Box>
-              ) : error && !data ? null : !shopById ||
-                visibleWithoutShop === undefined ? (
-                <MapPlaceholder />
-              ) : (
-                <LazyBoundary fallback={<MapPlaceholder />}>
-                  <LazyMealRecordsMap
-                    shops={mapSummary.shops}
-                    selectedShopId={shopId || null}
-                    venueOnlyCount={mapSummary.venueOnlyCount}
-                    onSelectShop={(nextShopId) =>
-                      setParam("shop", nextShopId ?? undefined)
-                    }
-                    onClose={() => {
-                      setParam("map", undefined);
-                      mapToggleRef.current?.focus();
-                    }}
-                  />
-                </LazyBoundary>
-              ))}
-
             {shopId && (
               <Box
                 display="flex"
@@ -564,6 +518,7 @@ export default function MealRecordsPage() {
                     display="inline-flex"
                     alignItems="center"
                     gap="4px"
+                    whiteSpace="nowrap"
                     fontSize="12px"
                     fontWeight={600}
                     color="nm.shuDeep"
@@ -585,6 +540,52 @@ export default function MealRecordsPage() {
                 </Box>
               </Box>
             )}
+
+            {mapOpen &&
+              (shopsError && !shopById ? (
+                <Box
+                  mb="16px"
+                  p="16px"
+                  borderRadius="nmMd"
+                  border="1px solid"
+                  borderColor="nm.line"
+                  bg="nm.paper"
+                  display="flex"
+                  alignItems="center"
+                  justifyContent="space-between"
+                  gap="12px"
+                  fontSize="13px"
+                  color="nm.inkMuted"
+                >
+                  <span>店舗の位置情報を読み込めませんでした</span>
+                  <LoadableButton
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => mutateShops()}
+                  >
+                    再試行
+                  </LoadableButton>
+                </Box>
+              ) : error && !data ? null : !shopById ||
+                visibleWithoutShop === undefined ? (
+                <MapPlaceholder />
+              ) : (
+                <LazyBoundary fallback={<MapPlaceholder />}>
+                  <LazyMealRecordsMap
+                    shops={mapSummary.shops}
+                    selectedShopId={shopId || null}
+                    venueOnlyCount={mapSummary.venueOnlyCount}
+                    onSelectShop={(nextShopId) =>
+                      setParam("shop", nextShopId ?? undefined)
+                    }
+                    onClose={() => {
+                      setParam("map", undefined);
+                      mapToggleRef.current?.focus();
+                    }}
+                  />
+                </LazyBoundary>
+              ))}
 
             <MealRecordsLoadState
               mealRecords={visible}

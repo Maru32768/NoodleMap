@@ -7,7 +7,7 @@ import { MEAL_RECORDS_PATH, SEARCH_PATH, SHOP_PARAM } from "@/utils/path.ts";
 import { chakra } from "@chakra-ui/react";
 import { ReactNode } from "react";
 import { LuArrowRight, LuBookOpen } from "react-icons/lu";
-import { Link, useLocation } from "react-router";
+import { Link, type LinkProps, useLocation } from "react-router";
 
 const ChakraLink = chakra(Link);
 
@@ -56,10 +56,11 @@ export function MealRecordsPageLink() {
 export function RecordShopLink({
   shopId,
   children,
+  ...rest
 }: {
   shopId: string;
   children: ReactNode;
-}) {
+} & Omit<LinkProps, "to" | "state" | "children">) {
   const location = useLocation();
   const source =
     location.pathname === SEARCH_PATH
@@ -69,6 +70,7 @@ export function RecordShopLink({
   params.set(SHOP_PARAM, shopId);
   return (
     <Link
+      {...rest}
       to={{ pathname: SEARCH_PATH, search: `?${params}`, hash: source?.hash }}
       state={
         restoresSearchCamera(source?.state)
