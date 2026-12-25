@@ -72,6 +72,10 @@ export default function PrivacyPage() {
             アクセスしたとき:
             IPアドレスやアクセス日時などの接続情報が、サーバーとホスティング事業者のログに記録されることがあります。
           </li>
+          <li>
+            お問い合わせのとき:
+            フォームに入力した内容と、Googleアカウントの確認済みメールアドレス
+          </li>
         </ul>
         <p>
           ログインしなくても閲覧できます。検索条件と地図の表示位置はブラウザの中に保存します。現在地は地図の表示と店舗までの距離の計算に使い、座標をサーバーへは送りません。ただし地図を表示すると、表示している範囲の地図データを配信元から取得します。
@@ -94,8 +98,11 @@ export default function PrivacyPage() {
 
       <Section title="保存と管理">
         <p>
-          取得した情報は、米国の事業者であるRender Services, Inc.とCloudflare,
-          Inc.のサービスに保存します。通信はHTTPSで暗号化し、ログイン状態を表すトークンはハッシュ値にして保存します。
+          アカウントやアクセスに関する情報は、米国の事業者であるRender Services,
+          Inc.とCloudflare, Inc.のサービスに保存します。通信はHTTPSで暗号化し、ログイン状態を表すトークンはハッシュ値にして保存します。
+        </p>
+        <p>
+          お問い合わせ内容と返信先のメールアドレスはGoogle LLCのGoogleフォームに保存し、対応が済んで不要になったら削除します。
         </p>
         <p>
           データベースのバックアップは非公開で保管します。作成から90日を過ぎると自動削除の対象になり、処理の完了まで時間がかかることがあります。
@@ -183,7 +190,7 @@ export default function PrivacyPage() {
       <Section title="連絡先">
         <p>
           <ExternalLink href={CONTACT_URL}>Googleフォーム</ExternalLink>
-          の送信にはGoogleへのログインが必要です。フォームにはお問い合わせ内容と、返信先としてGoogleアカウントの確認済みメールアドレスが記録されます。パスワードや認証情報は送らないでください。
+          の送信にはGoogleへのログインが必要です。返信にはそのアカウントのメールアドレスを使います。パスワードや認証情報は送らないでください。
         </p>
         <p>
           不具合は<ExternalLink href={ISSUES_URL}>GitHub Issues</ExternalLink>

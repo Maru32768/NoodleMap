@@ -10,8 +10,13 @@ export function loginReturnPath(value: string | null): string {
   if (!value?.startsWith("/") || value.startsWith("//")) {
     return SEARCH_PATH;
   }
-  const url = URL.parse(value, location.origin);
-  if (!url || url.origin !== location.origin || url.pathname.startsWith("//")) {
+  let url: URL;
+  try {
+    url = new URL(value, location.origin);
+  } catch {
+    return SEARCH_PATH;
+  }
+  if (url.origin !== location.origin || url.pathname.startsWith("//")) {
     return SEARCH_PATH;
   }
   return url.pathname + url.search + url.hash;

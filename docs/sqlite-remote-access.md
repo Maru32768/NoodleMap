@@ -149,7 +149,12 @@ test "$(sqlite3 /work/db-data/noodle_map.db.restored "SELECT count(*) FROM shops
 
 ```sh
 set -euo pipefail
+test -s /work/db-data/noodle_map.db.restored
 test "$(sqlite3 /work/db-data/noodle_map.db.restored "PRAGMA integrity_check;")" = "ok"
+test "$(sqlite3 /work/db-data/noodle_map.db.restored "SELECT count(*) FROM shops;")" -gt 0
+violations=$(sqlite3 /work/db-data/noodle_map.db.restored "PRAGMA foreign_key_check;")
+test -z "$violations"
+test ! -s /work/db-data/noodle_map.db.restored-wal
 
 # 上の確認をすべて通った後、古いWALサイドカーを消して原子的に置換
 rm -f /work/db-data/noodle_map.db-wal /work/db-data/noodle_map.db-shm

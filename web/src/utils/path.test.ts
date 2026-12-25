@@ -13,6 +13,7 @@ describe("loginReturnPath", () => {
     "https://example.org",
     "//example.org",
     "/\\example.org",
+    "/\\example.org:99999",
     "/..//example.org",
   ])("returns to search for an invalid destination %s", (value) =>
     expect(loginReturnPath(value)).toBe("/search"),
