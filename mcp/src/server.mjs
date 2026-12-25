@@ -99,7 +99,7 @@ export function createNoodleMapMcpServer(api) {
     {
       description: 'Fetch one NoodleMap shop by its UUID.',
       inputSchema: {
-        shopId: z.string().uuid(),
+        shopId: z.guid(),
       },
     },
     ({ shopId }) =>
@@ -162,7 +162,7 @@ export function createNoodleMapMcpServer(api) {
         businessHours: businessHoursSchema.optional(),
         googlePlaceId: z.string().max(512).optional(),
         tagSlugs: z.array(z.string()).optional(),
-        tagIds: z.array(z.string().uuid()).optional(),
+        tagIds: z.array(z.guid()).optional(),
         wishLevel: z.enum(['low', 'medium', 'high']).optional(),
         publicNote: z.string().max(2000).optional(),
         links: z.array(shopLinkSchema).max(10).optional(),
@@ -182,7 +182,7 @@ export function createNoodleMapMcpServer(api) {
       description:
         'Safely patch an existing shop without losing omitted fields. closedAt (often a placeholder date), businessHours, and temporaryClosure can be updated by default; clearing them or overwriting other populated fields requires allowOverwrite=true. For a shop that moved, pass address, lat, lng, and googlePlaceId together so the map pin and the Google Maps link follow. Category, wishLevel, and ratings are preserved.',
       inputSchema: {
-        shopId: z.string().uuid(),
+        shopId: z.guid(),
         name: z.string().min(1).max(100).optional(),
         nameKana: z.string().max(100).nullable().optional(),
         address: z.string().min(1).max(300).optional(),
