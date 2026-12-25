@@ -132,7 +132,7 @@ When changing routes, request/response shapes, or API-facing models:
 
 Current responsibilities:
 
-- Pin Node.js to the latest `24.x` (run `mise up node` for new patches) and Terraform to `1.15.5`.
+- Pin Node.js to `24.x` and Terraform to `1.15.5`. `mise.lock` holds the exact versions and checksums, and CI installs nothing else. Run `mise up node` for new Node.js patches and commit the lockfile.
 - Load local environment values from `.env`.
 - Set AWS checksum options required by the current R2/S3-compatible tooling.
 

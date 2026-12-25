@@ -14,6 +14,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Without this, mise quietly resolves a version that mise.lock does not cover.
+  MISE_LOCKED: "1"
+
 # A hung job would hold up every queued master run, so each job has a timeout well above its usual 1-4 minutes.
 jobs:
   contracts:
