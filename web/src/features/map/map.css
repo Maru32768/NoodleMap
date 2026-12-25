@@ -104,9 +104,19 @@
 }
 
 /* Keep attribution above the mobile bottom sheet only on maps that have one; specificity wins regardless of CSS chunk order. */
-@media (max-width: 61.98em) {
+@media (width < 48em) {
   .nm-maplibre--above-sheet.maplibregl-map .maplibregl-ctrl-bottom-left {
     bottom: calc(var(--nm-footer-h) + 0.25rem);
+    right: 3.75rem;
     will-change: transform;
+  }
+}
+
+/* The sidebar covers the left 23.75rem. Wrapped credits collide with the legend at the bottom. */
+@media (48em <= width < 80em) {
+  .nm-maplibre--above-sheet.maplibregl-map .maplibregl-ctrl-bottom-right {
+    max-width: calc(100% - 23.75rem);
+    bottom: auto;
+    top: 0;
   }
 }
