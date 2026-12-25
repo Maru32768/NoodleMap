@@ -7,7 +7,9 @@ export const MEAL_RECORDS_PATH = "/meal-records";
 export const PRIVACY_PATH = "/privacy";
 
 export function loginReturnPath(value: string | null): string {
-  if (!value?.startsWith("/") || value.startsWith("//")) return SEARCH_PATH;
+  if (!value?.startsWith("/") || value.startsWith("//")) {
+    return SEARCH_PATH;
+  }
   const url = URL.parse(value, location.origin);
   if (!url || url.origin !== location.origin || url.pathname.startsWith("//")) {
     return SEARCH_PATH;
