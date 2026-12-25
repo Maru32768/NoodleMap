@@ -145,6 +145,14 @@ class ConfigTest {
     }
 
     @Test
+    fun `R2 backups default to the prefix covered by the retention policy`() {
+        val bucket = "BACKUP_R2_BUCKET" to "backups"
+        load(*sharedR2, bucket).backup.prefix shouldBe "db-backup"
+        load(*sharedR2, bucket, "BACKUP_R2_PREFIX" to "  ").backup.prefix shouldBe "db-backup"
+        load(*sharedR2, bucket, "BACKUP_R2_PREFIX" to "/").backup.prefix shouldBe "db-backup"
+    }
+
+    @Test
     fun `backup only requires its bucket and shared connection without any public URL`() {
         val cfg = load(*sharedR2, "BACKUP_R2_BUCKET" to " backups ", "BACKUP_PATH" to "/backups/snap.db", "BACKUP_R2_PREFIX" to "noodle/")
         cfg.backup shouldBe Config.BackupConfig(

@@ -93,6 +93,10 @@ data class Config(
                 }
 
             val r2Connection = r2Connection(env)
+            val backupR2 = env("BACKUP_R2_BUCKET")?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                BackupR2Config(it, requireR2Connection(r2Connection, "BACKUP_R2_BUCKET"))
+            }
+            val backupPrefix = env("BACKUP_R2_PREFIX")?.trim()?.takeIf { it.trim('/').isNotBlank() }
             val ogR2 = r2(env, "OG_R2_", r2Connection)
             if (ogR2 == null) log.info("OG_R2_* not set; OGP images are rendered on every request")
             val mealRecordImagesR2 = r2(env, "MEAL_RECORD_IMAGES_R2_", r2Connection)
@@ -115,10 +119,8 @@ data class Config(
                 googlePlacesApiKey = googlePlacesApiKey,
                 backup = BackupConfig(
                     snapshotPath = snapshotPath,
-                    r2 = env("BACKUP_R2_BUCKET")?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                        BackupR2Config(it, requireR2Connection(r2Connection, "BACKUP_R2_BUCKET"))
-                    },
-                    prefix = env("BACKUP_R2_PREFIX")?.trim()?.takeIf { it.isNotEmpty() },
+                    r2 = backupR2,
+                    prefix = backupPrefix ?: backupR2?.let { "db-backup" },
                 ),
                 publicBaseUrl = publicBaseUrl,
                 ogR2 = ogR2,
