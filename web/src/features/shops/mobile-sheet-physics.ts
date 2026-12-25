@@ -94,6 +94,66 @@ export function computePeekAboveFooter(viewportHeight: number): number {
   );
 }
 
+function buildModeDetents({
+  safeSheetHeight,
+  safeFooterHeight,
+  lowestName,
+  lowestAboveFooter,
+  halfRatio,
+  halfMinPx,
+  halfMaxPx,
+}: {
+  safeSheetHeight: number;
+  safeFooterHeight: number;
+  lowestName: "peek" | "collapsed";
+  lowestAboveFooter: number;
+  halfRatio: number;
+  halfMinPx: number;
+  halfMaxPx: number;
+}): SheetDetent[] {
+  const usableAboveFooter = Math.max(0, safeSheetHeight - safeFooterHeight);
+  const full: SheetDetent = {
+    name: "full",
+    visibleHeight: safeSheetHeight,
+    y: 0,
+  };
+  const lowestVisible = clamp(
+    safeFooterHeight + lowestAboveFooter,
+    0,
+    safeSheetHeight,
+  );
+  const halfAboveFooter = clamp(
+    Math.round(usableAboveFooter * halfRatio),
+    halfMinPx,
+    halfMaxPx,
+  );
+  const halfVisible = clamp(
+    safeFooterHeight + halfAboveFooter,
+    lowestVisible,
+    safeSheetHeight,
+  );
+
+  const detents: SheetDetent[] = [full];
+  if (
+    safeSheetHeight - halfVisible >= MIN_DETENT_GAP_PX &&
+    halfVisible - lowestVisible >= MIN_DETENT_GAP_PX
+  ) {
+    detents.push({
+      name: "half",
+      visibleHeight: halfVisible,
+      y: safeSheetHeight - halfVisible,
+    });
+  }
+  if (safeSheetHeight - lowestVisible >= 1) {
+    detents.push({
+      name: lowestName,
+      visibleHeight: lowestVisible,
+      y: safeSheetHeight - lowestVisible,
+    });
+  }
+  return detents;
+}
+
 /**
  * Computes ordered detents from top (`y = 0`, `full`) to bottom (largest `y`).
  * Detail mode omits `collapsed` so a selected shop card is never sliced in half.
@@ -108,91 +168,27 @@ export function computeSheetDetents(
     return [{ name: "full", visibleHeight: 0, y: 0 }];
   }
 
-  const usableAboveFooter = Math.max(0, safeSheetHeight - safeFooterHeight);
-  const full: SheetDetent = {
-    name: "full",
-    visibleHeight: safeSheetHeight,
-    y: 0,
-  };
-
   if (mode === "detail") {
-    const peekAboveFooter = computePeekAboveFooter(viewportHeight);
-    const peekVisible = clamp(
-      safeFooterHeight + peekAboveFooter,
-      0,
+    return buildModeDetents({
       safeSheetHeight,
-    );
-    const peek: SheetDetent = {
-      name: "peek",
-      visibleHeight: peekVisible,
-      y: safeSheetHeight - peekVisible,
-    };
-
-    const halfAboveFooter = clamp(
-      Math.round(usableAboveFooter * DETAIL_HALF_RATIO),
-      DETAIL_HALF_MIN_PX,
-      DETAIL_HALF_MAX_PX,
-    );
-    const halfVisible = clamp(
-      safeFooterHeight + halfAboveFooter,
-      peekVisible,
-      safeSheetHeight,
-    );
-
-    const detents: SheetDetent[] = [full];
-    if (
-      safeSheetHeight - halfVisible >= MIN_DETENT_GAP_PX &&
-      halfVisible - peekVisible >= MIN_DETENT_GAP_PX
-    ) {
-      detents.push({
-        name: "half",
-        visibleHeight: halfVisible,
-        y: safeSheetHeight - halfVisible,
-      });
-    }
-    if (safeSheetHeight - peekVisible >= 1) {
-      detents.push(peek);
-    }
-    return detents;
-  }
-
-  const collapsedVisible = clamp(
-    safeFooterHeight + COLLAPSED_ABOVE_FOOTER_PX,
-    0,
-    safeSheetHeight,
-  );
-  const collapsed: SheetDetent = {
-    name: "collapsed",
-    visibleHeight: collapsedVisible,
-    y: safeSheetHeight - collapsedVisible,
-  };
-
-  const halfAboveFooter = clamp(
-    Math.round(usableAboveFooter * LIST_HALF_RATIO),
-    LIST_HALF_MIN_PX,
-    LIST_HALF_MAX_PX,
-  );
-  const halfVisible = clamp(
-    safeFooterHeight + halfAboveFooter,
-    collapsedVisible,
-    safeSheetHeight,
-  );
-
-  const detents: SheetDetent[] = [full];
-  if (
-    safeSheetHeight - halfVisible >= MIN_DETENT_GAP_PX &&
-    halfVisible - collapsedVisible >= MIN_DETENT_GAP_PX
-  ) {
-    detents.push({
-      name: "half",
-      visibleHeight: halfVisible,
-      y: safeSheetHeight - halfVisible,
+      safeFooterHeight,
+      lowestName: "peek",
+      lowestAboveFooter: computePeekAboveFooter(viewportHeight),
+      halfRatio: DETAIL_HALF_RATIO,
+      halfMinPx: DETAIL_HALF_MIN_PX,
+      halfMaxPx: DETAIL_HALF_MAX_PX,
     });
   }
-  if (safeSheetHeight - collapsedVisible >= 1) {
-    detents.push(collapsed);
-  }
-  return detents;
+
+  return buildModeDetents({
+    safeSheetHeight,
+    safeFooterHeight,
+    lowestName: "collapsed",
+    lowestAboveFooter: COLLAPSED_ABOVE_FOOTER_PX,
+    halfRatio: LIST_HALF_RATIO,
+    halfMinPx: LIST_HALF_MIN_PX,
+    halfMaxPx: LIST_HALF_MAX_PX,
+  });
 }
 
 export function findDetentByName(

@@ -626,6 +626,50 @@ export function useMobileSheetController({
       commitDetent(target, velocityY);
     };
 
+    const dragTo = (
+      active: Pick<
+        ActiveTouch,
+        "dragAnchorSheetY" | "dragAnchorFingerY" | "samples"
+      >,
+      pointerY: number,
+      time: number,
+    ) => {
+      const detents = detentsRef.current;
+      const rawY = active.dragAnchorSheetY + (pointerY - active.dragAnchorFingerY);
+      const nextY = applyDragBounds(
+        rawY,
+        detents[0].y,
+        detents[detents.length - 1].y,
+      );
+      applyY(nextY);
+      active.samples = appendVelocitySample(active.samples, nextY, time);
+    };
+
+    const settleGesture = (
+      active: Pick<
+        ActiveTouch,
+        "phase" | "caughtMidFlight" | "dragStartSheetY" | "samples"
+      >,
+      releaseTime: number,
+      cancelled: boolean,
+    ) => {
+      if (active.phase === "sheet-drag") {
+        finishDrag(
+          active.dragStartSheetY,
+          active.samples,
+          releaseTime,
+          cancelled,
+        );
+      } else if (active.caughtMidFlight) {
+        pendingResyncRef.current = false;
+        const detents = measureGeometry(modeRef.current) ?? detentsRef.current;
+        const nearest = findNearestDetent(detents, currentYRef.current);
+        commitDetent(nearest, 0);
+      } else if (pendingResyncRef.current) {
+        applyDeferredResync({ allowSpringRetarget: false });
+      }
+    };
+
     const abortActiveTouch = () => {
       const active = activeTouchRef.current;
       activeTouchRef.current = null;
@@ -816,20 +860,7 @@ export function useMobileSheetController({
         if (event.cancelable) {
           event.preventDefault();
         }
-        const detents = detentsRef.current;
-        const rawY =
-          active.dragAnchorSheetY + (touchY - active.dragAnchorFingerY);
-        const nextY = applyDragBounds(
-          rawY,
-          detents[0].y,
-          detents[detents.length - 1].y,
-        );
-        applyY(nextY);
-        active.samples = appendVelocitySample(
-          active.samples,
-          nextY,
-          resolveEventTime(event),
-        );
+        dragTo(active, touchY, resolveEventTime(event));
       }
     };
 
@@ -845,22 +876,7 @@ export function useMobileSheetController({
         return;
       }
       activeTouchRef.current = null;
-
-      if (active.phase === "sheet-drag") {
-        finishDrag(
-          active.dragStartSheetY,
-          active.samples,
-          resolveEventTime(event),
-          event.type === "touchcancel",
-        );
-      } else if (active.caughtMidFlight) {
-        pendingResyncRef.current = false;
-        const detents = measureGeometry(modeRef.current) ?? detentsRef.current;
-        const nearest = findNearestDetent(detents, currentYRef.current);
-        commitDetent(nearest, 0);
-      } else if (pendingResyncRef.current) {
-        applyDeferredResync({ allowSpringRetarget: false });
-      }
+      settleGesture(active, resolveEventTime(event), event.type === "touchcancel");
     };
 
     // Mouse / pen dragging for desktop emulation and Playwright mouse drags.
@@ -895,20 +911,7 @@ export function useMobileSheetController({
         active.dragAnchorSheetY = currentYRef.current;
       }
 
-      const detents = detentsRef.current;
-      const rawY =
-        active.dragAnchorSheetY + (event.clientY - active.dragAnchorFingerY);
-      const nextY = applyDragBounds(
-        rawY,
-        detents[0].y,
-        detents[detents.length - 1].y,
-      );
-      applyY(nextY);
-      active.samples = appendVelocitySample(
-        active.samples,
-        nextY,
-        resolveEventTime(event),
-      );
+      dragTo(active, event.clientY, resolveEventTime(event));
     };
 
     const detachPointerListeners = () => {
@@ -925,22 +928,11 @@ export function useMobileSheetController({
         return;
       }
       detachPointerListeners();
-
-      if (active.phase === "sheet-drag") {
-        finishDrag(
-          active.dragStartSheetY,
-          active.samples,
-          resolveEventTime(event),
-          event.type === "pointercancel",
-        );
-      } else if (active.caughtMidFlight) {
-        pendingResyncRef.current = false;
-        const detents = measureGeometry(modeRef.current) ?? detentsRef.current;
-        const nearest = findNearestDetent(detents, currentYRef.current);
-        commitDetent(nearest, 0);
-      } else if (pendingResyncRef.current) {
-        applyDeferredResync({ allowSpringRetarget: false });
-      }
+      settleGesture(
+        active,
+        resolveEventTime(event),
+        event.type === "pointercancel",
+      );
     };
 
     const onPointerDown = (event: PointerEvent) => {
