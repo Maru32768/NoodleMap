@@ -20,8 +20,18 @@ export interface MealRecordsFilterCriteria {
   readonly order: MealRecordsOrder;
 }
 
-const DEFAULT_MAP_CENTER: [number, number] = [35.6812, 139.7671];
-const DEFAULT_MAP_ZOOM = 11;
+// Centered on Japan at a moderate overview zoom so nationwide or occasional
+// overseas records do not zoom the map out to the whole globe.
+export const JAPAN_MAP_CENTER: [number, number] = [36.2, 138.2];
+export const JAPAN_MAP_ZOOM = 5;
+export const JAPAN_OVERVIEW_BOUNDS: MapBounds = {
+  north: 42.5,
+  south: 30.8,
+  east: 142.5,
+  west: 129.5,
+};
+const MAX_LOCAL_LAT_SPAN = 10;
+const MAX_LOCAL_LNG_SPAN = 12;
 
 export function parseMealSearchTokens(query: string): string[] {
   const normalized = normalizeForSearch(query).trim();
@@ -145,7 +155,7 @@ export function computeShopsMapViewport(shops: readonly Shop[]): {
   bounds: MapBounds | null;
 } {
   if (shops.length === 0) {
-    return { center: DEFAULT_MAP_CENTER, zoom: DEFAULT_MAP_ZOOM, bounds: null };
+    return { center: JAPAN_MAP_CENTER, zoom: JAPAN_MAP_ZOOM, bounds: null };
   }
 
   let north = -Infinity;
@@ -159,7 +169,17 @@ export function computeShopsMapViewport(shops: readonly Shop[]): {
     west = Math.min(west, shop.lng);
   }
 
-  const span = Math.max(north - south, east - west);
+  const latSpan = north - south;
+  const lngSpan = east - west;
+  if (latSpan > MAX_LOCAL_LAT_SPAN || lngSpan > MAX_LOCAL_LNG_SPAN) {
+    return {
+      center: JAPAN_MAP_CENTER,
+      zoom: JAPAN_MAP_ZOOM,
+      bounds: JAPAN_OVERVIEW_BOUNDS,
+    };
+  }
+
+  const span = Math.max(latSpan, lngSpan);
   const zoom =
     ZOOM_BY_MIN_SPAN.find(([minSpan]) => span > minSpan)?.[1] ?? 14;
 

@@ -372,6 +372,7 @@ export default function MealRecordsPage() {
                   pointerEvents="none"
                   display="flex"
                   alignItems="center"
+                  zIndex={1}
                 >
                   <LuSearch size={15} aria-hidden="true" />
                 </Box>
@@ -385,8 +386,8 @@ export default function MealRecordsPage() {
                       ? "メニュー･メモ(非公開含む)･店名･催事名で検索..."
                       : "メニュー･メモ･店名･催事名で検索..."
                   }
-                  pl="32px"
-                  pr={localQuery ? "32px" : "12px"}
+                  ps="32px"
+                  pe={localQuery ? "32px" : "12px"}
                   h="36px"
                   fontSize="13px"
                   value={localQuery}

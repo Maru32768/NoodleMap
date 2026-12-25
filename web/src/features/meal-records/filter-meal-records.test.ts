@@ -3,6 +3,9 @@ import {
   collectMealRecordShops,
   computeShopsMapViewport,
   filterMealRecords,
+  JAPAN_MAP_CENTER,
+  JAPAN_MAP_ZOOM,
+  JAPAN_OVERVIEW_BOUNDS,
   parseMealSearchTokens,
 } from "@/features/meal-records/filter-meal-records.ts";
 import { makeShop } from "@/test/fixtures.ts";
@@ -178,5 +181,16 @@ describe("computeShopsMapViewport", () => {
     });
     expect(multi.center[0]).toBeCloseTo((ramen.lat + udon.lat) / 2);
     expect(multi.center[1]).toBeCloseTo((ramen.lng + udon.lng) / 2);
+
+    const overseas = makeShop({
+      id: "shop-us",
+      name: "Pickerel",
+      lat: 41.82,
+      lng: -71.43,
+    });
+    const wide = computeShopsMapViewport([ramen, overseas]);
+    expect(wide.center).toEqual(JAPAN_MAP_CENTER);
+    expect(wide.zoom).toBe(JAPAN_MAP_ZOOM);
+    expect(wide.bounds).toEqual(JAPAN_OVERVIEW_BOUNDS);
   });
 });

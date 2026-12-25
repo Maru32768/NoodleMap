@@ -1,6 +1,9 @@
 import { Button } from "@/components/ui/button.tsx";
 import { Map as NoodleMap, type MapHandle } from "@/features/map/map.tsx";
-import { computeShopsMapViewport } from "@/features/meal-records/filter-meal-records.ts";
+import {
+  computeShopsMapViewport,
+  JAPAN_OVERVIEW_BOUNDS,
+} from "@/features/meal-records/filter-meal-records.ts";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
 import { Box } from "@chakra-ui/react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
@@ -49,8 +52,9 @@ export function MealRecordsMap({
       if (!handle || !viewport.bounds) {
         return;
       }
+      const isJapanOverview = viewport.bounds === JAPAN_OVERVIEW_BOUNDS;
       handle.fitBounds?.(viewport.bounds, {
-        ...FIT_BOUNDS_OPTIONS,
+        ...(isJapanOverview ? { padding: 24, maxZoom: 6 } : FIT_BOUNDS_OPTIONS),
         animate,
       });
     },
