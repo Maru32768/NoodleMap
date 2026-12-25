@@ -57,9 +57,10 @@ import {
   toastApiError,
   toastError,
 } from "@/utils/toast.ts";
-import { Box, chakra, Input, Textarea } from "@chakra-ui/react";
+import { Box, chakra, IconButton, Input, Textarea } from "@chakra-ui/react";
 import { isEqual } from "es-toolkit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LuX } from "react-icons/lu";
 import Select from "react-select";
 
 // Strings as typed, so a cleared number input stays blank instead of becoming 0.
@@ -691,15 +692,31 @@ export function MealRecordForm({
             label={<FieldLabel>食べた日（空欄で日付不明）</FieldLabel>}
             error={errorOf("eatenOn")}
           >
-            <Input
-              {...inputProps}
-              type="date"
-              fontFamily="mono"
-              aria-label="食べた日"
-              ref={eatenOnRef}
-              value={draft.eatenOn}
-              onChange={(e) => set("eatenOn", e.target.value)}
-            />
+            <Box display="flex" alignItems="center" gap="4px">
+              <Input
+                {...inputProps}
+                type="date"
+                fontFamily="mono"
+                aria-label="食べた日"
+                ref={eatenOnRef}
+                value={draft.eatenOn}
+                onChange={(e) => set("eatenOn", e.target.value)}
+              />
+              {draft.eatenOn && (
+                <IconButton
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  flexShrink={0}
+                  color="nm.inkMuted"
+                  aria-label="食べた日をクリア"
+                  disabled={saving}
+                  onClick={() => set("eatenOn", "")}
+                >
+                  <LuX size={14} aria-hidden="true" />
+                </IconButton>
+              )}
+            </Box>
           </FormField>
         )}
         <Box>

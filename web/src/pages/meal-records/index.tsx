@@ -283,33 +283,75 @@ export default function MealRecordsPage() {
         color="nm.inkMuted"
       >
         食べた日
-        <Input
-          {...mealRecordInputProps}
-          type="date"
-          aria-label="食べた日（から）"
+        <Box
+          display="inline-flex"
+          alignItems="center"
+          gap="2px"
           flex="1 1 0"
           minW="118px"
-          maxW="150px"
-          py="4px"
-          fontFamily="mono"
-          value={from}
-          max={to || undefined}
-          onChange={(e) => setParam("from", e.target.value || undefined)}
-        />
+          maxW="176px"
+        >
+          <Input
+            {...mealRecordInputProps}
+            type="date"
+            aria-label="食べた日（から）"
+            flex="1 1 0"
+            minW="118px"
+            py="4px"
+            fontFamily="mono"
+            value={from}
+            max={to || undefined}
+            onChange={(e) => setParam("from", e.target.value || undefined)}
+          />
+          {from && (
+            <IconButton
+              type="button"
+              variant="ghost"
+              size="xs"
+              flexShrink={0}
+              color="nm.inkMuted"
+              aria-label="食べた日(から)をクリア"
+              onClick={() => setParam("from", undefined)}
+            >
+              <LuX size={14} aria-hidden="true" />
+            </IconButton>
+          )}
+        </Box>
         〜
-        <Input
-          {...mealRecordInputProps}
-          type="date"
-          aria-label="食べた日（まで）"
+        <Box
+          display="inline-flex"
+          alignItems="center"
+          gap="2px"
           flex="1 1 0"
           minW="118px"
-          maxW="150px"
-          py="4px"
-          fontFamily="mono"
-          value={to}
-          min={from || undefined}
-          onChange={(e) => setParam("to", e.target.value || undefined)}
-        />
+          maxW="176px"
+        >
+          <Input
+            {...mealRecordInputProps}
+            type="date"
+            aria-label="食べた日（まで）"
+            flex="1 1 0"
+            minW="118px"
+            py="4px"
+            fontFamily="mono"
+            value={to}
+            min={from || undefined}
+            onChange={(e) => setParam("to", e.target.value || undefined)}
+          />
+          {to && (
+            <IconButton
+              type="button"
+              variant="ghost"
+              size="xs"
+              flexShrink={0}
+              color="nm.inkMuted"
+              aria-label="食べた日(まで)をクリア"
+              onClick={() => setParam("to", undefined)}
+            >
+              <LuX size={14} aria-hidden="true" />
+            </IconButton>
+          )}
+        </Box>
       </Box>
     </>
   );

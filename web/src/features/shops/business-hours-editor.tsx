@@ -13,9 +13,10 @@ import {
   BusinessHours,
   BusinessPeriod,
 } from "@/features/shops/business-hours.ts";
-import { Box, Input, Textarea } from "@chakra-ui/react";
+import { Box, IconButton, Input, Textarea } from "@chakra-ui/react";
 import dayjs from "dayjs";
 import { useRef, useState } from "react";
+import { LuX } from "react-icons/lu";
 
 type Kind = BusinessHours["kind"] | "unknown";
 
@@ -215,19 +216,37 @@ export function BusinessHoursEditor({
             <Box as="span" color="nm.inkMuted" flexShrink={0}>
               確認日
             </Box>
-            <Input
-              aria-label="営業時間の確認日"
-              type="date"
-              value={value.checkedOn ?? ""}
-              onChange={(e) => {
-                setCheckedOnByHand(true);
-                onChange({ ...value, checkedOn: e.target.value || undefined });
-              }}
-              fontFamily="mono"
-              w="auto"
-              minW="8.5rem"
-              {...inputProps}
-            />
+            <Box display="flex" alignItems="center" gap="4px">
+              <Input
+                aria-label="営業時間の確認日"
+                type="date"
+                value={value.checkedOn ?? ""}
+                onChange={(e) => {
+                  setCheckedOnByHand(true);
+                  onChange({ ...value, checkedOn: e.target.value || undefined });
+                }}
+                fontFamily="mono"
+                w="auto"
+                minW="8.5rem"
+                {...inputProps}
+              />
+              {value.checkedOn && (
+                <IconButton
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  flexShrink={0}
+                  color="nm.inkMuted"
+                  aria-label="営業時間の確認日をクリア"
+                  onClick={() => {
+                    setCheckedOnByHand(true);
+                    onChange({ ...value, checkedOn: undefined });
+                  }}
+                >
+                  <LuX size={14} aria-hidden="true" />
+                </IconButton>
+              )}
+            </Box>
           </Box>
         </>
       )}

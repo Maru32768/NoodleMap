@@ -1,4 +1,5 @@
-import { Box, Input } from "@chakra-ui/react";
+import { Box, IconButton, Input } from "@chakra-ui/react";
+import { LuX } from "react-icons/lu";
 
 export function FieldLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -36,7 +37,7 @@ export function FormInput({
   maxLength?: number;
   ariaLabel?: string;
 }) {
-  return (
+  const input = (
     <Input
       aria-label={ariaLabel}
       value={value}
@@ -46,6 +47,7 @@ export function FormInput({
       placeholder={placeholder}
       maxLength={maxLength}
       w="100%"
+      minW="0"
       px="12px"
       py="8px"
       h="auto"
@@ -61,6 +63,28 @@ export function FormInput({
       _invalid={{ borderColor: "border.error" }}
     />
   );
+
+  // Mobile native date pickers offer Reset (today) instead of Clear; provide an explicit clear button.
+  if (type === "date" && String(value)) {
+    return (
+      <Box display="flex" alignItems="center" gap="4px" w="100%">
+        {input}
+        <IconButton
+          type="button"
+          variant="ghost"
+          size="xs"
+          flexShrink={0}
+          color="nm.inkMuted"
+          aria-label={ariaLabel ? `${ariaLabel}をクリア` : "日付をクリア"}
+          onClick={() => onChange("")}
+        >
+          <LuX size={14} aria-hidden="true" />
+        </IconButton>
+      </Box>
+    );
+  }
+
+  return input;
 }
 
 export const quietButtonProps = {

@@ -213,6 +213,7 @@ export function ShopIdentityFields({
         error={errorOf("openedAt")}
       >
         <FormInput
+          ariaLabel="開店日"
           value={draft.openedAt ?? ""}
           onChange={(v) => set("openedAt", v || undefined)}
           mono
@@ -224,6 +225,7 @@ export function ShopIdentityFields({
         error={errorOf("closedAt")}
       >
         <FormInput
+          ariaLabel="閉店日"
           value={draft.closedAt ?? ""}
           onChange={(v) => set("closedAt", v || undefined)}
           mono

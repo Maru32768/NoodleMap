@@ -249,6 +249,13 @@ describe("MealRecordsPage", () => {
     expect(screen.getByTestId("search")).toHaveTextContent(
       "?from=2024-02-01&to=2024-02-01",
     );
+    await userEvent.click(
+      screen.getByRole("button", { name: "食べた日(から)をクリア" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "食べた日(まで)をクリア" }),
+    );
+    expect(screen.getByTestId("search")).toHaveTextContent("");
   });
 
   it("restores the venue and dates from the URL and says when nothing matches", async () => {
