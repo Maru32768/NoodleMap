@@ -914,23 +914,21 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
   const cdp = await context.newCDPSession(page);
   const touchSwipe = async (
     positions: number[],
-    { x = 188, stepDelayMs = 0 }: { x?: number; stepDelayMs?: number } = {},
+    {
+      x = 188,
+      advanceStep = () => nextFrames(page, 1),
+    }: { x?: number; advanceStep?: () => Promise<void> } = {},
   ) => {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart",
       touchPoints: [{ x, y: positions[0], id: 1 }],
     });
     for (const y of positions.slice(1)) {
-      if (stepDelayMs > 0) {
-        await page.waitForTimeout(stepDelayMs);
-      }
       await cdp.send("Input.dispatchTouchEvent", {
         type: "touchMove",
         touchPoints: [{ x, y, id: 1 }],
       });
-      await page.evaluate(
-        () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
-      );
+      await advanceStep();
     }
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchEnd",
@@ -960,6 +958,7 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
     .poll(() => detailScrollerFromList.evaluate((el) => el.scrollTop))
     .toBeGreaterThan(0);
 
+  await page.clock.install();
   await page.goto(`/search?shop=${shops[0].id}`);
   await expect(sheet).toHaveAttribute("data-detent", "peek");
   await waitForSheetPeek(page);
@@ -975,11 +974,18 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
   );
   await page.screenshot({ path: testInfo.outputPath("sheet-detail-peek.png") });
 
-  await touchSwipe([peekHeaderBox.y + 30, peekHeaderBox.y + 80, peekHeaderBox.y + 130]);
+  // Pause page clock so touch release velocity (~500 px/s) is deterministic across runner speeds.
+  const clock = await pauseMapClock(page);
+  const advanceTwoFrames = () => clock.frames(2);
+
+  await touchSwipe(
+    [peekHeaderBox.y + 30, peekHeaderBox.y + 80, peekHeaderBox.y + 130],
+    { advanceStep: advanceTwoFrames },
+  );
+  await clock.settle();
   await expect(sheet).toHaveAttribute("data-detent", "peek");
   await waitForSheetPeek(page);
 
-  // Explicit 35 ms spacing keeps release velocity below the strong-flick threshold on any frame rate.
   const peekStartY = peekHeaderBox.y + 40;
   await touchSwipe(
     [
@@ -990,8 +996,9 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
       peekStartY - 64,
       peekStartY - 80,
     ],
-    { stepDelayMs: 35 },
+    { advanceStep: advanceTwoFrames },
   );
+  await clock.settle();
   await expect(sheet).toHaveAttribute("data-detent", "half");
   await expect
     .poll(async () => {
@@ -1013,13 +1020,15 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
       halfStartY - 64,
       halfStartY - 80,
     ],
-    { stepDelayMs: 35 },
+    { advanceStep: advanceTwoFrames },
   );
+  await clock.settle();
   await expect(sheet).toHaveAttribute("data-detent", "full");
   await expect
     .poll(async () => (await header.boundingBox())?.y ?? 999)
     .toBeLessThan(40);
   await page.screenshot({ path: testInfo.outputPath("sheet-detail-full.png") });
+  await clock.resume();
 
   await cdp.detach();
 });
