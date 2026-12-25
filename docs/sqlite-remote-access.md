@@ -50,13 +50,15 @@ DB バックアップは非公開の Cloudflare R2 バケットへ保存しま�
 共通の3項目はすべて設定するか、すべて未設定にします。R2 を使う機能が1つでもあれば共通設定が必要です。
 `BACKUP_R2_PREFIX` は任意です（Render の既定値は `db-backup`）。公開ドメインは不要です。
 `BACKUP_R2_BUCKET` が未設定の場合はローカルの `BACKUP_PATH`（既定値は `DB_PATH.bak`）だけに保存します。
-アプリ用トークンはバックアップ･OGP･食べた記録画像の3バケットへのObject Read & Writeに限定し、
+アプリ用トークンはバックアップ･OGP･食べた記録画像･下書き画像の4バケットへのObject Read & Writeに限定し、
 Terraform state バケットは含めません。Terraform 用の `AWS_*` 認証情報とは分けてください。
 旧 `BACKUP_R2_ENDPOINT`、`BACKUP_R2_ACCESS_KEY_ID`、`BACKUP_R2_SECRET_ACCESS_KEY` は削除してください。
 旧 `S3_BUCKET`、`S3_PREFIX`、`AWS_REGION`、AWS 認証情報はバックアップには使用しません。
 既存の S3 オブジェクトは自動移動しないため、必要な履歴は別途 R2 へコピーしてください。
 
-起動時と30分おきに、DB の変更があればバックアップします。管理者セッションで次を実行すると、
+起動時にバックアップし、以降は30分ごとにDBの変更を確認します。変更がなくても前回の成功から24時間後に再度保存します。
+本番R2の`db-backup/`配下では、既存分も含め作成から90日を過ぎたオブジェクトが自動削除の対象です。削除は非同期で進みます。保存先を変える場合はTerraformの対象プレフィックスも合わせてください。
+管理者セッションで次を実行すると、
 DB に変更がなくても新しいバックアップを作成します。
 
 ```sh
@@ -70,6 +72,29 @@ curl --fail-with-body -X POST \
 保存とアップロードが完了すると `204`、未認証は `401`、管理者以外は `403`、
 別のバックアップが実行中なら待機せず `503` を返します。バックアップ用バケットの
 公開アクセスは無効にしてください。
+
+## 開示･削除依頼への対応
+
+1. [問い合わせフォーム](https://docs.google.com/forms/d/e/1FAIpQLSdgfRss7sVtDRWDtao-zDIfPV3f_jzb_b5umTL6CDnu2GB4Qw/viewform?hl=ja&usp=pp_url&entry.1319282868=NoodleMap)で受け付けます。公開Issueやログに個人情報を転記しません。フォームの確認済みアドレスと登録情報を照合し、アドレス変更や再割り当てが疑われる場合はログイン中の本人に非公開で追加確認します。メールアドレスだけで他人のデータを開示･削除しません。
+2. 対象のユーザーIDとGoogleの固定IDを確認します。管理者の場合は先に管理者設定を切り替え、再起動します。削除前に最新バックアップを確認し、書き込みを止めます。オフラインのコピーで試した後、パラメーターをバインドできるSQLiteクライアントで以下を実行します。対象が1人であることを確認できなければロールバックします。
+
+```sql
+PRAGMA foreign_keys = ON;
+BEGIN IMMEDIATE;
+CREATE TEMP TABLE deletion_target AS
+  SELECT id, google_sub FROM users WHERE id = :user_id AND google_sub = :subject;
+DELETE FROM api_tokens WHERE user_id IN (SELECT id FROM deletion_target);
+DELETE FROM sessions WHERE user_id IN (SELECT id FROM deletion_target);
+UPDATE legacy_admin SET email = NULL, google_sub = NULL
+  WHERE google_sub IN (SELECT google_sub FROM deletion_target);
+DELETE FROM users WHERE id IN (SELECT id FROM deletion_target);
+SELECT changes();
+DROP TABLE deletion_target;
+PRAGMA foreign_key_check;
+```
+
+3. 最後の削除件数が1件で外部キー違反が0件なら`COMMIT`、それ以外なら`ROLLBACK`します。サービス再開後に新しいバックアップを確認します。復元時の再適用に必要な削除済みユーザーIDと削除日時だけを非公開で管理し、削除前の復元用コピーがすべて失効したら記録を消します。作業用コピーと不要になったフォーム回答も削除します。
+4. 写真の削除依頼では、対象の食事記録IDと関連店舗IDを先に控え、管理画面で画像を削除します。元画像･サムネイルと、OGPバケットの`og/meal-records/<記録ID>/`･`og/shops/<店舗ID>/`配下にある該当写真入りの旧カードを確認し、残存分を削除します。該当URLのCDNキャッシュをパージし、旧URLから写真が取得できないことを確認します。SNS側のキャッシュは必要に応じて各社に更新を依頼します。
 
 ## 破損時のリストア
 
@@ -108,6 +133,14 @@ gzip -dc /work/db-data/noodle_map.db.gz > /work/db-data/noodle_map.db.restored
 test -s /work/db-data/noodle_map.db.restored
 test "$(sqlite3 /work/db-data/noodle_map.db.restored "PRAGMA integrity_check;")" = "ok"
 test "$(sqlite3 /work/db-data/noodle_map.db.restored "SELECT count(*) FROM shops;")" -gt 0
+
+```
+
+復元時点より後の削除依頼を非公開の記録と照合し、復元用DBで削除済みIDのセッション、APIトークン、ユーザーを再度削除します。存在する場合は対応する`legacy_admin`も無効にします。画面に戻してはいけない写真や食事記録も確認してください。削除対象が残っていないことと、`PRAGMA foreign_key_check`の結果が空であることを確認し、復元用DBの接続をすべて閉じます。
+
+```sh
+set -euo pipefail
+test "$(sqlite3 /work/db-data/noodle_map.db.restored "PRAGMA integrity_check;")" = "ok"
 
 # 上の確認をすべて通った後、古いWALサイドカーを消して原子的に置換
 rm -f /work/db-data/noodle_map.db-wal /work/db-data/noodle_map.db-shm

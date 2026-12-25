@@ -149,7 +149,12 @@ curl -s "https://noodle-map.marulabs.dev/search?shop=<id>" | grep og:title
 custom domain; keep its public development URL disabled. Set on the Render backend:
 
 - `BACKUP_R2_BUCKET=noodle-map-backups`
-- `BACKUP_R2_PREFIX=db-backup` (optional)
+- `BACKUP_R2_PREFIX=db-backup`
+
+The [R2 lifecycle](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
+expires existing and new objects under `db-backup/` after 90 days. Keep the
+prefix in sync with Render. Expiration runs asynchronously. Removing the rule
+cannot recover expired objects. Incomplete uploads are aborted after seven days.
 
 Set the bucket to enable remote backups; without it only the local SQLite
 snapshot is written. The prefix can remain configured without a bucket.

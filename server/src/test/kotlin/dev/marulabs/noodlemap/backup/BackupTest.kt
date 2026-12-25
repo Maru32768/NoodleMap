@@ -41,6 +41,21 @@ class BackupTest {
     private val TestDb.snapshot: Path get() = Path.of(config.backup.snapshotPath)
 
     @Test
+    fun `an unchanged database still gets a fresh snapshot each day`() = withTestDb { t ->
+        var time = Instant.EPOCH
+        BackupService(t.dataSource, t.config.backup) { time }.use { backups ->
+            runBlocking {
+                backups.run() shouldBe true
+                time = time.plusSeconds(86_399)
+                backups.run() shouldBe false
+                time = time.plusSeconds(1)
+                backups.run() shouldBe true
+                backups.run() shouldBe false
+            }
+        }
+    }
+
+    @Test
     fun `without R2 the backup writes a readable snapshot and forced runs replace it without DB changes`() = withTestDb { t ->
         BackupService(t.dataSource, t.config.backup).use { backups ->
             t.seedUser("a@example.com")

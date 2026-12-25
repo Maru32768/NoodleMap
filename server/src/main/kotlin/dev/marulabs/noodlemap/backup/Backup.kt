@@ -10,6 +10,7 @@ import java.io.Closeable
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -28,14 +29,19 @@ private val fileStamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(
 private val datePrefix = DateTimeFormatter.ofPattern("yyyy/MM/dd").withZone(ZoneOffset.UTC)
 
 /** One admission guard for scheduled and manual snapshots, including their R2 upload. */
-class BackupService(private val dataSource: DataSource, private val cfg: Config.BackupConfig) : Closeable {
+class BackupService(
+    private val dataSource: DataSource,
+    private val cfg: Config.BackupConfig,
+    private val now: () -> Instant = Instant::now,
+) : Closeable {
     private val running = AtomicBoolean()
     private var lastVersion: Long? = null
+    private var nextRefresh = Instant.MIN
     // SQLite data_version values can only be compared on the same connection. Keep this
     // observer out of the pool until shutdown; it never starts a transaction or writes.
     private var observer: Connection? = null
 
-    /** Returns false only when a scheduled run has no changes; forced runs always snapshot. */
+    /** Returns false when an unchanged snapshot is still fresh; forced runs always snapshot. */
     suspend fun run(force: Boolean = false): Boolean {
         if (!running.compareAndSet(false, true)) throw DomainException.BackupBusy()
         try {
@@ -44,13 +50,16 @@ class BackupService(private val dataSource: DataSource, private val cfg: Config.
                 val version = connection.createStatement().use { st ->
                     st.executeQuery("PRAGMA data_version").use { rs -> rs.getLong(1) }
                 }
-                if (!force && version == lastVersion) {
+                val started = now()
+                // R2 expires snapshots even when no one edits the database.
+                if (!force && version == lastVersion && started < nextRefresh) {
                     log.info("backup: no changes since last backup, skipping")
                     return@withContext false
                 }
                 writeSnapshot()
                 currentCoroutineContext().ensureActive()
                 lastVersion = version
+                nextRefresh = started.plus(Duration.ofDays(1))
                 true
             }
         } finally {
