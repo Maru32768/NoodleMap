@@ -229,6 +229,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
           onSelect={onSelect}
           onMoveEnd={onMoveEnd}
           onLocationTrackingModeChange={setLocationTrackingMode}
+          aboveMobileSheet
         />
       </LazyBoundary>
 

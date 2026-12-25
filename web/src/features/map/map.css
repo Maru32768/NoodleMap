@@ -103,9 +103,9 @@
   background: #7c5823;
 }
 
-/* Keep attribution above the mobile bottom sheet; specificity wins regardless of CSS chunk order. */
+/* Keep attribution above the mobile bottom sheet only on maps that have one; specificity wins regardless of CSS chunk order. */
 @media (max-width: 61.98em) {
-  .maplibregl-map .maplibregl-ctrl-bottom-left {
+  .nm-maplibre--above-sheet.maplibregl-map .maplibregl-ctrl-bottom-left {
     bottom: calc(var(--nm-mobile-sheet-peek) + 0.25rem);
   }
 }

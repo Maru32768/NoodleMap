@@ -64,6 +64,7 @@ interface Props {
   draftLatLng?: { lat: number; lng: number } | null;
   onLocationTrackingModeChange?: (mode: LocationTrackingMode) => void;
   cooperativeWheelZoom?: boolean;
+  aboveMobileSheet?: boolean;
 }
 
 export const Map = memo(
@@ -79,6 +80,7 @@ export const Map = memo(
       draftLatLng,
       onLocationTrackingModeChange,
       cooperativeWheelZoom = false,
+      aboveMobileSheet = false,
     },
     ref,
   ) {
@@ -364,6 +366,15 @@ export const Map = memo(
       photoMarkersRef.current?.setSelected(selectedId);
     }, [selectedId]);
 
-    return <div ref={containerRef} className="nm-maplibre" />;
+    return (
+      <div
+        ref={containerRef}
+        className={
+          aboveMobileSheet
+            ? "nm-maplibre nm-maplibre--above-sheet"
+            : "nm-maplibre"
+        }
+      />
+    );
   }),
 );
