@@ -210,7 +210,7 @@ jobs:
           path: e2e/playwright-report
 
   # Runs before deploy because the services may need the resources it creates. Its secrets reach
-  # every R2 bucket in the account, so the actions are pinned and no cache from other jobs is restored.
+  # every R2 bucket in the account, so the actions and mise are pinned and no cache from other jobs is restored.
   terraform:
     if: github.ref == 'refs/heads/master'
     needs: [contracts, web, web-unit, web-storybook, enrichment, mcp, edge, server, e2e]
@@ -226,6 +226,9 @@ jobs:
           fetch-depth: 0
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
         with:
+          version: 2026.12.17
+          # Of the `mise-v<version>-linux-x64` binary in the release's SHASUMS256.txt, not of an archive.
+          sha256: ac8c8d3859655706a4c3961d36371f81f6fed945150c87162c17050894783db8
           install_args: node terraform
           cache: false
       - run: node scripts/deploy-terraform.mjs
