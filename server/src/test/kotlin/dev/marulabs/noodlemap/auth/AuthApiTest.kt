@@ -34,13 +34,8 @@ import org.junit.jupiter.api.Test
 
 class AuthApiTest {
 
-    private fun TestDb.beforeFirstStart() = dataSource.connection.use { c ->
-        c.createStatement().use { it.executeUpdate("DELETE FROM legacy_admin") }
-    }
-
     @Test
     fun `a single existing owner is pinned once and explicit configuration retires the pin`() = withTestDb { t ->
-        t.beforeFirstStart()
         val legacy = t.config.copy(adminGoogleSub = null)
         t.seedUser("Admin@Example.COM", "original")
         resolveAdminSubject(t.db, legacy) shouldBe "original"
@@ -54,13 +49,17 @@ class AuthApiTest {
     }
 
     @Test
-    fun `missing or ambiguous existing owners never enroll on a later restart`() = withTestDb { t ->
+    fun `a missing owner never enrolls on a later restart`() = withTestDb { t ->
         val legacy = t.config.copy(adminGoogleSub = null)
-        t.beforeFirstStart()
         resolveAdminSubject(t.db, legacy) shouldBe null
         t.seedUser(ADMIN_EMAIL)
         resolveAdminSubject(t.db, legacy) shouldBe null
-        t.beforeFirstStart()
+    }
+
+    @Test
+    fun `ambiguous existing owners leave admin access disabled`() = withTestDb { t ->
+        val legacy = t.config.copy(adminGoogleSub = null)
+        t.seedUser(ADMIN_EMAIL)
         t.seedUser("ADMIN@example.com")
         resolveAdminSubject(t.db, legacy) shouldBe null
     }

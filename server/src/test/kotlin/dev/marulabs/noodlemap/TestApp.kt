@@ -57,7 +57,7 @@ private val placesHttp = JdkHttpClient.newHttpClient()
 
 /** A migrated SQLite file DB plus the real services built on it. */
 class TestDb(val config: Config, val dataSource: HikariDataSource, val db: NoodleMapDb) {
-    val sessions = SessionService(db, config)
+    val sessions by lazy { SessionService(db, config) }
     val localMealRecordImages = LocalMealRecordImageStore.nextToDatabase(config.dbPath, config.publicBaseUrl)
     val localMealRecordDraftImages = LocalMealRecordDraftImageStore.nextToDatabase(config.dbPath, config.publicBaseUrl)
 
