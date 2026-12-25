@@ -20,6 +20,7 @@ data class Config(
     /** Private R2 bucket holding unpublished draft images; never uses a public domain. */
     val mealRecordDraftImagesR2: PrivateR2Config? = null,
     val dbSeedPath: String? = null,
+    val adminGoogleSub: String? = null,
 ) {
     data class BackupConfig(
         val snapshotPath: String,
@@ -57,7 +58,7 @@ data class Config(
 
     // Keep the Places key and R2 secret out of logs and error messages.
     override fun toString(): String =
-        "Config(dbPath=$dbPath, serverPort=$serverPort, googleOAuthClientId=$googleOAuthClientId, adminEmail=$adminEmail, " +
+        "Config(dbPath=$dbPath, serverPort=$serverPort, googleOAuthClientId=$googleOAuthClientId, " +
             "cookieSecure=$cookieSecure, googlePlacesApiKey=${if (googlePlacesApiKey.isEmpty()) "" else "***"}, backup=$backup, " +
             "publicBaseUrl=$publicBaseUrl, ogR2=$ogR2, mealRecordImagesR2=$mealRecordImagesR2, mealRecordDraftImagesR2=$mealRecordDraftImagesR2)"
 
@@ -72,9 +73,7 @@ data class Config(
             val googleOAuthClientId = required(env, "GOOGLE_OAUTH_CLIENT_ID")
 
             val adminEmail = env("ADMIN_EMAIL").orEmpty().trim()
-            if (adminEmail.isEmpty()) {
-                log.warn("ADMIN_EMAIL is empty; no users will be granted admin privileges")
-            }
+            val adminGoogleSub = env("ADMIN_GOOGLE_SUB")?.trim()?.takeIf { it.isNotEmpty() }
 
             val cookieSecure = env("AUTH_COOKIE_SECURE")?.takeIf { it.isNotBlank() }?.let {
                 it.toBooleanStrictOrNull() ?: error("AUTH_COOKIE_SECURE must be a boolean: $it")
@@ -111,6 +110,7 @@ data class Config(
                 serverPort = serverPort,
                 googleOAuthClientId = googleOAuthClientId,
                 adminEmail = adminEmail.lowercase(),
+                adminGoogleSub = adminGoogleSub,
                 cookieSecure = cookieSecure,
                 googlePlacesApiKey = googlePlacesApiKey,
                 backup = BackupConfig(

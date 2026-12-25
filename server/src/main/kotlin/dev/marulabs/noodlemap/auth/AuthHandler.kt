@@ -36,7 +36,7 @@ class AuthHandler(
         } catch (e: Exception) {
             throw DomainException.SessionCreationFailed(e)
         }
-        call.respondTyped(AuthResponse(user = sessions.toUser(id, email)))
+        call.respondTyped(AuthResponse(user = sessions.toUser(id, email, googleUser.sub)))
     }
 
     override suspend fun me(call: TypedApplicationCall<User>) {

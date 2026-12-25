@@ -25,6 +25,8 @@ services:
         sync: false
       - key: ADMIN_EMAIL
         sync: false
+      - key: ADMIN_GOOGLE_SUB
+        sync: false
       - key: GOOGLE_PLACES_API_KEY
         sync: false
       - key: AUTH_COOKIE_SECURE
@@ -72,6 +74,9 @@ services:
       - noodle-map.marulab.jp
       - noodle-map.marulabs.dev
     headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "frame-ancestors 'none'"
       - path: /
         name: Cache-Control
         value: no-cache

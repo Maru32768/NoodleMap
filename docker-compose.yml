@@ -12,7 +12,8 @@ services:
       - DB_SEED_PATH=/work/default.db
       - SERVER_PORT=8888
       - GOOGLE_OAUTH_CLIENT_ID=${GOOGLE_OAUTH_CLIENT_ID}
-      - ADMIN_EMAIL=${ADMIN_EMAIL}
+      - ADMIN_GOOGLE_SUB=${ADMIN_GOOGLE_SUB:-}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-}
       - GOOGLE_PLACES_API_KEY=${GOOGLE_PLACES_API_KEY}
       - AUTH_COOKIE_SECURE=false
       - PUBLIC_BASE_URL=http://localhost:8080

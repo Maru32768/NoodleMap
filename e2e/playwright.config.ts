@@ -86,6 +86,7 @@ export default defineConfig({
         SERVER_PORT: String(BACKEND_PORT),
         GOOGLE_OAUTH_CLIENT_ID: "e2e-google-client-id",
         ADMIN_EMAIL,
+        ADMIN_GOOGLE_SUB: `e2e-sub-${ADMIN_EMAIL}`,
         AUTH_COOKIE_SECURE: "false",
         BACKUP_PATH: `${DB_PATH}.bak`,
         // Never inherit external R2 storage settings from the developer's environment.

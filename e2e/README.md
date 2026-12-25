@@ -67,7 +67,7 @@ would keep it open. `start-server.mjs` avoids that; see below.
   runs `gradlew buildFatJar` (a no-op when the jar is current) into
   `.data/<ports>/server-build` rather than `server/build`, so a `./gradlew run`
   dev server in the same checkout keeps its classes, and runs the jar on the
-  backend port with an E2E `ADMIN_EMAIL` and a local-only backup path.
+  backend port with an E2E `ADMIN_GOOGLE_SUB` and a local-only backup path.
   On Windows every child process inherits the caller's stdout handle, so a Gradle
   or Kotlin daemon left running would keep `npm test | tail` open after Playwright
   exits. There the build runs with `--no-daemon`, in-process Kotlin compilation and

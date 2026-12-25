@@ -39,6 +39,20 @@ import org.junit.jupiter.api.Test
 
 class ApiTokensApiTest {
 
+    @Test
+    fun `a changed Google subject removes admin access from existing cookies and bearer tokens`() = testApp { t ->
+        val cookie = t.adminToken()
+        val token = client.createToken(cookie).token
+        t.dataSource.connection.use { c ->
+            c.createStatement().use { it.executeUpdate("UPDATE users SET google_sub = 'different'") }
+        }
+        client.get("/api/v1/auth/api-tokens") { session(cookie) }.status shouldBe HttpStatusCode.Forbidden
+        client.post("/api/v1/auth/shops") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            json(encode(addShopRequest()))
+        }.status shouldBe HttpStatusCode.Forbidden
+    }
+
     private suspend fun HttpClient.createToken(adminCookie: String, name: String? = null): CreateApiTokenResponse {
         val res = post("/api/v1/auth/api-tokens") {
             session(adminCookie)

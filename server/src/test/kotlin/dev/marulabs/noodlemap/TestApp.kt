@@ -48,6 +48,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.Json
 
 const val ADMIN_EMAIL = "admin@example.com"
+const val ADMIN_SUB = "test-google-admin"
 
 val testJson = Json { ignoreUnknownKeys = true }
 
@@ -60,8 +61,8 @@ class TestDb(val config: Config, val dataSource: HikariDataSource, val db: Noodl
     val localMealRecordImages = LocalMealRecordImageStore.nextToDatabase(config.dbPath, config.publicBaseUrl)
     val localMealRecordDraftImages = LocalMealRecordDraftImageStore.nextToDatabase(config.dbPath, config.publicBaseUrl)
 
-    fun seedUser(email: String): UUID =
-        UUID.randomUUID().also { db.usersQueries.insertUser(id = it, email = email, google_sub = "sub-$it") }
+    fun seedUser(email: String, subject: String? = "sub-${UUID.randomUUID()}"): UUID =
+        UUID.randomUUID().also { db.usersQueries.insertUser(id = it, email = email, google_sub = subject) }
 
     /** Inserts a session row for [userId] and returns the raw cookie token. */
     fun seedSession(userId: UUID, expiresAt: Instant = Instant.now().plus(SessionService.TTL)): String =
@@ -69,7 +70,7 @@ class TestDb(val config: Config, val dataSource: HikariDataSource, val db: Noodl
             db.sessionsQueries.insertSession(UUID.randomUUID(), userId, SessionTokens.hash(it), "test", SessionTime.format(expiresAt))
         }
 
-    fun adminToken(): String = seedSession(seedUser(ADMIN_EMAIL))
+    fun adminToken(): String = seedSession(seedUser(ADMIN_EMAIL, ADMIN_SUB))
     fun userToken(): String = seedSession(seedUser("user-${UUID.randomUUID()}@example.com"))
 
     fun sessionCount(): Long =
@@ -86,6 +87,7 @@ fun testConfig(
     serverPort = 0,
     googleOAuthClientId = "test-client",
     adminEmail = adminEmail,
+    adminGoogleSub = ADMIN_SUB.takeIf { adminEmail.isNotEmpty() },
     cookieSecure = cookieSecure,
     googlePlacesApiKey = "",
     backup = Config.BackupConfig(snapshotPath = "$dbPath.bak"),

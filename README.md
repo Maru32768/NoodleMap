@@ -106,7 +106,8 @@ Required for the backend to boot (Gradle `run` and Docker Compose supply default
 
 Optional for boot (needed for specific features):
 
-- `ADMIN_EMAIL` (server) — Google account email that should receive admin rights. Without it, the server logs a warning and boots, but **no user can access `/admin`**. The first Google login from this address provisions the admin account.
+- `ADMIN_GOOGLE_SUB` (server) — exact, case-sensitive Google subject of the administrator. Sign in once, verify the account, then read its `users.google_sub` privately from SQLite and set this environment variable before restarting. Keep it out of Git and logs. Other Google accounts can sign in as regular users.
+- For existing installations only, the first startup without an explicit subject pins the single existing account matching `ADMIN_EMAIL` (case-insensitive). A missing or ambiguous match leaves admin access disabled, including on subsequent logins. Changing or removing that setting, or configuring an explicit subject, retires the legacy binding. Set `ADMIN_GOOGLE_SUB` to assign or recover admin access.
 - `VITE_GOOGLE_OAUTH_CLIENT_ID` (frontend) — same value as `GOOGLE_OAUTH_CLIENT_ID`; the Sign-In button does not render without it.
 - `GOOGLE_PLACES_API_KEY` (server) — Places API (New) key for the admin add form's Google Place search. Without it, the search shows a fallback and shop details are entered by hand.
 
@@ -161,7 +162,7 @@ Render service configuration is defined in `render.yaml`. Render's own auto-depl
 - Public domains: `noodle-map.marulab.jp` and `noodle-map.marulabs.dev`.
 - API traffic from the frontend is rewritten to the Render backend.
 
-Secrets such as `GOOGLE_OAUTH_CLIENT_ID`, `ADMIN_EMAIL`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `GOOGLE_PLACES_API_KEY`, and `VITE_GOOGLE_OAUTH_CLIENT_ID` are configured outside the repository.
+Secrets and identifiers such as `GOOGLE_OAUTH_CLIENT_ID`, `ADMIN_GOOGLE_SUB`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `GOOGLE_PLACES_API_KEY`, and `VITE_GOOGLE_OAUTH_CLIENT_ID` are configured outside the repository.
 
 ## Editing Notes
 

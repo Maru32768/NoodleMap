@@ -33,10 +33,13 @@ class SessionService(
     private val sessions = db.sessionsQueries
     private val apiTokens = db.apiTokensQueries
     private val log = LoggerFactory.getLogger(SessionService::class.java)
+    private val adminSubject = resolveAdminSubject(db, config).also {
+        if (it == null) log.warn("No administrator bound. Configure ADMIN_GOOGLE_SUB to enable admin access.")
+    }
 
     /** Resolves the current user from the session cookie, sliding the expiry. Null if unauthenticated. */
     fun authenticate(call: ApplicationCall): User? =
-        currentSession(call)?.let { toUser(it.user_id, it.email) }
+        currentSession(call)?.let { toUser(it.user_id, it.email, it.google_sub) }
 
     /** Lists the caller's live sessions, flagging the one that made this request. */
     fun listSessions(call: ApplicationCall): List<AuthSession> {
@@ -208,7 +211,7 @@ class SessionService(
         if (lastUsed == null || lastUsed.isBefore(now.minus(API_TOKEN_TOUCH_INTERVAL))) {
             apiTokens.touchApiTokenLastUsed(lastUsedAt = nowText, id = row.id)
         }
-        return toUser(row.user_id, row.email)
+        return toUser(row.user_id, row.email, row.google_sub)
     }
 
     /** Creates a fresh session for [userId] and sets the cookie. */
@@ -235,11 +238,8 @@ class SessionService(
         apiTokens.deleteExpiredApiTokens(now)
     }
 
-    fun toUser(id: UUID, email: String): User =
-        User(id = id.toString(), email = email, isAdmin = isAdmin(email))
-
-    private fun isAdmin(email: String): Boolean =
-        config.adminEmail.isNotEmpty() && email.lowercase() == config.adminEmail
+    fun toUser(id: UUID, email: String, subject: String?): User =
+        User(id = id.toString(), email = email, isAdmin = adminSubject != null && subject == adminSubject)
 
     private fun setCookie(call: ApplicationCall, token: String, ttl: Duration) =
         call.response.cookies.append(cookie(token, ttl.seconds.toInt()))
@@ -270,4 +270,12 @@ class SessionService(
         private const val DEFAULT_API_TOKEN_NAME = "MCPトークン"
         private val BEARER_HEADER = Regex("""^Bearer\s+(\S+)$""", RegexOption.IGNORE_CASE)
     }
+}
+
+internal fun resolveAdminSubject(db: NoodleMapDb, config: Config): String? = db.transactionWithResult {
+    // Pin once before accepting logins. Explicit configuration retires the old binding permanently.
+    val legacyEmail = if (config.adminGoogleSub == null) config.adminEmail else ""
+    db.usersQueries.pinLegacyAdmin(legacyEmail)
+    db.usersQueries.retireLegacyAdmin(legacyEmail)
+    config.adminGoogleSub ?: db.usersQueries.legacyAdminSubject(legacyEmail).executeAsOneOrNull()?.google_sub?.takeIf { it.isNotBlank() }
 }

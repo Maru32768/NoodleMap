@@ -21,7 +21,7 @@ VALUES (?, ?, ?, ?, ?);
 -- Joins the user so authentication needs a single round-trip. Returns expires_at so the
 -- caller can decide staleness (and whether to slide) in Kotlin.
 findValidSessionByTokenHash:
-SELECT s.id, u.id AS user_id, u.email, s.expires_at
+SELECT s.id, u.id AS user_id, u.email, u.google_sub, s.expires_at
 FROM sessions s
 INNER JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = :tokenHash

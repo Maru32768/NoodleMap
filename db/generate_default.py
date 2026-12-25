@@ -70,7 +70,7 @@ def import_seed(connection):
         raise RuntimeError("Seed database failed integrity_check")
     if connection.execute("PRAGMA foreign_key_check").fetchall():
         raise RuntimeError("Seed database contains foreign key violations")
-    for table in ("users", "sessions", "api_tokens"):
+    for table in ("users", "sessions", "api_tokens", "legacy_admin"):
         if connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0]:
             raise RuntimeError(f"Seed database contains {table}")
     connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")

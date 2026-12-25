@@ -34,6 +34,7 @@ class SeedDatabaseTest {
             connection.count("users") shouldBe 0
             connection.count("sessions") shouldBe 0
             connection.count("api_tokens") shouldBe 0
+            connection.count("legacy_admin") shouldBe 0
         }
         Files.exists(Path.of("$seed-wal")) shouldBe false
         Files.exists(Path.of("$seed-shm")) shouldBe false
@@ -46,8 +47,8 @@ class SeedDatabaseTest {
         buildDataSource(target.toString(), seed.toString()).use { source ->
             buildDatabase(source)
             source.connection.use { connection ->
-                connection.count("shops") shouldBe 1465
-                connection.count("meal_records") shouldBe 468
+                connection.count("shops") shouldBe 1717
+                connection.count("meal_records") shouldBe 888
                 connection.count("users") shouldBe 0
                 connection.count("sessions") shouldBe 0
                 connection.createStatement().use { statement ->
@@ -94,7 +95,7 @@ class SeedDatabaseTest {
                     listOf("CREATE TABLE seed_migration_probe (id INTEGER);"), true)
                 migrate(connection, migrations + pending)
                 connection.count("seed_migration_probe") shouldBe 0
-                connection.count("shops") shouldBe 1465
+                connection.count("shops") shouldBe 1717
             }
         }
     }

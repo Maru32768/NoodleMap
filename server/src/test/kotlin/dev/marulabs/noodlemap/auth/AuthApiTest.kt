@@ -1,6 +1,7 @@
 package dev.marulabs.noodlemap.auth
 
 import dev.marulabs.noodlemap.ADMIN_EMAIL
+import dev.marulabs.noodlemap.ADMIN_SUB
 import dev.marulabs.noodlemap.TestDb
 import dev.marulabs.noodlemap.body
 import dev.marulabs.noodlemap.common.SessionTime
@@ -33,6 +34,45 @@ import org.junit.jupiter.api.Test
 
 class AuthApiTest {
 
+    private fun TestDb.beforeFirstStart() = dataSource.connection.use { c ->
+        c.createStatement().use { it.executeUpdate("DELETE FROM legacy_admin") }
+    }
+
+    @Test
+    fun `a single existing owner is pinned once and explicit configuration retires the pin`() = withTestDb { t ->
+        t.beforeFirstStart()
+        val legacy = t.config.copy(adminGoogleSub = null)
+        t.seedUser("Admin@Example.COM", "original")
+        resolveAdminSubject(t.db, legacy) shouldBe "original"
+        t.dataSource.connection.use { c ->
+            c.createStatement().use { it.executeUpdate("UPDATE users SET email = 'changed@example.com'") }
+        }
+        t.seedUser(ADMIN_EMAIL, "new-owner")
+        resolveAdminSubject(t.db, legacy) shouldBe "original"
+        resolveAdminSubject(t.db, t.config) shouldBe ADMIN_SUB
+        resolveAdminSubject(t.db, legacy) shouldBe null
+    }
+
+    @Test
+    fun `missing or ambiguous existing owners never enroll on a later restart`() = withTestDb { t ->
+        val legacy = t.config.copy(adminGoogleSub = null)
+        t.beforeFirstStart()
+        resolveAdminSubject(t.db, legacy) shouldBe null
+        t.seedUser(ADMIN_EMAIL)
+        resolveAdminSubject(t.db, legacy) shouldBe null
+        t.beforeFirstStart()
+        t.seedUser("ADMIN@example.com")
+        resolveAdminSubject(t.db, legacy) shouldBe null
+    }
+
+    @Test
+    fun `matching email alone never grants admin rights`() = testApp { t ->
+        val id = t.seedUser(ADMIN_EMAIL)
+        val cookie = t.seedSession(id)
+        client.get("/api/v1/auth/me") { session(cookie) }.body<User>().isAdmin shouldBe false
+        client.get("/api/v1/auth/api-tokens") { session(cookie) }.status shouldBe HttpStatusCode.Forbidden
+    }
+
     private fun HttpResponse.sessionCookies(): List<Cookie> =
         headers.getAll("Set-Cookie").orEmpty().map(::parseServerSetCookieHeader).filter { it.name == SessionService.COOKIE }
 
@@ -44,19 +84,20 @@ class AuthApiTest {
     }
 
     @Test
-    fun `me returns the session user and flags the admin case-insensitively`() = testApp { t ->
-        val adminId = t.seedUser("Admin@Example.COM")
+    fun `me identifies the admin by the configured subject despite a different email`() = testApp { t ->
+        val adminId = t.seedUser("changed@example.com", ADMIN_SUB)
         val userId = t.seedUser("someone@example.com")
 
         client.get("/api/v1/auth/me") { session(t.seedSession(adminId)) }.body<User>() shouldBe
-            User(id = adminId.toString(), email = "Admin@Example.COM", isAdmin = true)
+            User(id = adminId.toString(), email = "changed@example.com", isAdmin = true)
         client.get("/api/v1/auth/me") { session(t.seedSession(userId)) }.body<User>() shouldBe
             User(id = userId.toString(), email = "someone@example.com", isAdmin = false)
     }
 
     @Test
-    fun `no admin exists when ADMIN_EMAIL is empty`() = testApp(adminEmail = "") { t ->
+    fun `no admin exists without a configured or migrated subject`() = testApp(adminEmail = "") { t ->
         client.get("/api/v1/auth/me") { session(t.seedSession(t.seedUser(ADMIN_EMAIL))) }.body<User>().isAdmin shouldBe false
+        client.get("/api/v1/auth/me") { session(t.seedSession(t.seedUser("legacy@example.com", null))) }.body<User>().isAdmin shouldBe false
     }
 
     @Test

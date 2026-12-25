@@ -8,6 +8,14 @@ import org.junit.jupiter.api.Test
 
 class ConfigTest {
 
+    @Test
+    fun `Google subjects are case sensitive and do not appear in config logs`() {
+        val config = load("ADMIN_GOOGLE_SUB" to "  Ab123  ")
+        config.adminGoogleSub shouldBe "Ab123"
+        config.toString() shouldNotContain "Ab123"
+        load("ADMIN_GOOGLE_SUB" to " ").adminGoogleSub shouldBe null
+    }
+
     private val required = mapOf("DB_PATH" to "/data/app.db", "SERVER_PORT" to "8080", "GOOGLE_OAUTH_CLIENT_ID" to "cid")
 
     private fun load(vararg env: Pair<String, String>) = (required + env).let { Config.fromEnv { key -> it[key] } }

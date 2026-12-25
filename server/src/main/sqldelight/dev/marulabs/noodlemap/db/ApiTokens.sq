@@ -17,7 +17,7 @@ INSERT INTO api_tokens(id, user_id, name, token_hash, token_prefix, created_at, 
 VALUES (?, ?, ?, ?, ?, ?, ?);
 
 findValidApiTokenByHash:
-SELECT t.id, u.id AS user_id, u.email, t.last_used_at, t.expires_at
+SELECT t.id, u.id AS user_id, u.email, u.google_sub, t.last_used_at, t.expires_at
 FROM api_tokens t
 INNER JOIN users u ON u.id = t.user_id
 WHERE t.token_hash = :tokenHash

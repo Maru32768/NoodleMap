@@ -10,6 +10,26 @@ CREATE TABLE users (
 
 CREATE UNIQUE INDEX users_google_sub_unique ON users (google_sub);
 
+CREATE TABLE legacy_admin (
+    id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+    email TEXT,
+    google_sub TEXT
+);
+
+-- The empty row makes a missing or ambiguous owner final even across restarts.
+pinLegacyAdmin:
+INSERT OR IGNORE INTO legacy_admin(id, email, google_sub)
+SELECT 1, CASE WHEN count(*) = 1 THEN lower(min(email)) END,
+          CASE WHEN count(*) = 1 THEN min(google_sub) END
+FROM users WHERE lower(email) = :email AND :email <> '';
+
+retireLegacyAdmin:
+UPDATE legacy_admin SET email = NULL, google_sub = NULL
+WHERE email IS NOT NULL AND email <> :email;
+
+legacyAdminSubject:
+SELECT google_sub FROM legacy_admin WHERE id = 1 AND email = :email;
+
 -- NOTE: the prod DB has updated_at modtime triggers, but SQLDelight's dialect cannot
 -- parse trigger NEW/OLD references, and the API never reads updated_at, so triggers are
 -- omitted from the declared schema. (They remain on the existing prod database.)
