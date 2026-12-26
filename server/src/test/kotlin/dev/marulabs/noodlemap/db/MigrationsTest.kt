@@ -70,6 +70,25 @@ class MigrationsTest {
     }
 
     @Test
+    fun `malformed migration numbers cannot mask a later migration or rerun it on every boot`() {
+        val pending = Migration(2, listOf("INSERT INTO marker VALUES (2)"), useTransaction = true)
+        val initial = Migration(1, listOf("CREATE TABLE marker(n INTEGER)"), useTransaction = true)
+        for (assignment in listOf(
+            "version_id = '1x'", "version_id = 1.5", "version_id = x'31'", "version_id = -1",
+            "is_applied = 'true'", "is_applied = 2",
+        )) {
+            withDb { conn ->
+                migrate(conn, listOf(initial))
+                conn.createStatement().use { it.executeUpdate("UPDATE goose_db_version SET $assignment WHERE version_id = 1") }
+                conn.strings("PRAGMA integrity_check") shouldBe listOf("ok")
+                shouldThrow<IllegalStateException> { migrate(conn, listOf(initial, pending)) }.message shouldContain "migration history"
+                conn.strings("SELECT n FROM marker") shouldBe emptyList()
+                conn.strings("SELECT count(*) FROM goose_db_version") shouldBe listOf("2")
+            }
+        }
+    }
+
+    @Test
     fun `database newer than the build refuses to start`() {
         withDb { conn ->
             migrate(conn, loadMigrations())

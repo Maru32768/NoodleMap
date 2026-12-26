@@ -105,7 +105,7 @@ fun migrate(conn: Connection, migrations: List<Migration>) {
             """.trimIndent(),
         )
     }
-    val current = currentVersion(conn) ?: 0L.also { recordVersion(conn, it) }
+    val current = conn.currentMigrationVersion() ?: 0L.also { recordVersion(conn, it) }
     val latest = migrations.maxOfOrNull { it.version } ?: 0L
     check(current <= latest) { "database is at migration $current, newer than this build's latest ($latest)" }
 
@@ -151,13 +151,20 @@ private fun apply(conn: Connection, m: Migration) {
     if (recordAt < 0) recordVersion(conn, m.version)
 }
 
-private fun currentVersion(conn: Connection): Long? =
-    conn.createStatement().use { st ->
-        st.executeQuery("SELECT max(version_id) FROM goose_db_version WHERE is_applied = 1").use { rs ->
-            rs.next()
-            rs.getLong(1).takeUnless { rs.wasNull() }
-        }
+internal fun Connection.currentMigrationVersion(): Long? = createStatement().use { st ->
+    // SQLite orders text above every integer, but JDBC can read a numeric prefix as a valid version.
+    st.executeQuery(
+        """
+        SELECT max(CASE WHEN is_applied = 1 THEN version_id END),
+               count(*) FILTER (WHERE typeof(version_id) <> 'integer' OR version_id < 0
+                                   OR typeof(is_applied) <> 'integer' OR is_applied NOT IN (0, 1))
+        FROM goose_db_version
+        """.trimIndent(),
+    ).use { rows ->
+        check(rows.next() && rows.getLong(2) == 0L) { "Invalid migration history" }
+        rows.getLong(1).takeUnless { rows.wasNull() }
     }
+}
 
 private fun recordVersion(conn: Connection, version: Long) {
     conn.prepareStatement("INSERT INTO goose_db_version (version_id, is_applied) VALUES (?, 1)").use {

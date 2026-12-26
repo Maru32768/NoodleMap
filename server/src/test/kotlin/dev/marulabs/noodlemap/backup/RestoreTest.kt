@@ -256,6 +256,8 @@ class RestoreTest {
             "INSERT INTO meal_record_shops VALUES ('$target','$shop',0)",
             "INSERT INTO users(id,email) VALUES ('$target','test@example.com')",
             "DELETE FROM goose_db_version",
+            "UPDATE goose_db_version SET version_id = version_id || 'x' WHERE version_id = (SELECT max(version_id) FROM goose_db_version)",
+            "UPDATE goose_db_version SET is_applied = 2 WHERE version_id = 0",
             "ALTER TABLE shops RENAME COLUMN address TO missing_address",
             "DROP TRIGGER update_shops_modtime",
             "DROP INDEX idx_tags_category_sort_order",

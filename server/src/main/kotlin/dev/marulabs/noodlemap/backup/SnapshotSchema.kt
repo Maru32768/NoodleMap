@@ -1,6 +1,7 @@
 package dev.marulabs.noodlemap.backup
 
 import dev.marulabs.noodlemap.common.normalizedUuid
+import dev.marulabs.noodlemap.db.currentMigrationVersion
 import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
 import java.sql.Connection
@@ -62,11 +63,7 @@ private val expected by lazy {
 }
 
 internal fun Connection.checkRestorableSchema() {
-    createStatement().use { st ->
-        st.executeQuery("SELECT max(version_id) FROM goose_db_version WHERE is_applied = 1").use {
-            check(it.next() && it.getLong(1) == expected.version) { "Unexpected snapshot schema version" }
-        }
-    }
+    check(currentMigrationVersion() == expected.version) { "Unexpected snapshot schema version" }
     val actual = shape()
     val missing = expected.objects - actual
     check(missing.isEmpty()) { "Missing or changed schema object: ${missing.first().take(3).distinct().joinToString(" ")}" }

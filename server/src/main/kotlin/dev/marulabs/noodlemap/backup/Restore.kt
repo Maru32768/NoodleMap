@@ -1,5 +1,6 @@
 package dev.marulabs.noodlemap.backup
 
+import dev.marulabs.noodlemap.db.currentMigrationVersion
 import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
 import java.nio.file.Files
@@ -17,9 +18,7 @@ private fun Connection.checkSnapshot() {
         statement.executeQuery("PRAGMA integrity_check").use {
             check(it.next() && it.getString(1) == "ok" && !it.next()) { "SQLite integrity check failed" }
         }
-        statement.executeQuery("SELECT max(version_id) FROM goose_db_version WHERE is_applied = 1").use {
-            check(it.next() && it.getLong(1) > 0) { "Missing migration history" }
-        }
+        check((currentMigrationVersion() ?: 0L) > 0L) { "Missing migration history" }
         statement.executeQuery("SELECT 1 FROM shops LIMIT 1").use { check(it.next()) { "No shops in snapshot" } }
         statement.executeQuery(
             """
