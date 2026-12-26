@@ -1,4 +1,5 @@
 import { toaster } from "@/components/ui/toaster.tsx";
+import { CurrentUserProvider } from "@/features/auth/use-current-user.ts";
 import { ShopEditModal } from "@/features/shops/shop-edit-modal.tsx";
 import type { components } from "@/generated/api.ts";
 import { readyDialog } from "@/test/dialog.ts";
@@ -130,13 +131,17 @@ async function renderMealRecords({
   const onClose = vi.fn();
   const onDeleted = vi.fn();
   renderWithProviders(
-    <ShopEditModal
-      shop={target}
-      open
-      initialTab="mealRecord"
-      onClose={onClose}
-      onDeleted={onDeleted}
-    />,
+    <CurrentUserProvider
+      value={{ type: "admin", id: "admin", email: "admin@example.test" }}
+    >
+      <ShopEditModal
+        shop={target}
+        open
+        initialTab="mealRecord"
+        onClose={onClose}
+        onDeleted={onDeleted}
+      />
+    </CurrentUserProvider>,
   );
   await readyDialog(await screen.findByRole("dialog"));
   return {

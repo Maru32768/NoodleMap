@@ -8,6 +8,8 @@ import { useMealRecordImageMutations } from "@/features/meal-records/api/use-mea
 import {
   MealRecord,
   mealRecordInputOf,
+  useAllMealRecords,
+  useMealRecord,
   useMealRecordMutations,
   useMealRecords,
 } from "@/features/meal-records/api/use-meal-records.ts";
@@ -15,6 +17,7 @@ import {
   useVenueMealRecords,
   useVenues,
 } from "@/features/meal-records/api/use-venues.ts";
+import { useShopRecordsForSuggestions } from "@/features/meal-records/menu-suggestions.ts";
 import { useShops } from "@/features/shops/api/use-shops.ts";
 import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
@@ -37,6 +40,73 @@ function History() {
 }
 
 describe("venue history cache", () => {
+  it("isolates all four histories and menu suggestions across role changes and failed auth", async () => {
+    const record: MealRecord = {
+      id: "record",
+      shops: [],
+      menuItems: [],
+      images: [],
+      publicNote: "公開",
+      privateNote: "秘密",
+    };
+    let requests = 0;
+    const list = () => {
+      requests++;
+      return HttpResponse.json({ venue, mealRecords: [record] });
+    };
+    server.use(
+      http.get("/api/v1/meal-records", list),
+      http.get("/api/v1/meal-records/:id", () => {
+        requests++;
+        return HttpResponse.json(record);
+      }),
+      http.get("/api/v1/shops/:id/meal-records", list),
+      http.get("/api/v1/venues/:id/meal-records", list),
+    );
+
+    function Histories() {
+      const all = useAllMealRecords().data;
+      const single = useMealRecord(record.id).data;
+      const shop = useMealRecords("shop").mealRecords;
+      const history = useVenueMealRecords(venue.id).data;
+      const suggestions = useShopRecordsForSuggestions(
+        ["first", "second"],
+        ["first", "second"].map((id) => ({ id, mealRecordCount: 1 })),
+      );
+      return (
+        <output data-testid="histories">
+          {JSON.stringify([all, single, shop, history, suggestions])}
+        </output>
+      );
+    }
+    const view = (user: CurrentUser) => (
+      <CurrentUserProvider value={user}>
+        <Histories />
+      </CurrentUserProvider>
+    );
+    const { rerender } = renderWithProviders(view(admin));
+    const output = screen.getByTestId("histories");
+    await waitFor(() =>
+      expect(output.textContent?.match(/秘密/g)).toHaveLength(6),
+    );
+    expect(requests).toBe(6);
+
+    const viewers: CurrentUser[] = [
+      { ...admin, type: "normal" },
+      GUEST_USER,
+      { type: "guest", authFailed: true },
+    ];
+    for (const viewer of viewers) {
+      rerender(view(viewer));
+      expect(output).not.toHaveTextContent("秘密");
+      await waitFor(() =>
+        expect(output.textContent?.match(/公開/g)).toHaveLength(6),
+      );
+      expect(output).not.toHaveTextContent("秘密");
+    }
+    expect(requests).toBe(24);
+  });
+
   it("waits until auth settles before fetching venue history so admin private notes never land in a guest cache", async () => {
     let requests = 0;
     server.use(

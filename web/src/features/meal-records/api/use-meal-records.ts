@@ -33,7 +33,7 @@ type DeleteMealRecordErrorBody = ApiErrorBodyFor<
 export const MEAL_RECORDS_PATH = "/api/v1/shops/{id}/meal-records";
 
 /**
- * Keyed by user so privateNote fetched as the admin never outlives a logout.
+ * Keyed by user and role so a cached privateNote never outlives admin access.
  * When /auth/me failed the viewer is unknown (the cookie may still be the
  * admin's), so `unknownOwner` keeps that cache entry private to one hook.
  */
@@ -46,12 +46,22 @@ export function mealRecordsCacheScope(
   unknownOwner = "unknown",
 ): string | null {
   if (user.type !== "guest") {
-    return user.id;
+    return `${user.type}:${user.id}`;
   }
   if (user.authPending) {
     return null;
   }
   return user.authFailed ? `unknown:${unknownOwner}` : "guest";
+}
+
+// The session cookie may have changed in another tab since /auth/me.
+export function visibleMealRecord(
+  record: MealRecord,
+  user: CurrentUser,
+): MealRecord {
+  return user.type === "admin" || record.privateNote === undefined
+    ? record
+    : { ...record, privateNote: undefined };
 }
 
 export const mealRecordsKey = (
@@ -95,7 +105,9 @@ export function useAllMealRecords() {
         if (res.error || !res.response.ok) {
           throwApiError(ALL_MEAL_RECORDS_PATH, res.response, res.error);
         }
-        return res.data.mealRecords;
+        return res.data.mealRecords.map((record) =>
+          visibleMealRecord(record, user),
+        );
       }),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
@@ -118,7 +130,7 @@ export function useMealRecord(mealRecordId: string | undefined) {
         if (res.error || !res.response.ok) {
           throwApiError(SINGLE_MEAL_RECORD_PATH, res.response, res.error);
         }
-        return res.data;
+        return visibleMealRecord(res.data, user);
       }),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
@@ -222,7 +234,10 @@ export function useMealRecords(shopId: string | null) {
   const hookId = useId();
   const resp = useSWR(
     mealRecordsKey(shopId, currentUser, hookId),
-    ([, id]) => fetchMealRecords(id),
+    async ([, id]) =>
+      (await fetchMealRecords(id)).map((record) =>
+        visibleMealRecord(record, currentUser),
+      ),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
   const { mutate } = resp;

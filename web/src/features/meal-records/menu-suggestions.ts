@@ -5,6 +5,7 @@ import {
   MealRecord,
   mealRecordsCacheScope,
   useMealRecords,
+  visibleMealRecord,
 } from "@/features/meal-records/api/use-meal-records.ts";
 import { normalizeForSearch } from "@/features/search/normalize.ts";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
@@ -201,7 +202,7 @@ export function useShopRecordsForSuggestions(
         const firstRejected = results.find((r) => r.status === "rejected");
         throw firstRejected?.reason;
       }
-      return fulfilled;
+      return fulfilled.map((record) => visibleMealRecord(record, user));
     },
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
