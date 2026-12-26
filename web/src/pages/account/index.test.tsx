@@ -193,6 +193,52 @@ describe("AccountPage", () => {
     );
   });
 
+  it.each([
+    ["/account", "sessions", ACCOUNT_PATH],
+    ["/admin/account/", "sessions", ADMIN_ACCOUNT_PATH],
+    ["/ADMIN/%61ccount/", "api-tokens", ADMIN_ACCOUNT_PATH],
+  ])(
+    "preserves the account location when %s loses %s access",
+    async (pathname, endpoint, expected) => {
+      const suffix = "?tab=first&tab=last&via=%2Fsearch#active";
+      vi.stubGlobal("location", {
+        ...window.location,
+        pathname,
+        search: suffix.split("#")[0],
+        hash: "#active",
+        replace,
+      });
+      server.use(
+        http.get("/api/v1/auth/api-tokens", () =>
+          HttpResponse.json({ apiTokens: [] }),
+        ),
+      );
+      server.use(
+        http.get(
+          `/api/v1/auth/${endpoint}`,
+          () => new HttpResponse(null, { status: 401 }),
+        ),
+      );
+      renderWithProviders(
+        <CurrentUserProvider value={{ ...user, type: "admin" }}>
+          <MemoryRouter initialEntries={[pathname + suffix]}>
+            <AccountPage />
+          </MemoryRouter>
+        </CurrentUserProvider>,
+      );
+      await waitFor(() =>
+        expect(replace).toHaveBeenCalledWith(
+          `${LOGIN_PATH}?redirectTo=${encodeURIComponent(expected + suffix)}`,
+        ),
+      );
+      if (expected === ADMIN_ACCOUNT_PATH) {
+        expect(
+          screen.getByRole("link", { name: "管理画面に戻る" }),
+        ).toBeVisible();
+      }
+    },
+  );
+
   it("links back to /admin when opened under /admin/account", async () => {
     const adminUser: AuthenticatedUser = {
       id: "00000000-0000-4000-8000-0000000000a1",

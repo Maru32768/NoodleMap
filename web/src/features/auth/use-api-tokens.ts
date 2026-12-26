@@ -1,6 +1,6 @@
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import type { components } from "@/generated/api.ts";
-import { ACCOUNT_PATH, ADMIN_ACCOUNT_PATH, LOGIN_PATH } from "@/utils/path.ts";
+import { redirectToLogin } from "@/utils/path.ts";
 import {
   ApiError,
   ApiErrorBodyFor,
@@ -26,15 +26,6 @@ type RevokeApiTokenErrorBody = ApiErrorBodyFor<
   "/api/v1/auth/api-tokens/{id}",
   "delete"
 >;
-
-function redirectToLogin() {
-  const path = window.location.pathname;
-  const target =
-    path === ADMIN_ACCOUNT_PATH || path === `${ADMIN_ACCOUNT_PATH}/`
-      ? ADMIN_ACCOUNT_PATH
-      : ACCOUNT_PATH;
-  window.location.replace(`${LOGIN_PATH}?redirectTo=${encodeURIComponent(target)}`);
-}
 
 function createApiTokensReturn<TActions extends Record<string, unknown>>(
   resp: SWRResponse<ApiToken[], ApiError>,

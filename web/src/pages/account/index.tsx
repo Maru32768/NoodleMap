@@ -11,6 +11,7 @@ import { describeUserAgent } from "@/features/auth/user-agent.ts";
 import { BackToMapLink } from "@/features/search/search-navigation.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import {
+  accountPathFor,
   ADMIN_ACCOUNT_PATH,
   ADMIN_PATH,
   PRIVACY_PATH,
@@ -30,8 +31,7 @@ export default function AccountPage() {
   useDocumentTitle("マイページ");
   const currentUser = useCurrentUser();
   const { pathname } = useLocation();
-  const isAdminRoute =
-    pathname === ADMIN_ACCOUNT_PATH || pathname === `${ADMIN_ACCOUNT_PATH}/`;
+  const isAdminRoute = accountPathFor(pathname) === ADMIN_ACCOUNT_PATH;
   const {
     sessions,
     error,

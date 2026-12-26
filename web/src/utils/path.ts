@@ -6,6 +6,31 @@ export const ACCOUNT_PATH = "/account";
 export const MEAL_RECORDS_PATH = "/meal-records";
 export const PRIVACY_PATH = "/privacy";
 
+export function loginPathFor(target: string) {
+  return `${LOGIN_PATH}?redirectTo=${encodeURIComponent(target)}`;
+}
+
+function routeName(pathname: string) {
+  return decodeURIComponent(pathname).replace(/\/+$/, "").toLowerCase();
+}
+
+export function accountPathFor(pathname: string) {
+  try {
+    return routeName(pathname) === ADMIN_ACCOUNT_PATH
+      ? ADMIN_ACCOUNT_PATH
+      : ACCOUNT_PATH;
+  } catch {
+    return ACCOUNT_PATH;
+  }
+}
+
+// A 401 after the account page loaded needs a fresh /auth/me, even if SWR has a user.
+export function redirectToLogin() {
+  const { pathname, search, hash } = window.location;
+  const target = accountPathFor(pathname) + search + hash;
+  window.location.replace(loginPathFor(target));
+}
+
 export function loginReturnPath(value: string | null): string {
   if (!value?.startsWith("/") || value.startsWith("//")) {
     return SEARCH_PATH;
@@ -14,10 +39,7 @@ export function loginReturnPath(value: string | null): string {
   try {
     url = new URL(value, location.origin);
     // React Router also matches percent-encoded, case-insensitive paths with trailing slashes.
-    const path = decodeURIComponent(url.pathname)
-      .replace(/\/+$/, "")
-      .toLowerCase();
-    if (path === LOGIN_PATH) {
+    if (routeName(url.pathname) === LOGIN_PATH) {
       return SEARCH_PATH;
     }
   } catch {

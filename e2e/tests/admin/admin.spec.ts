@@ -495,6 +495,22 @@ test("signed-in admin returns to a validated login destination including query a
   }
 });
 
+for (const endpoint of ["sessions", "api-tokens"]) {
+  test(`admin account preserves its login destination when ${endpoint} expires`, async ({ page }) => {
+    const destination = "/admin/account?tab=a&tab=b&via=%2Fsearch#active";
+    let expired = false;
+    await page.route("**/api/v1/auth/me", (route) =>
+      expired ? route.fulfill({ status: 401 }) : route.continue(),
+    );
+    await page.route(`**/api/v1/auth/${endpoint}`, (route) => {
+      expired = true;
+      return route.fulfill({ status: 401 });
+    });
+    await page.goto(destination);
+    await expect(page).toHaveURL(`${BASE_URL}/login?redirectTo=${encodeURIComponent(destination)}`);
+  });
+}
+
 test("signed-in admin is redirected away from /login", async ({ page }) => {
   await page.goto("/login");
   await expect(page).toHaveURL(/\/search$/);

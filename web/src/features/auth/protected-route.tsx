@@ -3,7 +3,7 @@ import {
   AuthenticatedUser,
   useCurrentUser,
 } from "@/features/auth/use-current-user.ts";
-import { LOGIN_PATH, SEARCH_PATH } from "@/utils/path.ts";
+import { loginPathFor, SEARCH_PATH } from "@/utils/path.ts";
 import { AbsoluteCenter, Box } from "@chakra-ui/react";
 import { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
@@ -27,12 +27,7 @@ export function ProtectedRoute({ children, permissionPredicate }: Props) {
   }
   if (currentUser.type === "guest") {
     const redirectTo = `${location.pathname}${location.search}${location.hash}`;
-    return (
-      <Navigate
-        to={`${LOGIN_PATH}?redirectTo=${encodeURIComponent(redirectTo)}`}
-        replace
-      />
-    );
+    return <Navigate to={loginPathFor(redirectTo)} replace />;
   }
 
   if (permissionPredicate && !permissionPredicate(currentUser)) {
