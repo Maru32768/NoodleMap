@@ -58,7 +58,7 @@ class BackupService(
                     log.info("backup: no changes since last backup, skipping")
                     return@withContext false
                 }
-                writeSnapshot()
+                writeSnapshot(started)
                 currentCoroutineContext().ensureActive()
                 lastVersion = version
                 nextRefresh = started.plus(Duration.ofDays(1))
@@ -69,7 +69,7 @@ class BackupService(
         }
     }
 
-    private suspend fun writeSnapshot() {
+    private suspend fun writeSnapshot(started: Instant) {
         val snapshot = Path.of(cfg.snapshotPath).toAbsolutePath()
         val pending = Files.createTempFile(snapshot.parent, "snapshot-", ".tmp")
         try {
@@ -93,11 +93,9 @@ class BackupService(
         }
         val gz = gzip(Files.readAllBytes(snapshot))
         currentCoroutineContext().ensureActive()
-        val now = Instant.now()
         val key = buildString {
-            cfg.prefix?.trim('/')?.takeIf { it.isNotEmpty() }?.let { append(it).append('/') }
-            append(datePrefix.format(now)).append('/')
-            append("noodle_map-").append(fileStamp.format(now)).append('-').append(UUID.randomUUID()).append(".db.gz")
+            append(cfg.keyPrefix).append('/').append(datePrefix.format(started)).append('/')
+            append("noodle_map-").append(fileStamp.format(started)).append('-').append(UUID.randomUUID()).append(".db.gz")
         }
         r2Client(r2.connection).use { s3 ->
             s3.putObject {

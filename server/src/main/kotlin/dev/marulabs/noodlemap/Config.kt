@@ -28,7 +28,13 @@ data class Config(
         val snapshotPath: String,
         val r2: BackupR2Config? = null,
         val prefix: String? = null,
-    )
+    ) {
+        val keyPrefix = prefix.orEmpty().trim { it == '/' || it.isWhitespace() }.ifEmpty { DEFAULT_PREFIX }
+
+        companion object {
+            const val DEFAULT_PREFIX = "db-backup"
+        }
+    }
 
     /** Private backup storage; it has no public URL or public bucket requirement. */
     data class BackupR2Config(
@@ -126,7 +132,7 @@ data class Config(
                 backup = BackupConfig(
                     snapshotPath = snapshotPath,
                     r2 = backupR2,
-                    prefix = backupPrefix ?: backupR2?.let { "db-backup" },
+                    prefix = backupPrefix ?: backupR2?.let { BackupConfig.DEFAULT_PREFIX },
                 ),
                 publicBaseUrl = publicBaseUrl,
                 ogR2 = ogR2,

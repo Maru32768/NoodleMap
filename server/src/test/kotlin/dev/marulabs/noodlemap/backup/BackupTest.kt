@@ -1,5 +1,6 @@
 package dev.marulabs.noodlemap.backup
 
+import aws.sdk.kotlin.services.s3.model.S3Exception
 import com.sun.net.httpserver.HttpServer
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
@@ -13,6 +14,8 @@ import dev.marulabs.noodlemap.withTestDb
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldEndWith
+import io.kotest.matchers.string.shouldStartWith
 import io.ktor.client.request.post
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -24,7 +27,9 @@ import java.nio.file.Path
 import java.sql.DriverManager
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -141,6 +146,44 @@ class BackupTest {
         Files.delete(t.snapshot)
         client.post(endpoint) { session(admin); contentType(ContentType.Application.Json) }.status shouldBe HttpStatusCode.NoContent
         Files.exists(t.snapshot) shouldBe true
+    }
+
+    @Test
+    fun `R2 retries failed uploads under the retained prefix and dates keys at snapshot start`() = withTestDb { t ->
+        val received = LinkedBlockingQueue<String>()
+        val accept = AtomicBoolean(false)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            exchange.use {
+                it.requestBody.readAllBytes()
+                received.add(it.requestURI.path)
+                it.sendResponseHeaders(if (accept.get()) 200 else 403, -1)
+            }
+        }
+        server.start()
+        try {
+            val start = Instant.parse("2025-12-31T23:59:59.999Z")
+            val connection = Config.R2ConnectionConfig("http://127.0.0.1:${server.address.port}", "test-key", "test-secret")
+            val r2 = Config.BackupR2Config("snapshots", connection)
+            for ((prefix, folder) in listOf(null to "db-backup", " / / " to "db-backup", " /nested/db/// " to "nested/db")) {
+                val cfg = t.config.backup.copy(r2 = r2, prefix = prefix)
+                BackupService(t.dataSource, cfg) { start }.use { backups ->
+                    if (!accept.get()) {
+                        shouldThrow<S3Exception> { runBlocking { backups.run() } }
+                        t.snapshot.userEmails() shouldBe emptyList()
+                        received.remove()
+                        accept.set(true)
+                    }
+                    runBlocking { backups.run() } shouldBe true
+                    runBlocking { backups.run() } shouldBe false
+                }
+                val path = received.remove()
+                path shouldStartWith "/snapshots/$folder/2025/12/31/noodle_map-20251231-235959-"
+                path shouldEndWith ".db.gz"
+            }
+        } finally {
+            server.stop(0)
+        }
     }
 
     @Test
