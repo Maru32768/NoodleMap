@@ -4,6 +4,7 @@ import dev.marulabs.noodlemap.ADMIN_EMAIL
 import dev.marulabs.noodlemap.ADMIN_SUB
 import dev.marulabs.noodlemap.TestDb
 import dev.marulabs.noodlemap.body
+import dev.marulabs.noodlemap.captureServerLogs
 import dev.marulabs.noodlemap.common.SessionTime
 import dev.marulabs.noodlemap.errors.ErrorBody
 import dev.marulabs.noodlemap.errors.ErrorType
@@ -16,6 +17,8 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.comparables.shouldBeGreaterThan
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.statement.HttpResponse
@@ -182,6 +185,26 @@ class AuthApiTest {
 
         urls.shouldBeEmpty()
         t.sessionCount() shouldBe 0
+    }
+
+    @Test
+    fun `a sign-in decoder failure keeps private claims out of server logs`() {
+        val credential = jwt("""{"iat":"private-marker"}""")
+        val logs = captureServerLogs(GoogleVerifier::class.java) {
+            testApp { t ->
+                val urls = recordingOutboundConnections {
+                    val res = client.postJson("/api/v1/auth/google", """{"credential":"$credential"}""")
+                    res.status shouldBe HttpStatusCode.BadRequest
+                    res.body<ErrorBody>().type shouldBe ErrorType.GOOGLE_AUTH_FAILED
+                }
+                urls.shouldBeEmpty()
+                t.sessionCount() shouldBe 0
+            }
+        }
+        logs shouldContain "google id token verification error"
+        logs shouldNotContain "key iat"
+        logs shouldNotContain "private-marker"
+        logs shouldNotContain credential
     }
 
     @Test

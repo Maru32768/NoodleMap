@@ -25,7 +25,8 @@ class GoogleVerifier(clientId: String) {
         val token = try {
             verifier.verify(credential)
         } catch (e: Exception) {
-            log.warn("google id token verification error", e)
+            // The parser may include a private claim in its exception message.
+            log.warn("google id token verification error: {}", e.javaClass.simpleName)
             throw DomainException.GoogleAuthFailed(e)
         } ?: throw DomainException.GoogleAuthFailed()
 
