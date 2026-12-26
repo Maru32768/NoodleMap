@@ -155,7 +155,7 @@ class SessionService(
         val admin = requireAdmin(call)
         val userId = UUID.fromString(admin.id)
         val name = (rawName?.trim().orEmpty()).ifEmpty { DEFAULT_API_TOKEN_NAME }
-        if (name.length > API_TOKEN_NAME_MAX || name.any { it.isISOControl() }) {
+        if (name.codePointCount(0, name.length) > API_TOKEN_NAME_MAX || name.any { it.isISOControl() }) {
             throw DomainException.InvalidRequest("invalid token name")
         }
 

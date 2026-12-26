@@ -322,6 +322,21 @@ class ApiTokensApiTest {
     }
 
     @Test
+    fun `token name limit counts Unicode code points after trimming`() = testApp { t ->
+        val admin = t.adminToken()
+        for (supplementary in listOf(0, 1, 30, 59, 60)) {
+            val label = "麺".repeat(60 - supplementary) + "🍜".repeat(supplementary)
+            client.createToken(admin, " $label ").apiToken.name shouldBe label
+            for (extra in listOf("麺", "🍜")) {
+                client.post("/api/v1/auth/api-tokens") {
+                    session(admin)
+                    json(encode(CreateApiTokenRequest(name = label + extra)))
+                }.status shouldBe HttpStatusCode.BadRequest
+            }
+        }
+    }
+
+    @Test
     fun `rejects overlong or control-char names and enforces active token cap`() = testApp { t ->
         val adminCookie = t.adminToken()
 
