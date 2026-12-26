@@ -70,7 +70,7 @@ data class Config(
         val secretAccessKey: String,
     ) {
         override fun toString(): String =
-            "R2ConnectionConfig(endpoint=$endpoint, accessKeyId=$accessKeyId, secretAccessKey=***)"
+            "R2ConnectionConfig(endpoint=$endpoint, accessKeyId=***, secretAccessKey=***)"
     }
 
     // Keep the Places key and R2 secret out of logs and error messages.
@@ -189,8 +189,10 @@ data class Config(
         /** Returns [value] if it is an absolute http(s) URL with a host; otherwise refuses to boot. */
         private fun httpUrl(key: String, value: String): String {
             val uri = runCatching { URI(value) }.getOrNull()
-            if (uri?.scheme?.lowercase() !in setOf("http", "https") || uri?.host.isNullOrEmpty()) {
-                error("$key must be an absolute http(s) URL: $value")
+            if (uri == null || uri.scheme?.lowercase() !in setOf("http", "https") || uri.host.isNullOrEmpty() ||
+                uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null || uri.port > 65535
+            ) {
+                error("$key must be an absolute http(s) URL without credentials, query or fragment")
             }
             return value
         }
@@ -212,7 +214,7 @@ data class Config(
         private fun r2Endpoint(key: String, value: String): String {
             val endpoint = httpUrl(key, value.trimEnd('/'))
             if (!URI(endpoint).rawPath.isNullOrEmpty()) {
-                error("$key must be the account endpoint without a path (https://<account_id>.r2.cloudflarestorage.com): $value")
+                error("$key must be the account endpoint without a path (https://<account_id>.r2.cloudflarestorage.com)")
             }
             return endpoint
         }

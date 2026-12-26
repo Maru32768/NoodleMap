@@ -107,6 +107,33 @@ class ConfigTest {
     }
 
     @Test
+    fun `public URLs and R2 endpoints reject embedded secrets without quoting them in errors`() {
+        val settings = mapOf(
+            "PUBLIC_BASE_URL" to emptyArray<Pair<String, String>>(),
+            "R2_ENDPOINT" to emptyArray<Pair<String, String>>(),
+            "OG_R2_PUBLIC_BASE_URL" to arrayOf("OG_R2_BUCKET" to "og"),
+            "MEAL_RECORD_IMAGES_R2_PUBLIC_BASE_URL" to arrayOf("MEAL_RECORD_IMAGES_R2_BUCKET" to "images"),
+        )
+        for ((key, extra) in settings) {
+            for (url in listOf(
+                "https://user:private-input@host.test",
+                "https://host.test/?token=private-input",
+                "https://host.test/#private-input",
+                "not a url private-input",
+                "https://host.test:65536",
+            )) {
+                val failure = shouldThrow<IllegalStateException> { load(*sharedR2, *extra, key to url) }
+                failure.message shouldContain key
+                failure.message shouldNotContain "private-input"
+            }
+        }
+        shouldThrow<IllegalStateException> { load(*sharedR2, "R2_ENDPOINT" to "https://host.test/private-input") }
+            .message shouldNotContain "private-input"
+        load(*sharedR2, "BACKUP_R2_BUCKET" to "backups").toString() shouldNotContain "kid"
+        connection.toString() shouldNotContain "kid"
+    }
+
+    @Test
     fun `public base url must be an absolute http url`() {
         load("PUBLIC_BASE_URL" to "http://localhost:5173").publicBaseUrl shouldBe "http://localhost:5173"
         for (bad in listOf("noodle-map.marulabs.dev", "/r", "https://")) {
