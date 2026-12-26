@@ -19,6 +19,7 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
 import java.sql.Connection
+import java.sql.SQLException
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -60,16 +61,33 @@ class BackupService(
     // SQLite data_version values can only be compared on the same connection. Keep this
     // observer out of the pool until shutdown; it never starts a transaction or writes.
     private var observer: Connection? = null
+    private var closed = false
+
+    @Synchronized
+    private fun readVersion(): Long {
+        check(!closed) { "Backup service is closed" }
+        try {
+            val connection = observer?.takeUnless { it.isClosed } ?: dataSource.connection.also {
+                observer = it
+                lastVersion = null
+            }
+            return connection.createStatement().use { st ->
+                st.executeQuery("PRAGMA data_version").use { rs -> rs.getLong(1) }
+            }
+        } catch (failure: SQLException) {
+            val invalid = observer
+            observer = null
+            runCatching { invalid?.close() }.onFailure(failure::addSuppressed)
+            throw failure
+        }
+    }
 
     /** Returns false when an unchanged snapshot is still fresh; forced runs always snapshot. */
     suspend fun run(force: Boolean = false): Boolean {
         if (!running.compareAndSet(false, true)) throw DomainException.BackupBusy()
         try {
             return withContext(Dispatchers.IO) {
-                val connection = observer ?: dataSource.connection.also { observer = it }
-                val version = connection.createStatement().use { st ->
-                    st.executeQuery("PRAGMA data_version").use { rs -> rs.getLong(1) }
-                }
+                val version = readVersion()
                 val started = now()
                 // R2 expires snapshots even when no one edits the database.
                 checkNoSidecars(snapshot)
@@ -136,8 +154,11 @@ class BackupService(
         return published
     }
 
+    @Synchronized
     override fun close() {
+        closed = true
         observer?.close()
+        observer = null
     }
 }
 

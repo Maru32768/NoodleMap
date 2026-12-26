@@ -26,13 +26,16 @@ import io.ktor.server.testing.testApplication
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
+import java.sql.Connection
 import java.sql.DriverManager
+import java.sql.SQLException
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
+import javax.sql.DataSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -48,6 +51,60 @@ class BackupTest {
     }
 
     private val TestDb.snapshot: Path get() = Path.of(config.backup.snapshotPath)
+
+    @Test
+    fun `an invalidated observer cannot suppress future scheduled backups or reuse its data version`() = withTestDb { t ->
+        var observed: Connection? = null
+        val pool = object : DataSource by t.dataSource {
+            override fun getConnection(): Connection = t.dataSource.connection.also {
+                if (observed == null) observed = it
+            }
+        }
+        val backups = BackupService(pool, t.config.backup) { Instant.EPOCH }
+        backups.use {
+            runBlocking {
+                backups.run() shouldBe true
+                backups.run() shouldBe false
+                observed!!.close()
+                t.seedUser("later@example.com")
+                backups.run() shouldBe true
+                t.snapshot.userEmails() shouldBe listOf("later@example.com")
+                backups.run() shouldBe false
+            }
+        }
+        shouldThrow<IllegalStateException> { runBlocking { backups.run(force = true) } }
+    }
+
+    @Test
+    fun `a failed data version read discards the observer and requires a new baseline`() = withTestDb { t ->
+        val fail = AtomicBoolean()
+        var first: Connection? = null
+        val pool = object : DataSource by t.dataSource {
+            override fun getConnection(): Connection {
+                val connection = t.dataSource.connection
+                if (first != null) return connection
+                first = connection
+                return object : Connection by connection {
+                    override fun createStatement(): java.sql.Statement {
+                        if (fail.get()) throw SQLException("observer failed")
+                        return connection.createStatement()
+                    }
+                }
+            }
+        }
+        BackupService(pool, t.config.backup) { Instant.EPOCH }.use { backups ->
+            runBlocking {
+                backups.run() shouldBe true
+                val before = Files.readAllBytes(t.snapshot)
+                fail.set(true)
+                shouldThrow<SQLException> { backups.run() }.message shouldBe "observer failed"
+                first!!.isClosed shouldBe true
+                Files.readAllBytes(t.snapshot).contentEquals(before) shouldBe true
+                backups.run() shouldBe true
+                backups.run() shouldBe false
+            }
+        }
+    }
 
     @Test
     fun `an unchanged database still gets a fresh snapshot each day`() = withTestDb { t ->
