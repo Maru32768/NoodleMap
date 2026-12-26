@@ -90,6 +90,27 @@ class SessionsApiTest {
     }
 
     @Test
+    fun `a session without an addressable storage id cannot authenticate or shadow another session`() = testApp { t ->
+        val user = t.seedUser("ids@example.test")
+        val current = t.seedSession(user)
+        val other = t.seedSession(user, expiresAt = Instant.now().plusSeconds(3600))
+        val kept = client.sessions(current).single { it.current }
+        for (id in listOf("EDBE8C5A-2B4B-4FC9-82E2-F55555555555", "1-2-3-4-5", "not-a-uuid", kept.id.toByteArray())) {
+            t.dataSource.connection.use { c ->
+                c.prepareStatement("UPDATE sessions SET id = ? WHERE token_hash = ?").use {
+                    it.setObject(1, id)
+                    it.setString(2, SessionTokens.hash(other))
+                    it.executeUpdate() shouldBe 1
+                }
+            }
+            val result = client.get("/api/v1/auth/me") { session(other) }
+            result.status shouldBe HttpStatusCode.Unauthorized
+            result.headers["Set-Cookie"] shouldBe null
+            client.sessions(current) shouldBe listOf(kept)
+        }
+    }
+
+    @Test
     fun `sessions with unknown or future creation times cannot authenticate or slide while hidden`() = testApp { t ->
         val user = t.seedUser("times@example.test")
         val current = t.seedSession(user)

@@ -17,19 +17,21 @@ INSERT INTO api_tokens(id, user_id, name, token_hash, token_prefix, created_at, 
 VALUES (?, ?, ?, ?, ?, ?, ?);
 
 findValidApiTokenByHash:
-SELECT t.id, u.id AS user_id, u.email, u.google_sub, t.created_at, t.last_used_at, t.expires_at
+SELECT CAST(t.id AS TEXT) AS id, CAST(u.id AS TEXT) AS user_id, u.email, u.google_sub, t.created_at, t.last_used_at, t.expires_at
 FROM api_tokens t
 INNER JOIN users u ON u.id = t.user_id
 WHERE t.token_hash = :tokenHash
+  AND typeof(t.id) = 'text' AND typeof(u.id) = 'text'
   AND t.expires_at > :now;
 
 touchApiTokenLastUsed:
 UPDATE api_tokens SET last_used_at = :lastUsedAt WHERE id = :id;
 
 findValidApiTokensByUserId:
-SELECT id, name, token_prefix, created_at, last_used_at, expires_at
+SELECT CAST(id AS TEXT) AS id, name, token_prefix, created_at, last_used_at, expires_at
 FROM api_tokens
 WHERE user_id = :userId
+  AND typeof(id) = 'text'
   AND expires_at > :now
 ORDER BY created_at DESC, id DESC;
 

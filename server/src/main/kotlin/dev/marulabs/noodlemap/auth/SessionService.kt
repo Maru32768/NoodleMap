@@ -8,7 +8,6 @@ import io.ktor.server.request.userAgent
 import dev.marulabs.noodlemap.Config
 import dev.marulabs.noodlemap.common.SessionTime
 import dev.marulabs.noodlemap.common.uuidOrNull
-import dev.marulabs.noodlemap.db.FindValidSessionByTokenHash
 import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.generated.models.ApiToken
@@ -45,6 +44,11 @@ class SessionService(
         if (it == null) log.warn("No administrator bound. Configure ADMIN_GOOGLE_SUB to enable admin access.")
     }
 
+    private data class Session(val id: UUID, val userId: UUID, val email: String, val googleSub: String?)
+
+    // A key that changes on a UUID round trip cannot be reliably revoked by id.
+    private fun storedId(raw: String?): UUID? = uuidOrNull(raw)?.takeIf { it.toString() == raw }
+
     private data class CredentialLifetime(val createdAt: Instant, val expiresAt: Instant) {
         fun activeAt(now: Instant) = !createdAt.isAfter(now) && expiresAt.isAfter(now)
     }
@@ -58,13 +62,14 @@ class SessionService(
 
     /** Resolves the current user from the session cookie, sliding the expiry. Null if unauthenticated. */
     fun authenticate(call: ApplicationCall): User? =
-        currentSession(call)?.let { toUser(it.user_id, it.email, it.google_sub) }
+        currentSession(call)?.let { toUser(it.userId, it.email, it.googleSub) }
 
     /** Lists the caller's live sessions, flagging the one that made this request. */
     fun listSessions(call: ApplicationCall): List<AuthSession> {
         val current = requireSession(call)
         val now = Instant.now()
-        return sessions.findValidSessionsByUserId(userId = current.user_id, now = SessionTime.format(now)).executeAsList().mapNotNull {
+        return sessions.findValidSessionsByUserId(userId = current.userId, now = SessionTime.format(now)).executeAsList().mapNotNull {
+            val id = storedId(it.id) ?: return@mapNotNull null
             val lifetime = credentialLifetime(it.created_at, it.expires_at)
             if (lifetime == null) {
                 // Skip rather than fail the whole list; revoke-others still removes it.
@@ -74,11 +79,11 @@ class SessionService(
             if (!lifetime.activeAt(now)) return@mapNotNull null
             val (createdAt, expiresAt) = lifetime
             AuthSession(
-                id = it.id.toString(),
+                id = id.toString(),
                 userAgent = it.user_agent,
                 createdAt = createdAt.toString(),
                 lastUsedAt = expiresAt.minus(TTL).toString(),
-                current = it.id == current.id,
+                current = id == current.id,
             )
         }
     }
@@ -88,7 +93,7 @@ class SessionService(
         val sessionId = uuidOrNull(id)
         val current = requireSession(call, revoking = sessionId)
         if (sessionId == null) throw DomainException.NotFound()
-        if (sessions.deleteSessionOfUser(id = sessionId, userId = current.user_id).value == 0L) {
+        if (sessions.deleteSessionOfUser(id = sessionId, userId = current.userId).value == 0L) {
             throw DomainException.NotFound()
         }
         if (sessionId == current.id) clearCookie(call)
@@ -96,13 +101,13 @@ class SessionService(
 
     fun revokeOtherSessions(call: ApplicationCall) {
         val current = requireSession(call)
-        sessions.deleteOtherSessionsOfUser(userId = current.user_id, keepId = current.id)
+        sessions.deleteOtherSessionsOfUser(userId = current.userId, keepId = current.id)
     }
 
     private fun requireSession(call: ApplicationCall, revoking: UUID? = null) =
         currentSession(call, revoking) ?: throw DomainException.AuthenticationRequired()
 
-    private fun currentSession(call: ApplicationCall, revoking: UUID? = null): FindValidSessionByTokenHash? {
+    private fun currentSession(call: ApplicationCall, revoking: UUID? = null): Session? {
         val token = call.request.cookies[COOKIE] ?: return null
         val now = Instant.now()
         val session = sessions.findValidSessionByTokenHash(
@@ -110,6 +115,8 @@ class SessionService(
             now = SessionTime.format(now),
         ).executeAsOneOrNull() ?: return null
 
+        val id = storedId(session.id) ?: return null
+        val userId = storedId(session.user_id) ?: return null
         val lifetime = credentialLifetime(session.created_at, session.expires_at) ?: return null
         if (!lifetime.activeAt(now)) return null
         val expiresAt = lifetime.expiresAt
@@ -118,12 +125,12 @@ class SessionService(
         // ago), avoiding a row-dirtying write on every authenticated request. Refresh the
         // cookie in lockstep so cookie and stored session share the same expiry.
         val staleBefore = now.plus(TTL).minus(REFRESH).truncatedTo(ChronoUnit.SECONDS)
-        if (session.id != revoking && expiresAt.isBefore(staleBefore)) {
-            sessions.extendSession(expiresAt = SessionTime.format(now.plus(TTL)), id = session.id)
+        if (id != revoking && expiresAt.isBefore(staleBefore)) {
+            sessions.extendSession(expiresAt = SessionTime.format(now.plus(TTL)), id = id)
             setCookie(call, token, TTL)
         }
 
-        return session
+        return Session(id, userId, session.email, session.google_sub)
     }
 
     fun requireUser(call: ApplicationCall): User =
@@ -152,6 +159,7 @@ class SessionService(
         val userId = UUID.fromString(admin.id)
         val now = Instant.now()
         return apiTokens.findValidApiTokensByUserId(userId = userId, now = SessionTime.format(now)).executeAsList().mapNotNull {
+            val id = storedId(it.id) ?: return@mapNotNull null
             val lifetime = credentialLifetime(it.created_at, it.expires_at)
             if (lifetime == null) {
                 log.warn("skipping api token {} with invalid timestamps", it.id)
@@ -160,7 +168,7 @@ class SessionService(
             if (!lifetime.activeAt(now)) return@mapNotNull null
             val (createdAt, expiresAt) = lifetime
             ApiToken(
-                id = it.id.toString(),
+                id = id.toString(),
                 name = it.name,
                 tokenPrefix = it.token_prefix,
                 createdAt = createdAt.toString(),
@@ -188,7 +196,7 @@ class SessionService(
         db.transaction {
             apiTokens.deleteExpiredApiTokens(nowText)
             val activeCount = apiTokens.findValidApiTokensByUserId(userId = userId, now = nowText).executeAsList()
-                .count { credentialLifetime(it.created_at, it.expires_at)?.activeAt(now) == true }
+                .count { storedId(it.id) != null && credentialLifetime(it.created_at, it.expires_at)?.activeAt(now) == true }
             if (activeCount >= MAX_ACTIVE_API_TOKENS) {
                 throw DomainException.InvalidRequest("too many active api tokens")
             }
@@ -236,12 +244,14 @@ class SessionService(
             now = nowText,
         ).executeAsOneOrNull() ?: return null
 
+        val id = storedId(row.id) ?: return null
+        val userId = storedId(row.user_id) ?: return null
         if (credentialLifetime(row.created_at, row.expires_at)?.activeAt(now) != true) return null
         val lastUsed = row.last_used_at?.let(SessionTime::parseOrNull)
         if (lastUsed == null || lastUsed.isBefore(now.minus(API_TOKEN_TOUCH_INTERVAL))) {
-            apiTokens.touchApiTokenLastUsed(lastUsedAt = nowText, id = row.id)
+            apiTokens.touchApiTokenLastUsed(lastUsedAt = nowText, id = id)
         }
-        return toUser(row.user_id, row.email, row.google_sub)
+        return toUser(userId, row.email, row.google_sub)
     }
 
     /** Creates a fresh session for [userId] and sets the cookie. */

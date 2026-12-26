@@ -326,6 +326,50 @@ class ApiTokensApiTest {
     }
 
     @Test
+    fun `noncanonical account keys cannot be silently mapped to another account`() = testApp { t ->
+        val cookie = t.adminToken()
+        val issued = client.createToken(cookie)
+        val invalid = "EDBE8C5A-2B4B-4FC9-82E2-F55555555555"
+        t.dataSource.connection.use { c ->
+            c.autoCommit = false
+            c.createStatement().use { st ->
+                st.execute("PRAGMA defer_foreign_keys = ON")
+                st.execute("UPDATE users SET id = '$invalid'")
+                st.executeUpdate("UPDATE sessions SET user_id = '$invalid'") shouldBe 1
+                st.executeUpdate("UPDATE api_tokens SET user_id = '$invalid'") shouldBe 1
+            }
+            c.commit()
+        }
+        client.get("/api/v1/auth/me") { session(cookie) }.status shouldBe HttpStatusCode.Unauthorized
+        client.post("/api/v1/auth/shops") {
+            header(HttpHeaders.Authorization, "Bearer ${issued.token}")
+            json(encode(addShopRequest()))
+        }.status shouldBe HttpStatusCode.Unauthorized
+    }
+
+    @Test
+    fun `a token without an addressable storage id cannot authenticate or consume a slot`() = testApp { t ->
+        val cookie = t.adminToken()
+        val good = client.createToken(cookie)
+        val other = client.createToken(cookie)
+        for (id in listOf("EDBE8C5A-2B4B-4FC9-82E2-F55555555555", "1-2-3-4-5", "not-a-uuid", good.apiToken.id.toByteArray())) {
+            t.dataSource.connection.use { c ->
+                c.prepareStatement("UPDATE api_tokens SET id = ? WHERE token_hash = ?").use {
+                    it.setObject(1, id)
+                    it.setString(2, SessionTokens.hash(other.token))
+                    it.executeUpdate() shouldBe 1
+                }
+            }
+            client.post("/api/v1/auth/shops") {
+                header(HttpHeaders.Authorization, "Bearer ${other.token}")
+                json(encode(addShopRequest()))
+            }.status shouldBe HttpStatusCode.Unauthorized
+            client.get("/api/v1/auth/api-tokens") { session(cookie) }.body<ApiTokensResponse>().apiTokens shouldBe listOf(good.apiToken)
+        }
+        repeat(19) { client.createToken(cookie) }
+    }
+
+    @Test
     fun `tokens with invalid or future creation times grant no access and consume no active slots`() = testApp { t ->
         val cookie = t.adminToken()
         val issued = client.createToken(cookie)
