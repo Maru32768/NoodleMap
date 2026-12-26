@@ -251,11 +251,20 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
       readImages,
       revalidate,
     } = mutationsOverride ?? defaultMutations;
-    // The images the server has that the baseline lacks; undefined when unreadable.
-    const unknownImages = async () => {
-      const serverImages = await readImages(mealRecord);
-      const known = new Set(latest.current.baseline.map((image) => image.id));
-      return serverImages?.filter((image) => !known.has(image.id));
+    const readUpload = async () => {
+      const images = await readImages(mealRecord);
+      const { baseline } = latest.current;
+      // An upload appends one image without a caption. Other changes can come from
+      // another tab, so guessing the new image could overwrite someone else's caption.
+      if (
+        !images ||
+        images.length > baseline.length + 1 ||
+        baseline.some(({ id }, index) => images[index]?.id !== id) ||
+        images[baseline.length]?.caption
+      ) {
+        return undefined;
+      }
+      return images.slice(baseline.length);
     };
     const mealRecordId = mealRecord.id;
     let complete = true;
@@ -297,7 +306,7 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
       // again would leave the server a second copy.
       const storedSince =
         item.error === MEAL_RECORD_IMAGE_DRAFT_UPLOAD_UNCONFIRMED_MESSAGE
-          ? await unknownImages()
+          ? await readUpload()
           : [];
       if (!storedSince) {
         // Unreadable, so it stays unconfirmed for the next save rather than risk a second copy.
@@ -316,34 +325,22 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
       // Aborted or cut off: the server may still have saved the image.
       const unconfirmed =
         outcome?.kind === "uncertain" || outcome?.kind === "aborted";
-      // Unconfirmed, the last image the server has beyond the baseline is this
-      // upload, and any before it an earlier unconfirmed try: all are listed as
-      // saved, so neither a retry nor a reorder works from a short baseline.
-      const stored = !outcome
-        ? storedSince
+      const image = !outcome
+        ? storedSince[0]
         : outcome.kind === "saved"
-          ? [outcome.image]
+          ? outcome.image
           : unconfirmed
-            ? ((await unknownImages()) ?? [])
-            : [];
-      if (stored.length > 0) {
+            ? (await readUpload())?.[0]
+            : undefined;
+      if (image) {
         URL.revokeObjectURL(item.previewUrl);
-        const image = stored[stored.length - 1];
         update((state) => ({
-          items: state.items.flatMap((other) =>
+          items: state.items.map((other) =>
             other.key === item.key
-              ? [
-                  ...stored.slice(0, -1).map(savedItemOf),
-                  {
-                    kind: "saved",
-                    key: item.key,
-                    image,
-                    caption: item.caption,
-                  },
-                ]
-              : [other],
+              ? { kind: "saved", key: item.key, image, caption: item.caption }
+              : other,
           ),
-          baseline: [...state.baseline, ...stored],
+          baseline: [...state.baseline, image],
         }));
       } else if (outcome && outcome.kind !== "saved") {
         complete = false;

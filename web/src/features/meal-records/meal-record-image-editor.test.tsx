@@ -546,6 +546,55 @@ describe("MealRecordImageEditor saving", () => {
     expect(traffic).toEqual(["put record", "upload:2", "upload:3", "upload:4"]);
   });
 
+  it.each(
+    [
+      [image(1), image(51), image(52)],
+      [image(1), image(51, "別の端末の画像")],
+      [image(51), image(1)],
+      [image(51)],
+      [],
+    ].map((images) => ({ images })),
+  )(
+    "keeps an ambiguous re-read unconfirmed without writing a caption or resending (%#)",
+    async ({ images }) => {
+      const { traffic } = await renderModal({
+        images: [image(1)],
+        lostUploads: [1],
+      });
+      await openEditForm();
+      server.use(
+        http.get(`/api/v1/meal-records/${RECORD_ID}`, () =>
+          HttpResponse.json({
+            id: RECORD_ID,
+            shops: [shop],
+            menuItems: [],
+            images,
+          }),
+        ),
+      );
+      await pick(jpeg("c.jpg"));
+      fireEvent.change(caption(2), { target: { value: "この画像の説明" } });
+      await save();
+      await partlySavedToast();
+      expect(traffic).toEqual(["put record", "upload:1"]);
+      expect(tile(2)).toHaveTextContent(
+        "アップロードの完了を確認できませんでした",
+      );
+      expect(caption(2)).toHaveValue("この画像の説明");
+      toaster.remove();
+      await waitFor(() =>
+        expect(
+          screen.queryByText("画像の一部を保存できませんでした"),
+        ).toBeNull(),
+      );
+      traffic.length = 0;
+      await save();
+      await partlySavedToast();
+      expect(traffic).toEqual(["put record"]);
+      expect(caption(2)).toHaveValue("この画像の説明");
+    },
+  );
+
   it("finds an unconfirmed upload the server saved and works from it", async () => {
     const { traffic } = await renderModal({
       images: [image(1), image(2)],
