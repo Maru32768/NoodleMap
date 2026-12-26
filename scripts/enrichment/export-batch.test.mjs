@@ -158,6 +158,21 @@ test('an unreadable UTF-8 sequence cannot enter the research batch or its error 
     error.message.includes('unreadable JSON') && !error.message.includes('private-input')));
 });
 
+test('requested and previously researched UUIDs match canonical batches in any case', () => {
+  const catalog = { shops: [fullShop], tags: [] };
+  const id = fullShop.id;
+  const batch = batchOf(id);
+  const upper = id.toUpperCase();
+  for (const value of [id, upper, id.slice(0, 8) + upper.slice(8)]) {
+    const result = exportBatch(catalog, { ...options, batch, shopIds: [value] });
+    assert.deepEqual(result.shops.map((shop) => shop.id), [id]);
+    const skipShopIds = new Set([value]);
+    assert.deepEqual(exportBatch(catalog, { ...options, batch, skipShopIds }).shops, []);
+    assert.equal(batchProgress([id], () => skipShopIds)[batch].researched, 1);
+    assert.deepEqual([...skipShopIds], [value]);
+  }
+});
+
 test('export never partitions a partial or ambiguous catalog', async () => {
   for (const [status, shops, tags] of [
     [206, [], []],

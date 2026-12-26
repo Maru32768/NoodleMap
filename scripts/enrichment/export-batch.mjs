@@ -30,6 +30,7 @@ export async function fetchCatalog(api) {
 }
 
 const bySortOrder = (a, b) => a.sortOrder - b.sortOrder;
+const canonicalIds = (ids) => new Set(Array.from(ids, (id) => id.toLowerCase()));
 
 /**
  * Builds the file that enters the isolated environment. The API also serves rate, wishLevel, and
@@ -38,9 +39,10 @@ const bySortOrder = (a, b) => a.sortOrder - b.sortOrder;
 export function exportBatch(catalog, { runId, fields, batch = null, shopIds = null, skipShopIds = new Set() }) {
   for (const field of fields) if (!CHECK_FIELDS.includes(field)) throw new Error(`Unknown field: ${field}`);
 
-  const wanted = shopIds ? new Set(shopIds) : null;
+  const wanted = shopIds ? canonicalIds(shopIds) : null;
+  const skipped = canonicalIds(skipShopIds);
   const selected = catalog.shops
-    .filter((shop) => (batch === null || batchOf(shop.id) === batch) && (!wanted || wanted.has(shop.id)) && !skipShopIds.has(shop.id))
+    .filter((shop) => (batch === null || batchOf(shop.id) === batch) && (!wanted || wanted.has(shop.id)) && !skipped.has(shop.id))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
 
   return {
@@ -68,10 +70,12 @@ export function exportBatch(catalog, { runId, fields, batch = null, shopIds = nu
 
 export function batchProgress(shopIds, researchedIn) {
   const progress = Array.from({ length: BATCH_COUNT }, (_, batch) => ({ batch, shops: 0, researched: 0 }));
+  const researched = new Map();
   for (const id of shopIds) {
     const entry = progress[batchOf(id)];
+    if (!researched.has(entry.batch)) researched.set(entry.batch, canonicalIds(researchedIn(entry.batch)));
     entry.shops += 1;
-    if (researchedIn(entry.batch).has(id)) entry.researched += 1;
+    if (researched.get(entry.batch).has(id)) entry.researched += 1;
   }
   return progress;
 }
@@ -95,10 +99,8 @@ function parseBatchNumber(raw) {
 
 function printProgress(shops, resultsRoot) {
   const ids = shops.map((shop) => shop.id);
-  const researchedByBatch = Array.from({ length: BATCH_COUNT }, (_, batch) =>
-    researchedShopIds(join(resultsRoot, dirNameOf(batch))),
-  );
-  for (const { batch, shops, researched } of batchProgress(ids, (batch) => researchedByBatch[batch])) {
+  const researchedIn = (batch) => researchedShopIds(join(resultsRoot, dirNameOf(batch)));
+  for (const { batch, shops, researched } of batchProgress(ids, researchedIn)) {
     console.log(`batch=${dirNameOf(batch)} shops=${shops} researched=${researched} remaining=${shops - researched}`);
   }
 }
