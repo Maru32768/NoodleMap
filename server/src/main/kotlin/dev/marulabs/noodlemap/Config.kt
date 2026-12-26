@@ -1,6 +1,8 @@
 package dev.marulabs.noodlemap
 
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.Path
 import org.slf4j.LoggerFactory
 
 data class Config(
@@ -85,6 +87,7 @@ data class Config(
             }
 
             val snapshotPath = env("BACKUP_PATH")?.takeIf { it.isNotBlank() } ?: "$dbPath.bak"
+            checkBackupPath(dbPath, snapshotPath)
 
             val publicBaseUrl = env("PUBLIC_BASE_URL")?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
                 ?.also { httpUrl("PUBLIC_BASE_URL", it) }
@@ -101,6 +104,9 @@ data class Config(
             if (ogR2 == null) log.info("OG_R2_* not set; OGP images are rendered on every request")
             val mealRecordImagesR2 = r2(env, "MEAL_RECORD_IMAGES_R2_", r2Connection)
             if (mealRecordImagesR2 == null) log.info("MEAL_RECORD_IMAGES_R2_* not set; mealRecord images are stored on local disk")
+            if (backupR2 != null && (backupR2.bucket == ogR2?.bucket || backupR2.bucket == mealRecordImagesR2?.bucket)) {
+                error("BACKUP_R2_BUCKET must not be shared with a public image bucket")
+            }
             val mealRecordDraftImagesR2 = env("MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET")?.trim()?.takeIf { it.isNotEmpty() }?.let { bucket ->
                 if (bucket == mealRecordImagesR2?.bucket || bucket == ogR2?.bucket) {
                     error("MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET must be a dedicated private bucket, not shared with public buckets: $bucket")
@@ -132,6 +138,17 @@ data class Config(
 
         private fun required(env: (String) -> String?, key: String): String =
             env(key)?.takeIf { it.isNotBlank() } ?: error("$key is missing")
+
+        private fun checkBackupPath(dbPath: String, snapshotPath: String) {
+            val snapshot = Path.of(snapshotPath).toFile().canonicalFile.toPath()
+            val database = Path.of(dbPath).toFile().canonicalFile.toPath()
+            for (suffix in listOf("", "-wal", "-shm", "-journal")) {
+                val live = Path.of("$database$suffix")
+                if (snapshot == live || (Files.exists(snapshot) && Files.exists(live) && Files.isSameFile(snapshot, live))) {
+                    error("BACKUP_PATH must be separate from DB_PATH and its SQLite sidecars")
+                }
+            }
+        }
 
         private fun r2Connection(env: (String) -> String?): R2ConnectionConfig? {
             val keys = listOf("R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")

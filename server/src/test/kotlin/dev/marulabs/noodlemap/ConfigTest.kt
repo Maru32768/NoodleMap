@@ -4,7 +4,10 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import java.nio.file.Files
+import java.nio.file.Path
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 class ConfigTest {
 
@@ -142,6 +145,35 @@ class ConfigTest {
     @Test
     fun `admin email is trimmed and lowercased`() {
         load("ADMIN_EMAIL" to "  Admin@Example.COM ").adminEmail shouldBe "admin@example.com"
+    }
+
+    @Test
+    fun `backup paths must not replace the live database or its SQLite sidecars`(@TempDir dir: Path) {
+        val db = dir.resolve("data.db")
+        val setting = "DB_PATH" to db.toString()
+        for (suffix in listOf("", "-wal", "-shm", "-journal")) {
+            val alias = dir.resolve("other/../data.db$suffix")
+            shouldThrow<IllegalStateException> { load(setting, "BACKUP_PATH" to alias.toString()) }
+                .message shouldContain "BACKUP_PATH"
+        }
+        Files.createFile(db)
+        val link = Files.createLink(dir.resolve("linked.db"), db)
+        shouldThrow<IllegalStateException> { load(setting, "BACKUP_PATH" to link.toString()) }
+            .message shouldContain "BACKUP_PATH"
+        load(setting).backup.snapshotPath shouldBe "$db.bak"
+    }
+
+    @Test
+    fun `backup bucket must not share either public image bucket`() {
+        for (prefix in listOf("OG_R2_", "MEAL_RECORD_IMAGES_R2_")) {
+            shouldThrow<IllegalStateException> {
+                load(
+                    *sharedR2,
+                    "${prefix}BUCKET" to "images", "${prefix}PUBLIC_BASE_URL" to "https://images.example",
+                    "BACKUP_R2_BUCKET" to " images ",
+                )
+            }.message shouldContain "BACKUP_R2_BUCKET"
+        }
     }
 
     @Test
