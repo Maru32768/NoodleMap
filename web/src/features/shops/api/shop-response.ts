@@ -7,6 +7,12 @@ import { isApiUuid } from "@/utils/api-uuid.ts";
 type Shop = components["schemas"]["Shop"];
 type Tag = components["schemas"]["Tag"];
 
+function isInt32(value: number) {
+  return (
+    Number.isInteger(value) && value >= -2_147_483_648 && value <= 2_147_483_647
+  );
+}
+
 function hasDistinctIds(rows: readonly { id: string }[]) {
   return new Set(rows.map((row) => row.id)).size === rows.length;
 }
@@ -26,7 +32,7 @@ export function validTags(tags: Tag[] | undefined): tags is Tag[] {
         tag.slug.trim() !== "" &&
         typeof tag.color === "string" &&
         tag.color.trim() !== "" &&
-        Number.isInteger(tag.sortOrder),
+        isInt32(tag.sortOrder),
     ) &&
     hasDistinctIds(tags) &&
     new Set(tags.map((tag) => tag.slug)).size === tags.length
@@ -71,7 +77,9 @@ function validBusinessHours(hours: Shop["businessHours"]) {
           BUSINESS_DAYS.includes(day?.day) &&
           (day.closedWeeks === undefined ||
             (Array.isArray(day.closedWeeks) &&
-              day.closedWeeks.every(Number.isInteger))) &&
+              day.closedWeeks.every(
+                (week) => isInt32(week) && week >= 1 && week <= 5,
+              ))) &&
           Array.isArray(day.periods) &&
           day.periods.every(
             (period) =>
@@ -101,14 +109,14 @@ export function validShop(shop: Shop | undefined): shop is Shop {
     (shop.wishLevel === undefined || WISH_LEVELS.includes(shop.wishLevel)) &&
     (shop.representativeMealRecordId === undefined ||
       isApiUuid(shop.representativeMealRecordId)) &&
-    Number.isInteger(shop.mealRecordCount) &&
+    isInt32(shop.mealRecordCount) &&
     shop.mealRecordCount >= 0 &&
     (shop.temporaryClosure === undefined ||
       (typeof shop.temporaryClosure?.startsOn === "string" &&
         optionalText(shop.temporaryClosure.reopensOn))) &&
     (shop.nearestStation === undefined ||
       (typeof shop.nearestStation?.name === "string" &&
-        Number.isInteger(shop.nearestStation.distanceMeters) &&
+        isInt32(shop.nearestStation.distanceMeters) &&
         shop.nearestStation.distanceMeters >= 0)) &&
     validBusinessHours(shop.businessHours) &&
     (shop.category === "ramen" || shop.category === "udon") &&

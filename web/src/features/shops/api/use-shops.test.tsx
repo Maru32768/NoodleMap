@@ -69,6 +69,30 @@ describe("catalog response encoding", () => {
     },
   );
 
+  it.each([-2_147_483_648, 2_147_483_647])(
+    "preserves 32-bit tag order %i and nonnegative shop counters",
+    async (sortOrder) => {
+      const tags = [makeTag({ sortOrder })];
+      const shop = apiShop({
+        tags,
+        mealRecordCount: 2_147_483_647,
+        nearestStation: { name: "新宿", distanceMeters: 0 },
+      });
+      server.use(
+        http.get("/api/v1/shops", () => HttpResponse.json({ shops: [shop] })),
+        http.get("/api/v1/tags", () => HttpResponse.json({ tags })),
+      );
+      expect(await fetchTags()).toEqual(tags);
+      expect(await fetchShops()).toMatchObject([
+        {
+          tags,
+          mealRecordCount: 2_147_483_647,
+          nearestStation: shop.nearestStation,
+        },
+      ]);
+    },
+  );
+
   it("preserves an explicitly encoded replacement character", async () => {
     const name = "麺\uFFFD🍜";
     server.use(
@@ -163,6 +187,31 @@ describe("useShops", () => {
       ],
     },
     { shops: [{ ...apiShop({}), mealRecordCount: -1 }] },
+    { shops: [apiShop({ mealRecordCount: 2_147_483_648 })] },
+    ...[0, 6, 1.5, 2_147_483_648].map((week) => ({
+      shops: [
+        apiShop({
+          businessHours: {
+            kind: "weekly",
+            days: [
+              {
+                day: "sun",
+                periods: [{ opensAt: "11:00", closesAt: "15:00" }],
+                closedWeeks: [week],
+              },
+            ],
+          },
+        }),
+      ],
+    })),
+    { shops: [apiShop({ tags: [makeTag({ sortOrder: -2_147_483_649 })] })] },
+    {
+      shops: [
+        apiShop({
+          nearestStation: { name: "新宿", distanceMeters: Number.MAX_VALUE },
+        }),
+      ],
+    },
     { shops: [{ ...apiShop({}), rate: 101 }] },
     { shops: [{ ...apiShop({}), wishLevel: "unknown" }] },
     { shops: [{ ...apiShop({}), representativeMealRecordId: "not-an-id" }] },
@@ -665,6 +714,9 @@ describe("useTags", () => {
     [makeTag({ label: " " })],
     [makeTag({ slug: "" })],
     [makeTag({ color: "" })],
+    [makeTag({ sortOrder: 2_147_483_648 })],
+    [makeTag({ sortOrder: -2_147_483_649 })],
+    [makeTag({ sortOrder: 1.5 })],
   ])(
     "rejects duplicate slugs and unusable tag fields (%#)",
     async (...tags) => {
