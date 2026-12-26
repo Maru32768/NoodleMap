@@ -61,7 +61,10 @@ export function createApiClient({ origin = DEFAULT_ORIGIN, token, fetchImpl = fe
     } catch {
       // A proxy may return HTML or interrupt the stream. Keep the status, never echo the body.
     }
-    if (!response.ok) throw new Error(`${label} failed with ${response.status}${errorDetails(parsed, token)}`);
+    if (!response.ok) {
+      const uncertain = response.status === 408 || response.status >= 500;
+      throw new Error(`${label} failed with ${response.status}${errorDetails(parsed, token)}${uncertain ? hint : ''}`);
+    }
     if (response.status !== 200 || parsed === undefined) {
       throw new Error(`${label} invalid response (HTTP ${response.status})${hint}`);
     }

@@ -75,6 +75,25 @@ test('ambiguous write responses are reported once and never silently retried', a
   await api.updateShop(id.toUpperCase(), {});
 });
 
+test('timeouts and server errors do not invite a blind write retry', async () => {
+  for (const status of [408, 500, 502, 503, 504, 524]) {
+    let requests = 0;
+    const api = clientWith(() => {
+      requests++;
+      return new Response('lost reply ' + token, { status });
+    });
+    for (const send of [() => api.addShop({}), () => api.updateShop(id, {})]) {
+      await assert.rejects(send(), (error) => error.message.includes(String(status)) &&
+        error.message.includes('Check the shop before retrying') && !error.message.includes(token));
+    }
+    await assert.rejects(api.listShops(), (error) =>
+      error.message.includes(String(status)) && !error.message.includes('retrying'));
+    assert.equal(requests, 3);
+  }
+  await assert.rejects(clientWith(() => Response.json({ type: 'invalid_request' }, { status: 400 })).addShop({}),
+    (error) => error.message.endsWith('400 (invalid_request)'));
+});
+
 test('unreadable bodies and malformed error fields preserve HTTP status without reflecting secrets', async () => {
   const bad = () => new Response(new ReadableStream({
     start(controller) { controller.error(new Error(`body failed: ${token}`)); },
