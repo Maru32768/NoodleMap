@@ -10,6 +10,7 @@ import {
   apiClient,
   apiError,
   apiOk,
+  responseList,
   withApiResult,
 } from "@/utils/request.ts";
 import { toastApiError } from "@/utils/toast.ts";
@@ -72,11 +73,28 @@ function fetchSuggestions(q: string, near?: { lat: number; lng: number }) {
   >(AUTOCOMPLETE, async () => {
     const res = await apiClient.GET(AUTOCOMPLETE, {
       params: { query: { q, lat: near?.lat, lng: near?.lng } },
+      parseAs: "arrayBuffer",
     });
     if (res.error || !res.response.ok) {
       return apiError(AUTOCOMPLETE, res.response, res.error);
     }
-    return apiOk(res.data.suggestions);
+    const suggestions = responseList(res.data, "suggestions");
+    if (
+      res.response.status !== 200 ||
+      !Array.isArray(suggestions) ||
+      !suggestions.every(
+        (item) =>
+          typeof item?.placeId === "string" &&
+          item.placeId.trim() !== "" &&
+          typeof item.mainText === "string" &&
+          item.mainText.trim() !== "" &&
+          (item.secondaryText === undefined ||
+            typeof item.secondaryText === "string"),
+      )
+    ) {
+      return apiError(AUTOCOMPLETE, res.response, undefined);
+    }
+    return apiOk(suggestions);
   });
 }
 

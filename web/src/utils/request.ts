@@ -63,7 +63,8 @@ type ApiErrorType<TBody> = TBody extends { type: infer TType }
 
 type ListResponses = Schema["ShopsResponse"] &
   Schema["TagsResponse"] &
-  Schema["GeocodeResponse"];
+  Schema["GeocodeResponse"] &
+  Schema["PlaceSuggestionsResponse"];
 
 // Response.json() replaces invalid UTF-8 with U+FFFD. An edit would send that text back to the server.
 export function responseList<K extends keyof ListResponses>(

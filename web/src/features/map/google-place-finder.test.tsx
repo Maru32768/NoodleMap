@@ -1,0 +1,78 @@
+import { toaster } from "@/components/ui/toaster.tsx";
+import { GooglePlaceFinder } from "@/features/map/google-place-finder.tsx";
+import { renderWithProviders } from "@/test/render.tsx";
+import { server } from "@/test/server.ts";
+import { fireEvent, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/features/map/map.tsx", () => ({ Map: () => null }));
+
+const path = "/api/v1/auth/google-places/autocomplete";
+const place = { placeId: "p1", mainText: "麺屋", secondaryText: "新宿" };
+
+afterEach(() => toaster.remove());
+
+async function startSearch() {
+  const onSelect = vi.fn();
+  renderWithProviders(<GooglePlaceFinder onSelect={onSelect} />);
+  await userEvent.click(
+    screen.getByRole("radio", { name: "Google Place ID検索" }),
+  );
+  const input = screen.getByRole("combobox", { name: "Google Place IDを検索" });
+  await userEvent.click(input);
+  fireEvent.change(input, { target: { value: "麺" } });
+  return { input, onSelect };
+}
+
+describe("GooglePlaceFinder", () => {
+  it("shows attributed suggestions and returns only the selected id", async () => {
+    server.use(
+      http.get(path, () => HttpResponse.json({ suggestions: [place] })),
+    );
+    const { onSelect } = await startSearch();
+    const option = await screen.findByText("麺屋 新宿");
+    expect(screen.getByText("Google Maps")).toBeInTheDocument();
+    await userEvent.click(option);
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("p1");
+    expect(screen.queryByText("麺屋 新宿")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [200, {}],
+    [200, { suggestions: [place, null] }],
+    [200, { suggestions: [{ ...place, placeId: " " }] }],
+    [200, { suggestions: [{ ...place, mainText: {} }] }],
+    [200, { suggestions: [{ ...place, secondaryText: 7 }] }],
+    [206, { suggestions: [place] }],
+    [204, undefined],
+  ] as const)("rejects incomplete suggestions %i %#", async (status, body) => {
+    server.use(
+      http.get(path, () =>
+        body === undefined
+          ? new HttpResponse(null, { status })
+          : HttpResponse.json(body, { status }),
+      ),
+    );
+    const { onSelect } = await startSearch();
+    expect(
+      await screen.findByText(`HTTP ${status} · INVALID_RESPONSE`),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("麺屋 新宿")).not.toBeInTheDocument();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("does not store a replacement character in a damaged Place ID", async () => {
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ suggestions: [place] }),
+    );
+    bytes[bytes.indexOf(0x31)] = 0xff;
+    server.use(http.get(path, () => new HttpResponse(bytes)));
+    const { onSelect } = await startSearch();
+    expect(
+      await screen.findByText("HTTP 200 · INVALID_RESPONSE"),
+    ).toBeInTheDocument();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+});
