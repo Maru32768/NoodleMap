@@ -95,6 +95,31 @@ export function validMealList(
   return distinct(records, validMeal);
 }
 
+export function confirmsCaption(
+  image: MealImage | undefined,
+  imageId: string,
+  caption: string,
+): image is MealImage {
+  return (
+    validMealImage(image) &&
+    image.id.toLowerCase() === imageId.toLowerCase() &&
+    (image.caption ?? "") === caption.trim()
+  );
+}
+
+export function confirmsOrder(
+  images: MealImage[] | undefined,
+  ids: readonly string[],
+): images is MealImage[] {
+  return (
+    distinct(images, validMealImage) &&
+    images.length === ids.length &&
+    images.every(
+      (image, index) => image.id.toLowerCase() === ids[index].toLowerCase(),
+    )
+  );
+}
+
 type MealRecordDraft = components["schemas"]["MealRecordDraft"];
 
 export function validDraft(

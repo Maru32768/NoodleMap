@@ -1,5 +1,7 @@
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import {
+  confirmsCaption,
+  confirmsOrder,
   validDraft,
   validDraftList,
   validMeal,
@@ -72,7 +74,11 @@ async function readDraftImages({ id }: { id: string }) {
       signal,
     })
     .catch(() => undefined);
-  return res?.data?.images;
+  return res?.response.status === 200 &&
+    validDraft(res.data) &&
+    res.data.id.toLowerCase() === id.toLowerCase()
+    ? res.data.images
+    : undefined;
 }
 
 /** Admin-only unpublished drafts, newest first. */
@@ -232,7 +238,10 @@ export function useMealRecordDraftImageMutations() {
               body: { caption: caption.trim() || undefined },
             },
           );
-          if (res.error || !res.response.ok) {
+          if (
+            res.response.status !== 200 ||
+            !confirmsCaption(res.data, imageId, caption)
+          ) {
             return apiError(
               "/api/v1/auth/meal-record-draft-images/{imageId}",
               res.response,
@@ -254,7 +263,10 @@ export function useMealRecordDraftImageMutations() {
             "/api/v1/auth/meal-record-drafts/{draftId}/images/order",
             { params: { path: { draftId } }, body: { imageIds } },
           );
-          if (res.error || !res.response.ok) {
+          if (
+            res.response.status !== 200 ||
+            !confirmsOrder(res.data?.images, imageIds)
+          ) {
             return apiError(
               "/api/v1/auth/meal-record-drafts/{draftId}/images/order",
               res.response,

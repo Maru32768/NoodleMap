@@ -1,0 +1,110 @@
+import { useMealRecordDraftImageMutations } from "@/features/meal-records/api/use-meal-record-drafts.ts";
+import { useMealRecordImageMutations } from "@/features/meal-records/api/use-meal-record-images.ts";
+import { renderHookWithProviders } from "@/test/render.tsx";
+import { server } from "@/test/server.ts";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+
+const id = "00000000-0000-4000-8000-0000000000a1";
+const first = {
+  id: "00000000-0000-4000-8000-0000000000b1",
+  url: "https://img.example.test/first.jpg",
+  width: 100,
+  height: 100,
+};
+const second = {
+  ...first,
+  id: "00000000-0000-4000-8000-0000000000b2",
+  url: "https://img.example.test/second.jpg",
+};
+const record = {
+  id,
+  shops: [],
+  rateShopIds: [],
+  menuItems: [],
+  images: [first, second],
+};
+
+describe.each([
+  {
+    useImages: useMealRecordImageMutations,
+    read: `/api/v1/meal-records/${id}`,
+    update: `/api/v1/auth/meal-record-images/${first.id}`,
+    order: `/api/v1/auth/meal-records/${id}/images/order`,
+  },
+  {
+    useImages: useMealRecordDraftImageMutations,
+    read: `/api/v1/auth/meal-record-drafts/${id}`,
+    update: `/api/v1/auth/meal-record-draft-images/${first.id}`,
+    order: `/api/v1/auth/meal-record-drafts/${id}/images/order`,
+  },
+])("$read", ({ useImages, read, update, order }) => {
+  it("cannot confirm a stalled upload with images from another record or a partial response", async () => {
+    const { result } = renderHookWithProviders(useImages);
+    for (const body of [
+      { ...record, id: "00000000-0000-4000-8000-0000000000a2" },
+      { ...record, images: [null] },
+      { ...record, images: [first, first] },
+      { ...record, images: {} },
+    ]) {
+      server.use(http.get(read, () => HttpResponse.json(body)));
+      expect(await result.current.readImages({ id })).toBeUndefined();
+    }
+    server.use(
+      http.get(read, () => HttpResponse.json(record, { status: 206 })),
+    );
+    expect(await result.current.readImages({ id })).toBeUndefined();
+    server.use(http.get(read, () => HttpResponse.json(record)));
+    expect(await result.current.readImages({ id })).toEqual(record.images);
+  });
+
+  it("requires confirmation of the correct caption and image before updating the baseline", async () => {
+    const { result } = renderHookWithProviders(useImages);
+    const save = () => result.current.updateCaption(first.id, "  餃子  ");
+    const saved = { ...first, caption: "餃子" };
+    for (const item of [
+      first,
+      { ...second, caption: "餃子" },
+      { ...saved, url: "" },
+    ]) {
+      server.use(http.put(update, () => HttpResponse.json(item)));
+      expect(await save()).toMatchObject({
+        ok: false,
+        error: { invalidResponse: true },
+      });
+    }
+    server.use(
+      http.put(update, () => HttpResponse.json(saved, { status: 202 })),
+    );
+    expect(await save()).toMatchObject({ ok: false, error: { status: 202 } });
+    server.use(http.put(update, () => HttpResponse.json(saved)));
+    expect(await save()).toEqual({ ok: true, data: saved });
+    server.use(http.put(update, () => HttpResponse.json(first)));
+    expect(await result.current.updateCaption(first.id, " ")).toEqual({
+      ok: true,
+      data: first,
+    });
+  });
+
+  it("requires the confirmed order and every ID exactly once", async () => {
+    const { result } = renderHookWithProviders(useImages);
+    const save = () => result.current.reorderImages(id, [second.id, first.id]);
+    for (const images of [
+      [first, second],
+      [second],
+      [first, first],
+      [second, null],
+      [second, first, first],
+      undefined,
+    ]) {
+      server.use(http.put(order, () => HttpResponse.json({ images })));
+      expect(await save()).toMatchObject({
+        ok: false,
+        error: { invalidResponse: true },
+      });
+    }
+    const images = [second, first];
+    server.use(http.put(order, () => HttpResponse.json({ images })));
+    expect(await save()).toEqual({ ok: true, data: images });
+  });
+});

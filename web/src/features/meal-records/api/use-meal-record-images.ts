@@ -1,4 +1,9 @@
-import { validMealImage } from "@/features/meal-records/api/meal-response.ts";
+import {
+  confirmsCaption,
+  confirmsOrder,
+  validMeal,
+  validMealImage,
+} from "@/features/meal-records/api/meal-response.ts";
 import {
   MealRecord,
   useRevalidateRecords,
@@ -231,7 +236,11 @@ async function readMealRecordImages({ id }: Pick<MealRecord, "id">) {
       signal,
     })
     .catch(() => undefined);
-  return res?.data?.images;
+  return res?.response.status === 200 &&
+    validMeal(res.data) &&
+    res.data.id.toLowerCase() === id.toLowerCase()
+    ? res.data.images
+    : undefined;
 }
 
 /**
@@ -255,7 +264,10 @@ export function useMealRecordImageMutations() {
               body: { caption: caption.trim() || undefined },
             },
           );
-          if (res.error || !res.response.ok) {
+          if (
+            res.response.status !== 200 ||
+            !confirmsCaption(res.data, imageId, caption)
+          ) {
             return apiError(
               "/api/v1/auth/meal-record-images/{imageId}",
               res.response,
@@ -278,7 +290,10 @@ export function useMealRecordImageMutations() {
             "/api/v1/auth/meal-records/{mealRecordId}/images/order",
             { params: { path: { mealRecordId } }, body: { imageIds } },
           );
-          if (res.error || !res.response.ok) {
+          if (
+            res.response.status !== 200 ||
+            !confirmsOrder(res.data?.images, imageIds)
+          ) {
             return apiError(
               "/api/v1/auth/meal-records/{mealRecordId}/images/order",
               res.response,
