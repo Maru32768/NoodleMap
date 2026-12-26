@@ -37,7 +37,12 @@ for (const selected of [false, true]) {
       [767, 780],
       [320, 780],
       [320, 480],
+      [320, 360],
+      [320, 320],
+      [480, 320],
       [568, 320],
+      [568, 300],
+      [640, 280],
       [667, 375],
       [768, 360],
       [768, 780],
@@ -72,8 +77,10 @@ async function checkMapSpace(page: Page, width: number, detail: boolean) {
     .locator("..");
   const sidebar = page.locator("aside");
   const legend = page.getByRole("group", { name: "地図の凡例" });
+  const searchBar = page.getByRole("button", { name: "フィルター", exact: true }).locator("..");
   if (mobile) {
     await expect(sheet).toBeVisible();
+    await expect(searchBar).toBeVisible();
     await expect(sidebar).toHaveCount(0);
   } else {
     await expect(sheet).toHaveCount(0);
@@ -103,8 +110,17 @@ async function checkMapSpace(page: Page, width: number, detail: boolean) {
           ["credits", info],
           ["location", fly],
         ];
-        if (!mobile) boxes.push(["legend", (await legend.boundingBox())!]);
+        if (mobile) boxes.push(["search", (await searchBar.boundingBox())!]);
+        else boxes.push(["legend", (await legend.boundingBox())!]);
         const issues: string[] = [];
+        if (
+          mobile &&
+          (await credits
+            .locator(".maplibregl-ctrl-attrib-inner")
+            .evaluate((el) => el.scrollHeight > el.clientHeight + 1))
+        ) {
+          issues.push("attribution text clipped");
+        }
         for (const [index, [name, box]] of boxes.entries()) {
           if (
             box.x < left - 1 ||
@@ -127,4 +143,5 @@ async function checkMapSpace(page: Page, width: number, detail: boolean) {
     await source.click({ trial: true });
   }
   await button.click({ trial: true });
+  if (mobile) await searchBar.getByRole("button", { name: "フィルター" }).click({ trial: true });
 }

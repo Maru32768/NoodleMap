@@ -112,6 +112,31 @@
   }
 }
 
+@media (width < 48em) and (height < 24em) {
+  .nm-search .nm-mobile-search {
+    top: 4px;
+    padding-block: 0;
+  }
+
+  .nm-maplibre--above-sheet .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    margin-bottom: 4px;
+  }
+
+  .nm-maplibre--above-sheet .maplibregl-ctrl-attrib-inner {
+    /* The detail sheet peeks 132px above the footer. Leave 44px for search and 16px for control spacing. */
+    max-height: max(20px, calc(100dvh - var(--nm-footer-h) - 132px - 60px));
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    line-height: 1.2;
+  }
+}
+
+@media (width < 48em) and (height < 20em) {
+  .nm-search .nm-mobile-search {
+    right: 4.5rem;
+  }
+}
+
 @media (width >= 48em) {
   .nm-search {
     --nm-map-left: 23.75rem;

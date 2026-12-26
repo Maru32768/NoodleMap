@@ -92,6 +92,7 @@ const MobileSearchBar = memo(function MobileSearchBar({
 
   return (
     <Box
+      className="nm-mobile-search"
       position="absolute"
       top="14px"
       left="14px"
