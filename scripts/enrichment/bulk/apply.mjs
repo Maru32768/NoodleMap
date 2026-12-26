@@ -1,5 +1,5 @@
 import { createApiClient } from '../../../mcp/src/client.mjs';
-import { indexById } from '../../../mcp/src/shop-catalog.mjs';
+import { indexById, isCatalogId } from '../../../mcp/src/shop-catalog.mjs';
 import { patchShop } from '../../../mcp/src/shop-patch.mjs';
 import { planShopPatch } from '../../../mcp/src/shop-patch-plan.mjs';
 import { fetchCatalog } from '../export-batch.mjs';
@@ -9,8 +9,21 @@ export function apiFromEnv() {
   return createApiClient({ origin: PRODUCTION_ORIGIN, token: process.env.NOODLEMAP_API_TOKEN });
 }
 
+export function patchTargets(patches) {
+  if (!Array.isArray(patches)) throw new Error('Expected an array of shop patches');
+  const ids = new Set();
+  for (const patch of patches) {
+    if (!isCatalogId(patch?.shopId)) throw new Error('Invalid shop ID in patch');
+    const id = patch.shopId.toLowerCase();
+    if (ids.has(id)) throw new Error('Give one patch per shop');
+    ids.add(id);
+  }
+  return ids;
+}
+
 /** What each patch would change in the given catalog, without writing. */
 export function previewPatches({ shops, tags }, patches, options) {
+  patchTargets(patches);
   const byId = indexById(shops, 'shop');
   return patches.map((patch) => {
     const shop = byId.get(patch.shopId.toLowerCase());
@@ -28,6 +41,7 @@ export function previewPatches({ shops, tags }, patches, options) {
  * arrive, and a shop without a patch should be as it was.
  */
 export async function writePatches(api, patches, readCatalog = () => fetchCatalog(PRODUCTION_ORIGIN)) {
+  const patchedIds = patchTargets(patches);
   const snapshot = (shops) => new Map([...indexById(shops, 'shop')].map(([id, shop]) =>
     [id, JSON.stringify({ ...shop, id })]));
   const before = snapshot((await readCatalog()).shops);
@@ -42,7 +56,6 @@ export async function writePatches(api, patches, readCatalog = () => fetchCatalo
   }
   const after = await readCatalog();
   const failedIds = new Set(failed.map((f) => f.shopId));
-  const patchedIds = new Set(patches.map((patch) => patch.shopId.toLowerCase()));
   const current = snapshot(after.shops);
   const allIds = new Set([...before.keys(), ...current.keys()]);
   return {

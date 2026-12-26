@@ -150,9 +150,10 @@ test('writing reports patches that failed, did not arrive, or met another edit',
       state.set(C, shop(C, { name: '別の編集' }));
     },
   };
-  const patches = [{ shopId: A, openedAt: '2020-01-01' }, { shopId: B, openedAt: '2020-01-01' }, { shopId: 'gone', name: 'x' }];
+  const gone = '018ff6e8-5291-7a01-9ab8-0000000000dd';
+  const patches = [{ shopId: A, openedAt: '2020-01-01' }, { shopId: B, openedAt: '2020-01-01' }, { shopId: gone, name: 'x' }];
   const result = await writePatches(api, patches, async () => ({ shops: shops(), tags: [] }));
-  assert.deepEqual(result.failed.map((f) => f.shopId), ['gone']);
+  assert.deepEqual(result.failed.map((f) => f.shopId), [gone]);
   assert.deepEqual(result.mismatched.map((m) => m.shopId), [B]);
   assert.deepEqual(result.changedElsewhere, [C]);
 });
@@ -170,6 +171,23 @@ test('preview and writing both reject an incomplete production read before repla
     }, [patch], async () => catalog);
     assert.equal(puts, 0);
     assert.deepEqual(result.failed, [{ shopId: A, error: preview.error }]);
+  }
+});
+
+test('invalid or repeated shop targets fail the whole batch before any write', async () => {
+  const patch = { shopId: A, openedAt: '2020-01-01' };
+  const catalog = { shops: [shop(A), shop(B)], tags: [] };
+  const calls = [];
+  const api = {
+    listShops: async () => catalog.shops,
+    listTags: async () => [],
+    updateShop: async (id) => { calls.push(id); },
+  };
+  for (const bad of [patch, { ...patch, shopId: A.toUpperCase() }, { shopId: 'a-b-c-d-e' }, {}, null]) {
+    const batch = [patch, { ...patch, shopId: B }, bad];
+    assert.throws(() => previewPatches(catalog, batch), /one patch per shop|invalid shop id/i);
+    await assert.rejects(writePatches(api, batch, async () => catalog), /one patch per shop|invalid shop id/i);
+    assert.deepEqual(calls, []);
   }
 });
 

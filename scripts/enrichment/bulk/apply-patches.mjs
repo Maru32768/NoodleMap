@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { fetchCatalog } from '../export-batch.mjs';
-import { apiFromEnv, previewPatches, reportWrite, writePatches } from './apply.mjs';
+import { apiFromEnv, patchTargets, previewPatches, reportWrite, writePatches } from './apply.mjs';
 import { PRODUCTION_ORIGIN } from './run-folder.mjs';
 
 // Applies a JSON array of patch_shop arguments, such as the answers about held items. Writes only with --write.
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { write: { type: 'boolean', default: false } } });
 if (positionals.length !== 1) throw new Error('Usage: apply-patches.mjs <patches.json> [--write]');
 const patches = JSON.parse(readFileSync(positionals[0], 'utf8'));
-if (new Set(patches.map((p) => p.shopId)).size !== patches.length) throw new Error('Give one patch per shop');
+patchTargets(patches);
 
 const preview = previewPatches(await fetchCatalog(PRODUCTION_ORIGIN), patches);
 const invalid = preview.filter((p) => p.error);

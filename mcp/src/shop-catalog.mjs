@@ -1,4 +1,5 @@
 const GUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+export const isCatalogId = (value) => typeof value === 'string' && GUID.test(value);
 const nonblank = (text) => typeof text === 'string' && text.trim().length > 0;
 
 export function indexById(rows, kind) {
@@ -13,7 +14,7 @@ export function indexById(rows, kind) {
 }
 
 export function catalogTags(tags) {
-  if (!Array.isArray(tags) || !tags.every((tag) => nonblank(tag?.id) && GUID.test(tag.id) &&
+  if (!Array.isArray(tags) || !tags.every((tag) => isCatalogId(tag?.id) &&
     nonblank(tag.slug) && nonblank(tag.label) && nonblank(tag.color) && Number.isInteger(tag.sortOrder) &&
     (tag.category == null || tag.category === 'ramen' || tag.category === 'udon'))) {
     throw new Error('NoodleMap API returned an invalid tag response');
@@ -24,7 +25,7 @@ export function catalogTags(tags) {
 }
 
 export function shopResponse(shop, expectedId) {
-  if (!hasShopFields(shop) || !GUID.test(shop.id) || (expectedId && shop.id.toLowerCase() !== expectedId.toLowerCase()) ||
+  if (!hasShopFields(shop) || !isCatalogId(shop.id) || (expectedId && shop.id.toLowerCase() !== expectedId.toLowerCase()) ||
     typeof shop.eaten !== 'boolean' || typeof shop.favorite !== 'boolean' || !Number.isInteger(shop.mealRecordCount) ||
     shop.mealRecordCount < 0) {
     throw new Error('NoodleMap API returned an invalid shop response');
