@@ -2,23 +2,19 @@
 // jar into SERVER_BUILD_DIR (Gradle no-ops when it is up to date), then run it in
 // the foreground. A separate build directory leaves server/build to `./gradlew run`.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DB_PATH, SERVER_BUILD_DIR } from "./support/env.ts";
+import { resetServerData } from "./support/reset-server-data.ts";
 
 const serverDir = resolve(dirname(fileURLToPath(import.meta.url)), "../server");
 const dbPath = process.env.DB_PATH;
 const buildDir = process.env.SERVER_BUILD_DIR;
-if (!dbPath || !buildDir) {
+if (dbPath !== DB_PATH || buildDir !== SERVER_BUILD_DIR) {
   throw new Error("DB_PATH and SERVER_BUILD_DIR must be set by playwright.config.ts");
 }
 
-mkdirSync(dirname(dbPath), { recursive: true });
-for (const suffix of ["", "-wal", "-shm", ".bak"]) {
-  rmSync(dbPath + suffix, { force: true });
-}
-// Local-disk meal record images live next to the database.
-rmSync(resolve(dirname(dbPath), "meal-record-images"), { recursive: true, force: true });
+resetServerData(dbPath);
 
 const isWindows = process.platform === "win32";
 const gradlew = resolve(serverDir, isWindows ? "gradlew.bat" : "gradlew");
