@@ -811,6 +811,9 @@ export function useMobileSheetController({
     };
 
     const onTouchStart = (event: TouchEvent) => {
+      if (activePointerRef.current) {
+        return;
+      }
       clearClickSuppression();
       if (hiddenRef.current || event.touches.length !== 1) {
         abortActiveTouch();
@@ -1072,14 +1075,17 @@ export function useMobileSheetController({
     };
 
     const onPointerDown = (event: PointerEvent) => {
-      clearClickSuppression();
       if (
         hiddenRef.current ||
         event.pointerType === "touch" ||
-        event.button !== 0
+        event.button !== 0 ||
+        activeTouchRef.current ||
+        (activePointerRef.current &&
+          activePointerRef.current.id !== event.pointerId)
       ) {
         return;
       }
+      clearClickSuppression();
       const inHeader = isInsideHeader(event.target);
       const isAtFull =
         detentNameRef.current === "full" && currentYRef.current <= 1;

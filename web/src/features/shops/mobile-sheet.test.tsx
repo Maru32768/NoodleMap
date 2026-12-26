@@ -548,6 +548,74 @@ describe("MobileSheet", () => {
     },
   );
 
+  it.each([
+    ["touch", "pen"],
+    ["touch", "mouse"],
+    ["pen", "touch"],
+    ["pen", "mouse"],
+    ["mouse", "touch"],
+    ["mouse", "pen"],
+  ] as const)(
+    "does not let %s drag be taken over by %s",
+    async (first, second) => {
+      const { sheet, header } = await renderListForDrag();
+
+      function send(
+        kind: "touch" | "pen" | "mouse",
+        action: "down" | "move" | "up",
+        y: number,
+      ) {
+        const id = kind === first ? 1 : 2;
+        if (kind === "touch") {
+          const type = {
+            down: "touchstart",
+            move: "touchmove",
+            up: "touchend",
+          } as const;
+          dispatchTouch(
+            header,
+            type[action],
+            action === "up" ? [] : [{ id, x: 170, y }],
+          );
+        } else {
+          const event = {
+            pointerType: kind,
+            pointerId: id,
+            button: 0,
+            clientX: 170,
+            clientY: y,
+          };
+          if (action === "down") {
+            fireEvent.pointerDown(header, event);
+          } else if (action === "move") {
+            fireEvent.pointerMove(window, event);
+          } else {
+            fireEvent.pointerUp(window, event);
+          }
+        }
+      }
+
+      act(() => {
+        send(first, "down", 730);
+        send(first, "move", 615);
+      });
+      const dragged = parseTranslateY(sheet);
+      expect(dragged).toBeLessThan(716);
+      act(() => {
+        send(second, "down", 680);
+        send(second, "move", 100);
+        send(second, "up", 100);
+      });
+      expect(parseTranslateY(sheet)).toBe(dragged);
+      act(() => send(first, "move", 520));
+      expect(parseTranslateY(sheet)).toBeLessThan(dragged);
+      act(() => send(first, "up", 520));
+      const settled = parseTranslateY(sheet);
+      act(() => send(first, "move", 740));
+      expect(parseTranslateY(sheet)).toBe(settled);
+    },
+  );
+
   it("detaches window pointer listeners if the sheet becomes hidden mid-drag", async () => {
     stubSheetLayout(828, 56);
     const removeSpy = vi.spyOn(window, "removeEventListener");
