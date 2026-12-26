@@ -75,6 +75,23 @@ test('reads and write confirmations enforce int32 bounds and valid weeks of the 
   }
 });
 
+test('catalog links must be usable before they can confirm a write or enter a later patch', async () => {
+  const link = { type: 'official', label: '麺'.repeat(100), url: 'https://らーめん.jp:8443/昼 の 献立#先頭' };
+  const row = { ...shop, links: Array.from({ length: 10 }, (_, i) => ({ ...link, url: link.url + i })) };
+  const api = (value) => clientWith(() => Response.json(value));
+  assert.deepEqual(await api({ shops: [row] }).listShops(), [row]);
+  assert.deepEqual(await api(row).addShop({}), row);
+  for (const links of [
+    [...row.links, link], [{ ...link, type: 'unknown' }], [{ ...link, label: link.label + '麺' }],
+    ...['broken', 'https:menu', 'http://192.0.2.09/', 'https://shop.example:0/',
+      'https://shop.example/' + 'a'.repeat(2048), 'ftp://shop.example/'].map((url) => [{ ...link, url }]),
+  ]) {
+    const invalid = { ...shop, links };
+    await assert.rejects(api({ shops: [invalid] }).listShops(), /invalid shop response/);
+    await assert.rejects(api(invalid).updateShop(id, {}), /check the shop before retrying/i);
+  }
+});
+
 test('place and geocode results must be complete arrays with valid items', async () => {
   const query = { q: '東京' };
   const cases = [

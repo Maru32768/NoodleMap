@@ -1,10 +1,8 @@
 import { canonicalLinkUrl, LINK_TYPES } from '../../.claude/skills/shop-research/scripts/validate-results.mjs';
-import { indexById } from './shop-catalog.mjs';
+import { indexById, LINK_LABEL_MAX, MAX_LINKS } from './shop-catalog.mjs';
 
-const MAX_LINKS = 10;
 const NAME_MAX = 100;
 const KANA_MAX = 100;
-const LABEL_MAX = 100;
 const PUBLIC_NOTE_MAX = 2000;
 const HOURS_NOTE_MAX = 500;
 const CASE_INSENSITIVE_LINK_TYPES = new Set(['twitter', 'instagram', 'facebook']);
@@ -77,7 +75,7 @@ export function normalizeLinks(links) {
     seen.add(key);
     const label = item.label === undefined || item.label === null || item.label.trim() === ''
       ? undefined
-      : cleanText(item.label, 'link.label', LABEL_MAX);
+      : cleanText(item.label, 'link.label', LINK_LABEL_MAX);
     out.push(label === undefined ? { type: item.type, url } : { type: item.type, label, url });
   }
   if (out.length > MAX_LINKS) throw new Error(`At most ${MAX_LINKS} links are allowed`);

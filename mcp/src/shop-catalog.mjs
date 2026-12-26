@@ -3,6 +3,11 @@ export const isCatalogId = (value) => typeof value === 'string' && GUID.test(val
 const nonblank = (text) => typeof text === 'string' && text.trim().length > 0;
 const isInt32 = (value) => Number.isInteger(value) && value >= -2_147_483_648 && value <= 2_147_483_647;
 
+export const MAX_LINKS = 10;
+export const LINK_TYPES = ['official', 'twitter', 'instagram', 'facebook', 'tabelog', 'reservation', 'other'];
+export const LINK_URL_MAX = 2048;
+export const LINK_LABEL_MAX = 100;
+
 export function indexById(rows, kind) {
   const byId = new Map();
   for (const row of rows) {
@@ -59,11 +64,19 @@ export function hasCoordinates(row) {
     Number.isFinite(row.lng) && Math.abs(row.lng) <= 180;
 }
 
+// Stored links may use custom ports and Japanese paths that the research importer would rewrite or reject.
+function validStoredLink(link) {
+  if (!LINK_TYPES.includes(link?.type) || !nonblank(link.url) || link.url.length > LINK_URL_MAX ||
+    (link.label != null && (typeof link.label !== 'string' || link.label.length > LINK_LABEL_MAX))) return false;
+  if (!/^https?:\/\/[^/?#@\\]+(?:[/?#]|$)/i.test(link.url) || /\p{Cc}/u.test(link.url)) return false;
+  const url = URL.parse(link.url);
+  return url !== null && url.hostname !== '' && url.port !== '0';
+}
+
 // A PUT carries current tags and may merge links. Missing fields cannot be treated as empty collections.
 export function hasShopFields(shop) {
   return nonblank(shop?.id) && nonblank(shop.name) && typeof shop.address === 'string' &&
     hasCoordinates(shop) && ['ramen', 'udon'].includes(shop.category) &&
     Array.isArray(shop.tags) && shop.tags.every((tag) => nonblank(tag?.id) && nonblank(tag.slug)) &&
-    Array.isArray(shop.links) && shop.links.every((link) =>
-      nonblank(link?.type) && nonblank(link.url) && (link.label == null || typeof link.label === 'string'));
+    Array.isArray(shop.links) && shop.links.length <= MAX_LINKS && shop.links.every(validStoredLink);
 }

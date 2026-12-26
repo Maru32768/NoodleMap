@@ -196,6 +196,8 @@ test('export never partitions a partial or ambiguous catalog', async () => {
     [206, [], []],
     [200, [fullShop, { ...fullShop, id: fullShop.id.toUpperCase() }], []],
     [200, [{ ...fullShop, links: null }], []],
+    [200, [{ ...fullShop, links: [{ type: 'official', url: 'broken' }] }], []],
+    [200, [{ ...fullShop, links: [{ type: 'unknown', url: 'https://shop.example/' }] }], []],
     [200, [{ ...fullShop, mealRecordCount: 2_147_483_648 }], []],
     [200, [fullShop], [{ ...fullTag, sortOrder: -2_147_483_649 }]],
     [200, [{ ...fullShop, nameKana: { extra: true } }], []],

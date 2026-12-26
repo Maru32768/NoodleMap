@@ -1,12 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { indexById } from './shop-catalog.mjs';
+import { indexById, LINK_TYPES, LINK_URL_MAX, LINK_LABEL_MAX, MAX_LINKS } from './shop-catalog.mjs';
 import { buildAddShopPayload, patchShop, filterShops } from './shop-patch.mjs';
 
 const shopLinkSchema = z.object({
-  type: z.enum(['official', 'twitter', 'instagram', 'facebook', 'tabelog', 'reservation', 'other']),
-  url: z.string().min(1).max(2048),
-  label: z.string().max(100).optional(),
+  type: z.enum(LINK_TYPES),
+  url: z.string().min(1).max(LINK_URL_MAX),
+  label: z.string().max(LINK_LABEL_MAX).optional(),
 });
 
 const temporaryClosureSchema = z.object({
@@ -166,7 +166,7 @@ export function createNoodleMapMcpServer(api) {
         tagIds: z.array(z.guid()).optional(),
         wishLevel: z.enum(['low', 'medium', 'high']).optional(),
         publicNote: z.string().max(2000).optional(),
-        links: z.array(shopLinkSchema).max(10).optional(),
+        links: z.array(shopLinkSchema).max(MAX_LINKS).optional(),
       },
     },
     (args) =>
@@ -197,8 +197,8 @@ export function createNoodleMapMcpServer(api) {
         publicNote: z.string().max(2000).nullable().optional(),
         addTagSlugs: z.array(z.string()).optional().describe('Append these tag slugs while keeping existing tags.'),
         replaceTagSlugs: z.array(z.string()).optional().describe('Replace all tags (requires allowOverwrite=true if tags exist).'),
-        addLinks: z.array(shopLinkSchema).max(10).optional().describe('Append links while keeping existing links and deduplicating.'),
-        replaceLinks: z.array(shopLinkSchema).max(10).optional().describe('Replace all links (requires allowOverwrite=true if links exist).'),
+        addLinks: z.array(shopLinkSchema).max(MAX_LINKS).optional().describe('Append links while keeping existing links and deduplicating.'),
+        replaceLinks: z.array(shopLinkSchema).max(MAX_LINKS).optional().describe('Replace all links (requires allowOverwrite=true if links exist).'),
         allowOverwrite: z
           .boolean()
           .optional()
