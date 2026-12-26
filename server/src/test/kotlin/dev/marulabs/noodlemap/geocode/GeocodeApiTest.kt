@@ -2,6 +2,7 @@ package dev.marulabs.noodlemap.geocode
 
 import com.sun.net.httpserver.HttpServer
 import dev.marulabs.noodlemap.body
+import dev.marulabs.noodlemap.captureServerLogs
 import dev.marulabs.noodlemap.errors.ErrorBody
 import dev.marulabs.noodlemap.errors.ErrorType
 import dev.marulabs.noodlemap.generated.models.GeocodeCandidate
@@ -9,6 +10,8 @@ import dev.marulabs.noodlemap.generated.models.GeocodeResponse
 import dev.marulabs.noodlemap.session
 import dev.marulabs.noodlemap.testApp
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode
 import java.net.InetSocketAddress
@@ -141,7 +144,7 @@ class GeocodeApiTest {
 
     @Test
     fun `GSI errors and invalid JSON become 502 geocode_failed`() {
-        for ((status, body) in listOf(500 to "err", 503 to "busy", 200 to "not json")) {
+        for ((status, body) in listOf(500 to "err", 503 to "busy", 200 to "not json", 206 to "[]")) {
             FakeGsi { status to body }.use { gsi ->
                 testApp(geocodeBaseUrl = gsi.url) { t ->
                     val res = client.get("/api/v1/auth/geocode?q=%E6%9D%B1%E4%BA%AC") { session(t.adminToken()) }
@@ -150,6 +153,22 @@ class GeocodeApiTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `GSI error pages and decoder errors never put address data in logs`() {
+        val logs = captureServerLogs(GeocodeHandler::class.java) {
+            for (status in listOf(200, 503)) {
+                FakeGsi { status to "private-address" }.use { gsi ->
+                    testApp(geocodeBaseUrl = gsi.url) { t ->
+                        val response = client.get("/api/v1/auth/geocode?q=test") { session(t.adminToken()) }
+                        response.status shouldBe HttpStatusCode.BadGateway
+                    }
+                }
+            }
+        }
+        logs shouldContain "domain error"
+        logs shouldNotContain "private-address"
     }
 
     @Test

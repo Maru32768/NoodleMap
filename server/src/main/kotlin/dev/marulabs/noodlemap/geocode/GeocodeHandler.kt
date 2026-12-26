@@ -16,7 +16,6 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.future.await
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import org.slf4j.LoggerFactory
 
 /**
  * Admin-only proxy to the GSI address search API (https://msearch.gsi.go.jp/address-search/AddressSearch).
@@ -69,14 +68,14 @@ class GeocodeHandler(
             throw DomainException.GeocodeFailed(e)
         }
         val status = res.statusCode()
-        if (status !in 200..299) {
-            log.warn("GSI geocode HTTP {}: {}", status, res.body().take(500))
+        if (status != 200) {
             throw DomainException.GeocodeFailed(IllegalStateException("GSI geocode HTTP $status"))
         }
         val features = try {
             json.decodeFromString<List<GsiFeature>>(res.body())
-        } catch (e: Exception) {
-            throw DomainException.GeocodeFailed(e)
+        } catch (_: IllegalArgumentException) {
+            // The decoder exception may quote the address that was sent to GSI.
+            throw DomainException.GeocodeFailed(IllegalStateException("Invalid GSI geocode response"))
         }
         return features.mapNotNull { feature ->
             val coords = feature.geometry?.coordinates ?: return@mapNotNull null
@@ -93,7 +92,6 @@ class GeocodeHandler(
     }
 
     companion object {
-        private val log = LoggerFactory.getLogger(GeocodeHandler::class.java)
         private val json = Json { ignoreUnknownKeys = true }
         private const val USER_AGENT = "NoodleMap/1.0"
         private const val MAX_QUERY_LENGTH = 300
