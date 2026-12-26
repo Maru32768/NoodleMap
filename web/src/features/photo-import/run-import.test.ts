@@ -64,6 +64,74 @@ function mealRecordWithImages(
 }
 
 describe("runImport", () => {
+  it.each([
+    ["partial", 206, { mealRecords: [] }],
+    ["missing", 200, {}],
+    ["null row", 200, { mealRecords: [null] }],
+    ["not a list", 200, { mealRecords: {} }],
+  ] as const)(
+    "does not write after a broken history response (%s)",
+    async (_, status, body) => {
+      const fake = fakeMealRecordServer();
+      server.use(
+        http.get(`/api/v1/shops/${SHOP_A}/meal-records`, () =>
+          HttpResponse.json(body, { status }),
+        ),
+      );
+      const outcome = await run(plan(entry(SHOP_A, "2023-04-01", 1)));
+      expect(outcome.progress.failures).toMatchObject([
+        {
+          unconfirmed: false,
+          message: expect.stringContaining(`HTTP ${status} · INVALID_RESPONSE`),
+        },
+      ]);
+      expect(outcome.progress.uploadedImages).toBe(0);
+      expect(fake.log).toEqual([]);
+    },
+  );
+
+  it("never claims an incomplete dateless meal or trusts an ambiguous image count", async () => {
+    const record = mealRecordWithImages(undefined);
+    const image = mealRecordWithImages(undefined, 1).images[0];
+    const fake = fakeMealRecordServer({ [SHOP_A]: [record] });
+    const histories = [
+      [record, record],
+      [{ ...record, shops: [null] }],
+      [{ ...record, shops: [record.shops[0], record.shops[0]] }],
+      [{ ...record, menuItems: undefined }],
+      [{ ...record, menuItems: [{ name: "麺" }] }],
+      [{ ...record, menuItems: [{ name: "麺", isLimited: true, price: -1 }] }],
+      [
+        {
+          ...record,
+          menuItems: [{ name: "麺", isLimited: true, price: 10_000_001 }],
+        },
+      ],
+      [{ ...record, totalPrice: -1 }],
+      [{ ...record, totalPrice: 2_147_483_648 }],
+      [{ ...record, publicNote: {} }],
+      [{ ...record, privateNote: 42 }],
+      [{ ...record, rate: 101 }],
+      [{ ...record, eatenOn: "2026-02-30" }],
+      [{ ...record, images: [null] }],
+      [{ ...record, images: [image, image] }],
+    ];
+    for (const mealRecords of histories) {
+      server.use(
+        http.get(`/api/v1/shops/${SHOP_A}/meal-records`, () =>
+          HttpResponse.json({ mealRecords }),
+        ),
+      );
+      const outcome = await run(plan(entry(SHOP_A, "2023-04-01", 1)));
+      expect(outcome.progress.failures).toMatchObject([
+        {
+          unconfirmed: false,
+          message: expect.stringContaining("HTTP 200 · INVALID_RESPONSE"),
+        },
+      ]);
+      expect(fake.log).toEqual([]);
+    }
+  });
   it("imports each shop's photos when an existing collaboration has images on the same day", async () => {
     const shared = {
       ...mealRecordWithImages("2023-04-01", 2),
@@ -449,6 +517,31 @@ describe("runImport", () => {
         day as IsoDate,
       ),
       target: { kind: "venue", venueName: FESTIVAL },
+    });
+
+    it("does not create a duplicate after a partial venue list or a wrong venue response", async () => {
+      const fake = fakeMealRecordServer();
+      const venue = { id: "venue-first", name: FESTIVAL };
+      for (const list of [
+        () => HttpResponse.json({ venues: [] }, { status: 206 }),
+        () => HttpResponse.json({ venues: [null] }),
+        () =>
+          HttpResponse.json({ venues: [venue, { ...venue, id: "second" }] }),
+        () => HttpResponse.json({ venues: [venue] }),
+      ]) {
+        server.use(
+          http.get("/api/v1/venues", list),
+          http.get("/api/v1/venues/:venueId/meal-records", () =>
+            HttpResponse.json({
+              venue: { ...venue, id: "other" },
+              mealRecords: [],
+            }),
+          ),
+        );
+        const outcome = await run(plan(venueEntry("2023-05-20", 1)));
+        expect(outcome.progress.failures).toHaveLength(1);
+        expect(fake.log).toEqual([]);
+      }
     });
 
     it("creates a meal record with no shop at the venue, then uploads its photos in order", async () => {

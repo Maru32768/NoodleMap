@@ -2,6 +2,10 @@ import {
   CurrentUser,
   useCurrentUser,
 } from "@/features/auth/use-current-user.ts";
+import {
+  validMeal,
+  validMealList,
+} from "@/features/meal-records/api/meal-response.ts";
 import { SHOPS_KEY } from "@/features/shops/api/use-shops.ts";
 import type { components } from "@/generated/api.ts";
 import {
@@ -102,7 +106,10 @@ export function useAllMealRecords() {
     () =>
       withApiError(ALL_MEAL_RECORDS_PATH, async () => {
         const res = await apiClient.GET(ALL_MEAL_RECORDS_PATH);
-        if (res.error || !res.response.ok) {
+        if (
+          res.response.status !== 200 ||
+          !validMealList(res.data?.mealRecords)
+        ) {
           throwApiError(ALL_MEAL_RECORDS_PATH, res.response, res.error);
         }
         return res.data.mealRecords.map((record) =>
@@ -127,7 +134,11 @@ export function useMealRecord(mealRecordId: string | undefined) {
         const res = await apiClient.GET(SINGLE_MEAL_RECORD_PATH, {
           params: { path: { mealRecordId: id } },
         });
-        if (res.error || !res.response.ok) {
+        if (
+          res.response.status !== 200 ||
+          !validMeal(res.data) ||
+          res.data.id.toLowerCase() !== id.toLowerCase()
+        ) {
           throwApiError(SINGLE_MEAL_RECORD_PATH, res.response, res.error);
         }
         return visibleMealRecord(res.data, user);
@@ -142,7 +153,7 @@ export function fetchMealRecords(shopId: string): Promise<MealRecord[]> {
     const res = await apiClient.GET("/api/v1/shops/{id}/meal-records", {
       params: { path: { id: shopId } },
     });
-    if (res.error || !res.response.ok) {
+    if (res.response.status !== 200 || !validMealList(res.data?.mealRecords)) {
       throwApiError("/api/v1/shops/{id}/meal-records", res.response, res.error);
     }
     return res.data.mealRecords;

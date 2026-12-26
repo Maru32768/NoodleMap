@@ -1,5 +1,6 @@
 import { isHttpUrl } from "@/features/shops/shop-links.ts";
 import type { components } from "@/generated/api.ts";
+import { MENU_ITEM_PRICE_MAX } from "@/utils/toast.ts";
 
 type MealImage = components["schemas"]["MealRecordImage"];
 
@@ -13,6 +14,96 @@ function validDimension(px: number) {
 
 function optionalString(value: unknown) {
   return value === undefined || typeof value === "string";
+}
+
+type MealRecord = components["schemas"]["MealRecord"];
+type Venue = components["schemas"]["Venue"];
+type MenuItem = components["schemas"]["MenuItem"];
+
+function distinct<T extends { id: string }>(
+  rows: T[] | undefined,
+  valid: (row: T) => boolean,
+): rows is T[] {
+  return (
+    Array.isArray(rows) &&
+    rows.every(valid) &&
+    new Set(rows.map(({ id }) => id.toLowerCase())).size === rows.length
+  );
+}
+
+function validName(row: Venue) {
+  return hasId(row) && typeof row.name === "string";
+}
+
+export function validVenues(rows: Venue[] | undefined): rows is Venue[] {
+  return (
+    distinct(rows, validName) &&
+    new Set(rows.map(({ name }) => name)).size === rows.length
+  );
+}
+
+function validDate(value: string) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const day = new Date(value);
+  return (
+    Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value
+  );
+}
+
+function validMenuItem(item: MenuItem) {
+  return (
+    typeof item?.name === "string" &&
+    typeof item.isLimited === "boolean" &&
+    (item.price === undefined ||
+      (Number.isInteger(item.price) &&
+        item.price >= 0 &&
+        item.price <= MENU_ITEM_PRICE_MAX))
+  );
+}
+
+export function validMeal(
+  record: MealRecord | undefined,
+): record is MealRecord {
+  return (
+    !!record &&
+    hasId(record) &&
+    distinct(record.shops, validName) &&
+    (record.venue === undefined || validName(record.venue)) &&
+    (record.eatenOn === undefined || validDate(record.eatenOn)) &&
+    Array.isArray(record.menuItems) &&
+    record.menuItems.every(validMenuItem) &&
+    distinct(record.images, validMealImage) &&
+    (record.rate === undefined ||
+      (Number.isFinite(record.rate) &&
+        record.rate >= 0 &&
+        record.rate <= 100)) &&
+    (record.totalPrice === undefined ||
+      (Number.isInteger(record.totalPrice) &&
+        record.totalPrice >= 0 &&
+        record.totalPrice <= 2_147_483_647)) &&
+    optionalString(record.publicNote) &&
+    optionalString(record.privateNote)
+  );
+}
+
+export function validMealList(
+  records: MealRecord[] | undefined,
+): records is MealRecord[] {
+  return distinct(records, validMeal);
+}
+
+export function validVenueHistory(
+  data: components["schemas"]["VenueMealRecordsResponse"] | undefined,
+  venueId: string,
+): data is components["schemas"]["VenueMealRecordsResponse"] {
+  return (
+    !!data &&
+    validName(data.venue) &&
+    data.venue.id.toLowerCase() === venueId.toLowerCase() &&
+    validMealList(data.mealRecords)
+  );
 }
 
 export function validMealImage(
