@@ -115,9 +115,7 @@ export function ShopIdentityFields({
   onGeocodeApply: (candidate: GeocodeCandidate) => void;
 }) {
   const coordinateValue = (value: number) =>
-    mode === "add" ? value || "" : value;
-  const parseCoordinate = (value: string) =>
-    mode === "add" ? parseFloat(value) || 0 : parseFloat(value);
+    Number.isFinite(value) ? value : "";
   return (
     <>
       <FormField
@@ -183,7 +181,7 @@ export function ShopIdentityFields({
       >
         <FormInput
           value={coordinateValue(draft.lat)}
-          onChange={(v) => set("lat", parseCoordinate(v))}
+          onChange={(v) => set("lat", parseFloat(v))}
           mono
           type="number"
           step={0.000001}
@@ -202,7 +200,7 @@ export function ShopIdentityFields({
       >
         <FormInput
           value={coordinateValue(draft.lng)}
-          onChange={(v) => set("lng", parseCoordinate(v))}
+          onChange={(v) => set("lng", parseFloat(v))}
           mono
           type="number"
           step={0.000001}

@@ -337,6 +337,38 @@ describe("AddModal", () => {
     expect(inputLabelled("経度")).toHaveValue(139.701235);
   });
 
+  it("distinguishes a zero coordinate from a missing one on the map and on save", async () => {
+    const saved: AddShopRequest[] = [];
+    await renderAddModal(() => HttpResponse.json(makeShop()));
+    server.use(
+      http.post("/api/v1/auth/shops", async ({ request }) => {
+        saved.push((await request.json()) as AddShopRequest);
+        return HttpResponse.json(makeShop({ lat: 0, lng: 0 }));
+      }),
+    );
+    const add = screen.getByRole("button", { name: "追加" });
+    const pin = screen.getByTestId("stub-pin");
+    await userEvent.type(inputLabelled("店名"), "麺屋");
+    for (const [label, expected] of [
+      ["緯度", "0,139.7671"],
+      ["経度", "0,0"],
+    ]) {
+      const field = inputLabelled(label);
+      await userEvent.clear(field);
+      expect(field).toHaveValue(null);
+      expect(add).toBeDisabled();
+      expect(pin).toHaveTextContent("none");
+      await userEvent.type(field, "0");
+      expect(field).toHaveValue(0);
+      expect(add).toBeEnabled();
+      expect(pin).toHaveTextContent(expected);
+    }
+
+    await userEvent.click(add);
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]).toMatchObject({ lat: 0, lng: 0 });
+  });
+
   it("omits out-of-range coordinates from the map pin", async () => {
     await renderAddModal(() => HttpResponse.json(makeShop()));
 

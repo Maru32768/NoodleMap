@@ -97,8 +97,8 @@ export function AddModal({
     initialDraft: {
       name: "",
       address: "",
-      lat: initialLatLng?.lat ?? 0,
-      lng: initialLatLng?.lng ?? 0,
+      lat: initialLatLng?.lat ?? Number.NaN,
+      lng: initialLatLng?.lng ?? Number.NaN,
       googlePlaceId: "",
       openedAt: undefined,
       closedAt: undefined,
@@ -166,7 +166,9 @@ export function AddModal({
   };
 
   const canSave =
-    draft.name.trim() !== "" && draft.lat !== 0 && draft.lng !== 0;
+    draft.name.trim() !== "" &&
+    Number.isFinite(draft.lat) &&
+    Number.isFinite(draft.lng);
 
   return (
     <ModalDialog
@@ -408,7 +410,7 @@ export function AddModal({
               <PlaceFinder
                 onSelect={handleSelectPlaceId}
                 pin={
-                  isValidLatLng(draft) && draft.lat !== 0 && draft.lng !== 0
+                  isValidLatLng(draft)
                     ? { lat: draft.lat, lng: draft.lng }
                     : null
                 }
