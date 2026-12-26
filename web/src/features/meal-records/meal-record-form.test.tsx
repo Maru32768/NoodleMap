@@ -1,3 +1,4 @@
+import { toaster } from "@/components/ui/toaster.tsx";
 import { MealRecordDraft } from "@/features/meal-records/api/use-meal-record-drafts.ts";
 import { MealRecord } from "@/features/meal-records/api/use-meal-records.ts";
 import { MealRecordForm } from "@/features/meal-records/meal-record-form.tsx";
@@ -8,7 +9,11 @@ import { apiOk } from "@/utils/request.ts";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+afterEach(() => {
+  toaster.remove();
+});
 
 describe("record associations", () => {
   it("preserves every existing shop and venue when suggestions cannot load", async () => {
@@ -318,7 +323,7 @@ describe("record associations", () => {
     expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });
 
-  it("pins rateShopIds after a partial image failure only when rate is set", async () => {
+  it("retries with the same rateShopIds after a partial image failure", async () => {
     const a = makeShop({ name: "甲", rate: 80 });
     const img = {
       id: "img-1",
@@ -345,12 +350,13 @@ describe("record associations", () => {
       ),
     );
     const saveWithRate = vi.fn(async () => apiOk(withRate));
-    const { unmount } = renderWithProviders(
+    const onSaved = vi.fn();
+    renderWithProviders(
       <MealRecordForm
         scope={{ kind: "shop", shopId: a.id }}
         mealRecord={withRate}
         onSave={saveWithRate}
-        onSaved={() => {}}
+        onSaved={onSaved}
         onCancel={() => {}}
       />,
     );
@@ -363,14 +369,27 @@ describe("record associations", () => {
     expect(
       await screen.findByText("画像の一部を保存できませんでした"),
     ).toBeInTheDocument();
+    server.use(
+      http.delete(`/api/v1/auth/meal-record-images/${img.id}`, () =>
+        new HttpResponse(null, { status: 204 }),
+      ),
+    );
     await userEvent.click(
       screen.getByRole("button", { name: "食べた記録を保存" }),
     );
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith("publish"));
     expect(saveWithRate).toHaveBeenLastCalledWith(
       expect.objectContaining({ rateShopIds: [a.id] }),
       withRate.id,
     );
-    unmount();
+  });
+
+  it("keeps rate auto-selection when the first photo upload fails before a rate is set", async () => {
+    const a = makeShop({ name: "甲", rate: 80 });
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [a] })),
+      http.get("/api/v1/venues", () => HttpResponse.json({ venues: [] })),
+    );
 
     const createdBlank: MealRecord = {
       id: "r-blank-rate",
