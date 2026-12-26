@@ -180,6 +180,34 @@ test("admin deletes a shop from the search page and keeps using the page", async
   await expect(page.getByRole("dialog").filter({ hasText: other.name })).toBeVisible();
 });
 
+test("the admin editor keeps unsaved changes only for the same signed-in administrator", async ({ page, api }) => {
+  const id = uid();
+  const shop = await api.createShop({ name: `${id} 編集者の切り替え` });
+  let userId = "00000000-0000-4000-8000-00000000000a";
+  await page.route("**/api/v1/auth/me", (route) =>
+    route.fulfill({ json: { id: userId, email: ADMIN_EMAIL, isAdmin: true } }),
+  );
+  const dialog = await openEditModal(page, shop.name, id);
+  await dialog.getByRole("button", { name: "＋ リンクを追加" }).click();
+  const field = dialog.getByRole("textbox", { name: "URL" });
+  await field.fill("https://example.test/in-progress");
+  const refresh = async () => {
+    const response = page.waitForResponse("**/api/v1/auth/me");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await response;
+  };
+  await refresh();
+  await expect(field).toHaveValue("https://example.test/in-progress");
+
+  userId = "00000000-0000-4000-8000-00000000000b";
+  await refresh();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("ADMIN", { exact: true })).toBeVisible();
+  const reopened = await openEditModal(page, shop.name, id, { navigate: false });
+  await expect(reopened).toBeVisible();
+  await expect(reopened.getByRole("textbox", { name: "URL" })).toHaveCount(0);
+});
+
 test("admin opens the editor from the mobile sheet without lifting it", async ({ page, api }) => {
   const shop = await api.createShop({ name: `${uid()} スマホで編集する店` });
 

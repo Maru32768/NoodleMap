@@ -1,4 +1,5 @@
 import { toaster } from "@/components/ui/toaster.tsx";
+import { ProtectedRoute } from "@/features/auth/protected-route.tsx";
 import {
   AuthenticatedUser,
   CurrentUserProvider,
@@ -418,6 +419,49 @@ describe("AccountPage", () => {
     expect(screen.queryByTestId("issued-api-token")).toBeNull();
     expect(screen.queryByRole("button", { name: "コピー" })).toBeNull();
     expect(screen.getByText("有効な一時APIトークンはありません")).toBeVisible();
+  });
+
+  it("clears the issued token and unfinished label when the active administrator changes", async () => {
+    server.use(
+      http.get("/api/v1/auth/api-tokens", () =>
+        HttpResponse.json({ apiTokens: [] }),
+      ),
+      http.post("/api/v1/auth/api-tokens", () =>
+        HttpResponse.json({
+          token: "nm_example_first",
+          apiToken: {
+            id: OTHER_ID,
+            name: "first",
+            tokenPrefix: "nm_example",
+            createdAt: "2026-10-01T00:00:00Z",
+            expiresAt: "2026-10-02T00:00:00Z",
+          },
+        }),
+      ),
+    );
+    const account = (id: string) => (
+      <CurrentUserProvider value={{ ...user, id, type: "admin" }}>
+        <MemoryRouter>
+          <ProtectedRoute>
+            <AccountPage />
+          </ProtectedRoute>
+        </MemoryRouter>
+      </CurrentUserProvider>
+    );
+    const { rerender } = renderWithProviders(account(user.id));
+    await screen.findByText("有効な一時APIトークンはありません");
+    await userEvent.click(
+      screen.getByRole("button", { name: "発行(24時間有効)" }),
+    );
+    expect(await screen.findByTestId("issued-api-token")).toHaveTextContent(
+      "nm_example_first",
+    );
+    await userEvent.type(screen.getByLabelText("トークン名"), "next");
+    rerender(account("00000000-0000-4000-8000-0000000000e2"));
+    expect(screen.queryByTestId("issued-api-token")).toBeNull();
+    expect(screen.queryByRole("button", { name: "コピー" })).toBeNull();
+    expect(screen.getByLabelText("トークン名")).toHaveValue("");
+    await screen.findByText("有効な一時APIトークンはありません");
   });
 
   it("hides temporary API token controls for non-admin users", async () => {

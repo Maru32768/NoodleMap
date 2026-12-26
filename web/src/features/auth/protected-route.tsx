@@ -8,7 +8,7 @@ import {
 } from "@/features/auth/use-current-user.ts";
 import { loginPathFor, SEARCH_PATH } from "@/utils/path.ts";
 import { AbsoluteCenter, Box } from "@chakra-ui/react";
-import { ReactNode } from "react";
+import { Fragment, ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
 import { useSWRConfig } from "swr";
 
@@ -57,5 +57,6 @@ export function ProtectedRoute({ children, permissionPredicate }: Props) {
     return <Navigate to={SEARCH_PATH} replace />;
   }
 
-  return <>{children}</>;
+  // A valid session in another tab can now belong to a different user.
+  return <Fragment key={currentUser.id}>{children}</Fragment>;
 }
