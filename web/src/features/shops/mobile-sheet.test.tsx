@@ -470,6 +470,84 @@ describe("MobileSheet", () => {
     expect(sheet).toHaveAttribute("data-detent", "full");
   });
 
+  async function renderListForDrag() {
+    const layout = stubSheetLayout(828, 56);
+    renderWithProviders(
+      <MemoryRouter initialEntries={["/search"]}>
+        <MobileSheet
+          shop={undefined}
+          sortedShops={SHOPS}
+          onAdminEdit={() => {}}
+          onSelect={() => {}}
+          onClose={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText(/件 \/ SHOPS/);
+    const sheet = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="container"]',
+    )!;
+    const header = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="header"]',
+    )!;
+    return { layout, sheet, header };
+  }
+
+  it.each(["mouse", "touch"])(
+    "settles a %s drag on window blur and ignores late moves after a resize",
+    async (kind) => {
+      const { layout, sheet, header } = await renderListForDrag();
+      const move = (y: number) => {
+        if (kind === "touch") {
+          dispatchTouch(header, "touchmove", [{ id: 1, x: 180, y }]);
+        } else {
+          fireEvent.pointerMove(window, {
+            pointerId: 1,
+            clientX: 180,
+            clientY: y,
+          });
+        }
+      };
+      act(() => {
+        if (kind === "touch") {
+          dispatchTouch(header, "touchstart", [{ id: 1, x: 180, y: 740 }]);
+        } else {
+          fireEvent.pointerDown(header, {
+            button: 0,
+            pointerId: 1,
+            pointerType: "mouse",
+            clientX: 180,
+            clientY: 740,
+          });
+        }
+        move(620);
+      });
+      const dragged = parseTranslateY(sheet);
+      expect(dragged).toBeLessThan(716);
+      act(() => {
+        header.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
+        move(600);
+      });
+      expect(parseTranslateY(sheet)).toBeLessThan(dragged);
+
+      act(() => {
+        layout.setHeights(760, 56);
+        window.dispatchEvent(new Event("resize"));
+        window.dispatchEvent(new FocusEvent("blur"));
+      });
+      expect(sheet).toHaveAttribute("data-detent", "collapsed");
+      expect(parseTranslateY(sheet)).toBe(760 - 112);
+      act(() => move(90));
+      expect(parseTranslateY(sheet)).toBe(760 - 112);
+      act(() => {
+        layout.setHeights(828, 56);
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(parseTranslateY(sheet)).toBe(716);
+    },
+  );
+
   it("detaches window pointer listeners if the sheet becomes hidden mid-drag", async () => {
     stubSheetLayout(828, 56);
     const removeSpy = vi.spyOn(window, "removeEventListener");

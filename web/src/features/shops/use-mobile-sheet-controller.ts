@@ -1059,6 +1059,18 @@ export function useMobileSheetController({
       );
     };
 
+    const onWindowBlur = (event: FocusEvent) => {
+      if (event.target !== event.currentTarget) {
+        return;
+      }
+      abortActiveTouch();
+      const pointer = activePointerRef.current;
+      if (pointer) {
+        detachPointerListeners();
+        settleGesture(pointer, resolveEventTime(event), true);
+      }
+    };
+
     const onPointerDown = (event: PointerEvent) => {
       clearClickSuppression();
       if (
@@ -1111,6 +1123,7 @@ export function useMobileSheetController({
     sheetEl.addEventListener("touchmove", onTouchMove, { passive: false });
     sheetEl.addEventListener("touchend", onTouchEnd, { passive: true });
     sheetEl.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    window.addEventListener("blur", onWindowBlur);
     sheetEl.addEventListener("pointerdown", onPointerDown);
     sheetEl.addEventListener("click", onClickCapture, { capture: true });
 
@@ -1119,6 +1132,7 @@ export function useMobileSheetController({
       sheetEl.removeEventListener("touchmove", onTouchMove);
       sheetEl.removeEventListener("touchend", onTouchEnd);
       sheetEl.removeEventListener("touchcancel", onTouchEnd);
+      window.removeEventListener("blur", onWindowBlur);
       sheetEl.removeEventListener("pointerdown", onPointerDown);
       sheetEl.removeEventListener("click", onClickCapture, { capture: true });
       detachPointerListeners();
