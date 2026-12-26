@@ -100,6 +100,53 @@ class BackupTest {
     }
 
     @Test
+    fun `an invalid VACUUM result cannot replace the last good snapshot`() = withTestDb { t ->
+        BackupService(t.dataSource, t.config.backup).use { backups ->
+            runBlocking { backups.run() } shouldBe true
+            val before = Files.readAllBytes(t.snapshot)
+            DriverManager.getConnection(t.dataSource.jdbcUrl).use { db ->
+                db.createStatement().use { sql ->
+                    sql.execute("PRAGMA ignore_check_constraints = ON")
+                    sql.executeUpdate(
+                        "INSERT INTO shops(id,name,lat,lng,address,rate) " +
+                            "VALUES ('00000000-0000-4000-8000-0000000000a1','shop',35,139,'Tokyo',101)",
+                    )
+                    sql.execute("PRAGMA ignore_check_constraints = OFF")
+                    shouldThrow<IllegalStateException> { runBlocking { backups.run() } }
+                        .message shouldContain "integrity_check"
+                    Files.readAllBytes(t.snapshot).contentEquals(before) shouldBe true
+                    sql.execute("UPDATE shops SET rate = 100 WHERE rate = 101")
+                }
+            }
+            runBlocking { backups.run() } shouldBe true
+        }
+    }
+
+    @Test
+    fun `backups retain legacy foreign key violations for offline repair just as startup does`() = withTestDb { t ->
+        val owner = t.seedUser("owner@example.com")
+        t.seedSession(owner)
+        DriverManager.getConnection(t.dataSource.jdbcUrl).use { db ->
+            db.createStatement().use { sql ->
+                sql.execute("PRAGMA foreign_keys = OFF")
+                sql.executeUpdate("DELETE FROM users WHERE id = '$owner'") shouldBe 1
+            }
+        }
+        BackupService(t.dataSource, t.config.backup).use { backups ->
+            runBlocking { backups.run() } shouldBe true
+        }
+        DriverManager.getConnection("jdbc:sqlite:${t.snapshot}").use { db ->
+            db.createStatement().use { sql ->
+                sql.executeQuery("PRAGMA integrity_check").use { rows -> rows.getString(1) shouldBe "ok" }
+                sql.executeQuery("PRAGMA foreign_key_check").use { rows ->
+                    rows.next() shouldBe true
+                    rows.getString("table") shouldBe "sessions"
+                }
+            }
+        }
+    }
+
+    @Test
     fun `a failed VACUUM preserves the last good snapshot and leaves no partial files`() = withTestDb { t ->
         val directory = Files.createDirectory(t.snapshot.resolveSibling("user's backups"))
         val snapshot = directory.resolve("last.db")

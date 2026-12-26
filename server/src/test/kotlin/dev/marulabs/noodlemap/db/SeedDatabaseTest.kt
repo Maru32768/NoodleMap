@@ -150,6 +150,42 @@ class SeedDatabaseTest {
     }
 
     @Test
+    fun `a read-only seed yields a writable standalone database without changing the template`() {
+        val template = Files.copy(seed, directory.resolve("read-only.db"))
+        val target = directory.resolve("app.db")
+        template.toFile().setReadOnly() shouldBe true
+        try {
+            prepareDatabaseFile(target, template)
+            Files.mismatch(template, target) shouldBe -1L
+            DriverManager.getConnection("jdbc:sqlite:$target").use { db ->
+                db.createStatement().use { it.executeUpdate("CREATE TABLE installed (id INTEGER)") }
+            }
+            Files.mismatch(template, seed) shouldBe -1L
+            Files.list(directory).use { files -> files.toList().toSet() shouldBe setOf(template, target) }
+        } finally {
+            template.toFile().setWritable(true)
+        }
+    }
+
+    @Test
+    fun `a seed with a broken CHECK constraint never becomes the installed database`() {
+        val target = directory.resolve("app.db")
+        val template = Files.copy(seed, directory.resolve("invalid.db"))
+        DriverManager.getConnection("jdbc:sqlite:$template").use { db ->
+            db.createStatement().use { st ->
+                st.execute("PRAGMA ignore_check_constraints = ON")
+                st.executeUpdate("UPDATE shops SET rate = 101 WHERE rowid = (SELECT min(rowid) FROM shops)")
+                st.executeQuery("SELECT count(*) FROM shops WHERE rate = 101").use { it.getInt(1) shouldBe 1 }
+            }
+        }
+        val before = Files.readAllBytes(template)
+        shouldThrow<IllegalStateException> { prepareDatabaseFile(target, template) }
+            .message shouldBe "Seed database failed integrity_check"
+        Files.exists(target) shouldBe false
+        Files.readAllBytes(template).contentEquals(before) shouldBe true
+    }
+
+    @Test
     fun `seeding never separates or combines SQLite sidecars from different databases`() {
         val target = directory.resolve("app.db")
         val template = Files.copy(seed, directory.resolve("seed.db"))

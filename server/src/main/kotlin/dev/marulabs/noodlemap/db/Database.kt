@@ -14,6 +14,7 @@ import java.util.UUID
 import javax.sql.DataSource
 import org.slf4j.LoggerFactory
 import org.sqlite.SQLiteConfig
+import org.sqlite.SQLiteOpenMode
 
 private val log = LoggerFactory.getLogger("Database")
 
@@ -66,18 +67,9 @@ internal fun prepareDatabaseFile(target: Path, seed: Path?) {
     val staging = Files.createTempDirectory(target.toAbsolutePath().parent, ".seed-")
     val copy = staging.resolve("seed.db")
     try {
-        Files.copy(template, copy)
-        val readOnly = SQLiteConfig().apply { setReadOnly(true) }.toProperties()
-        DriverManager.getConnection("jdbc:sqlite:$copy", readOnly).use { db ->
-            db.createStatement().use { st ->
-                st.executeQuery("PRAGMA integrity_check").use {
-                    check(it.next() && it.getString(1) == "ok" && !it.next()) { "Seed database failed integrity_check" }
-                }
-                st.executeQuery("PRAGMA foreign_key_check").use {
-                    check(!it.next()) { "Seed database contains foreign key violations" }
-                }
-            }
-        }
+        // A path-to-path copy can inherit the template's read-only attribute.
+        Files.newInputStream(template).use { Files.copy(it, copy) }
+        checkDatabaseCopy(copy, "Seed database")
         checkNoSidecars(template)
         checkNoSidecars(target)
         check(Files.mismatch(copy, template) == -1L) { "Seed changed during initialization" }
@@ -86,6 +78,34 @@ internal fun prepareDatabaseFile(target: Path, seed: Path?) {
     } finally {
         Files.list(staging).use { files -> files.forEach { Files.deleteIfExists(it) } }
         Files.delete(staging)
+    }
+}
+
+internal fun <T> withQueryOnlyCopy(copy: Path, block: (Connection) -> T): T {
+    // integrity_check can skip CHECK constraints on a read-only file. Use a private,
+    // writable copy without CREATE and forbid SQL writes on the verification connection.
+    check(Files.isWritable(copy)) { "Expected a writable verification copy" }
+    val options = SQLiteConfig().apply { resetOpenMode(SQLiteOpenMode.CREATE) }.toProperties()
+    return DriverManager.getConnection("jdbc:sqlite:$copy", options).use { db ->
+        db.createStatement().use { it.execute("PRAGMA query_only = ON") }
+        block(db)
+    }
+}
+
+internal fun checkDatabaseCopy(copy: Path, label: String, allowLegacyOrphans: Boolean = false) {
+    withQueryOnlyCopy(copy) { db ->
+        db.createStatement().use { st ->
+            st.executeQuery("PRAGMA integrity_check").use {
+                check(it.next() && it.getString(1) == "ok" && !it.next()) { "$label failed integrity_check" }
+            }
+            if (allowLegacyOrphans) {
+                warnForeignKeyViolations(db)
+            } else {
+                st.executeQuery("PRAGMA foreign_key_check").use {
+                    check(!it.next()) { "$label contains foreign key violations" }
+                }
+            }
+        }
     }
 }
 

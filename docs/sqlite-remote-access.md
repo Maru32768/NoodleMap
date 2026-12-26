@@ -52,6 +52,7 @@ DB バックアップは非公開の Cloudflare R2 バケットへ保存しま�
 `BACKUP_R2_BUCKET` が未設定の場合はローカルの `BACKUP_PATH`（既定値は `DB_PATH.bak`）だけに保存します。
 `BACKUP_PATH`はDB本体とその`-wal`･`-shm`･`-journal`を避け、同じディレクトリで一時ファイルを作成して原子的に置き換えられる場所にします。
 R2に送るときは、同じディレクトリにローカルのスナップショットと圧縮ファイル1個を置ける容量が必要です。圧縮ファイルは送信完了時も送信失敗時も削除します。
+作成したコピーが`PRAGMA integrity_check`に失敗した場合、ローカルの前回分を残し、R2には送信しません。旧DBの外部キー違反は起動時と同様に警告し、オフラインで調査できるように行を残して保存します。外部キー違反があるコピーはそのままでは復元できません。
 アプリ用トークンはバックアップ･OGP･食べた記録画像･下書き画像の4バケットへのObject Read & Writeに限定し、
 Terraform state バケットは含めません。Terraform 用の `AWS_*` 認証情報とは分けてください。
 旧 `BACKUP_R2_ENDPOINT`、`BACKUP_R2_ACCESS_KEY_ID`、`BACKUP_R2_SECRET_ACCESS_KEY` は削除してください。

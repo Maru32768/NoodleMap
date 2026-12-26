@@ -5,7 +5,9 @@ import aws.smithy.kotlin.runtime.content.ByteStream
 import aws.smithy.kotlin.runtime.content.asByteStream
 import dev.marulabs.noodlemap.Config
 import dev.marulabs.noodlemap.common.r2Client
+import dev.marulabs.noodlemap.db.checkDatabaseCopy
 import dev.marulabs.noodlemap.db.checkNoSidecars
+import dev.marulabs.noodlemap.db.sqliteSidecars
 import dev.marulabs.noodlemap.errors.DomainException
 import java.io.Closeable
 import java.nio.file.Files
@@ -81,9 +83,12 @@ class BackupService(
                 }
             }
             currentCoroutineContext().ensureActive()
+            checkDatabaseCopy(pending, "Backup snapshot", allowLegacyOrphans = true)
+            currentCoroutineContext().ensureActive()
             checkNoSidecars(snapshot)
             Files.move(pending, snapshot, ATOMIC_MOVE, REPLACE_EXISTING)
         } finally {
+            pending.sqliteSidecars().forEach { Files.deleteIfExists(it) }
             Files.deleteIfExists(pending)
         }
         log.info("backup: snapshot written to {}", cfg.snapshotPath)
