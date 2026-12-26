@@ -76,6 +76,46 @@ class ShopApiTest {
     }
 
     @Test
+    fun `shop coordinates must stay inside the geographic bounds on both writes`() = testApp { t ->
+        val admin = t.adminToken()
+        val path = "/api/v1/auth/shops"
+        val req = addShopRequest(placeId = null, tagIds = listOf(SHOYU))
+        val existing = client.postJson(path, encode(req), admin).body<Shop>()
+        val latitude = FieldError("lat", FieldErrorType.OUT_OF_RANGE)
+        val longitude = FieldError("lng", FieldErrorType.OUT_OF_RANGE)
+        for ((lat, lng, errors) in listOf(
+            Triple(Math.nextDown(-90.0), 0.0, listOf(latitude)),
+            Triple(Math.nextUp(90.0), 0.0, listOf(latitude)),
+            Triple(0.0, Math.nextDown(-180.0), listOf(longitude)),
+            Triple(0.0, Math.nextUp(180.0), listOf(longitude)),
+            Triple(-91.0, 181.0, listOf(latitude, longitude)),
+            Triple(1e100, -1e100, listOf(latitude, longitude)),
+        )) {
+            val bad = req.copy(name = "ignored", lat = lat, lng = lng, tagIds = emptyList())
+            for (response in listOf(
+                client.postJson(path, encode(bad), admin),
+                client.putJson("$path/${existing.id}", encode(bad.toUpdate()), admin),
+            )) {
+                response.status shouldBe HttpStatusCode.BadRequest
+                response.body<ErrorBody>() shouldBe ErrorBody(ErrorType.INVALID_REQUEST, "invalid shop coordinates", errors)
+            }
+            client.shops() shouldBe listOf(existing)
+        }
+
+        for (lat in listOf(-90.0, 90.0)) {
+            for (lng in listOf(-180.0, 180.0)) {
+                val edge = req.copy(lat = lat, lng = lng)
+                val added = client.postJson(path, encode(edge), admin).body<Shop>()
+                val updated = client.putJson("$path/${existing.id}", encode(edge.toUpdate()), admin).body<Shop>()
+                for (shop in listOf(added, updated)) {
+                    shop.lat shouldBe lat
+                    shop.lng shouldBe lng
+                }
+            }
+        }
+    }
+
+    @Test
     fun `nearest station follows the shop's position and is absent far from any station`() = testApp { t ->
         val admin = t.adminToken()
         // A block west of 渋谷駅's grouped JR, Tokyu and Metro platforms.

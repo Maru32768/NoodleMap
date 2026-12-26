@@ -26,7 +26,19 @@ private inline fun <I : Any, T : Any> I?.asUpdate(normalize: (I) -> T?): FieldUp
     return FieldUpdate.Set(value)
 }
 
+private fun validateCoordinates(lat: Double, lng: Double) {
+    val errors = buildList {
+        if (lat !in -90.0..90.0) add(FieldError("lat", FieldErrorType.OUT_OF_RANGE))
+        if (lng !in -180.0..180.0) add(FieldError("lng", FieldErrorType.OUT_OF_RANGE))
+    }
+    if (errors.isNotEmpty()) throw DomainException.InvalidRequestWithFields("invalid shop coordinates", errors)
+}
+
 internal class CreateShopCommand(req: AddShopRequest) {
+    init {
+        validateCoordinates(req.lat, req.lng)
+    }
+
     val name = req.name
     val lat = req.lat
     val lng = req.lng
@@ -46,6 +58,10 @@ internal class CreateShopCommand(req: AddShopRequest) {
 }
 
 internal class UpdateShopCommand(req: UpdateShopRequest) {
+    init {
+        validateCoordinates(req.lat, req.lng)
+    }
+
     val name = req.name
     val lat = req.lat
     val lng = req.lng

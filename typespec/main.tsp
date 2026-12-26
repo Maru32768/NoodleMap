@@ -439,7 +439,12 @@ model Shop {
   @doc("Hiragana reading of the shop name, used for search. Absent when not set.")
   nameKana?: string;
 
+  @minValue(-90)
+  @maxValue(90)
   lat: float64;
+
+  @minValue(-180)
+  @maxValue(180)
   lng: float64;
 
   @doc("Opening date as an ISO 8601 calendar date (YYYY-MM-DD). Absent when unknown.")
@@ -841,7 +846,12 @@ model SaveTagsRequest {
 model AddShopRequest {
   name: string;
   nameKana?: string;
+  @minValue(-90)
+  @maxValue(90)
   lat: float64;
+
+  @minValue(-180)
+  @maxValue(180)
   lng: float64;
   address: string;
   openedAt?: string;
@@ -877,7 +887,12 @@ model UpdateShopRequest {
   @doc("Omit to keep the stored reading (older clients); a blank string clears it.")
   nameKana?: string;
 
+  @minValue(-90)
+  @maxValue(90)
   lat: float64;
+
+  @minValue(-180)
+  @maxValue(180)
   lng: float64;
   address: string;
   @doc("Omit to clear the stored date (unlike other optional fields, which keep stored values when omitted).")

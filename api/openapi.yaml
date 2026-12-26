@@ -2029,9 +2029,13 @@ components:
         lat:
           type: number
           format: double
+          minimum: -90
+          maximum: 90
         lng:
           type: number
           format: double
+          minimum: -180
+          maximum: 180
         address:
           type: string
         openedAt:
@@ -2955,9 +2959,13 @@ components:
         lat:
           type: number
           format: double
+          minimum: -90
+          maximum: 90
         lng:
           type: number
           format: double
+          minimum: -180
+          maximum: 180
         openedAt:
           type: string
           description: Opening date as an ISO 8601 calendar date (YYYY-MM-DD). Absent when unknown.
@@ -3261,9 +3269,13 @@ components:
         lat:
           type: number
           format: double
+          minimum: -90
+          maximum: 90
         lng:
           type: number
           format: double
+          minimum: -180
+          maximum: 180
         address:
           type: string
         openedAt:
