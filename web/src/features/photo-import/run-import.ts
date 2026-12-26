@@ -2,6 +2,7 @@ import { uploadMealRecordImage } from "@/features/meal-records/api/use-meal-reco
 import {
   fetchMealRecords,
   MealRecord,
+  type MealRecordInput,
   mealRecordInputOf,
   postMealRecord,
   putMealRecord,
@@ -139,6 +140,23 @@ export async function runImport(
   return { kind: "finished", progress };
 }
 
+function confirmedTarget(input: MealRecordInput, record: MealRecord) {
+  const shops = input.shopIds;
+  return (
+    record.eatenOn === input.eatenOn &&
+    record.images.length === 0 &&
+    record.shops.length === shops.length &&
+    record.shops.every(({ id }) => shops.includes(id)) &&
+    record.venue?.name === (input.venueName?.trim() || undefined)
+  );
+}
+
+function writeFailure(error: ApiError, signal: AbortSignal) {
+  return error.invalidResponse
+    ? failed(apiErrorText(error), true)
+    : stopOf(error, signal);
+}
+
 async function runEntry(
   entry: PlanEntry,
   signal: AbortSignal,
@@ -182,18 +200,25 @@ async function runEntry(
         break;
       case "create": {
         counted ??= "created";
-        const result = await postMealRecord({
+        const input: MealRecordInput = {
           ...entry.details,
           ...targetFields(entry),
           shopIds: [...entryShopIds(entry)],
           eatenOn: entry.day,
-        });
+        };
+        const result = await postMealRecord(input);
         if (!result.ok) {
-          const stop = stopOf(result.error, signal);
+          const stop = writeFailure(result.error, signal);
           if (stop === REENTER) {
             continue;
           }
           return stop;
+        }
+        if (!confirmedTarget(input, result.data)) {
+          return failed(
+            "作成した食べた記録を確認できないため、写真を送信しませんでした。",
+            true,
+          );
         }
         mealRecordId = result.data.id;
         uploaded = 0;
@@ -201,23 +226,30 @@ async function runEntry(
       }
       case "claim": {
         counted ??= "claimed";
-        const result = await putMealRecord(action.mealRecord.id, {
+        const input: MealRecordInput = {
           ...mealRecordInputOf(action.mealRecord),
           // Only what the admin wrote replaces the dateless record's own fields.
           ...omitBy(entry.details ?? {}, isUndefined),
           ...targetFields(entry),
           eatenOn: entry.day,
-        });
+        };
+        const result = await putMealRecord(action.mealRecord.id, input);
         if (!result.ok) {
           // not_found: the dateless meal record was deleted meanwhile, so the next look creates one.
           const stop =
-            result.error.type === "not_found"
+            result.error.status === 404 && result.error.type === "not_found"
               ? REENTER
-              : stopOf(result.error, signal);
+              : writeFailure(result.error, signal);
           if (stop === REENTER) {
             continue;
           }
           return stop;
+        }
+        if (!confirmedTarget(input, result.data)) {
+          return failed(
+            "更新した食べた記録を確認できないため、写真を送信しませんでした。",
+            true,
+          );
         }
         mealRecordId = action.mealRecord.id;
         uploaded = 0;

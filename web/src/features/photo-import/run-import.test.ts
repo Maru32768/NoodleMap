@@ -187,6 +187,77 @@ describe("runImport", () => {
     });
   });
 
+  it.each(["create", "claim"] as const)(
+    "never uploads to an unconfirmed result of a %s",
+    async (action) => {
+      const original = mealRecordWithImages(undefined);
+      const saved = { ...original, eatenOn: "2023-04-01" };
+      const fake = fakeMealRecordServer({
+        [SHOP_A]: action === "claim" ? [original] : [],
+      });
+      const responses = [
+        () => new HttpResponse(null, { status: 204 }),
+        () => HttpResponse.json(saved, { status: 206 }),
+        () => HttpResponse.json({}),
+        () => HttpResponse.json({ ...saved, id: "" }),
+        () =>
+          HttpResponse.json({ ...saved, shops: [{ id: SHOP_B, name: "B" }] }),
+        () => HttpResponse.json({ ...saved, eatenOn: "2023-04-02" }),
+        () =>
+          HttpResponse.json({
+            ...saved,
+            venue: { id: crypto.randomUUID(), name: "別の出店先" },
+          }),
+        () =>
+          HttpResponse.json({
+            ...saved,
+            images: mealRecordWithImages(undefined, 1).images,
+          }),
+      ];
+      if (action === "claim") {
+        responses.push(() =>
+          HttpResponse.json({ ...saved, id: crypto.randomUUID() }),
+        );
+      }
+      for (const respond of responses) {
+        let writes = 0;
+        const receive = () => {
+          writes++;
+          return respond();
+        };
+        server.use(
+          http.post("/api/v1/auth/meal-records", receive),
+          http.put("/api/v1/auth/meal-records/:id", receive),
+        );
+        const outcome = await run(plan(entry(SHOP_A, "2023-04-01", 1)));
+        expect(writes).toBe(1);
+        expect(outcome.progress).toMatchObject({
+          failures: [{ unconfirmed: true }],
+          uploadedImages: 0,
+          claimed: 0,
+          created: 0,
+        });
+        expect(fake.log).toEqual([]);
+      }
+    },
+  );
+
+  it("a claim denied with a mismatched error body cannot trigger another write", async () => {
+    const record = mealRecordWithImages(undefined);
+    const fake = fakeMealRecordServer({ [SHOP_A]: [record] });
+    let puts = 0;
+    server.use(
+      http.put("/api/v1/auth/meal-records/:id", () => {
+        puts++;
+        return HttpResponse.json({ type: "not_found" }, { status: 401 });
+      }),
+    );
+    const outcome = await run(plan(entry(SHOP_A, "2023-04-01", 1)));
+    expect(outcome.kind).toBe("unauthorized");
+    expect(puts).toBe(1);
+    expect(fake.log).toEqual([]);
+  });
+
   it("creates and uploads nothing more when the same plan runs again", async () => {
     const fake = fakeMealRecordServer();
     const p = plan(

@@ -37,28 +37,34 @@ const mealRecord: MealRecord = {
   images: [],
 };
 
+function savedMeal(body: MealRecordInput, id = "new") {
+  return HttpResponse.json({
+    id,
+    ...body,
+    shops: body.shopIds.map((id) => ({ id, name: id })),
+    menuItems: (body.menuItems ?? []).map((item) => ({
+      ...item,
+      isLimited: item.isLimited ?? false,
+    })),
+    images: [],
+    venue: body.venueName ? { id: "venue", name: body.venueName } : undefined,
+  });
+}
+
 // Renders the edit modal on 食べた記録 and records the API traffic.
 async function renderMealRecords({
   target = shop,
   mealRecords = [mealRecord],
-  saveResponse = (body: MealRecordInput) =>
-    HttpResponse.json({
-      id: "new",
-      ...body,
-      shops: body.shopIds.map((id) => ({ id, name: id })),
-      menuItems: (body.menuItems ?? []).map((item) => ({
-        ...item,
-        isLimited: item.isLimited ?? false,
-      })),
-      images: [],
-      venue: body.venueName ? { id: "venue", name: body.venueName } : undefined,
-    }),
+  saveResponse = savedMeal,
   deleteResponse = () => new HttpResponse(null, { status: 204 }),
   representativeResponse = () => new HttpResponse(null, { status: 204 }),
 }: {
   target?: typeof shop;
   mealRecords?: MealRecord[];
-  saveResponse?: (body: MealRecordInput) => Response | Promise<Response>;
+  saveResponse?: (
+    body: MealRecordInput,
+    id?: string,
+  ) => Response | Promise<Response>;
   deleteResponse?: () => Response;
   representativeResponse?: () => Response | Promise<Response>;
 } = {}) {
@@ -95,11 +101,14 @@ async function renderMealRecords({
       }
       return saveResponse(body);
     }),
-    http.put("/api/v1/auth/meal-records/:mealRecordId", async ({ request }) => {
-      const body = (await request.json()) as MealRecordInput;
-      put.push(body);
-      return saveResponse(body);
-    }),
+    http.put(
+      "/api/v1/auth/meal-records/:mealRecordId",
+      async ({ request, params }) => {
+        const body = (await request.json()) as MealRecordInput;
+        put.push(body);
+        return saveResponse(body, String(params.mealRecordId));
+      },
+    ),
     http.put(`/api/v1/auth/shops/${target.id}`, async ({ request }) => {
       shopSaves.push(await request.json());
       return HttpResponse.json({ ...target, representativeMealRecordId, rate });
@@ -813,7 +822,7 @@ describe("MealRecordEditor", () => {
     const { onClose, posted } = await renderMealRecords({
       saveResponse: async (body) => {
         await responded;
-        return HttpResponse.json({ id: "new", ...body });
+        return savedMeal(body);
       },
     });
 
