@@ -75,6 +75,36 @@ describe("useAuth", () => {
     expect(result.current.currentUser).toEqual(normal);
   });
 
+  it("rechecks the signed-in role and session when restoring a cached page", async () => {
+    let status = "admin";
+    server.use(
+      http.get("/api/v1/auth/me", () =>
+        status === "expired"
+          ? new HttpResponse(null, { status: 401 })
+          : HttpResponse.json({ ...user, isAdmin: status === "admin" }),
+      ),
+    );
+    const { result } = renderAuth();
+    await waitFor(() => expect(result.current.currentUser).toEqual(user));
+
+    const restore = () =>
+      act(() => {
+        window.dispatchEvent(
+          Object.assign(new Event("pageshow"), { persisted: true }),
+        );
+      });
+    status = "normal";
+    restore();
+    await waitFor(() =>
+      expect(result.current.currentUser).toEqual({ ...user, isAdmin: false }),
+    );
+
+    status = "expired";
+    restore();
+    await waitFor(() => expect(result.current.currentUser).toBeUndefined());
+    expect(result.current.error).toBeUndefined();
+  });
+
   it("treats 401 as signed out instead of an error", async () => {
     let calls = 0;
     server.use(

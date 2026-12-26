@@ -48,6 +48,26 @@ test("a user revokes their other sessions from マイページ", async ({ page, 
   expect(await meStatus(token)).toBe(401);
 });
 
+test("returning after logout in another tab clears the old account and keeps its login destination", async ({ page, context }) => {
+  const email = `${uid()}@example.test`;
+  const token = seedSession(email);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: BASE_URL, httpOnly: true, sameSite: "Lax" }]);
+  const destination = "/account?tab=devices#active";
+  await page.goto(destination);
+  await expect(page.getByText(email)).toBeVisible();
+
+  const other = await context.newPage();
+  await other.goto("/account");
+  await other.getByRole("button", { name: "ログアウト", exact: true }).click();
+  await expect(other).toHaveURL(/\/search$/);
+  await other.close();
+  await page.bringToFront();
+  // Headless Chromium can keep both tabs focused.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page).toHaveURL(`${BASE_URL}/login?redirectTo=${encodeURIComponent(destination)}`);
+  await expect(page.getByText(email)).toHaveCount(0);
+});
+
 test("マイページ scrolls when the session list exceeds the viewport", async ({ page, context }) => {
   const email = `${uid()}@example.test`;
   const token = seedSession(email);

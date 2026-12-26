@@ -9,7 +9,7 @@ import {
   withApiError,
   withApiResult,
 } from "@/utils/request.ts";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import useSWR, { SWRResponse } from "swr";
 
 export type User = components["schemas"]["User"];
@@ -78,6 +78,28 @@ export function useAuth() {
     },
   );
   const mutate = resp.mutate;
+  const signedIn = !!resp.data;
+
+  useEffect(() => {
+    // A different tab may have revoked the cookie. Leave a guest's Google sign-in popup alone.
+    if (!signedIn) {
+      return;
+    }
+    const refresh = () => {
+      void mutate();
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        refresh();
+      }
+    };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [mutate, signedIn]);
 
   const loginWithGoogle = useCallback(
     (credential: string) => {
