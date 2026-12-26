@@ -46,6 +46,10 @@ function getActivePointersMidpoint(
   };
 }
 
+function isMapTouch(canvasContainer: HTMLElement, { target }: Touch) {
+  return !(target instanceof Node) || canvasContainer.contains(target);
+}
+
 function hasTwoMapTouches(
   canvasContainer: HTMLElement,
   originalEvent: Event | undefined,
@@ -55,8 +59,7 @@ function hasTwoMapTouches(
   }
   let mapTouchCount = 0;
   for (const touch of Array.from((originalEvent as TouchEvent).touches)) {
-    const target = touch.target;
-    if (!(target instanceof Node) || canvasContainer.contains(target)) {
+    if (isMapTouch(canvasContainer, touch)) {
       mapTouchCount += 1;
       if (mapTouchCount >= 2) {
         return true;
@@ -75,10 +78,7 @@ function resolvePinchMidpoint(
   if (originalEvent && "touches" in originalEvent) {
     let first: Touch | null = null;
     for (const touch of Array.from((originalEvent as TouchEvent).touches)) {
-      if (
-        !(touch.target instanceof Node) ||
-        canvasContainer.contains(touch.target)
-      ) {
+      if (isMapTouch(canvasContainer, touch)) {
         if (!first) {
           first = touch;
         } else {
@@ -416,7 +416,9 @@ export function createMapInteractionController({
   };
 
   const handleContainerTouchEnd = (e: TouchEvent) => {
-    if (e.touches.length > 0) {
+    if (
+      Array.from(e.touches).some((touch) => isMapTouch(canvasContainer, touch))
+    ) {
       return;
     }
     restoreDoubleClickZoom();

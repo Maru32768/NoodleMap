@@ -157,6 +157,30 @@ it("waits for a fast drag glide to finish before emitting a single user move", (
   expect(onMoveEnd.mock.calls).toEqual([["user"]]);
 });
 
+it("restores double tap after a glide catch with a finger still on the sheet", () => {
+  const { drag, pointer, canvas, container, stop, doubleClickZoom } = setup();
+  const sheet = document.createElement("div");
+  const endTouches = (...targets: HTMLElement[]) =>
+    container.dispatchEvent(
+      Object.assign(new Event("touchend"), {
+        touches: targets.map((target) => ({ target })),
+      }),
+    );
+  drag(60);
+  pointer("pointerdown");
+  pointer("pointerup");
+  expect(doubleClickZoom.disable).toHaveBeenCalledOnce();
+  endTouches(sheet, canvas);
+  expect(doubleClickZoom.enable).not.toHaveBeenCalled();
+  expect(stop).toHaveBeenCalledOnce();
+  endTouches(sheet);
+  expect(doubleClickZoom.enable).toHaveBeenCalledOnce();
+  expect(stop).toHaveBeenCalledTimes(2);
+  endTouches();
+  expect(doubleClickZoom.enable).toHaveBeenCalledOnce();
+  expect(stop).toHaveBeenCalledTimes(2);
+});
+
 it("settles a slow drag immediately", () => {
   const { drag, easeTo, onMoveEnd } = setup();
   drag(2);

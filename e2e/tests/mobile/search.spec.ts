@@ -354,6 +354,54 @@ test("guest long-presses a shop name in the mobile sheet to copy it", async ({
   );
 });
 
+test("map restores double tap after catching a glide while holding the sheet", async ({
+  page,
+  context,
+}) => {
+  await page.clock.install();
+  await page.goto("/search");
+  await expect(page.locator(".maplibregl-canvas")).toBeVisible();
+  await expect(page.getByText(/件 \/ SHOPS$/).filter({ visible: true })).toBeVisible();
+  const header = page.locator('[data-mobile-sheet="header"]');
+  await expect(header).toBeVisible();
+  await nextFrames(page, 6);
+  await exposeMap(page);
+  const clock = await pauseMapClock(page);
+  const sheet = await header.boundingBox();
+  const x = Math.round(page.viewportSize()!.width / 2);
+  const y = Math.round(page.viewportSize()!.height / 3);
+  const onMap = { x, y, id: 1 };
+  const onSheet = { x, y: Math.round(sheet!.y + 12), id: 2 };
+  const zoomEnabled = () =>
+    page.evaluate(() => {
+      const map = (window as unknown as Record<string, any>).__testMap;
+      return map.doubleClickZoom.isEnabled() as boolean;
+    });
+  const cdp = await context.newCDPSession(page);
+  const touch = (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    ...touchPoints: (typeof onMap)[]
+  ) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+
+  expect(await zoomEnabled()).toBe(true);
+  await touch("touchStart", { ...onMap, x: x + 120 });
+  for (const next of [x, x - 120]) {
+    await touch("touchMove", { ...onMap, x: next });
+    await clock.frames(1);
+  }
+  await touch("touchEnd");
+  await clock.frames(2);
+
+  await touch("touchStart", onMap);
+  expect(await zoomEnabled()).toBe(false);
+  await touch("touchStart", onMap, onSheet);
+  await touch("touchEnd", onMap);
+  expect(await zoomEnabled()).toBe(true);
+  await touch("touchEnd");
+  await clock.settle();
+  await expect(page).toHaveURL(/\/search$/);
+});
+
 test("map swipe glides with Google Maps-like inertia, stops on hold, and catches mid-glide without accidental pin selection", async ({
   page,
   context,
