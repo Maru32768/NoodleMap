@@ -18,6 +18,8 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.parseServerSetCookieHeader
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.UUID
 import org.junit.jupiter.api.Test
 
@@ -64,6 +66,27 @@ class SessionsApiTest {
         }
 
         client.sessions(current).map { it.current } shouldBe listOf(true)
+    }
+
+    @Test
+    fun `expired ISO and invalid expiries are neither authenticated nor refreshed nor listed`() = testApp { t ->
+        val user = t.seedUser("user@example.com")
+        val live = t.seedSession(user)
+        val token = t.seedSession(user)
+        val midnight = "${LocalDate.now(ZoneOffset.UTC)}T00:00:00Z"
+        for (expiry in listOf(midnight, "2999-02-29 13:00:00", "unknown")) {
+            t.dataSource.connection.use { c ->
+                c.prepareStatement("UPDATE sessions SET expires_at = ? WHERE token_hash = ?").use {
+                    it.setString(1, expiry)
+                    it.setString(2, SessionTokens.hash(token))
+                    it.executeUpdate() shouldBe 1
+                }
+            }
+            val res = client.get("/api/v1/auth/me") { session(token) }
+            res.status shouldBe HttpStatusCode.Unauthorized
+            res.headers["Set-Cookie"] shouldBe null
+            client.sessions(live).map { it.current } shouldBe listOf(true)
+        }
     }
 
     @Test

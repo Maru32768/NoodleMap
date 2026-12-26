@@ -5,17 +5,19 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 
 /** Calendar days (新店/閉店, the latest allowed mealRecord date) follow the Japanese day the app is used in. */
 val JST: ZoneId = ZoneId.of("Asia/Tokyo")
 
 /**
- * Session timestamps. Stored as UTC "yyyy-MM-dd HH:mm:ss" text — lexicographically
- * sortable, so the `expires_at > :now` / `< :staleBefore` comparisons work as string
- * compares.
+ * Session timestamps are written as sortable UTC text. A legacy T separator sorts
+ * after a space, so SQL only prefilters rows. Check the instant before granting access.
  */
 object SessionTime {
-    private val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC)
+    private val fmt = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
+        .withResolverStyle(ResolverStyle.STRICT)
+        .withZone(ZoneOffset.UTC)
     fun format(instant: Instant): String = fmt.format(instant)
     fun now(): String = format(Instant.now())
 

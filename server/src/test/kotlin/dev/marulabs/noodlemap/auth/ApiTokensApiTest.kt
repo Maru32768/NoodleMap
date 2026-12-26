@@ -34,6 +34,8 @@ import io.ktor.http.HttpStatusCode
 import java.net.InetSocketAddress
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.UUID
 import org.junit.jupiter.api.Test
 
@@ -213,6 +215,36 @@ class ApiTokensApiTest {
             }
         }
         remaining shouldBe listOf(alive.apiToken.id)
+    }
+
+    @Test
+    fun `expired ISO and invalid token expiries grant no access, touch, listing or quota usage`() = testApp { t ->
+        val cookie = t.adminToken()
+        val created = client.createToken(cookie)
+        val midnight = "${LocalDate.now(ZoneOffset.UTC)}T00:00:00Z"
+        for (expiry in listOf(midnight, "2999-02-29 13:00:00", "unknown")) {
+            t.dataSource.connection.use { c ->
+                c.prepareStatement("UPDATE api_tokens SET expires_at = ? WHERE id = ?").use {
+                    it.setString(1, expiry)
+                    it.setString(2, created.apiToken.id)
+                    it.executeUpdate() shouldBe 1
+                }
+            }
+            client.post("/api/v1/auth/shops") {
+                header(HttpHeaders.Authorization, "Bearer ${created.token}")
+                json(encode(addShopRequest()))
+            }.status shouldBe HttpStatusCode.Unauthorized
+            client.get("/api/v1/auth/api-tokens") { session(cookie) }.body<ApiTokensResponse>().apiTokens.size shouldBe 0
+        }
+        t.dataSource.connection.use { c ->
+            c.createStatement().use { st ->
+                st.executeQuery("SELECT last_used_at FROM api_tokens").use {
+                    it.next() shouldBe true
+                    it.getString(1) shouldBe null
+                }
+            }
+        }
+        repeat(20) { client.createToken(cookie) }
     }
 
     @Test

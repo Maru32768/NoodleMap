@@ -2,6 +2,7 @@ package dev.marulabs.noodlemap.common
 
 import io.kotest.matchers.shouldBe
 import java.time.Instant
+import java.time.Year
 import org.junit.jupiter.api.Test
 
 class TimesTest {
@@ -26,6 +27,19 @@ class TimesTest {
     @Test
     fun `SessionTime formats instants as sortable UTC text`() {
         SessionTime.format(Instant.parse("2024-01-05T23:59:59.900Z")) shouldBe "2024-01-05 23:59:59"
+    }
+
+    @Test
+    fun `SessionTime rejects invalid calendar days and hours across a Gregorian cycle`() {
+        for (year in 2000..2399) {
+            val leapDay = "$year-02-29T12:34:56Z"
+            val parsed = SessionTime.parseOrNull(leapDay)
+            parsed shouldBe if (Year.isLeap(year.toLong())) Instant.parse(leapDay) else null
+            SessionTime.parseOrNull("$year-04-31 12:00:00") shouldBe null
+            SessionTime.parseOrNull("$year-12-31 24:00:00") shouldBe null
+            val t = Instant.parse("$year-03-01T00:00:00Z")
+            SessionTime.parseOrNull(SessionTime.format(t)) shouldBe t
+        }
     }
 
     @Test

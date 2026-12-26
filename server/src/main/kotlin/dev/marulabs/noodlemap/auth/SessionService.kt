@@ -16,6 +16,7 @@ import dev.marulabs.noodlemap.generated.models.CreateApiTokenResponse
 import dev.marulabs.noodlemap.generated.models.User
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import org.slf4j.LoggerFactory
 
@@ -44,7 +45,8 @@ class SessionService(
     /** Lists the caller's live sessions, flagging the one that made this request. */
     fun listSessions(call: ApplicationCall): List<AuthSession> {
         val current = requireSession(call)
-        return sessions.findValidSessionsByUserId(userId = current.user_id, now = SessionTime.now()).executeAsList().mapNotNull {
+        val now = Instant.now()
+        return sessions.findValidSessionsByUserId(userId = current.user_id, now = SessionTime.format(now)).executeAsList().mapNotNull {
             val createdAt = SessionTime.parseOrNull(it.created_at)
             val expiresAt = SessionTime.parseOrNull(it.expires_at)
             if (createdAt == null || expiresAt == null) {
@@ -52,6 +54,7 @@ class SessionService(
                 log.warn("skipping session {} with unreadable timestamps", it.id)
                 return@mapNotNull null
             }
+            if (!expiresAt.isAfter(now)) return@mapNotNull null
             AuthSession(
                 id = it.id.toString(),
                 userAgent = it.user_agent,
@@ -88,11 +91,14 @@ class SessionService(
             now = SessionTime.format(now),
         ).executeAsOneOrNull() ?: return null
 
+        val expiresAt = SessionTime.parseOrNull(session.expires_at) ?: return null
+        if (!expiresAt.isAfter(now)) return null
+
         // Slide the expiry only when the session is stale (last extended more than REFRESH
         // ago), avoiding a row-dirtying write on every authenticated request. Refresh the
         // cookie in lockstep so cookie and stored session share the same expiry.
-        val staleBefore = SessionTime.format(now.plus(TTL).minus(REFRESH))
-        if (session.expires_at < staleBefore) {
+        val staleBefore = now.plus(TTL).minus(REFRESH).truncatedTo(ChronoUnit.SECONDS)
+        if (expiresAt.isBefore(staleBefore)) {
             sessions.extendSession(expiresAt = SessionTime.format(now.plus(TTL)), id = session.id)
             setCookie(call, token, TTL)
         }
@@ -124,13 +130,15 @@ class SessionService(
     fun listApiTokens(call: ApplicationCall): List<ApiToken> {
         val admin = requireAdmin(call)
         val userId = UUID.fromString(admin.id)
-        return apiTokens.findValidApiTokensByUserId(userId = userId, now = SessionTime.now()).executeAsList().mapNotNull {
+        val now = Instant.now()
+        return apiTokens.findValidApiTokensByUserId(userId = userId, now = SessionTime.format(now)).executeAsList().mapNotNull {
             val createdAt = SessionTime.parseOrNull(it.created_at)
             val expiresAt = SessionTime.parseOrNull(it.expires_at)
             if (createdAt == null || expiresAt == null) {
                 log.warn("skipping api token {} with unreadable timestamps", it.id)
                 return@mapNotNull null
             }
+            if (!expiresAt.isAfter(now)) return@mapNotNull null
             ApiToken(
                 id = it.id.toString(),
                 name = it.name,
@@ -159,7 +167,8 @@ class SessionService(
 
         db.transaction {
             apiTokens.deleteExpiredApiTokens(nowText)
-            val activeCount = apiTokens.countValidApiTokensByUserId(userId = userId, now = nowText).executeAsOne()
+            val activeCount = apiTokens.findValidApiTokensByUserId(userId = userId, now = nowText).executeAsList()
+                .count { SessionTime.parseOrNull(it.expires_at)?.isAfter(now) == true }
             if (activeCount >= MAX_ACTIVE_API_TOKENS) {
                 throw DomainException.InvalidRequest("too many active api tokens")
             }
@@ -207,6 +216,7 @@ class SessionService(
             now = nowText,
         ).executeAsOneOrNull() ?: return null
 
+        if (SessionTime.parseOrNull(row.expires_at)?.isAfter(now) != true) return null
         val lastUsed = row.last_used_at?.let(SessionTime::parseOrNull)
         if (lastUsed == null || lastUsed.isBefore(now.minus(API_TOKEN_TOUCH_INTERVAL))) {
             apiTokens.touchApiTokenLastUsed(lastUsedAt = nowText, id = row.id)
@@ -266,7 +276,7 @@ class SessionService(
         private const val API_TOKEN_PREFIX = "nm_"
         private const val API_TOKEN_PREFIX_LEN = 10
         private const val API_TOKEN_NAME_MAX = 60
-        private const val MAX_ACTIVE_API_TOKENS = 20L
+        private const val MAX_ACTIVE_API_TOKENS = 20
         private const val DEFAULT_API_TOKEN_NAME = "MCPトークン"
         private val BEARER_HEADER = Regex("""^Bearer\s+(\S+)$""", RegexOption.IGNORE_CASE)
     }
