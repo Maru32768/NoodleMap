@@ -15,8 +15,8 @@ const user = {
 // updates; reading them lazily from the test would miss re-renders.
 function renderAuth() {
   return renderHookWithProviders(() => {
-    const { currentUser, isLoading, loginWithGoogle, logout } = useAuth();
-    return { currentUser, isLoading, loginWithGoogle, logout };
+    const { currentUser, isLoading, error, loginWithGoogle, logout } = useAuth();
+    return { currentUser, isLoading, error, loginWithGoogle, logout };
   });
 }
 
@@ -27,6 +27,52 @@ describe("useAuth", () => {
     const { result } = renderAuth();
 
     await waitFor(() => expect(result.current.currentUser).toEqual(user));
+  });
+
+  it.each([
+    { ...user, isAdmin: "false" },
+    { ...user, isAdmin: 1 },
+    { ...user, email: null },
+    { ...user, id: "1-2-3-4-5" },
+    { ...user, id: [user.id] },
+    {},
+  ])("rejects malformed session and login responses (%j)", async (invalid) => {
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json(invalid)),
+      http.post("/api/v1/auth/google", () =>
+        HttpResponse.json({ user: invalid }),
+      ),
+    );
+    const { result } = renderAuth();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.currentUser).toBeUndefined();
+    expect(result.current.error?.status).toBe(200);
+
+    await act(async () => {
+      const login = await result.current.loginWithGoogle("test-credential");
+      expect(login.ok).toBe(false);
+      expect(!login.ok && login.error.status).toBe(200);
+    });
+    expect(result.current.currentUser).toBeUndefined();
+  });
+
+  it("keeps a regular user when a partial login response claims admin", async () => {
+    const normal = { ...user, isAdmin: false };
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json(normal)),
+      http.post("/api/v1/auth/google", () =>
+        HttpResponse.json({ user }, { status: 206 }),
+      ),
+    );
+    const { result } = renderAuth();
+    await waitFor(() => expect(result.current.currentUser).toEqual(normal));
+
+    await act(async () => {
+      const login = await result.current.loginWithGoogle("test-credential");
+      expect(login.ok).toBe(false);
+      expect(!login.ok && login.error.status).toBe(206);
+    });
+    expect(result.current.currentUser).toEqual(normal);
   });
 
   it("treats 401 as signed out instead of an error", async () => {

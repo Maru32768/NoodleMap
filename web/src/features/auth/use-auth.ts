@@ -16,6 +16,18 @@ export type User = components["schemas"]["User"];
 type GoogleAuthErrorBody = ApiErrorBodyFor<"/api/v1/auth/google", "post">;
 type LogoutErrorBody = ApiErrorBodyFor<"/api/v1/auth/logout", "post">;
 
+function isUser(user: User | undefined): user is User {
+  return (
+    typeof user?.id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      user.id,
+    ) &&
+    typeof user.email === "string" &&
+    user.email.trim().length > 0 &&
+    typeof user.isAdmin === "boolean"
+  );
+}
+
 function createAuthReturn<TActions extends Record<string, unknown>>(
   resp: SWRResponse<User | undefined, ApiError>,
   actions: TActions,
@@ -45,6 +57,9 @@ export function useAuth() {
           throwApiError("/api/v1/auth/me", res.response, res.error);
         }
 
+        if (res.response.status !== 200 || !isUser(res.data)) {
+          throwApiError("/api/v1/auth/me", res.response, undefined);
+        }
         return res.data;
       }).catch((err: ApiError) => {
         if (err.status === 401) {
@@ -76,6 +91,9 @@ export function useAuth() {
             return apiError("/api/v1/auth/google", res.response, res.error);
           }
 
+          if (res.response.status !== 200 || !isUser(res.data?.user)) {
+            return apiError("/api/v1/auth/google", res.response, undefined);
+          }
           await mutate(res.data.user, false);
           return apiOk(res.data.user);
         },
