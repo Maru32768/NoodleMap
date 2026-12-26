@@ -909,10 +909,9 @@ export function useMobileSheetController({
             totalDy >= SCROLL_TOP_PULL_SLOP_PX &&
             Math.abs(totalDy) >= Math.abs(totalDx)
           ) {
-            if (scroller.scrollTop <= 0) {
-              if (event.cancelable) {
-                event.preventDefault();
-              }
+            // Momentum may reach the top before the first move while native scrolling still owns it.
+            if (scroller.scrollTop <= 0 && event.cancelable) {
+              event.preventDefault();
               active.phase = "sheet-drag";
               active.dragAnchorFingerY =
                 active.startY + SCROLL_TOP_PULL_SLOP_PX;

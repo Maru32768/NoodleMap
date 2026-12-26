@@ -57,8 +57,9 @@ function dispatchTouch(
   target: EventTarget,
   type: "touchstart" | "touchmove" | "touchend" | "touchcancel",
   touches: Array<{ id: number; x: number; y: number }>,
+  cancelable = true,
 ) {
-  const event = new Event(type, { bubbles: true, cancelable: true });
+  const event = new Event(type, { bubbles: true, cancelable });
   const touchList = touches.map((t) => ({
     identifier: t.id,
     clientX: t.x,
@@ -613,6 +614,41 @@ describe("MobileSheet", () => {
       const settled = parseTranslateY(sheet);
       act(() => send(first, "move", 740));
       expect(parseTranslateY(sheet)).toBe(settled);
+    },
+  );
+
+  it.each([0, -0.5])(
+    "waits for a cancelable move at scrollTop %s before handing a native scroll to the sheet",
+    async (scrollTop) => {
+      const { sheet } = await renderListForDrag();
+      fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+      fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+      expect(sheet).toHaveAttribute("data-detent", "full");
+      const scroller = document.querySelector<HTMLElement>(
+        '[data-mobile-sheet="scroller"]',
+      )!;
+      const finger = (y: number) => [{ id: 1, x: 150, y }];
+      scroller.scrollTop = 28;
+      fireEvent.scroll(scroller);
+      dispatchTouch(scroller, "touchstart", finger(240));
+
+      scroller.scrollTop = scrollTop;
+      fireEvent.scroll(scroller);
+      const native = dispatchTouch(scroller, "touchmove", finger(290), false);
+      expect(native.defaultPrevented).toBe(false);
+      expect(parseTranslateY(sheet)).toBe(0);
+      dispatchTouch(scroller, "touchmove", finger(320), false);
+      expect(parseTranslateY(sheet)).toBe(0);
+
+      const handoff = dispatchTouch(scroller, "touchmove", finger(330));
+      expect(handoff.defaultPrevented).toBe(true);
+      expect(parseTranslateY(sheet)).toBe(0);
+      dispatchTouch(scroller, "touchmove", finger(375));
+      expect(parseTranslateY(sheet)).toBe(45);
+      act(() => {
+        dispatchTouch(scroller, "touchcancel", []);
+      });
+      expect(parseTranslateY(sheet)).toBe(0);
     },
   );
 
