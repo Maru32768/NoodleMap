@@ -347,6 +347,85 @@ test("admin adds a meal record image by dropping the file onto the image area", 
   expect((await api.listMealRecords(shop.id))[0].images).toHaveLength(1);
 });
 
+test("an image in a private draft survives a reload and is published under a new record", async ({ page, api, asGuest }) => {
+  const id = uid();
+  const shop = await api.createShop({ name: `${id} 下書きの店` });
+  const note = `${id} 自分用の下書き`;
+  const drafts = "/api/v1/auth/meal-record-drafts";
+  const today = () => page.getByRole("button", { name: /^今日/ }).click();
+  await page.goto("/admin");
+  await today();
+  await page.getByRole("button", { name: "写真なしで記録する" }).click();
+  const form = page.getByRole("group", { name: "食べた記録を追加", exact: true });
+  await form.getByRole("combobox", { name: "提供した店舗" }).fill(shop.name);
+  await page.getByRole("option", { name: shop.name, exact: true }).click();
+  await form.getByRole("textbox", { name: "メモ（自分用）" }).fill(note);
+  await form.getByLabel("追加する画像ファイル").setInputFiles(MEAL_RECORD_IMAGE);
+  await expect(form.getByRole("img", { name: "画像 1" })).toHaveJSProperty("naturalWidth", 320);
+  await form.getByRole("textbox", { name: "画像 1 のキャプション" }).fill("公開前");
+  const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith(drafts));
+  await form.getByRole("button", { name: "下書き保存" }).click();
+  const { id: draftId } = await (await created).json();
+  await expect(page.getByText("下書きを保存しました")).toBeVisible();
+  expect(await api.listMealRecords(shop.id)).toEqual([]);
+  const draft = await (await page.request.get(`${drafts}/${draftId}`)).json();
+  expect(draft.images).toHaveLength(1);
+  const photo = draft.images[0];
+  expect(photo.caption).toBe("公開前");
+  expect(new URL(photo.url).origin).toBe(new URL(page.url()).origin);
+  expect(new URL(photo.thumbUrl).origin).toBe(new URL(page.url()).origin);
+  const privateImage = await page.request.get(photo.url);
+  expect(privateImage.status()).toBe(200);
+  expect(privateImage.headers()["cache-control"]).toContain("private");
+  const privateThumb = await page.request.get(photo.thumbUrl);
+  expect(privateThumb.status()).toBe(200);
+  expect(privateThumb.headers()["cache-control"]).toContain("private");
+  await asGuest(async (guest) => {
+    for (const url of [`${drafts}/${draftId}`, photo.url, photo.thumbUrl]) {
+      expect((await guest.request.get(url)).status()).toBe(401);
+    }
+  });
+
+  await page.reload();
+  await today();
+  const row = page.getByText(note, { exact: true }).locator("../..");
+  await row.getByRole("button", { name: "編集･公開" }).click();
+  const edit = page.getByRole("group", { name: "下書きを編集", exact: true });
+  await expect(edit.getByRole("textbox", { name: "メモ（自分用）" })).toHaveValue(note);
+  const caption = edit.getByRole("textbox", { name: "画像 1 のキャプション" });
+  await expect(caption).toHaveValue("公開前");
+  await caption.fill("公開時");
+  await edit.getByRole("button", { name: "公開する" }).click();
+  await expect(page.getByText("下書きを公開しました")).toBeVisible();
+  await expect(row).toHaveCount(0);
+  for (const url of [`${drafts}/${draftId}`, photo.url, photo.thumbUrl]) {
+    expect((await page.request.get(url)).status()).toBe(404);
+  }
+  const records = await api.listMealRecords(shop.id);
+  expect(records).toHaveLength(1);
+  const [record] = records;
+  expect(record.id).not.toBe(draftId);
+  expect(record.privateNote).toBe(note);
+  expect(record.images).toHaveLength(1);
+  const [published] = record.images;
+  expect(published.id).not.toBe(photo.id);
+  expect(published.url).not.toBe(photo.url);
+  expect(published.thumbUrl).not.toBe(photo.thumbUrl);
+  expect(new URL(published.thumbUrl!).origin).toBe(new URL(page.url()).origin);
+  expect(new URL(published.url).origin).toBe(new URL(page.url()).origin);
+  await asGuest(async (guest) => {
+    const visible = await (await guest.request.get(`/api/v1/meal-records/${record.id}`)).json();
+    expect(visible).not.toHaveProperty("privateNote");
+    expect(visible.images).toMatchObject([{ url: published.url, caption: "公開時" }]);
+    const image = await guest.request.get(published.url);
+    expect(image.status()).toBe(200);
+    expect(await image.body()).toEqual(await privateImage.body());
+    const thumb = await guest.request.get(published.thumbUrl!);
+    expect(thumb.status()).toBe(200);
+    expect(await thumb.body()).toEqual(await privateThumb.body());
+  });
+});
+
 test("admin adds a new meal record with an image in one save", async ({ page, api }) => {
   const id = uid();
   const shop = await api.createShop({ name: `${id} 新しい記録に写真を付ける店` });
