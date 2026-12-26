@@ -326,6 +326,35 @@ class ApiTokensApiTest {
     }
 
     @Test
+    fun `tokens with invalid or future creation times grant no access and consume no active slots`() = testApp { t ->
+        val cookie = t.adminToken()
+        val issued = client.createToken(cookie)
+        for (created in listOf("unknown", "2026-02-29 09:30:00", Instant.now().plusSeconds(600).toString(), issued.apiToken.expiresAt)) {
+            t.dataSource.connection.use { c ->
+                c.prepareStatement("UPDATE api_tokens SET created_at = ? WHERE id = ?").use {
+                    it.setString(1, created)
+                    it.setString(2, issued.apiToken.id)
+                    it.executeUpdate() shouldBe 1
+                }
+            }
+            client.post("/api/v1/auth/shops") {
+                header(HttpHeaders.Authorization, "Bearer ${issued.token}")
+                json(encode(addShopRequest()))
+            }.status shouldBe HttpStatusCode.Unauthorized
+            client.get("/api/v1/auth/api-tokens") { session(cookie) }.body<ApiTokensResponse>().apiTokens.size shouldBe 0
+        }
+        t.dataSource.connection.use { c ->
+            c.createStatement().use { st ->
+                st.executeQuery("SELECT last_used_at FROM api_tokens").use {
+                    it.next() shouldBe true
+                    it.getString(1) shouldBe null
+                }
+            }
+        }
+        repeat(20) { client.createToken(cookie) }
+    }
+
+    @Test
     fun `expired ISO and invalid token expiries grant no access, touch, listing or quota usage`() = testApp { t ->
         val cookie = t.adminToken()
         val created = client.createToken(cookie)

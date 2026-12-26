@@ -90,6 +90,38 @@ class SessionsApiTest {
     }
 
     @Test
+    fun `sessions with unknown or future creation times cannot authenticate or slide while hidden`() = testApp { t ->
+        val user = t.seedUser("times@example.test")
+        val current = t.seedSession(user)
+        val other = t.seedSession(user)
+        val hash = SessionTokens.hash(other)
+        val expiry = Instant.now().plusSeconds(3600).toString()
+        for (created in listOf("bad", "2026-02-29 09:30:00", Instant.now().plusSeconds(900).toString(), expiry)) {
+            t.dataSource.connection.use { c ->
+                c.prepareStatement("UPDATE sessions SET created_at = ?, expires_at = ? WHERE token_hash = ?").use {
+                    it.setString(1, created)
+                    it.setString(2, expiry)
+                    it.setString(3, hash)
+                    it.executeUpdate() shouldBe 1
+                }
+            }
+            val result = client.get("/api/v1/auth/me") { session(other) }
+            result.status shouldBe HttpStatusCode.Unauthorized
+            result.headers["Set-Cookie"] shouldBe null
+            client.sessions(current).map { it.current } shouldBe listOf(true)
+            t.dataSource.connection.use { c ->
+                c.prepareStatement("SELECT expires_at FROM sessions WHERE token_hash = ?").use {
+                    it.setString(1, hash)
+                    it.executeQuery().use { row ->
+                        row.next() shouldBe true
+                        row.getString(1) shouldBe expiry
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun `listing requires a session`() = testApp {
         val res = client.get("/api/v1/auth/sessions")
         res.status shouldBe HttpStatusCode.Unauthorized

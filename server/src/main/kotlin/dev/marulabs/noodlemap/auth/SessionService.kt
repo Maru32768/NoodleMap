@@ -45,6 +45,17 @@ class SessionService(
         if (it == null) log.warn("No administrator bound. Configure ADMIN_GOOGLE_SUB to enable admin access.")
     }
 
+    private data class CredentialLifetime(val createdAt: Instant, val expiresAt: Instant) {
+        fun activeAt(now: Instant) = !createdAt.isAfter(now) && expiresAt.isAfter(now)
+    }
+
+    // A credential hidden from the owner's list cannot be individually revoked there.
+    private fun credentialLifetime(created: String, expires: String): CredentialLifetime? {
+        val start = SessionTime.parseOrNull(created) ?: return null
+        val end = SessionTime.parseOrNull(expires) ?: return null
+        return if (start.isBefore(end)) CredentialLifetime(start, end) else null
+    }
+
     /** Resolves the current user from the session cookie, sliding the expiry. Null if unauthenticated. */
     fun authenticate(call: ApplicationCall): User? =
         currentSession(call)?.let { toUser(it.user_id, it.email, it.google_sub) }
@@ -54,14 +65,14 @@ class SessionService(
         val current = requireSession(call)
         val now = Instant.now()
         return sessions.findValidSessionsByUserId(userId = current.user_id, now = SessionTime.format(now)).executeAsList().mapNotNull {
-            val createdAt = SessionTime.parseOrNull(it.created_at)
-            val expiresAt = SessionTime.parseOrNull(it.expires_at)
-            if (createdAt == null || expiresAt == null) {
+            val lifetime = credentialLifetime(it.created_at, it.expires_at)
+            if (lifetime == null) {
                 // Skip rather than fail the whole list; revoke-others still removes it.
-                log.warn("skipping session {} with unreadable timestamps", it.id)
+                log.warn("skipping session {} with invalid timestamps", it.id)
                 return@mapNotNull null
             }
-            if (!expiresAt.isAfter(now)) return@mapNotNull null
+            if (!lifetime.activeAt(now)) return@mapNotNull null
+            val (createdAt, expiresAt) = lifetime
             AuthSession(
                 id = it.id.toString(),
                 userAgent = it.user_agent,
@@ -99,8 +110,9 @@ class SessionService(
             now = SessionTime.format(now),
         ).executeAsOneOrNull() ?: return null
 
-        val expiresAt = SessionTime.parseOrNull(session.expires_at) ?: return null
-        if (!expiresAt.isAfter(now)) return null
+        val lifetime = credentialLifetime(session.created_at, session.expires_at) ?: return null
+        if (!lifetime.activeAt(now)) return null
+        val expiresAt = lifetime.expiresAt
 
         // Slide the expiry only when the session is stale (last extended more than REFRESH
         // ago), avoiding a row-dirtying write on every authenticated request. Refresh the
@@ -140,13 +152,13 @@ class SessionService(
         val userId = UUID.fromString(admin.id)
         val now = Instant.now()
         return apiTokens.findValidApiTokensByUserId(userId = userId, now = SessionTime.format(now)).executeAsList().mapNotNull {
-            val createdAt = SessionTime.parseOrNull(it.created_at)
-            val expiresAt = SessionTime.parseOrNull(it.expires_at)
-            if (createdAt == null || expiresAt == null) {
-                log.warn("skipping api token {} with unreadable timestamps", it.id)
+            val lifetime = credentialLifetime(it.created_at, it.expires_at)
+            if (lifetime == null) {
+                log.warn("skipping api token {} with invalid timestamps", it.id)
                 return@mapNotNull null
             }
-            if (!expiresAt.isAfter(now)) return@mapNotNull null
+            if (!lifetime.activeAt(now)) return@mapNotNull null
+            val (createdAt, expiresAt) = lifetime
             ApiToken(
                 id = it.id.toString(),
                 name = it.name,
@@ -176,7 +188,7 @@ class SessionService(
         db.transaction {
             apiTokens.deleteExpiredApiTokens(nowText)
             val activeCount = apiTokens.findValidApiTokensByUserId(userId = userId, now = nowText).executeAsList()
-                .count { SessionTime.parseOrNull(it.expires_at)?.isAfter(now) == true }
+                .count { credentialLifetime(it.created_at, it.expires_at)?.activeAt(now) == true }
             if (activeCount >= MAX_ACTIVE_API_TOKENS) {
                 throw DomainException.InvalidRequest("too many active api tokens")
             }
@@ -224,7 +236,7 @@ class SessionService(
             now = nowText,
         ).executeAsOneOrNull() ?: return null
 
-        if (SessionTime.parseOrNull(row.expires_at)?.isAfter(now) != true) return null
+        if (credentialLifetime(row.created_at, row.expires_at)?.activeAt(now) != true) return null
         val lastUsed = row.last_used_at?.let(SessionTime::parseOrNull)
         if (lastUsed == null || lastUsed.isBefore(now.minus(API_TOKEN_TOUCH_INTERVAL))) {
             apiTokens.touchApiTokenLastUsed(lastUsedAt = nowText, id = row.id)
