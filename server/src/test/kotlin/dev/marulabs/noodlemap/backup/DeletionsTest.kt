@@ -1,0 +1,155 @@
+package dev.marulabs.noodlemap.backup
+
+import dev.marulabs.noodlemap.withTestDb
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldNotContain
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption.CREATE
+import java.nio.file.StandardOpenOption.WRITE
+import java.sql.Connection
+import java.util.UUID
+import kotlinx.serialization.json.Json
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+
+class DeletionsTest {
+    private val instant = "2026-12-25T09:00:00Z"
+    private val meal = "aaaaaaaa-1111-4222-8333-444455556666"
+    private val photo = "bbbbbbbb-1111-4222-8333-444455556666"
+    private val shop = "cccccccc-1111-4222-8333-444455556666"
+
+    private fun Connection.values(query: String) = createStatement().use { st ->
+        st.executeQuery(query).use { rows -> buildList { while (rows.next()) add(rows.getString(1)) } }
+    }
+
+    @Test
+    fun `the private ledger keeps only typed deletion details and normalizes UTC and UUIDs`(@TempDir dir: Path) {
+        val ledger = Files.writeString(dir.resolve("private.json"), "[]")
+        val event = """{"type":"photo","deletedAt":"2026-12-25T18:00:00+09:00","imageId":"${photo.uppercase()}","mealRecordId":"$meal","shopIds":["$shop"]}"""
+        recordDeletion(ledger, event)
+        recordDeletion(ledger, event)
+        val record = Deletion.Meal(instant, meal, listOf(photo), listOf(shop))
+        recordDeletion(ledger, Json.encodeToString<Deletion>(record))
+        readDeletions(ledger) shouldBe listOf(Deletion.Photo(instant, photo, meal, listOf(shop)), record)
+
+        val before = Files.readString(ledger)
+        for (bad in listOf(
+            event.replace("photo", "unknown"), event.replace("12-25", "02-30"),
+            event.replace(meal, "a-b-c-d-e"), event.replace(shop, "invalid"),
+            event.replace("{", """{"email":"extra@example.com","""),
+        )) {
+            shouldThrow<IllegalArgumentException> { recordDeletion(ledger, bad) }
+                .message shouldNotContain "extra@example.com"
+            Files.readString(ledger) shouldBe before
+        }
+    }
+
+    @Test
+    fun `a second writer cannot replace the deletion file while it is in use`(@TempDir dir: Path) {
+        val ledger = Files.writeString(dir.resolve("private.json"), "[]")
+        val event = Json.encodeToString<Deletion>(Deletion.Account(instant, shop))
+        FileChannel.open(dir.resolve("private.json.lock"), CREATE, WRITE).use { channel ->
+            channel.lock().use {
+                shouldThrow<IllegalStateException> { recordDeletion(ledger, event) }
+                Files.readString(ledger) shouldBe "[]"
+            }
+        }
+        recordDeletion(ledger, event)
+        readDeletions(ledger).size shouldBe 1
+    }
+
+    @Test
+    fun `replay removes credentials and retires only the recorded account binding`() = withTestDb { t ->
+        val removed = t.seedUser("removed@example.com", "old-sub")
+        val other = t.seedUser("other@example.com", "other-sub")
+        t.seedSession(removed)
+        t.seedSession(other)
+        t.dataSource.connection.use { db ->
+            db.createStatement().use { st ->
+                st.executeUpdate("INSERT INTO legacy_admin VALUES (1, 'removed@example.com', 'old-sub')")
+                for (user in listOf(removed, other)) {
+                    st.executeUpdate(
+                        "INSERT INTO api_tokens(id,user_id,name,token_hash,token_prefix,expires_at) " +
+                            "VALUES ('${UUID.randomUUID()}', '$user', 'test', '$user', 'nm_test', '2030-01-01 00:00:00')",
+                    )
+                }
+            }
+            val event = Deletion.Account(instant, removed.toString())
+            db.replayDeletions(listOf(event, event))
+            db.values("SELECT id FROM users") shouldBe listOf(other.toString())
+            db.values("SELECT user_id FROM sessions") shouldBe listOf(other.toString())
+            db.values("SELECT user_id FROM api_tokens") shouldBe listOf(other.toString())
+            db.values("SELECT id FROM legacy_admin WHERE email IS NULL AND google_sub IS NULL") shouldBe listOf("1")
+            val replacement = t.seedUser("removed@example.com", "old-sub")
+            db.createStatement().use { it.executeUpdate("UPDATE legacy_admin SET email='removed@example.com', google_sub='old-sub'") }
+            db.replayDeletions(listOf(event))
+            db.values("SELECT id FROM users WHERE google_sub='old-sub'") shouldBe listOf(replacement.toString())
+            db.values("SELECT google_sub FROM legacy_admin") shouldBe listOf("old-sub")
+        }
+    }
+
+    @Test
+    fun `photo and meal replay is idempotent across shared shops, duplicate events and timestamp boundaries`() = withTestDb { t ->
+        val keptMeal = UUID.randomUUID().toString()
+        val keptPhoto = UUID.randomUUID().toString()
+        val removedPhoto = UUID.randomUUID().toString()
+        t.dataSource.connection.use { db ->
+            db.createStatement().use { st ->
+                st.executeUpdate("INSERT INTO shops(id,name,lat,lng,address) VALUES ('$shop','shop',35,139,'Tokyo')")
+                for (id in listOf(meal, keptMeal)) {
+                    st.executeUpdate("INSERT INTO meal_records(id) VALUES ('$id')")
+                    st.executeUpdate("INSERT INTO meal_record_shops VALUES ('$id','$shop',0)")
+                    st.executeUpdate("INSERT INTO meal_record_menu_items(id,meal_record_id,name,is_limited,sort_order) VALUES ('$id','$id','item',0,0)")
+                }
+                st.executeUpdate("INSERT INTO shop_representative_meal_records VALUES ('$shop','$meal')")
+                for ((image, parent) in listOf(photo.uppercase() to keptMeal, keptPhoto to keptMeal, removedPhoto to meal)) {
+                    st.executeUpdate(
+                        "INSERT INTO meal_record_images(id,meal_record_id,storage_key,width,height,sort_order) " +
+                            "VALUES ('$image','$parent','key',1,1,0)",
+                    )
+                }
+            }
+            val events = listOf(
+                Deletion.Meal("2026-12-25T09:00:00.001Z", meal, emptyList(), listOf(shop)),
+                Deletion.Photo(instant, photo, keptMeal, listOf(shop)),
+                Deletion.Photo("2026-12-25T08:59:59.999Z", photo, keptMeal, listOf(shop)),
+            )
+            db.replayDeletions(events)
+            db.replayDeletions(events.reversed())
+            db.values("SELECT id FROM meal_records") shouldBe listOf(keptMeal)
+            db.values("SELECT id FROM meal_record_images") shouldBe listOf(keptPhoto)
+            db.values("SELECT meal_record_id FROM meal_record_menu_items") shouldBe listOf(keptMeal)
+            db.values("SELECT meal_record_id FROM meal_record_shops") shouldBe listOf(keptMeal)
+            db.values("SELECT id FROM shops") shouldBe listOf(shop)
+            db.values("SELECT shop_id FROM shop_representative_meal_records") shouldBe emptyList()
+        }
+    }
+
+    @Test
+    fun `a mismatched photo or ambiguous UUID rolls the entire replay back`() = withTestDb { t ->
+        val user = t.seedUser("test@example.com")
+        val account = Deletion.Account(instant, user.toString())
+        t.dataSource.connection.use { db ->
+            db.createStatement().use { st ->
+                st.executeUpdate("INSERT INTO meal_records(id) VALUES ('$meal')")
+                st.executeUpdate("INSERT INTO meal_record_images(id,meal_record_id,storage_key,width,height,sort_order) VALUES ('$photo','$meal','key',1,1,0)")
+            }
+            val wrong = Deletion.Photo(instant, photo, UUID.randomUUID().toString(), emptyList())
+            shouldThrow<IllegalStateException> { db.replayDeletions(listOf(account, wrong)) }
+            db.values("SELECT id FROM users") shouldBe listOf(user.toString())
+            db.values("SELECT id FROM meal_record_images") shouldBe listOf(photo)
+            db.createStatement().use { it.executeUpdate("INSERT INTO meal_records(id) VALUES ('${meal.uppercase()}')") }
+            shouldThrow<IllegalStateException> {
+                db.replayDeletions(listOf(account, wrong.copy(mealRecordId = meal)))
+            }
+            shouldThrow<IllegalStateException> {
+                db.replayDeletions(listOf(account, Deletion.Meal(instant, meal, emptyList(), emptyList())))
+            }
+            db.values("SELECT id FROM users") shouldBe listOf(user.toString())
+            db.values("SELECT id FROM meal_records").toSet() shouldBe setOf(meal, meal.uppercase())
+        }
+    }
+}

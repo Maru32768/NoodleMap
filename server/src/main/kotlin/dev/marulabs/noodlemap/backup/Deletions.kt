@@ -1,0 +1,175 @@
+package dev.marulabs.noodlemap.backup
+
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.StandardOpenOption.CREATE
+import java.nio.file.StandardOpenOption.WRITE
+import java.sql.Connection
+import java.time.OffsetDateTime
+import java.time.format.DateTimeParseException
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+internal sealed interface Deletion {
+    val deletedAt: String
+
+    @Serializable
+    @SerialName("account")
+    data class Account(override val deletedAt: String, val userId: String) : Deletion
+
+    @Serializable
+    @SerialName("photo")
+    data class Photo(
+        override val deletedAt: String,
+        val imageId: String,
+        val mealRecordId: String,
+        val shopIds: List<String>,
+    ) : Deletion
+
+    @Serializable
+    @SerialName("meal_record")
+    data class Meal(
+        override val deletedAt: String,
+        val mealRecordId: String,
+        val imageIds: List<String>,
+        val shopIds: List<String>,
+    ) : Deletion
+}
+
+private val uuidText = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
+
+private fun uuid(value: String): String = value.lowercase().also {
+    require(uuidText.matches(it)) { "Invalid deletion UUID" }
+}
+
+private fun Deletion.normalized(): Deletion {
+    val time = try {
+        OffsetDateTime.parse(deletedAt).toInstant().toString()
+    } catch (_: DateTimeParseException) {
+        throw IllegalArgumentException("Expected a deletion timestamp with a UTC offset")
+    }
+    return when (this) {
+        is Deletion.Account -> copy(deletedAt = time, userId = uuid(userId))
+        is Deletion.Photo -> copy(
+            deletedAt = time, imageId = uuid(imageId), mealRecordId = uuid(mealRecordId), shopIds = shopIds.map(::uuid),
+        )
+        is Deletion.Meal -> copy(
+            deletedAt = time, mealRecordId = uuid(mealRecordId), imageIds = imageIds.map(::uuid), shopIds = shopIds.map(::uuid),
+        )
+    }
+}
+
+private inline fun <reified T> decodeRecord(text: String): T = try {
+    Json.decodeFromString<T>(text)
+} catch (_: IllegalArgumentException) {
+    // Serialization errors can quote private input on the operator's console.
+    throw IllegalArgumentException("Invalid deletion record format")
+}
+
+internal fun readDeletions(file: Path): List<Deletion> =
+    decodeRecord<List<Deletion>>(Files.readString(file)).map { it.normalized() }
+
+// Replacing the ledger changes its inode, so all writers lock a separate, stable file.
+internal fun <T> withDeletionLock(file: Path, action: () -> T): T {
+    require(Files.isRegularFile(file, NOFOLLOW_LINKS)) { "Expected an existing private deletion file" }
+    val lockFile = file.resolveSibling("${file.fileName}.lock")
+    return FileChannel.open(lockFile, CREATE, WRITE, NOFOLLOW_LINKS).use { channel ->
+        checkNotNull(channel.tryLock()) { "Deletion file is in use" }.use { action() }
+    }
+}
+
+internal fun recordDeletion(file: Path, entry: String) = withDeletionLock<Unit>(file) {
+    val events = readDeletions(file)
+    val event = decodeRecord<Deletion>(entry).normalized()
+    if (event in events) return@withDeletionLock
+    val pending = Files.createTempFile(file.toAbsolutePath().parent, "deletions-", ".tmp")
+    try {
+        Files.writeString(pending, Json.encodeToString(events + event))
+        Files.move(pending, file, ATOMIC_MOVE, REPLACE_EXISTING)
+    } finally {
+        Files.deleteIfExists(pending)
+    }
+}
+
+private fun Connection.storedId(table: String, id: String): String? =
+    prepareStatement("SELECT id FROM $table WHERE id = ? COLLATE NOCASE").use { statement ->
+        statement.setString(1, id)
+        statement.executeQuery().use { rows ->
+            if (!rows.next()) return null
+            val stored = rows.getString(1)
+            check(!rows.next()) { "Ambiguous UUID in $table" }
+            stored
+        }
+    }
+
+private fun Connection.change(sql: String, vararg values: String): Int =
+    prepareStatement(sql).use { statement ->
+        values.forEachIndexed { index, value -> statement.setString(index + 1, value) }
+        statement.executeUpdate()
+    }
+
+internal fun Connection.replayDeletions(events: List<Deletion>) {
+    // A key's timestamp cannot tell which concurrent deletions the snapshot captured.
+    val accounts = mutableSetOf<String>()
+    val meals = mutableSetOf<String>()
+    val photos = mutableMapOf<String, String>()
+    fun photo(image: String, meal: String) {
+        check(photos.getOrPut(image) { meal } == meal) { "Conflicting photo ownership in deletion records" }
+    }
+    for (event in events) {
+        when (event) {
+            is Deletion.Account -> accounts += event.userId
+            is Deletion.Photo -> photo(event.imageId, event.mealRecordId)
+            is Deletion.Meal -> {
+                meals += event.mealRecordId
+                event.imageIds.forEach { photo(it, event.mealRecordId) }
+            }
+        }
+    }
+
+    check(autoCommit)
+    createStatement().use { it.execute("PRAGMA foreign_keys = ON") }
+    autoCommit = false
+    try {
+        for (user in accounts) {
+            val id = storedId("users", user) ?: continue
+            change("DELETE FROM api_tokens WHERE user_id = ?", id)
+            change("DELETE FROM sessions WHERE user_id = ?", id)
+            change(
+                "UPDATE legacy_admin SET email = NULL, google_sub = NULL WHERE google_sub = (SELECT google_sub FROM users WHERE id = ?)",
+                id,
+            )
+            check(change("DELETE FROM users WHERE id = ?", id) == 1)
+        }
+        for ((image, meal) in photos) {
+            val id = storedId("meal_record_images", image) ?: continue
+            val owner = checkNotNull(storedId("meal_records", meal)) { "Missing photo owner" }
+            check(change("DELETE FROM meal_record_images WHERE id = ? AND meal_record_id = ?", id, owner) == 1) {
+                "Photo does not belong to the recorded meal"
+            }
+        }
+        for (meal in meals) {
+            val id = storedId("meal_records", meal) ?: continue
+            change("DELETE FROM meal_record_shops WHERE meal_record_id = ?", id)
+            change("DELETE FROM meal_record_menu_items WHERE meal_record_id = ?", id)
+            change("DELETE FROM meal_record_images WHERE meal_record_id = ?", id)
+            check(change("DELETE FROM meal_records WHERE id = ?", id) == 1)
+        }
+        check(accounts.none { storedId("users", it) != null })
+        check(photos.keys.none { storedId("meal_record_images", it) != null })
+        check(meals.none { storedId("meal_records", it) != null })
+        createStatement().use { it.executeQuery("PRAGMA foreign_key_check").use { rows -> check(!rows.next()) } }
+        commit()
+    } catch (error: Throwable) {
+        rollback()
+        throw error
+    } finally {
+        autoCommit = true
+    }
+}
