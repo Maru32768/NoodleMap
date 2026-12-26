@@ -11,6 +11,7 @@ import {
   apiClient,
   apiError,
   apiOk,
+  isUnconfirmedResponse,
   withApiResult,
 } from "@/utils/request.ts";
 import { useCallback } from "react";
@@ -211,7 +212,7 @@ export async function uploadRecordImage(
       }
       return { kind: "busy", error: result.error };
     }
-    if (result.error.status === 0 || result.error.invalidResponse) {
+    if (result.error.status === 0 || isUnconfirmedResponse(result.error)) {
       return { kind: "uncertain", error: result.error };
     }
     if (result.error.status === 401) {

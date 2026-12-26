@@ -426,6 +426,62 @@ describe("runImport", () => {
     ]);
   });
 
+  it.each([502, 503, 504, 524])(
+    "leaves a %i gateway response unconfirmed after a write and resumes without duplicating a photo",
+    async (status) => {
+      const fake = fakeMealRecordServer();
+      const gateway = () => HttpResponse.text("private-detail", { status });
+      const batch = plan(entry(SHOP_A, "2023-04-01", 2));
+      let attempts = 0;
+      server.use(
+        http.post(
+          "/api/v1/auth/meal-records",
+          () => {
+            attempts++;
+            return gateway();
+          },
+          { once: true },
+        ),
+      );
+      const create = await run(batch);
+      expect(create.progress.failures).toMatchObject([
+        {
+          unconfirmed: true,
+          message: expect.stringContaining(`HTTP ${status}`),
+        },
+      ]);
+      expect(create.progress.failures[0].message).not.toContain(
+        "private-detail",
+      );
+      expect(attempts).toBe(1);
+      expect(fake.log).toEqual([]);
+
+      server.use(
+        http.post(
+          IMAGES,
+          (info) => {
+            fake.saveImage(info);
+            return gateway();
+          },
+          { once: true },
+        ),
+      );
+      const upload = await run(batch);
+      expect(upload.progress.failures).toMatchObject([
+        {
+          unconfirmed: true,
+          message: expect.stringContaining(`HTTP ${status}`),
+        },
+      ]);
+      expect(upload.progress.failures[0].message).not.toContain(
+        "private-detail",
+      );
+      expect(fake.log).toEqual(["create 2023-04-01", "image 1"]);
+      expect((await run(batch)).progress.failures).toEqual([]);
+      expect(fake.log).toEqual(["create 2023-04-01", "image 1", "image 2"]);
+    },
+  );
+
   it("waits out a busy server and sends the same photo again", async () => {
     const fake = fakeMealRecordServer();
     const busy = () =>

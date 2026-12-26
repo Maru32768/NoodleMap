@@ -138,6 +138,11 @@ export function toNetworkApiError(
   );
 }
 
+// A proxy can fail after the origin committed a write, without an API error body.
+export function isUnconfirmedResponse(error: ApiError) {
+  return error.invalidResponse || (error.status >= 500 && !error.type);
+}
+
 export function apiErrorCode(error: ApiError): string {
   if (error.status === 0) {
     return error.invalidResponse ? "INVALID_RESPONSE" : "NETWORK_ERROR";

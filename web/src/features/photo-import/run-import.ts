@@ -23,7 +23,11 @@ import {
   runProgressOf,
 } from "@/features/photo-import/import-state.ts";
 import type { Photo } from "@/features/photo-import/photos.ts";
-import { ApiError } from "@/utils/request.ts";
+import {
+  ApiError,
+  apiErrorCode,
+  isUnconfirmedResponse,
+} from "@/utils/request.ts";
 import { err } from "@/utils/result.ts";
 import {
   apiErrorText,
@@ -162,7 +166,7 @@ function confirmedTarget(input: MealRecordInput, record: MealRecord) {
 }
 
 function writeFailure(error: ApiError, signal: AbortSignal, canRetry: boolean) {
-  return error.invalidResponse
+  return isUnconfirmedResponse(error)
     ? failed(apiErrorText(error), true)
     : stopOf(error, signal, {
         retryNetwork: canRetry,
@@ -335,7 +339,10 @@ async function uploadFrom(
         return { kind: "stopped" };
       case "uncertain":
         // A timed-out upload may still be stored: counting now could send this photo twice.
-        return failed(MEAL_RECORD_IMAGE_UPLOAD_UNCONFIRMED_MESSAGE, true);
+        return failed(
+          `${MEAL_RECORD_IMAGE_UPLOAD_UNCONFIRMED_MESSAGE}(${apiErrorCode(outcome.error)})`,
+          true,
+        );
       case "unauthorized":
         return { kind: "unauthorized" };
       case "busy":
