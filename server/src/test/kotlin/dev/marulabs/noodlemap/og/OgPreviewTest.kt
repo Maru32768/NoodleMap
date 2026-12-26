@@ -8,6 +8,7 @@ import dev.marulabs.noodlemap.shops.ShopRecord
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import java.time.LocalDate
+import java.util.UUID
 import org.junit.jupiter.api.Test
 
 class OgPreviewTest {
@@ -31,6 +32,22 @@ class OgPreviewTest {
         preview.imageUrl shouldBe "$PUBLIC_BASE_URL${preview.imagePath}"
         preview.imagePath shouldBe "/api/v1/og/shops/${shop.id}/${preview.hash}.png"
         preview.storageKey shouldBe "og/shops/${shop.id}/${preview.hash}.png"
+    }
+
+    @Test
+    fun `the meal fragment escapes every public field exactly once for the Worker`() {
+        val card = MealOgCard(
+            id = UUID.fromString(shop.id),
+            title = "麺屋 <葵> \"塩&醤油\"",
+            menuSummary = "特製'塩'",
+            eatenDateLabel = "2026年12月17日",
+            rate = 90.0,
+            venueName = "会場 & 別館",
+            publicNoteExcerpt = "油 < 魚介 & \"出汁\" 🍜",
+            coverPhotoKey = null,
+        )
+        val fixture = checkNotNull(javaClass.getResource("/og/meal-meta.html")).readText().replace("\r\n", "\n")
+        MealOgPreview(card, PUBLIC_BASE_URL).metaHtml() shouldBe fixture
     }
 
     @Test

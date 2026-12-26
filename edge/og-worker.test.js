@@ -6,6 +6,7 @@ import { Miniflare } from "miniflare";
 
 const PAGE = `<!doctype html><html lang="ja"><head><meta charset="UTF-8"><title>Maru's Noodle Map</title><meta name="description" content="site"><meta property="og:title" content="site"><meta property="og:image" content="/pwa-512.png"><meta name="twitter:card" content="summary"><link rel="canonical" href="/search"><link rel="icon" href="/favicon.png"></head><body><div id="root"></div></body></html>`;
 const META = readFileSync(new URL("../server/src/test/resources/og/shop-meta.html", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const MEAL_META = readFileSync(new URL("../server/src/test/resources/og/meal-meta.html", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const LAST_MODIFIED = "Thu, 17 Dec 2026 00:00:00 GMT";
 const ID = "0f8e5d0c-1111-4222-8333-444455556666";
 const SEARCH = `/search?shop=${ID}`;
@@ -15,7 +16,9 @@ let backend;
 let backendCalls;
 beforeEach(() => {
   originStatus = 200;
-  backend = () => new Response(META, { headers: { "content-type": "text/html; charset=utf-8" } });
+  backend = (url) => new Response(url.pathname.includes("/meal-records/") ? MEAL_META : META, {
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
   backendCalls = [];
 });
 
@@ -37,12 +40,12 @@ const mf = new Miniflare({
       });
     }
     backendCalls.push(url.pathname + url.search);
-    return backend();
+    return backend(url);
   },
 });
 after(() => mf.dispose());
 
-const get = async (path) => (await mf.dispatchFetch(`https://noodle-map.test${path}`)).text();
+const get = async (path) => (await mf.dispatchFetch(`https://noodle.example${path}`)).text();
 
 test("a shop's search page carries that shop's tags instead of the site's", async () => {
   const html = await get("/search?shop=0f8e5d0c-1111-4222-8333-444455556666&context=x");
@@ -78,7 +81,7 @@ test("noncanonical or malformed IDs preserve validators without a metadata looku
   ];
   for (const value of invalid) {
     for (const path of [`/search?shop=${value}&shop=${ID}`, `/meal-records/${value}`]) {
-      const res = await mf.dispatchFetch(`https://noodle-map.test${path}`, {
+      const res = await mf.dispatchFetch(`https://noodle.example${path}`, {
         headers: { "if-none-match": '"abc"' },
       });
       assert.equal(res.status, 304, path);
@@ -90,13 +93,13 @@ test("noncanonical or malformed IDs preserve validators without a metadata looku
 test("IDs are decoded once, normalized to lowercase, and use the first search parameter", async () => {
   const encoded = ID.toUpperCase().replace("0", "%30");
   assert.ok((await get(`/search?shop=${encoded}&shop=other`)).includes(META));
-  await get(`/meal-records/${encoded}?debug=true`);
+  assert.ok((await get(`/meal-records/${encoded}?debug=true`)).includes(MEAL_META));
   assert.deepEqual(backendCalls, [`/api/v1/og/shops/${ID}`, `/api/v1/og/meal-records/${ID}`]);
 });
 
 test("HEAD and POST keep origin validators and never ask for shop metadata", async () => {
   for (const method of ["HEAD", "POST"]) {
-    const res = await mf.dispatchFetch(`https://noodle-map.test${SEARCH}`, { method });
+    const res = await mf.dispatchFetch(`https://noodle.example${SEARCH}`, { method });
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("etag"), '"abc"');
     assert.equal(res.headers.get("last-modified"), LAST_MODIFIED);
@@ -106,7 +109,7 @@ test("HEAD and POST keep origin validators and never ask for shop metadata", asy
 });
 
 test("non-shop requests preserve conditional headers", async () => {
-  const res = await mf.dispatchFetch("https://noodle-map.test/search", {
+  const res = await mf.dispatchFetch("https://noodle.example/search", {
     headers: { "if-modified-since": LAST_MODIFIED },
   });
   assert.equal(res.status, 304);
@@ -115,7 +118,7 @@ test("non-shop requests preserve conditional headers", async () => {
 
 test("an origin error preserves its page, status and validators", async () => {
   originStatus = 503;
-  const res = await mf.dispatchFetch(`https://noodle-map.test${SEARCH}`);
+  const res = await mf.dispatchFetch(`https://noodle.example${SEARCH}`);
   assert.equal(res.status, 503);
   assert.equal(res.headers.get("etag"), '"abc"');
   assert.equal(res.headers.get("last-modified"), LAST_MODIFIED);
@@ -143,7 +146,7 @@ test("a backend slower than the timeout leaves the page as it is", async () => {
 });
 
 test("a revalidation still gets the shop's tags, and the page carries no validator of index.html", async () => {
-  const res = await mf.dispatchFetch(`https://noodle-map.test${SEARCH}`, {
+  const res = await mf.dispatchFetch(`https://noodle.example${SEARCH}`, {
     headers: { "if-none-match": '"abc"', "if-modified-since": LAST_MODIFIED },
   });
 
@@ -159,7 +162,12 @@ test("a single meal record URL requests meal record metadata and rewrites the pa
   assert.deepEqual(backendCalls, [
     "/api/v1/og/meal-records/0f8e5d0c-1111-4222-8333-444455556666",
   ]);
-  assert.ok(html.includes(META));
+  assert.ok(html.includes(MEAL_META));
+  assert.equal(html.match(/<title>/g)?.length, 1);
+  assert.equal(html.match(/<link rel="canonical"/g)?.length, 1);
+  assert.ok(html.includes("特製&#x27;塩&#x27;"));
+  assert.ok(html.includes("油 &lt; 魚介 &amp; &quot;出汁&quot; 🍜"));
+  assert.ok(!html.includes("&amp;lt;"));
 });
 
 test("meal-records index and nested paths pass through without asking the backend", async () => {
