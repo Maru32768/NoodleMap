@@ -1,5 +1,9 @@
 package dev.marulabs.noodlemap
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.classic.spi.ThrowableProxyUtil
+import ch.qos.logback.core.read.ListAppender
 import com.zaxxer.hikari.HikariDataSource
 import dev.marulabs.noodlemap.auth.AuthHandler
 import dev.marulabs.noodlemap.auth.GoogleVerifier
@@ -46,6 +50,7 @@ import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.Json
+import org.slf4j.LoggerFactory
 
 const val ADMIN_EMAIL = "admin@example.com"
 const val ADMIN_SUB = "test-google-admin"
@@ -182,6 +187,21 @@ suspend fun HttpClient.deleteWithSession(path: String, token: String? = null): H
 suspend inline fun <reified T> HttpResponse.body(): T = testJson.decodeFromString(bodyAsText())
 
 inline fun <reified T> encode(value: T): String = testJson.encodeToString(value)
+
+internal fun captureServerLogs(source: Class<*>, block: () -> Unit): String {
+    val loggers = listOf(source.name, "StatusPages").map { LoggerFactory.getLogger(it) as Logger }
+    val appender = ListAppender<ILoggingEvent>().apply { start() }
+    loggers.forEach { it.addAppender(appender) }
+    try {
+        block()
+    } finally {
+        loggers.forEach { it.detachAppender(appender) }
+        appender.stop()
+    }
+    return appender.list.joinToString("\n") { event ->
+        event.formattedMessage + event.throwableProxy?.let { ThrowableProxyUtil.asString(it) }.orEmpty()
+    }
+}
 
 fun addShopRequest(
     placeId: String? = "place-1",

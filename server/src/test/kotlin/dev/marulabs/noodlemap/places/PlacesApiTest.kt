@@ -2,6 +2,7 @@ package dev.marulabs.noodlemap.places
 
 import com.sun.net.httpserver.HttpServer
 import dev.marulabs.noodlemap.body
+import dev.marulabs.noodlemap.captureServerLogs
 import dev.marulabs.noodlemap.errors.ErrorBody
 import dev.marulabs.noodlemap.errors.ErrorType
 import dev.marulabs.noodlemap.generated.models.PlaceSuggestion
@@ -94,6 +95,15 @@ class PlacesApiTest {
     }
 
     @Test
+    fun `an empty response object is a valid field-masked result`() = FakeGoogle(200, "{}").use { google ->
+        testApp(placesApiKey = "secret", placesBaseUrl = google.url) { t ->
+            val res = client.get(autocompletePath) { session(t.adminToken()) }
+            res.status shouldBe HttpStatusCode.OK
+            res.body<PlaceSuggestionsResponse>().suggestions shouldBe emptyList()
+        }
+    }
+
+    @Test
     fun `autocomplete works without sessionToken`() = FakeGoogle(200, """{"suggestions":[]}""").use { google ->
         testApp(placesApiKey = "secret", placesBaseUrl = google.url) { t ->
             val res = client.get("/api/v1/auth/google-places/autocomplete?q=%E3%83%A9%E3%83%BC%E3%83%A1%E3%83%B3") {
@@ -151,6 +161,12 @@ class PlacesApiTest {
             403 to """{"error":{"status":"PERMISSION_DENIED"}}""",
             400 to keyInvalid,
             200 to "not json",
+            200 to """{"error":{"status":"UNAVAILABLE"}}""",
+            200 to """{"unrelated":true}""",
+            200 to """{"suggestions":[{"placePrediction":{"placeId":" ","text":{"text":"麺"}}}]}""",
+            206 to """{"suggestions":[]}""",
+            400 to """{"error":{"status":"FAILED_PRECONDITION","message":"INVALID_ARGUMENT"}}""",
+            400 to "INVALID_ARGUMENT",
         )) {
             FakeGoogle(status, body).use { google ->
                 testApp(placesApiKey = "secret", placesBaseUrl = google.url) { t ->
@@ -161,6 +177,24 @@ class PlacesApiTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `Google errors never copy the response into logs or exception chains`() {
+        val logs = captureServerLogs(PlacesHandler::class.java) {
+            for ((status, body) in listOf(
+                403 to """{"error":{"message":"private-input"}}""",
+                200 to """{"suggestions":"private-input"}""",
+            )) {
+                FakeGoogle(status, body).use { google ->
+                    testApp(placesApiKey = "secret", placesBaseUrl = google.url) { t ->
+                        client.get(autocompletePath) { session(t.adminToken()) }.status shouldBe HttpStatusCode.BadGateway
+                    }
+                }
+            }
+        }
+        logs shouldContain "domain error"
+        logs shouldNotContain "private-input"
     }
 
     @Test

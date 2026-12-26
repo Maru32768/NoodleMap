@@ -15,12 +15,13 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.future.await
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import org.slf4j.LoggerFactory
 
 /**
  * Admin-only proxy to Google Places API (New) autocomplete, used only to find a googlePlaceId.
@@ -75,7 +76,7 @@ class PlacesHandler(
         val request = request("/v1/places:autocomplete", AUTOCOMPLETE_FIELDS)
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
-        val res = send<AutocompleteResponse>(request)
+        val res = send(request)
 
         call.respondTyped(
             PlaceSuggestionsResponse(
@@ -104,7 +105,7 @@ class PlacesHandler(
             .header("X-Goog-Api-Key", apiKey)
             .header("X-Goog-FieldMask", fieldMask)
 
-    private suspend inline fun <reified T> send(request: HttpRequest.Builder): T {
+    private suspend fun send(request: HttpRequest.Builder): AutocompleteResponse {
         val res = try {
             http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString()).await()
         } catch (e: CancellationException) {
@@ -113,23 +114,26 @@ class PlacesHandler(
             throw DomainException.GooglePlacesFailed(e)
         }
         val status = res.statusCode()
-        if (status !in 200..299) {
-            // Google's error body never echoes the key, so it is safe to log.
-            log.warn("Google Places HTTP {}: {}", status, res.body().take(500))
+        if (status != 200) {
             if (isClientError(status, res.body())) {
                 throw DomainException.InvalidRequest("google places rejected the request")
             }
             throw DomainException.GooglePlacesFailed(IllegalStateException("Google Places HTTP $status"))
         }
         return try {
-            json.decodeFromString<T>(res.body())
-        } catch (e: Exception) {
-            throw DomainException.GooglePlacesFailed(e)
+            val body = json.decodeFromString<JsonObject>(res.body())
+            // Empty results may be serialized as {} with the selected field mask.
+            require(body.isEmpty() || ("suggestions" in body && "error" !in body))
+            json.decodeFromJsonElement<AutocompleteResponse>(body).also { response ->
+                require(response.suggestions.none { it.placePrediction?.placeId?.isBlank() == true })
+            }
+        } catch (_: IllegalArgumentException) {
+            // Decoder exceptions can include private fragments of the upstream response.
+            throw DomainException.GooglePlacesFailed(IllegalStateException("Invalid Google Places response"))
         }
     }
 
     companion object {
-        private val log = LoggerFactory.getLogger(PlacesHandler::class.java)
         private val json = Json { ignoreUnknownKeys = true }
         private val SESSION_TOKEN = Regex("^[A-Za-z0-9_-]{1,36}$")
         // A bias, not a restriction: a shop the admin names outright still shows when it is farther.
@@ -141,10 +145,23 @@ class PlacesHandler(
          * Bad input is the caller's error; key, quota, and permission problems such as 400 API_KEY_INVALID
          * or 403 are ours and stay 502.
          */
-        private fun isClientError(status: Int, body: String): Boolean =
-            status == 400 && "INVALID_ARGUMENT" in body && "API_KEY" !in body
+        private fun isClientError(status: Int, body: String): Boolean {
+            if (status != 400 || "API_KEY" in body) return false
+            val response = try {
+                json.decodeFromString<ErrorResponse>(body)
+            } catch (_: IllegalArgumentException) {
+                return false
+            }
+            return response.error.status == "INVALID_ARGUMENT"
+        }
     }
 }
+
+@Serializable
+private data class ErrorResponse(val error: PlacesError)
+
+@Serializable
+private data class PlacesError(val status: String)
 
 @Serializable
 private data class AutocompleteResponse(val suggestions: List<Suggestion> = emptyList())
