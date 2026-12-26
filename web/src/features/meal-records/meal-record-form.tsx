@@ -79,25 +79,17 @@ function normalizeShopSearchText(text: string): string {
     .normalize("NFC");
 }
 
+type ShopOptionSource = Pick<Shop, "id" | "name" | "nameKana">;
+
 function buildShopOptions(
-  ...groups: readonly (
-    | readonly {
-        readonly id: string;
-        readonly name: string;
-        readonly nameKana?: string;
-      }[]
-    | undefined
-  )[]
+  ...groups: readonly (readonly ShopOptionSource[] | undefined)[]
 ): ShopOption[] {
   const byId = new Map<string, ShopOption>();
   for (const group of groups) {
     for (const shop of group ?? []) {
       const searchFields = [normalizeShopSearchText(shop.name)];
       if (shop.nameKana !== undefined) {
-        const kana = normalizeShopSearchText(shop.nameKana).trim();
-        if (kana !== "") {
-          searchFields.push(kana);
-        }
+        searchFields.push(normalizeShopSearchText(shop.nameKana));
       }
       byId.set(shop.id, { value: shop.id, label: shop.name, searchFields });
     }
