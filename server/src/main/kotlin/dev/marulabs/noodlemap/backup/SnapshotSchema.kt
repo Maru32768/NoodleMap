@@ -6,6 +6,7 @@ import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
 import dev.marulabs.noodlemap.errors.FieldError
 import dev.marulabs.noodlemap.generated.models.MenuItemInput
+import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGES_PER_MEAL_RECORD_MAX
 import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGE_MAX_EDGE
 import dev.marulabs.noodlemap.mealrecords.MENU_ITEMS_MAX
 import dev.marulabs.noodlemap.mealrecords.decodeStoredDraft
@@ -198,7 +199,10 @@ private fun Connection.checkImageData(
             """
             SELECT $parentColumn, id, storage_key, thumb_storage_key,
                    typeof(width) = 'integer' AND width BETWEEN 1 AND $MEAL_RECORD_IMAGE_MAX_EDGE
-                   AND typeof(height) = 'integer' AND height BETWEEN 1 AND $MEAL_RECORD_IMAGE_MAX_EDGE AS valid_size
+                   AND typeof(height) = 'integer' AND height BETWEEN 1 AND $MEAL_RECORD_IMAGE_MAX_EDGE
+                   AND typeof(sort_order) = 'integer' AND sort_order >= 0 AND sort_order < ${Long.MAX_VALUE}
+                   AND count(*) OVER (PARTITION BY $parentColumn, sort_order) = 1
+                   AND count(*) OVER (PARTITION BY $parentColumn) <= $MEAL_RECORD_IMAGES_PER_MEAL_RECORD_MAX AS valid_image
             FROM $table
             """.trimIndent(),
         ).use { rows ->
@@ -209,7 +213,7 @@ private fun Connection.checkImageData(
                 check(
                     rows.getObject(3) == originalKey(parent, id) &&
                         (thumb == null || thumb == thumbKey(parent, id)) &&
-                        rows.getBoolean("valid_size"),
+                        rows.getBoolean("valid_image"),
                 ) { "Invalid stored image data" }
             }
         }

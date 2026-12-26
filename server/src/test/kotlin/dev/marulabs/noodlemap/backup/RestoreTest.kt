@@ -334,9 +334,6 @@ class RestoreTest {
 
     @Test
     fun `an image cannot reuse another record's object key or carry unusable dimensions`() {
-        Files.writeString(ledger, "[]")
-        val db = dir.resolve("current.db")
-        val originals = stoppedFiles()
         val publicKey = "meal-records/$target/$shop"
         val privateKey = "drafts/$shop/$target"
         val images = listOf(
@@ -348,8 +345,7 @@ class RestoreTest {
             "INSERT INTO meal_record_draft_images(id,draft_id,storage_key,thumb_storage_key,width,height,sort_order) " +
                 "VALUES ('$target','$shop','$privateKey.jpg','$privateKey-thumb.jpg',120,80,0)",
         )
-        val valid = archive(extra = images)
-        for (update in listOf(
+        val changes = listOf(
             "UPDATE meal_record_images SET storage_key = 'meal-records/$target/$target.jpg'",
             "UPDATE meal_record_images SET thumb_storage_key = 'meal-records/$shop/$shop-thumb.jpg'",
             "UPDATE meal_record_draft_images SET storage_key = '$publicKey.jpg'",
@@ -359,20 +355,55 @@ class RestoreTest {
             "UPDATE meal_record_images SET width = 2049",
             "UPDATE meal_record_draft_images SET height = 2147483648",
             "UPDATE meal_record_images SET height = 2.5",
-        )) {
-            val broken = archive(extra = images + update)
-            shouldThrow<IllegalStateException> { restoreStoppedDatabase(broken, ledger, db) }
-                .message shouldBe "Invalid stored image data"
-            withRestoredSnapshot(valid, ledger, dir) { staged ->
+        )
+        checkRejectedAtBothStages(images, changes, "Invalid stored image data")
+    }
+
+    @Test
+    fun `photo lists with gaps stay editable but excess or ambiguous images stop restore`() {
+        fun image(index: Int, draft: Boolean): String {
+            val id = "aaaaaaaa-1111-4222-8333-${index.toString().padStart(12, '0')}"
+            val table = if (draft) "meal_record_draft_images" else "meal_record_images"
+            val column = if (draft) "draft_id" else "meal_record_id"
+            val root = if (draft) "drafts/$shop" else "meal-records/$target"
+            val parent = if (draft) shop else target
+            return "INSERT INTO $table(id,$column,storage_key,width,height,sort_order) " +
+                "VALUES ('$id','$parent','$root/$id.jpg',120,100,${index * 2})"
+        }
+        val valid = listOf(
+            "INSERT INTO meal_records(id) VALUES ('$target')",
+            "INSERT INTO meal_record_shops VALUES ('$target','$shop',0)",
+            "INSERT INTO meal_record_drafts(id) VALUES ('$shop')",
+        ) + (0..9).flatMap { listOf(image(it, draft = false), image(it, draft = true)) }
+        val changes = listOf(
+            image(10, draft = false),
+            image(10, draft = true),
+            "UPDATE meal_record_images SET sort_order = 2 WHERE sort_order = 0",
+            "UPDATE meal_record_draft_images SET sort_order = 9223372036854775807 WHERE sort_order = 0",
+            "UPDATE meal_record_images SET sort_order = -1 WHERE sort_order = 0",
+            "UPDATE meal_record_draft_images SET sort_order = 0.5 WHERE sort_order = 0",
+            "UPDATE meal_record_images SET sort_order = 'first' WHERE sort_order = 0",
+        )
+        checkRejectedAtBothStages(valid, changes, "Invalid stored image data")
+    }
+
+    private fun checkRejectedAtBothStages(valid: List<String>, changes: List<String>, error: String) {
+        Files.writeString(ledger, "[]")
+        val db = dir.resolve("current.db")
+        val originals = stoppedFiles()
+        val snapshot = archive(extra = valid)
+        for (change in changes) {
+            val broken = archive(extra = valid + change)
+            shouldThrow<IllegalStateException> { restoreStoppedDatabase(broken, ledger, db) }.message shouldBe error
+            withRestoredSnapshot(snapshot, ledger, dir) { staged ->
                 DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
-                    conn.createStatement().use { it.executeUpdate(update) }
+                    conn.createStatement().use { it.executeUpdate(change) }
                 }
-                shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }
-                    .message shouldBe "Invalid stored image data"
+                shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }.message shouldBe error
             }
             originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
         }
-        restoreStoppedDatabase(valid, ledger, db)
+        restoreStoppedDatabase(snapshot, ledger, db)
     }
 
     @Test
