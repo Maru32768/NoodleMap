@@ -14,6 +14,7 @@ test('MCP server exposes shop-only tools, patches closedAt and businessHours, an
       id: SHOP_ID,
       name: '豚骨蒼翔',
       nameKana: null,
+      favorite: false, eaten: false, mealRecordCount: 0,
       lat: 35.6975,
       lng: 139.6602,
       address: '東京都杉並区和田3-60-10',
@@ -44,7 +45,7 @@ test('MCP server exposes shop-only tools, patches closedAt and businessHours, an
       if (init.method === 'PUT' && parsed.pathname === `/api/v1/auth/shops/${SHOP_ID}`) {
         const body = JSON.parse(init.body);
         shops[0] = { ...shops[0], ...body, tags: TAGS.filter((t) => body.tagIds.includes(t.id)) };
-        return new Response(null, { status: 200 });
+        return Response.json(shops[0]);
       }
       return new Response(JSON.stringify({ type: 'not_found' }), { status: 404 });
     },
@@ -131,6 +132,7 @@ test('concurrent patch_shop calls on the same shop are serialized so neither upd
       id: SHOP_ID,
       name: '豚骨蒼翔',
       nameKana: null,
+      favorite: false, eaten: false, mealRecordCount: 0,
       lat: 35.6975,
       lng: 139.6602,
       address: '東京都杉並区和田3-60-10',
@@ -161,7 +163,7 @@ test('concurrent patch_shop calls on the same shop are serialized so neither upd
           links: body.links ?? shops[0].links,
           tags: TAGS.filter((t) => body.tagIds.includes(t.id)),
         };
-        return new Response(null, { status: 200 });
+        return Response.json(shops[0]);
       }
       return new Response(null, { status: 404 });
     },

@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createApiClient } from '../src/client.mjs';
+
+const token = 'nm_synthetic_test_token';
+const id = '90475e3c-e722-06c1-83a4-39c190d05518';
+const shop = {
+  id, name: '麺屋', address: '東京都', lat: 35, lng: 139, category: 'ramen', tags: [], links: [],
+  favorite: false, eaten: false, mealRecordCount: 0,
+};
+
+function clientWith(reply) {
+  return createApiClient({ origin: 'https://api.example', token, fetchImpl: reply });
+}
+
+test('place and geocode results must be complete arrays with valid items', async () => {
+  const query = { q: '東京' };
+  const cases = [
+    ['suggestions', 'searchPlaces', { placeId: 'p1', mainText: '麺屋' },
+      [{}, { placeId: 'p', mainText: '' }, { placeId: 'p', mainText: '麺屋', secondaryText: 1 }]],
+    ['candidates', 'geocodeAddress', { title: '東京都', lat: 35, lng: 139 },
+      [{}, { title: 'x', lat: 91, lng: 139 }, { title: 'x', lat: 1, lng: '2' }]],
+  ];
+  for (const [key, method, valid, invalid] of cases) {
+    for (const body of [{}, null, { [key]: {} }, { [key]: [null] }, ...invalid.map((item) => ({ [key]: [valid, item] }))]) {
+      await assert.rejects(clientWith(() => Response.json(body))[method](query), /invalid.*response/i);
+    }
+    for (const items of [[], [valid]]) {
+      const body = { [key]: items };
+      assert.deepEqual(await clientWith(() => Response.json(body))[method](query), body);
+    }
+  }
+});
+
+test('ambiguous write responses are reported once and never silently retried', async () => {
+  for (const reply of [
+    () => new Response(null, { status: 204 }),
+    () => new Response('<html>ok</html>'),
+    () => Response.json(shop, { status: 206 }),
+    () => Response.json({ id }),
+    () => Response.json({ ...shop, id: 'invalid' }),
+    () => Response.json({ ...shop, tags: null }),
+    () => Response.json({ ...shop, links: null }),
+  ]) {
+    for (const send of [(api) => api.addShop({}), (api) => api.updateShop(id, {})]) {
+      let attempts = 0;
+      const api = clientWith(() => { attempts++; return reply(); });
+      await assert.rejects(send(api), /invalid.*response/i);
+      assert.equal(attempts, 1);
+    }
+  }
+  const api = clientWith(() => Response.json(shop));
+  await assert.rejects(api.updateShop('11111111-1111-4111-8111-111111111111', {}), /invalid.*response/i);
+  assert.deepEqual(await api.addShop({}), shop);
+  await api.updateShop(id.toUpperCase(), {});
+});
+
+test('unreadable bodies and malformed error fields preserve HTTP status without reflecting secrets', async () => {
+  const bad = () => new Response(new ReadableStream({
+    start(controller) { controller.error(new Error(`body failed: ${token}`)); },
+  }), { status: 502 });
+  const replies = [
+    bad,
+    () => Response.json({ type: token, fieldErrors: [null, 2, { field: 'name', type: token }] }, { status: 502 }),
+    () => Response.json({ type: { message: token }, fieldErrors: ['bad'] }, { status: 502 }),
+  ];
+  for (const reply of replies) {
+    await assert.rejects(clientWith(reply).searchPlaces({ q: token }), (error) =>
+      error.message.includes('502') && !error.message.includes(token) && !error.message.includes('[object Object]'));
+  }
+  const error = { type: 'invalid_request', fieldErrors: [null, { field: 'name', type: 'too_long' }] };
+  await assert.rejects(clientWith(() => Response.json(error, { status: 400 })).addShop({}),
+    /400 \(invalid_request\): name=too_long/);
+});
+
+test('authenticated requests reject redirects, have a deadline and keep the query out of errors', async () => {
+  let settings;
+  const request = clientWith((_url, init) => {
+    settings = init;
+    throw new Error('not for callers');
+  });
+  await assert.rejects(request.geocodeAddress({ q: 'private-address' }), (error) =>
+    error.message.includes('network error') && !error.message.includes('private-address') &&
+    !error.message.includes('not for callers'));
+  assert.equal(settings.redirect, 'error');
+  assert.ok(settings.signal instanceof AbortSignal);
+});

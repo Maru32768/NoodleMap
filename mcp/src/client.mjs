@@ -1,6 +1,29 @@
+import { hasCoordinates, hasShopFields } from './shop-catalog.mjs';
+
 export const DEFAULT_ORIGIN = 'https://noodle-map.marulabs.dev';
 
 const TOKEN_PATTERN = /^nm_[A-Za-z0-9_-]+$/;
+const GUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const nonblank = (value) => typeof value === 'string' && value.trim().length > 0;
+
+function shopResponse(shop, expectedId) {
+  if (!hasShopFields(shop) || !GUID.test(shop.id) || (expectedId && shop.id.toLowerCase() !== expectedId.toLowerCase()) ||
+    !shop.tags.every((tag) => GUID.test(tag.id)) ||
+    typeof shop.eaten !== 'boolean' || typeof shop.favorite !== 'boolean' || !Number.isInteger(shop.mealRecordCount) ||
+    shop.mealRecordCount < 0) {
+    throw new Error('NoodleMap API returned an invalid shop response. Check the shop before retrying the write.');
+  }
+  return shop;
+}
+
+function errorDetails(body, token) {
+  const code = (s) => typeof s === 'string' && /^[a-zA-Z][a-zA-Z0-9_.\[\]-]{0,79}$/.test(s) && !s.includes(token);
+  const type = code(body?.type) ? ` (${body.type})` : '';
+  const fields = Array.isArray(body?.fieldErrors)
+    ? body.fieldErrors.filter((f) => code(f?.field) && code(f?.type)).map((f) => `${f.field}=${f.type}`)
+    : [];
+  return fields.length ? `${type}: ${fields.join(', ')}` : type;
+}
 
 /**
  * Thin client for NoodleMap's public reads and Bearer-authenticated shop-editor endpoints.
@@ -18,35 +41,29 @@ export function createApiClient({ origin = DEFAULT_ORIGIN, token, fetchImpl = fe
     if (auth) headers.Authorization = `Bearer ${token}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
+    const label = `NoodleMap API ${method} ${path.split('?')[0].replaceAll(token, '[redacted]')}`;
     let response;
+    let parsed;
     try {
       response = await fetchImpl(`${base}${path}`, {
         method,
         headers,
+        redirect: 'error',
+        signal: AbortSignal.timeout(30_000),
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      const safeDetail = detail.includes(token) ? 'request failed' : detail;
-      throw new Error(`NoodleMap API ${method} ${path} network error: ${safeDetail}`);
+    } catch {
+      throw new Error(`${label} network error`);
     }
 
-    const text = await response.text();
-    let parsed = null;
-    if (text) {
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        parsed = null;
-      }
+    try {
+      parsed = JSON.parse(await response.text());
+    } catch {
+      // A proxy may return HTML or interrupt the stream. Keep the status, never echo the body.
     }
-
-    if (!response.ok) {
-      const type = parsed?.type ? ` (${parsed.type})` : '';
-      const fields = Array.isArray(parsed?.fieldErrors)
-        ? `: ${parsed.fieldErrors.map((f) => `${f.field}=${f.type}`).join(', ')}`
-        : '';
-      throw new Error(`NoodleMap API ${method} ${path} failed with ${response.status}${type}${fields}`);
+    if (!response.ok) throw new Error(`${label} failed with ${response.status}${errorDetails(parsed, token)}`);
+    if (response.status !== 200 || parsed === undefined) {
+      throw new Error(`${label} invalid response (HTTP ${response.status})`);
     }
     return parsed;
   }
@@ -69,18 +86,27 @@ export function createApiClient({ origin = DEFAULT_ORIGIN, token, fetchImpl = fe
         params.set('lng', String(lng));
       }
       const body = await request('GET', `/api/v1/auth/google-places/autocomplete?${params}`, { auth: true });
-      return { suggestions: body?.suggestions ?? [] };
+      if (!Array.isArray(body?.suggestions) || !body.suggestions.every((item) =>
+        nonblank(item?.placeId) && nonblank(item.mainText) &&
+        (item.secondaryText === undefined || typeof item.secondaryText === 'string'))) {
+        throw new Error('NoodleMap API returned an invalid suggestions response');
+      }
+      return { suggestions: body.suggestions };
     },
     async geocodeAddress({ q }) {
       const params = new URLSearchParams({ q });
       const body = await request('GET', `/api/v1/auth/geocode?${params}`, { auth: true });
-      return { candidates: body?.candidates ?? [] };
+      if (!Array.isArray(body?.candidates) || !body.candidates.every((item) => nonblank(item?.title) && hasCoordinates(item))) {
+        throw new Error('NoodleMap API returned an invalid geocode response');
+      }
+      return { candidates: body.candidates };
     },
     async addShop(payload) {
-      return request('POST', '/api/v1/auth/shops', { body: payload, auth: true });
+      return shopResponse(await request('POST', '/api/v1/auth/shops', { body: payload, auth: true }));
     },
     async updateShop(shopId, payload) {
-      await request('PUT', `/api/v1/auth/shops/${encodeURIComponent(shopId)}`, { body: payload, auth: true });
+      const shop = await request('PUT', `/api/v1/auth/shops/${encodeURIComponent(shopId)}`, { body: payload, auth: true });
+      shopResponse(shop, shopId);
     },
   };
 }
