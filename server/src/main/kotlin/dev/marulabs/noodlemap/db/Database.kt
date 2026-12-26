@@ -6,6 +6,7 @@ import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import dev.marulabs.noodlemap.common.storedUuidOrNull
 import java.sql.Connection
+import java.sql.DriverManager
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
@@ -51,7 +52,45 @@ fun buildDataSource(dbPath: String, seedPath: String? = null): HikariDataSource 
 internal fun prepareDatabaseFile(target: Path, seed: Path?) {
     if (Files.exists(target, NOFOLLOW_LINKS)) return
     target.toAbsolutePath().parent?.let { Files.createDirectories(it) }
-    if (seed != null) Files.copy(seed, target)
+    if (seed == null) return
+    val template = seed.toRealPath()
+    check(Files.isRegularFile(template) && Files.size(template) > 0) { "Expected a nonempty SQLite seed file" }
+    checkNoSidecars(template)
+    checkNoSidecars(target)
+
+    // A failed copy left at the destination would count as an existing database on the next startup.
+    val staging = Files.createTempDirectory(target.toAbsolutePath().parent, ".seed-")
+    val copy = staging.resolve("seed.db")
+    try {
+        Files.copy(template, copy)
+        val readOnly = SQLiteConfig().apply { setReadOnly(true) }.toProperties()
+        DriverManager.getConnection("jdbc:sqlite:$copy", readOnly).use { db ->
+            db.createStatement().use { st ->
+                st.executeQuery("PRAGMA integrity_check").use {
+                    check(it.next() && it.getString(1) == "ok" && !it.next()) { "Seed database failed integrity_check" }
+                }
+                st.executeQuery("PRAGMA foreign_key_check").use {
+                    check(!it.next()) { "Seed database contains foreign key violations" }
+                }
+            }
+        }
+        checkNoSidecars(template)
+        checkNoSidecars(target)
+        check(Files.mismatch(copy, template) == -1L) { "Seed changed during initialization" }
+        // ATOMIC_MOVE may replace a file created by another process even without REPLACE_EXISTING.
+        Files.move(copy, target)
+    } finally {
+        Files.list(staging).use { files -> files.forEach { Files.deleteIfExists(it) } }
+        Files.delete(staging)
+    }
+}
+
+private fun checkNoSidecars(path: Path) {
+    for (suffix in listOf("-wal", "-shm", "-journal")) {
+        check(Files.notExists(path.resolveSibling("${path.fileName}$suffix"), NOFOLLOW_LINKS)) {
+            "Expected a standalone database without SQLite sidecars during seeding"
+        }
+    }
 }
 
 fun buildDatabase(dataSource: DataSource): NoodleMapDb {

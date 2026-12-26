@@ -105,6 +105,48 @@ class SeedDatabaseTest {
     }
 
     @Test
+    fun `a failed first import never leaves a partial seed to skip on the next start`() {
+        val target = directory.resolve("app.db")
+        val template = directory.resolve("template.db")
+        val original = Files.readAllBytes(seed)
+        for (invalid in listOf(byteArrayOf(), "not SQLite".toByteArray(), original.copyOf(original.size / 2))) {
+            Files.write(template, invalid)
+            shouldThrow<Exception> { prepareDatabaseFile(target, template) }
+            Files.exists(target) shouldBe false
+            Files.readAllBytes(template).contentEquals(invalid) shouldBe true
+            Files.list(directory).use { files -> files.toList() shouldBe listOf(template) }
+        }
+        val orphan = Files.copy(seed, directory.resolve("broken.db"))
+        DriverManager.getConnection("jdbc:sqlite:$orphan").use { conn ->
+            conn.createStatement().use {
+                it.execute("PRAGMA foreign_keys = OFF")
+                it.executeUpdate("DELETE FROM shops")
+            }
+        }
+        shouldThrow<IllegalStateException> { prepareDatabaseFile(target, orphan) }
+            .message shouldBe "Seed database contains foreign key violations"
+        Files.exists(target) shouldBe false
+        prepareDatabaseFile(target, seed)
+        Files.mismatch(target, seed) shouldBe -1L
+    }
+
+    @Test
+    fun `seeding never separates or combines SQLite sidecars from different databases`() {
+        val target = directory.resolve("app.db")
+        val template = Files.copy(seed, directory.resolve("seed.db"))
+        for (path in listOf(target, template)) {
+            for (suffix in listOf("-wal", "-shm", "-journal")) {
+                val sidecar = Files.writeString(Path.of("$path$suffix"), "previous")
+                shouldThrow<IllegalStateException> { prepareDatabaseFile(target, template) }
+                Files.exists(target) shouldBe false
+                Files.readString(sidecar) shouldBe "previous"
+                Files.mismatch(template, seed) shouldBe -1L
+                Files.delete(sidecar)
+            }
+        }
+    }
+
+    @Test
     fun `a missing configured seed fails without creating an empty database`() {
         val target = directory.resolve("missing.db")
         shouldThrow<java.nio.file.NoSuchFileException> {
