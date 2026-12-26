@@ -76,6 +76,22 @@ class DeletionsTest {
     }
 
     @Test
+    fun `multiple values for one deletion field are never resolved by input order`(@TempDir dir: Path) {
+        val ledger = dir.resolve("deletions.json")
+        for (key in listOf("userId", """user\u0049d""")) {
+            val ambiguous = """{"type":"account","deletedAt":"$instant","userId":"$shop","$key":"$meal"}"""
+            Files.writeString(ledger, "[]")
+            shouldThrow<IllegalArgumentException> { recordDeletion(ledger, ambiguous) }.message shouldNotContain shop
+            Files.readString(ledger) shouldBe "[]"
+            Files.writeString(ledger, "[$ambiguous]")
+            shouldThrow<IllegalArgumentException> { readDeletions(ledger) }.message shouldNotContain meal
+        }
+        Files.writeString(ledger, "[]")
+        for (id in listOf(shop, meal)) recordDeletion(ledger, Json.encodeToString<Deletion>(Deletion.Account(instant, id)))
+        readDeletions(ledger).size shouldBe 2
+    }
+
+    @Test
     fun `a second writer cannot replace the deletion file while it is in use`(@TempDir dir: Path) {
         val ledger = Files.writeString(dir.resolve("private.json"), "[]")
         val event = Json.encodeToString<Deletion>(Deletion.Account(instant, shop))

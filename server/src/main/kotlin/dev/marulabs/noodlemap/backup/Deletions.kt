@@ -10,6 +10,7 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.WRITE
 import java.sql.Connection
+import java.sql.DriverManager
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 import kotlinx.serialization.SerialName
@@ -63,7 +64,17 @@ private fun Deletion.normalized(): Deletion {
 }
 
 private inline fun <reified T> decodeRecord(text: String): T = try {
-    Json.decodeFromString<T>(text)
+    Json.decodeFromString<T>(text).also {
+        // The serializer otherwise accepts a repeated field and keeps just the last ID.
+        DriverManager.getConnection("jdbc:sqlite::memory:").use { db ->
+            db.prepareStatement(
+                "SELECT 1 FROM json_tree(?) WHERE typeof(key) = 'text' GROUP BY parent, key HAVING count(*) > 1 LIMIT 1",
+            ).use { st ->
+                st.setString(1, text)
+                st.executeQuery().use { rows -> require(!rows.next()) }
+            }
+        }
+    }
 } catch (_: IllegalArgumentException) {
     // Serialization errors can quote private input on the operator's console.
     throw IllegalArgumentException("Invalid deletion record format")
