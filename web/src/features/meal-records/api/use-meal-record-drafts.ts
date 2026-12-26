@@ -1,12 +1,10 @@
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import {
   type MealRecordImage,
-  retryAfterMs,
   type UpdateMealRecordImageErrorBody,
-  type UploadMealRecordImageErrorBody,
   type UploadMealRecordImageOutcome,
   type UploadOptions,
-  uploadTimeoutMs,
+  uploadRecordImage,
 } from "@/features/meal-records/api/use-meal-record-images.ts";
 import {
   type MealRecord,
@@ -41,8 +39,6 @@ type DeleteMealRecordDraftErrorBody = ApiErrorBodyFor<
   "/api/v1/auth/meal-record-drafts/{draftId}",
   "delete"
 >;
-type UploadMealRecordImageRequest =
-  components["schemas"]["UploadMealRecordImageRequest"];
 type ReorderDraftImagesErrorBody = ApiErrorBodyFor<
   "/api/v1/auth/meal-record-drafts/{draftId}/images/order",
   "put"
@@ -54,109 +50,12 @@ type DeleteDraftImageErrorBody = ApiErrorBodyFor<
 
 const UPLOAD_TIMEOUT_BASE_MS = 30_000;
 
-function sleep(ms: number, signal: AbortSignal | undefined) {
-  return new Promise<void>((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(signal.reason);
-      return;
-    }
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal?.reason);
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
-async function postDraftImage(
-  draftId: string,
-  image: PreparedImage,
-  { signal, timeoutMs }: UploadOptions,
-) {
-  if (signal?.aborted) {
-    throw new DOMException("Aborted", "AbortError");
-  }
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal?.addEventListener("abort", abort);
-  const timer =
-    timeoutMs === undefined ? undefined : setTimeout(abort, timeoutMs);
-  try {
-    const form = new FormData();
-    form.append("file", image.blob, image.fileName);
-    return await apiClient.POST(
-      "/api/v1/auth/meal-record-drafts/{draftId}/images",
-      {
-        params: { path: { draftId } },
-        signal: controller.signal,
-        body: form as unknown as UploadMealRecordImageRequest,
-      },
-    );
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", abort);
-  }
-}
-
 export async function uploadMealRecordDraftImage(
   draftId: string,
   image: PreparedImage,
   options: UploadOptions = {},
 ): Promise<UploadMealRecordImageOutcome> {
-  const effectiveTimeoutMs =
-    options.timeoutMs ?? uploadTimeoutMs(image.blob.size);
-  const maxBusyRetries = options.busyRetries ?? 1;
-
-  for (let attempt = 0; ; attempt++) {
-    if (options.signal?.aborted) {
-      return { kind: "aborted" };
-    }
-    const result = await withApiResult<
-      MealRecordImage,
-      UploadMealRecordImageErrorBody
-    >("/api/v1/auth/meal-record-drafts/{draftId}/images", async () => {
-      const res = await postDraftImage(draftId, image, {
-        signal: options.signal,
-        timeoutMs: effectiveTimeoutMs,
-      });
-      if (res.error || !res.response.ok) {
-        return apiError(
-          "/api/v1/auth/meal-record-drafts/{draftId}/images",
-          res.response,
-          res.error,
-        );
-      }
-      return apiOk(res.data);
-    });
-    if (result.ok) {
-      return { kind: "saved", image: result.data };
-    }
-    if (options.signal?.aborted) {
-      return { kind: "aborted" };
-    }
-    if (result.error.type === "meal_record_image_processing_busy") {
-      if (attempt < maxBusyRetries) {
-        try {
-          await sleep(retryAfterMs(result.error.headers), options.signal);
-        } catch {
-          return { kind: "aborted" };
-        }
-        continue;
-      }
-      return { kind: "busy", error: result.error };
-    }
-    if (result.error.status === 0) {
-      return { kind: "uncertain", error: result.error };
-    }
-    if (result.error.status === 401) {
-      return { kind: "unauthorized", error: result.error };
-    }
-    return { kind: "rejected", error: result.error };
-  }
+  return uploadRecordImage({ draftId }, image, options);
 }
 
 async function readDraftImages({ id }: { id: string }) {

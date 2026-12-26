@@ -1,3 +1,4 @@
+import { validMealImage } from "@/features/meal-records/api/meal-response.ts";
 import {
   MealRecord,
   useRevalidateRecords,
@@ -78,9 +79,13 @@ function sleep(ms: number, signal: AbortSignal | undefined) {
   });
 }
 
+const PUBLISHED_UPLOAD = "/api/v1/auth/meal-records/{mealRecordId}/images";
+const DRAFT_UPLOAD = "/api/v1/auth/meal-record-drafts/{draftId}/images";
+type UploadTarget = { mealRecordId: string } | { draftId: string };
+
 /** One upload request, aborted by `signal` or after `timeoutMs`. */
 async function postImage(
-  mealRecordId: string,
+  target: UploadTarget,
   image: PreparedImage,
   { signal, timeoutMs }: UploadOptions,
 ) {
@@ -95,16 +100,21 @@ async function postImage(
   try {
     const form = new FormData();
     form.append("file", image.blob, image.fileName);
-    return await apiClient.POST(
-      "/api/v1/auth/meal-records/{mealRecordId}/images",
-      {
-        params: { path: { mealRecordId } },
-        signal: controller.signal,
-        // openapi-fetch sends a FormData as is (the browser sets the boundary);
-        // the generated type models the file part as a string.
-        body: form as unknown as UploadMealRecordImageRequest,
-      },
-    );
+    // openapi-fetch sends a FormData as is (the browser sets the boundary).
+    // The generated type models the file part as a string.
+    const request = {
+      signal: controller.signal,
+      body: form as unknown as UploadMealRecordImageRequest,
+    };
+    return "draftId" in target
+      ? await apiClient.POST(DRAFT_UPLOAD, {
+          ...request,
+          params: { path: target },
+        })
+      : await apiClient.POST(PUBLISHED_UPLOAD, {
+          ...request,
+          params: { path: target },
+        });
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
@@ -149,6 +159,15 @@ export async function uploadMealRecordImage(
   image: PreparedImage,
   options: UploadOptions = {},
 ): Promise<UploadMealRecordImageOutcome> {
+  return uploadRecordImage({ mealRecordId }, image, options);
+}
+
+export async function uploadRecordImage(
+  target: UploadTarget,
+  image: PreparedImage,
+  options: UploadOptions,
+): Promise<UploadMealRecordImageOutcome> {
+  const path = "draftId" in target ? DRAFT_UPLOAD : PUBLISHED_UPLOAD;
   const effectiveTimeoutMs =
     options.timeoutMs ?? uploadTimeoutMs(image.blob.size);
   const maxBusyRetries = options.busyRetries ?? 1;
@@ -162,17 +181,13 @@ export async function uploadMealRecordImage(
     const result = await withApiResult<
       MealRecordImage,
       UploadMealRecordImageErrorBody
-    >("/api/v1/auth/meal-records/{mealRecordId}/images", async () => {
-      const res = await postImage(mealRecordId, image, {
+    >(path, async () => {
+      const res = await postImage(target, image, {
         signal: options.signal,
         timeoutMs: effectiveTimeoutMs,
       });
-      if (res.error || !res.response.ok) {
-        return apiError(
-          "/api/v1/auth/meal-records/{mealRecordId}/images",
-          res.response,
-          res.error,
-        );
+      if (res.response.status !== 200 || !validMealImage(res.data)) {
+        return apiError(path, res.response, res.error);
       }
       return apiOk(res.data);
     });
@@ -182,7 +197,10 @@ export async function uploadMealRecordImage(
     if (options.signal?.aborted) {
       return { kind: "aborted" };
     }
-    if (result.error.type === "meal_record_image_processing_busy") {
+    if (
+      result.error.status === 503 &&
+      result.error.type === "meal_record_image_processing_busy"
+    ) {
       if (attempt < maxBusyRetries) {
         try {
           await sleep(retryAfterMs(result.error.headers), options.signal);
@@ -193,7 +211,7 @@ export async function uploadMealRecordImage(
       }
       return { kind: "busy", error: result.error };
     }
-    if (result.error.status === 0) {
+    if (result.error.status === 0 || result.error.invalidResponse) {
       return { kind: "uncertain", error: result.error };
     }
     if (result.error.status === 401) {

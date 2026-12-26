@@ -1,3 +1,4 @@
+import { uploadMealRecordDraftImage } from "@/features/meal-records/api/use-meal-record-drafts.ts";
 import {
   retryAfterMs,
   uploadMealRecordImage,
@@ -39,6 +40,92 @@ describe("retryAfterMs", () => {
   it("waits 5 seconds when the header is missing or not a number", () => {
     expect(retryAfterMs(headers())).toBe(5000);
     expect(retryAfterMs(headers("Wed, 21 Oct 2026 07:28:00 GMT"))).toBe(5000);
+  });
+});
+
+describe.each([
+  { path: IMAGES, upload: uploadMealRecordImage },
+  {
+    path: "/api/v1/auth/meal-record-drafts/:draftId/images",
+    upload: uploadMealRecordDraftImage,
+  },
+])("$path", ({ path, upload }) => {
+  it.each([
+    { status: 200, body: {} },
+    { status: 200, body: null },
+    { status: 200, body: { ...savedImage, id: "" } },
+    { status: 200, body: { ...savedImage, height: 0 } },
+    { status: 200, body: { ...savedImage, width: 0.5 } },
+    { status: 200, body: { ...savedImage, width: 2049 } },
+    { status: 200, body: { ...savedImage, height: 2049 } },
+    { status: 200, body: { ...savedImage, url: "file:///tmp/image" } },
+    { status: 200, body: { ...savedImage, thumbUrl: null } },
+    { status: 200, body: { ...savedImage, caption: {} } },
+    { status: 202, body: savedImage },
+    { status: 204, body: undefined },
+    { status: 206, body: savedImage },
+  ])(
+    "treats an unconfirmed success as uncertain without resending (%#)",
+    async ({ status, body }) => {
+      let posts = 0;
+      server.use(
+        http.post(path, () => {
+          posts++;
+          return body === undefined
+            ? new HttpResponse(null, { status })
+            : HttpResponse.json(body, { status });
+        }),
+      );
+      expect(await upload("rec-1", image)).toMatchObject({
+        kind: "uncertain",
+        error: { status },
+      });
+      expect(posts).toBe(1);
+    },
+  );
+
+  it.each([
+    [401, "unauthorized"],
+    [403, "rejected"],
+    [500, "rejected"],
+  ] as const)(
+    "does not retry a %i even with a busy error body",
+    async (status, kind) => {
+      let posts = 0;
+      server.use(
+        http.post(path, () => {
+          posts++;
+          return HttpResponse.json(
+            { type: "meal_record_image_processing_busy" },
+            { status, headers: { "Retry-After": "0" } },
+          );
+        }),
+      );
+      expect(await upload("rec-1", image, { busyRetries: 1 })).toMatchObject({
+        kind,
+      });
+      expect(posts).toBe(1);
+    },
+  );
+
+  it("retries a confirmed busy response and accepts the resulting image", async () => {
+    let posts = 0;
+    server.use(
+      http.post(path, () => {
+        posts++;
+        return posts === 1
+          ? HttpResponse.json(
+              { type: "meal_record_image_processing_busy" },
+              { status: 503, headers: { "Retry-After": "0" } },
+            )
+          : HttpResponse.json(savedImage);
+      }),
+    );
+    expect(await upload("rec-1", image)).toEqual({
+      kind: "saved",
+      image: savedImage,
+    });
+    expect(posts).toBe(2);
   });
 });
 
