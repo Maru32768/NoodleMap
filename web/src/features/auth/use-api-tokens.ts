@@ -7,6 +7,8 @@ import {
   apiClient,
   apiError,
   apiOk,
+  isApiNotFound,
+  isEmptyOk,
   throwApiError,
   withApiError,
   withApiResult,
@@ -67,7 +69,10 @@ export function useApiTokens() {
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
       shouldRetryOnError: (err) =>
-        !(err instanceof ApiError && (err.status === 401 || err.status === 403)),
+        !(
+          err instanceof ApiError &&
+          (err.status === 401 || err.status === 403)
+        ),
       onError: (err: ApiError, cacheKey: string) => {
         if (err.status === 401) {
           redirectToLogin();
@@ -123,7 +128,7 @@ export function useApiTokens() {
           const res = await apiClient.DELETE("/api/v1/auth/api-tokens/{id}", {
             params: { path: { id } },
           });
-          if (!res.response.ok && res.error?.type !== "not_found") {
+          if (!isEmptyOk(res) && !isApiNotFound(res)) {
             if (res.response.status === 401) {
               redirectToLogin();
             }

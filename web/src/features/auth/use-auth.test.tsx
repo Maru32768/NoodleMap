@@ -15,7 +15,8 @@ const user = {
 // updates; reading them lazily from the test would miss re-renders.
 function renderAuth() {
   return renderHookWithProviders(() => {
-    const { currentUser, isLoading, error, loginWithGoogle, logout } = useAuth();
+    const { currentUser, isLoading, error, loginWithGoogle, logout } =
+      useAuth();
     return { currentUser, isLoading, error, loginWithGoogle, logout };
   });
 }
@@ -214,23 +215,27 @@ describe("useAuth", () => {
     expect(result.current.currentUser).toBeUndefined();
   });
 
-  it("keeps the user signed in when logout fails with an empty body", async () => {
-    server.use(
-      http.get("/api/v1/auth/me", () => HttpResponse.json(user)),
-      http.post(
-        "/api/v1/auth/logout",
-        () => new HttpResponse(null, { status: 500 }),
-      ),
-    );
-    const { result } = renderAuth();
-    await waitFor(() => expect(result.current.currentUser).toEqual(user));
+  it.each([500, 202, 204, 200])(
+    "keeps the current user on an unconfirmed logout (HTTP %s)",
+    async (status) => {
+      server.use(
+        http.get("/api/v1/auth/me", () => HttpResponse.json(user)),
+        http.post("/api/v1/auth/logout", () =>
+          status === 200
+            ? HttpResponse.json({ type: "internal_error" }, { status })
+            : new HttpResponse(null, { status }),
+        ),
+      );
+      const { result } = renderAuth();
+      await waitFor(() => expect(result.current.currentUser).toEqual(user));
 
-    let outcome: Awaited<ReturnType<typeof result.current.logout>>;
-    await act(async () => {
-      outcome = await result.current.logout();
-    });
+      let outcome: Awaited<ReturnType<typeof result.current.logout>>;
+      await act(async () => {
+        outcome = await result.current.logout();
+      });
 
-    expect(outcome!.ok).toBe(false);
-    expect(result.current.currentUser).toEqual(user);
-  });
+      expect(outcome!.ok).toBe(false);
+      expect(result.current.currentUser).toEqual(user);
+    },
+  );
 });

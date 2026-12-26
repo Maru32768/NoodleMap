@@ -113,6 +113,62 @@ describe("AccountPage", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
 
+  it.each([401, 500, 202, 200])(
+    "never reports a successful revocation for HTTP %s with an inconsistent body",
+    async (status) => {
+      const token = {
+        id: "00000000-0000-4000-8000-0000000000f1",
+        name: "test",
+        tokenPrefix: "nm_example",
+        createdAt: "2026-10-01T00:00:00Z",
+        expiresAt: "2026-10-02T00:00:00Z",
+      };
+      const inconsistent = () =>
+        HttpResponse.json({ type: "not_found" }, { status });
+      server.use(
+        http.delete(`/api/v1/auth/sessions/${OTHER_ID}`, inconsistent),
+        http.get("/api/v1/auth/api-tokens", () =>
+          HttpResponse.json({ apiTokens: [token] }),
+        ),
+        http.delete(`/api/v1/auth/api-tokens/${token.id}`, inconsistent),
+      );
+
+      renderWithProviders(
+        <CurrentUserProvider value={{ ...user, type: "admin" }}>
+          <MemoryRouter>
+            <AccountPage />
+          </MemoryRouter>
+        </CurrentUserProvider>,
+      );
+      const sessions = await screen.findByRole("list", {
+        name: "ログイン中の端末",
+      });
+      const tokens = await screen.findByRole("list", {
+        name: "有効な一時APIトークン",
+      });
+      const row = within(sessions)
+        .getAllByRole("listitem")
+        .find((item) => !within(item).queryByText("この端末"))!;
+      await userEvent.click(
+        within(row).getByRole("button", { name: "ログアウト" }),
+      );
+      await userEvent.click(
+        within(tokens).getByRole("button", { name: "失効" }),
+      );
+      await waitFor(() => {
+        expect(within(row).getByRole("button")).toBeEnabled();
+        expect(within(tokens).getByRole("button")).toBeEnabled();
+      });
+      expect(within(sessions).getAllByRole("listitem")).toHaveLength(2);
+      expect(tokens).toBeInTheDocument();
+      expect(screen.queryByText("ログアウトしました")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("一時APIトークンを失効しました"),
+      ).not.toBeInTheDocument();
+      expect(replace).toHaveBeenCalledTimes(status === 401 ? 2 : 0);
+    },
+  );
+
   it("reports a bodiless 404 as an error and keeps the row", async () => {
     server.use(
       http.delete(
@@ -130,23 +186,26 @@ describe("AccountPage", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("toasts a failed logout of the other devices and keeps their rows", async () => {
-    server.use(
-      http.post("/api/v1/auth/sessions/revoke-others", () =>
-        HttpResponse.json({ type: "internal_error" }, { status: 500 }),
-      ),
-    );
-    await renderAndFindLogoutButton(false);
+  it.each([500, 202, 200])(
+    "keeps other devices on an unconfirmed logout (HTTP %s)",
+    async (status) => {
+      server.use(
+        http.post("/api/v1/auth/sessions/revoke-others", () =>
+          HttpResponse.json({ type: "internal_error" }, { status }),
+        ),
+      );
+      await renderAndFindLogoutButton(false);
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "この端末以外をすべてログアウト" }),
-    );
+      await userEvent.click(
+        screen.getByRole("button", { name: "この端末以外をすべてログアウト" }),
+      );
 
-    expect(
-      await screen.findByText("ログアウトできませんでした"),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
-  });
+      expect(
+        await screen.findByText("ログアウトできませんでした"),
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    },
+  );
 
   it("shows a failed session list inline with a retry", async () => {
     server.use(

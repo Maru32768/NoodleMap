@@ -154,6 +154,10 @@ export function apiErrorCode(error: ApiError): string {
   return error.type ? `${status} · ${error.type}` : status;
 }
 
+export function isEmptyOk(result: { response: Response; data?: unknown }) {
+  return result.response.status === 200 && result.data === undefined;
+}
+
 export function isApiNotFound(
   result: ApiError | { response: Response; error?: ApiErrorBody },
 ) {

@@ -7,6 +7,8 @@ import {
   apiClient,
   apiError,
   apiOk,
+  isApiNotFound,
+  isEmptyOk,
   throwApiError,
   withApiError,
   withApiResult,
@@ -97,9 +99,8 @@ export function useSessions() {
           });
           // A typed not_found means already revoked or expired, which is the goal
           // anyway; a bodiless 404 (e.g. a server without this route) is an error.
-          // Check `ok`, not `res.error`: openapi-fetch leaves `error` undefined
-          // for an empty error body.
-          if (!res.response.ok && res.error?.type !== "not_found") {
+          // An empty error body also leaves openapi-fetch's `error` undefined.
+          if (!isEmptyOk(res) && !isApiNotFound(res)) {
             if (res.response.status === 401) {
               redirectToLogin();
             }
@@ -124,7 +125,7 @@ export function useSessions() {
       "/api/v1/auth/sessions/revoke-others",
       async () => {
         const res = await apiClient.POST("/api/v1/auth/sessions/revoke-others");
-        if (!res.response.ok) {
+        if (!isEmptyOk(res)) {
           if (res.response.status === 401) {
             redirectToLogin();
           }

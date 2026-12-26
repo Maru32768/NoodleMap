@@ -5,6 +5,7 @@ import {
   apiClient,
   apiError,
   apiOk,
+  isEmptyOk,
   throwApiError,
   withApiError,
   withApiResult,
@@ -131,7 +132,7 @@ export function useAuth() {
       "/api/v1/auth/logout",
       async () => {
         const res = await apiClient.POST("/api/v1/auth/logout");
-        if (res.error || !res.response.ok) {
+        if (!isEmptyOk(res)) {
           return apiError("/api/v1/auth/logout", res.response, res.error);
         }
 
