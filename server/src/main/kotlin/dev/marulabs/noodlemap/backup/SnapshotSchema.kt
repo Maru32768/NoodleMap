@@ -4,6 +4,7 @@ import dev.marulabs.noodlemap.common.normalizedUuid
 import dev.marulabs.noodlemap.db.currentMigrationVersion
 import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
+import dev.marulabs.noodlemap.mealrecords.decodeStoredDraft
 import java.sql.Connection
 import java.sql.DriverManager
 
@@ -84,7 +85,18 @@ internal fun Connection.checkRestorableSchema() {
     }
 }
 
-internal fun Connection.checkStoredUuids() {
+private fun Connection.checkStoredDrafts() {
+    createStatement().use { st ->
+        st.executeQuery("SELECT shop_ids, rate_shop_ids, menu_items FROM meal_record_drafts").use { rows ->
+            while (rows.next()) {
+                decodeStoredDraft(rows.getString(1), rows.getString(2), rows.getString(3))
+            }
+        }
+    }
+}
+
+internal fun Connection.checkStoredData() {
+    checkStoredDrafts()
     createStatement().use { st ->
         for ((table, column) in expected.uuidColumns) {
             st.executeQuery("SELECT $column, typeof($column) FROM $table WHERE $column IS NOT NULL").use { rows ->

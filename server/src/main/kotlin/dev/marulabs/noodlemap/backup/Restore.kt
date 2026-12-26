@@ -59,7 +59,7 @@ private fun prepareSnapshot(archive: Path, ledger: Path, candidate: Path) {
         migrate(db, loadMigrations())
         db.checkRestorableSchema()
         db.replayDeletions(events)
-        db.checkStoredUuids()
+        db.checkStoredData()
         // Even a read-only verification can leave sidecars on a WAL database. The server enables WAL on startup.
         db.createStatement().use { st ->
             st.executeQuery("PRAGMA journal_mode = DELETE").use { check(it.next() && it.getString(1) == "delete") }
@@ -109,7 +109,7 @@ private fun checkReplacement(candidate: Path, ledger: Path) {
     DriverManager.getConnection("jdbc:sqlite:$candidate", readOnly).use { db ->
         db.checkSnapshot()
         db.checkRestorableSchema()
-        db.checkStoredUuids()
+        db.checkStoredData()
         db.checkDeletionsAbsent(readDeletions(ledger))
     }
     check(candidate.currentFiles().size == 1) { "Restore copy still has sidecars" }

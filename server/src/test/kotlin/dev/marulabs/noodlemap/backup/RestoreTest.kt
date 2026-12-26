@@ -192,6 +192,51 @@ class RestoreTest {
     }
 
     @Test
+    fun `restore preserves draft arrays without silently losing malformed shops or menus`() {
+        val db = dir.resolve("current.db")
+        val originals = stoppedFiles()
+        Files.writeString(ledger, "[]")
+        val draft = """INSERT INTO meal_record_drafts(id,shop_ids,rate,rate_shop_ids,menu_items)
+            VALUES ('$shop','["$shop","$target"]',85,'["$target"]','[{"name":"麺","isLimited":false,"price":800}]')"""
+        val valid = archive(extra = listOf(draft))
+        for (set in listOf(
+            """shop_ids = '["$shop","${target.uppercase()}"]'""",
+            """shop_ids = '["$shop","$shop"]'""",
+            """shop_ids = '["not-a-uuid"]'""",
+            """shop_ids = '["$shop"]'""",
+            """rate_shop_ids = '["$target","$target"]'""",
+            """rate_shop_ids = '{}'""",
+            """menu_items = '[{"name":"private-input"}]'""",
+            """menu_items = 'not-json'""",
+        )) {
+            val update = "UPDATE meal_record_drafts SET $set"
+            val broken = archive(extra = listOf(draft, update))
+            shouldThrow<IllegalStateException> { restoreStoppedDatabase(broken, ledger, db) }
+                .message shouldBe "Invalid stored draft data"
+            withRestoredSnapshot(valid, ledger, dir) { staged ->
+                DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
+                    conn.createStatement().use { it.executeUpdate(update) }
+                }
+                shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }
+                    .message shouldBe "Invalid stored draft data"
+            }
+            originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
+        }
+
+        // A shop may have been removed since the draft was saved.
+        restoreStoppedDatabase(valid, ledger, db)
+        DriverManager.getConnection("jdbc:sqlite:$db").use { conn ->
+            conn.createStatement().use { st ->
+                st.executeQuery("SELECT shop_ids,rate_shop_ids,menu_items FROM meal_record_drafts").use {
+                    it.getString(1) shouldBe """["$shop","$target"]"""
+                    it.getString(2) shouldBe """["$target"]"""
+                    it.getString(3) shouldBe """[{"name":"麺","isLimited":false,"price":800}]"""
+                }
+            }
+        }
+    }
+
+    @Test
     fun `a failed atomic move puts every detached sidecar back`() {
         Files.writeString(ledger, "[]")
         FileSystems.newFileSystem(dir.resolve("other.zip"), mapOf("create" to "true")).use { other ->
