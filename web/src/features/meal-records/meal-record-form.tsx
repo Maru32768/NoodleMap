@@ -1,3 +1,4 @@
+import { ApiErrorCode } from "@/components/api-error-code.tsx";
 import { FormField } from "@/components/form-field.tsx";
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -681,6 +682,7 @@ export function MealRecordForm({
           {!!shopsError && (
             <Box role="alert" fontSize="12px">
               店舗一覧を読み込めませんでした。選択済みの店舗は保持しています。
+              <ApiErrorCode error={shopsError} />
               <LoadableButton size="xs" onClick={() => retryShops()}>
                 再試行
               </LoadableButton>
@@ -799,6 +801,7 @@ export function MealRecordForm({
             {!!venues.error && (
               <Box role="alert" fontSize="12px">
                 出店先の候補を読み込めませんでした。名前の入力と保存はできます。
+                <ApiErrorCode error={venues.error} />
                 <LoadableButton size="xs" onClick={() => venues.mutate()}>
                   再試行
                 </LoadableButton>

@@ -68,6 +68,7 @@ export const apiClient = createClient<paths>({
 interface ApiErrorSource {
   readonly url: RequestInfo | URL;
   readonly ok: boolean;
+  readonly invalidJson?: boolean;
   readonly status: number;
   readonly statusText: string;
   readonly headers: Headers;
@@ -83,12 +84,14 @@ export class ApiError<
   public readonly headers: Headers;
   public readonly body: TBody;
   public readonly type: ApiErrorType<TBody>;
+  public readonly invalidResponse: boolean;
 
   constructor(response: ApiErrorSource & { body: TBody }, message: string) {
     super(message);
 
     this.url = response.url;
     this.status = response.status;
+    this.invalidResponse = response.ok || response.invalidJson === true;
     this.statusText = response.statusText;
     this.headers = response.headers;
     this.body = response.body;
@@ -124,6 +127,8 @@ export function toNetworkApiError(
     {
       url: input,
       ok: false,
+      // openapi-fetch parses successful JSON before returning the HTTP response.
+      invalidJson: cause instanceof SyntaxError,
       status: 0,
       statusText: "Network Error",
       headers: new Headers(),
@@ -131,6 +136,17 @@ export function toNetworkApiError(
     },
     message,
   );
+}
+
+export function apiErrorCode(error: ApiError): string {
+  if (error.status === 0) {
+    return error.invalidResponse ? "INVALID_RESPONSE" : "NETWORK_ERROR";
+  }
+  const status = `HTTP ${error.status}`;
+  if (error.invalidResponse) {
+    return `${status} · INVALID_RESPONSE`;
+  }
+  return error.type ? `${status} · ${error.type}` : status;
 }
 
 export function isApiError(err: unknown): err is ApiError {

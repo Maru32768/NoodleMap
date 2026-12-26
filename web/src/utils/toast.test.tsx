@@ -31,6 +31,9 @@ describe("toastApiError", () => {
 
     const toast = await findToast("ログインが必要です");
     expect(
+      toast.getByText("HTTP 400 · authentication_required"),
+    ).toBeInTheDocument();
+    expect(
       toast.getByText("もう一度ログインしてから操作してください。"),
     ).toBeInTheDocument();
   });
@@ -40,7 +43,8 @@ describe("toastApiError", () => {
       toApiError(URL, new Response(null, { status: 404 }), undefined as never),
     );
 
-    await findToast("対象のデータが見つかりません");
+    const toast = await findToast("対象のデータが見つかりません");
+    expect(toast.getByText("HTTP 404")).toBeInTheDocument();
   });
 
   it("shows a generic message for network failures", async () => {
@@ -49,6 +53,17 @@ describe("toastApiError", () => {
     const toast = await findToast("予期しないエラーが発生しました");
     expect(toast.getByText(RETRY_LATER)).toBeInTheDocument();
     expect(toast.queryByText("Failed to fetch")).not.toBeInTheDocument();
+    expect(toast.getByText("NETWORK_ERROR")).toBeInTheDocument();
+  });
+
+  it("distinguishes an unusable success body from a transport failure", async () => {
+    showToast(
+      toApiError(URL, new Response(null, { status: 200 }), undefined),
+      { fallbackTitle: "ログイン情報を確認できませんでした" },
+    );
+
+    const toast = await findToast("ログイン情報を確認できませんでした");
+    expect(toast.getByText("HTTP 200 · INVALID_RESPONSE")).toBeInTheDocument();
   });
 
   it("lets the caller override the title while keeping the description", async () => {
@@ -60,6 +75,7 @@ describe("toastApiError", () => {
     );
 
     const toast = await findToast("店舗一覧を読み込めませんでした");
+    expect(toast.getByText("HTTP 500 · internal_error")).toBeInTheDocument();
     expect(toast.getByText(RETRY_LATER)).toBeInTheDocument();
   });
 

@@ -1,3 +1,4 @@
+import { ApiErrorCode } from "@/components/api-error-code.tsx";
 import { LazyBoundary } from "@/components/chunk-error-boundary.tsx";
 import { ScrollPage } from "@/components/layout/scroll-page.tsx";
 import { LoadableButton } from "@/components/loadable-button.tsx";
@@ -599,7 +600,10 @@ export default function MealRecordsPage() {
                   fontSize="13px"
                   color="nm.inkMuted"
                 >
-                  <span>店舗の位置情報を読み込めませんでした</span>
+                  <div>
+                    <span>店舗の位置情報を読み込めませんでした</span>
+                    <ApiErrorCode error={shopsError} />
+                  </div>
                   <LoadableButton
                     type="button"
                     variant="outline"

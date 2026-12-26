@@ -21,6 +21,32 @@ describe("ShopsLoadState", () => {
     expect(screen.queryByText("loaded")).not.toBeInTheDocument();
   });
 
+  it("keeps a proxy failure diagnosable without displaying its body", async () => {
+    server.use(
+      http.get("/api/v1/shops", () =>
+        HttpResponse.json(
+          { type: "private-detail", message: "sensitive" },
+          { status: 503 },
+        ),
+      ),
+    );
+
+    renderWithProviders(<ShopsLoadState />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("HTTP 503");
+    expect(alert).not.toHaveTextContent(/private-detail|sensitive/);
+  });
+
+  it("distinguishes broken JSON from a network failure without showing its contents", async () => {
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.text("private-detail")),
+    );
+    renderWithProviders(<ShopsLoadState />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("INVALID_RESPONSE");
+    expect(alert).not.toHaveTextContent(/NETWORK_ERROR|private-detail/);
+  });
+
   it("shows the load error inline and re-fetches on retry", async () => {
     let calls = 0;
     server.use(
@@ -36,6 +62,7 @@ describe("ShopsLoadState", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("店舗一覧を読み込めませんでした");
+    expect(alert).toHaveTextContent("HTTP 500 · internal_error");
     // Inline only: the failure is not also toasted.
     expect(screen.getAllByText("店舗一覧を読み込めませんでした")).toHaveLength(
       1,

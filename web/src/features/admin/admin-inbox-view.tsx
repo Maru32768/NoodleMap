@@ -1,3 +1,4 @@
+import { ApiErrorCode } from "@/components/api-error-code.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { DraftList } from "@/features/admin/draft-list.tsx";
 import type { MealRecordDraft } from "@/features/meal-records/api/use-meal-record-drafts.ts";
@@ -260,7 +261,10 @@ export function AdminInboxView({
                 fontSize="12px"
                 color="nm.shuDeep"
               >
-                <span>下書きを読み込めませんでした。</span>
+                <div>
+                  <span>下書きを読み込めませんでした。</span>
+                  <ApiErrorCode error={draftsError} />
+                </div>
                 {onRetryDrafts && (
                   <Button
                     variant="outline"

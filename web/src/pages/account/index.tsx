@@ -1,3 +1,4 @@
+import { ApiErrorCode } from "@/components/api-error-code.tsx";
 import { ScrollPage } from "@/components/layout/scroll-page.tsx";
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { Loading } from "@/components/loading.tsx";
@@ -193,6 +194,7 @@ export default function AccountPage() {
             fontSize="0.8125rem"
           >
             ログイン中の端末を読み込めませんでした
+            <ApiErrorCode error={error} />
             <LoadableButton
               size="sm"
               variant="outline"

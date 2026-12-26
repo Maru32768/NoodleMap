@@ -351,7 +351,7 @@ describe("runImport", () => {
           {
             key: `shop:${SHOP_A}|2023-04-01`,
             message:
-              "サーバーで問題が発生しました。時間をおいてもう一度お試しください。",
+              "サーバーで問題が発生しました。時間をおいてもう一度お試しください。(HTTP 500 · internal_error)",
             unconfirmed: false,
           },
         ],

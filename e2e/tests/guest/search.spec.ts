@@ -316,6 +316,48 @@ test("guest sees shops on both sides of the antimeridian in the current map area
   }
 });
 
+test("guest can retry a failed or malformed shop list without losing the shared URL", async ({
+  page,
+  api,
+}) => {
+  const shop = await api.createShop({ name: `${uid()} 再試行` });
+  const link = `/search?shop=${shop.id}&from=shared#memo`;
+  let stage: "unavailable" | "malformed" | "ready" = "unavailable";
+  await page.route("**/api/v1/shops", (route) => {
+    if (stage === "ready") {
+      return route.continue();
+    }
+    if (stage === "malformed") {
+      return route.fulfill({ json: { shops: [null] } });
+    }
+    return route.fulfill({
+      status: 503,
+      json: { type: "unrecognized", message: "private-detail" },
+    });
+  });
+
+  await page.goto(link);
+  const sidebar = page.getByRole("complementary");
+  const alert = sidebar.getByRole("alert");
+  const retry = alert.getByRole("button", { name: "再試行" });
+  await expect(alert).toContainText("店舗一覧を読み込めませんでした");
+  await expect(alert).toContainText("HTTP 503");
+  await expect(alert).not.toContainText(/private-detail|unrecognized/);
+  await expect(page).toHaveURL(link);
+
+  stage = "malformed";
+  await retry.click();
+  await expect(alert).toContainText("HTTP 200 · INVALID_RESPONSE");
+  await expect(page).toHaveURL(link);
+
+  stage = "ready";
+  await retry.click();
+  await expect(alert).toHaveCount(0);
+  await expect(sidebar.getByText(shop.name, { exact: true })).toBeVisible();
+  await expect(page.locator("#root").getByRole("button", { name: "閉じる", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(link);
+});
+
 test("guest drops an unknown shop id from the URL", async ({ page }) => {
   await page.goto("/search?shop=00000000-0000-4000-8000-000000000000");
   await expect(page).toHaveURL(/\/search$/);

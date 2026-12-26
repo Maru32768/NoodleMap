@@ -1,3 +1,4 @@
+import { ApiErrorCode } from "@/components/api-error-code.tsx";
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { Loading } from "@/components/loading.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -211,6 +212,7 @@ export function ApiTokensSection() {
           fontSize="0.8125rem"
         >
           一時APIトークンを読み込めませんでした
+          <ApiErrorCode error={error} />
           <LoadableButton
             size="sm"
             variant="outline"

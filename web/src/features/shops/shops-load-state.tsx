@@ -1,3 +1,4 @@
+import { ApiErrorCode } from "@/components/api-error-code.tsx";
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { Loading } from "@/components/loading.tsx";
 import { useShops } from "@/features/shops/api/use-shops.ts";
@@ -30,6 +31,7 @@ export function ShopsLoadState({ children }: { children?: ReactNode }) {
         fontSize="0.8125rem"
       >
         店舗一覧を読み込めませんでした
+        <ApiErrorCode error={error} />
         <LoadableButton
           size="sm"
           variant="outline"

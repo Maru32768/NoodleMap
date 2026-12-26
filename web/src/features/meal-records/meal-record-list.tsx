@@ -1,3 +1,4 @@
+import { ApiErrorCode } from "@/components/api-error-code.tsx";
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
@@ -314,10 +315,12 @@ export function MealRecordList({
 
 // Same semantics as ShopsLoadState's failure: an alert, busy while retrying.
 function RetryNotice({
+  error,
   message,
   isValidating,
   onRetry,
 }: {
+  error: unknown;
   message: string;
   isValidating: boolean;
   onRetry: () => Promise<unknown>;
@@ -334,6 +337,7 @@ function RetryNotice({
       color="nm.inkMuted"
     >
       <Box as="span">{message}</Box>
+      <ApiErrorCode error={error} />
       <LoadableButton
         size="xs"
         variant="outline"
@@ -369,6 +373,7 @@ export function MealRecordsLoadState({
   if (!mealRecords) {
     return error ? (
       <RetryNotice
+        error={error}
         message={MEAL_RECORDS_LOAD_FAILED_MESSAGE}
         isValidating={isValidating}
         onRetry={onRetry}
@@ -384,6 +389,7 @@ export function MealRecordsLoadState({
       {!!error && (
         <Box mb="0.5rem">
           <RetryNotice
+            error={error}
             message={MEAL_RECORDS_REFRESH_FAILED_MESSAGE}
             isValidating={isValidating}
             onRetry={onRetry}

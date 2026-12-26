@@ -13,7 +13,11 @@ import {
   type ShopLinkProblem,
 } from "@/features/shops/shop-links.ts";
 import type { components } from "@/generated/api.ts";
-import { ApiError, invalidRequestFieldErrors } from "@/utils/request.ts";
+import {
+  ApiError,
+  apiErrorCode,
+  invalidRequestFieldErrors,
+} from "@/utils/request.ts";
 
 type ErrorType = components["schemas"]["ErrorType"];
 type MealRecordField = components["schemas"]["MealRecordField"];
@@ -369,9 +373,10 @@ export function mealRecordImageUploadErrorMessage(
 /** The toast's title and description of `err` as one line, for a list of failures. */
 export function apiErrorText(err: ApiError): string {
   const message = getApiErrorMessage(err);
-  return message.description
+  const text = message.description
     ? `${message.title}。${message.description}`
     : message.title;
+  return `${text}(${apiErrorCode(err)})`;
 }
 
 /** Message under the caption input for an `invalid_request` on it. */
@@ -423,6 +428,7 @@ export function toastApiError(err: ApiError, options?: ApiErrorToastOptions) {
     ...(options?.id ? { id: options.id } : {}),
     title: message.title,
     description: message.description,
+    meta: { apiErrorCode: apiErrorCode(err) },
   });
 }
 

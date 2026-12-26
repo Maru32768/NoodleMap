@@ -1,3 +1,4 @@
+import { ApiErrorCode } from "@/components/api-error-code.tsx";
 import { ScrollPage } from "@/components/layout/scroll-page.tsx";
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -77,7 +78,10 @@ export default function MealRecordDetailPage() {
               fontSize="0.875rem"
               color="nm.inkMuted"
             >
-              <span>食べた記録の読み込みに失敗しました</span>
+              <div>
+                <span>食べた記録の読み込みに失敗しました</span>
+                <ApiErrorCode error={error} />
+              </div>
               <LoadableButton
                 size="xs"
                 variant="outline"

@@ -1,3 +1,4 @@
+import { ApiErrorCode } from "@/components/api-error-code.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { DraftList } from "@/features/admin/draft-list.tsx";
 import { buildPhotoPrefill } from "@/features/admin/photo-prefill.ts";
@@ -289,7 +290,10 @@ export function AdminTodayView({
               color="nm.shuDeep"
               py="8px"
             >
-              <span>下書きを読み込めませんでした。</span>
+              <div>
+                <span>下書きを読み込めませんでした。</span>
+                <ApiErrorCode error={draftsError} />
+              </div>
               {onRetryDrafts && (
                 <Button
                   variant="outline"

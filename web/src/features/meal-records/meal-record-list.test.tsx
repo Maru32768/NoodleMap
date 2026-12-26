@@ -1,6 +1,10 @@
 import type { MealRecord } from "@/features/meal-records/api/use-meal-records.ts";
-import { MealRecordList } from "@/features/meal-records/meal-record-list.tsx";
+import {
+  MealRecordList,
+  MealRecordsLoadState,
+} from "@/features/meal-records/meal-record-list.tsx";
 import { renderWithProviders } from "@/test/render.tsx";
+import { toApiError } from "@/utils/request.ts";
 import { screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -13,6 +17,29 @@ const record: MealRecord = {
   menuItems: [],
   images: [],
 };
+
+it.each([true, false])(
+  "shows only the status for an unreadable meal response (cached %s)",
+  (cached) => {
+    const error = toApiError(
+      "/api/v1/meal-records",
+      new Response(null, { status: 502 }),
+      undefined,
+    );
+    renderWithProviders(
+      <MealRecordsLoadState
+        mealRecords={cached ? [record] : undefined}
+        error={error}
+        isValidating={false}
+        onRetry={async () => {}}
+      >
+        {() => <span>記録あり</span>}
+      </MealRecordsLoadState>,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("HTTP 502");
+    expect(!!screen.queryByText("記録あり")).toBe(cached);
+  },
+);
 
 describe("MealRecordList provider names", () => {
   it("omits the sole provider matching the shop being viewed", () => {

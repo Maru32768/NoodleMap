@@ -5,6 +5,7 @@ import {
   Portal,
   Spinner,
   Stack,
+  Text,
   Toast,
   createToaster,
 } from "@chakra-ui/react";
@@ -29,6 +30,11 @@ export const Toaster = () => {
               {toast.title && <Toast.Title>{toast.title}</Toast.Title>}
               {toast.description && (
                 <Toast.Description>{toast.description}</Toast.Description>
+              )}
+              {typeof toast.meta?.apiErrorCode === "string" && (
+                <Text as="code" fontSize="xs" overflowWrap="anywhere">
+                  {toast.meta.apiErrorCode}
+                </Text>
               )}
             </Stack>
             {toast.action && (
