@@ -129,7 +129,7 @@ fun testApp(
     // Null stores meal record images on local disk next to the test database, as the app does without R2.
     mealRecordImageStore: MealRecordImageStore? = null,
     mealRecordDraftImageStore: MealRecordDraftImageStore? = null,
-    // An http URL puts the app in local-development mode (local-disk images, localhost upload origins).
+    // Vite uses another port, so a loopback HTTP base also trusts local upload origins.
     publicBaseUrl: String = PUBLIC_BASE_URL,
     maxPendingJsonBodies: Int = 8,
     jsonReceiveTimeoutMillis: Long = 10_000,

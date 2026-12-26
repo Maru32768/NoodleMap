@@ -24,7 +24,6 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.http.content.LocalPathContent
 import io.ktor.server.request.contentLength
 import io.ktor.server.request.contentType
-import io.ktor.server.request.header
 import io.ktor.server.request.receiveMultipart
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
@@ -32,7 +31,6 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.utils.io.readRemaining
-import java.net.URI
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -46,7 +44,6 @@ import org.sqlite.SQLiteException
 const val MEAL_RECORD_IMAGE_MAX_BYTES = 15L * 1024 * 1024
 const val MEAL_RECORD_IMAGES_PER_MEAL_RECORD_MAX = 10
 private const val CAPTION_MAX_LENGTH = 100
-private val LOCAL_ORIGIN = Regex("""https?://(localhost|127\.0\.0\.1)(:\d{1,5})?""", RegexOption.IGNORE_CASE)
 
 /** Room for the multipart boundaries and part headers around the file in the request's Content-Length. */
 private const val MULTIPART_OVERHEAD_BYTES = 16L * 1024
@@ -127,28 +124,18 @@ class MealRecordImageHandler(
     private val store: MealRecordImageStore,
     /** Shared with OGP rendering: bounds memory on the 512 MB instance. */
     private val bitmapWork: BitmapWorkGate,
-    /** The site's origin; uploads from any other `Origin` are refused (but see [originAllowed]). */
+    /** The site's origin; uploads from any other `Origin` are refused (but see [UploadOrigins]). */
     publicBaseUrl: String,
 ) : ApiV1AuthMealRecordsImagesOrderController, ApiV1AuthMealRecordImagesController {
 
-    private val siteOrigin = URI(publicBaseUrl).let { "${it.scheme}://${it.rawAuthority}" }
-
-    // An http site is local dev or e2e, whose web servers (Vite dev, preview) run on other localhost ports.
-    private val localDevelopment = publicBaseUrl.startsWith("http://", ignoreCase = true)
-
-    /** A missing Origin is never allowed: browsers always send one on a cross-site POST. */
-    private fun originAllowed(origin: String?): Boolean = when {
-        origin == null -> false
-        origin.equals(siteOrigin, ignoreCase = true) -> true
-        else -> localDevelopment && LOCAL_ORIGIN.matches(origin)
-    }
+    private val origins = UploadOrigins(publicBaseUrl)
 
     /** POST /auth/meal-records/{mealRecordId}/images with one multipart file part named `file`. */
     suspend fun upload(call: ApplicationCall) {
         sessions.requireAdmin(call)
         // A multipart POST is a CORS "simple" request that any site can make with the admin's cookie, so the
         // browser-set Origin must be this site's.
-        if (!originAllowed(call.request.header(HttpHeaders.Origin))) throw DomainException.PermissionDenied()
+        if (!origins.allows(call.request.headers)) throw DomainException.PermissionDenied()
         if (!store.acceptsUploads) throw DomainException.MealRecordImagesStorageUnconfigured()
         val mealRecordId = uuidOrNull(call.parameters["mealRecordId"]) ?: throw DomainException.NotFound()
         if (!db.mealRecordsQueries.mealRecordExists(mealRecordId).executeAsOne()) throw DomainException.NotFound()

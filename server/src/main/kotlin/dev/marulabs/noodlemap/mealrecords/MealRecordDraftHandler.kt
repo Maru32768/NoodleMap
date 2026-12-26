@@ -34,14 +34,12 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.contentLength
 import io.ktor.server.request.contentType
-import io.ktor.server.request.header
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
-import java.net.URI
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
@@ -56,7 +54,6 @@ import org.sqlite.SQLiteException
 private val DRAFT_ORDER = latestFirst<Meal_record_drafts>({ it.eaten_on }, { it.created_at }, { it.id })
 private val draftJson = Json { ignoreUnknownKeys = true }
 private val log = LoggerFactory.getLogger("MealRecordDrafts")
-private val LOCAL_ORIGIN = Regex("""https?://(localhost|127\.0\.0\.1)(:\d{1,5})?""", RegexOption.IGNORE_CASE)
 private const val CAPTION_MAX_LENGTH = 100
 private const val MULTIPART_OVERHEAD_BYTES = 16L * 1024
 
@@ -106,14 +103,7 @@ class MealRecordDraftHandler(
     ApiV1AuthMealRecordDraftsImagesOrderController,
     ApiV1AuthMealRecordDraftImagesController {
 
-    private val siteOrigin = URI(publicBaseUrl).let { "${it.scheme}://${it.rawAuthority}" }
-    private val localDevelopment = publicBaseUrl.startsWith("http://", ignoreCase = true)
-
-    private fun originAllowed(origin: String?): Boolean = when {
-        origin == null -> false
-        origin.equals(siteOrigin, ignoreCase = true) -> true
-        else -> localDevelopment && LOCAL_ORIGIN.matches(origin)
-    }
+    private val origins = UploadOrigins(publicBaseUrl)
 
     override suspend fun listMealRecordDrafts(call: TypedApplicationCall<MealRecordDraftsResponse>) {
         sessions.requireAdmin(call)
@@ -306,7 +296,7 @@ class MealRecordDraftHandler(
 
     suspend fun uploadImage(call: ApplicationCall) {
         sessions.requireAdmin(call)
-        if (!originAllowed(call.request.header(HttpHeaders.Origin))) throw DomainException.PermissionDenied()
+        if (!origins.allows(call.request.headers)) throw DomainException.PermissionDenied()
         if (!draftImages.acceptsUploads) throw DomainException.MealRecordImagesStorageUnconfigured()
         val draftId = uuidOrNull(call.parameters["draftId"]) ?: throw DomainException.NotFound()
         if (!db.mealRecordDraftsQueries.draftExists(draftId).executeAsOne()) throw DomainException.NotFound()

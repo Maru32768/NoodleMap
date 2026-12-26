@@ -218,7 +218,7 @@ class MealRecordImageApiTest {
         val admin = t.adminToken()
         val (shopId, mealRecordId) = addMealRecord(admin)
 
-        // localhost is only trusted in local development (an http site).
+        // Only a local HTTP site trusts the Vite dev origin.
         for (origin in listOf(
             null, "https://evil.example", "http://noodle.example", "https://noodle.example.evil.example", "https://localhost:5173",
         )) {
@@ -230,6 +230,41 @@ class MealRecordImageApiTest {
         client.mealRecordImages(shopId) shouldBe listOf(emptyList())
         client.uploadOk(mealRecordId, jpeg(halves(16, 8)), admin)
     }
+
+    @Test
+    fun `configured HTTPS default ports match the browser origin on upload`() =
+        testApp(publicBaseUrl = "https://noodle.example:443") { t ->
+            val admin = t.adminToken()
+            val (_, record) = addMealRecord(admin)
+            val image = jpeg(halves(16, 8))
+            client.upload(record, image, admin, origin = "https://noodle.example").status shouldBe HttpStatusCode.OK
+            client.upload(record, image, admin, origin = "https://noodle.example:8443").status shouldBe HttpStatusCode.Forbidden
+        }
+
+    @Test
+    fun `a nonlocal HTTP site does not grant local dev origins or ambiguous headers upload access`() =
+        testApp(publicBaseUrl = "http://noodle.example") { t ->
+            val admin = t.adminToken()
+            val (shop, record) = addMealRecord(admin)
+            for (path in listOf(
+                "/api/v1/auth/meal-records/$record/images",
+                "/api/v1/auth/meal-record-drafts/$record/images",
+            )) {
+                for (origins in listOf(
+                    listOf("http://localhost:14180"),
+                    listOf("https://127.0.0.1:5173"),
+                    listOf("http://noodle.example", "https://other.example"),
+                    listOf("http://noodle.example/path"),
+                    listOf("http://user@noodle.example"),
+                )) {
+                    client.post(path) {
+                        session(admin)
+                        origins.forEach { header(HttpHeaders.Origin, it) }
+                    }.status shouldBe HttpStatusCode.Forbidden
+                }
+            }
+            client.mealRecordImages(shop) shouldBe listOf(emptyList())
+        }
 
     @Test
     fun `in local development uploads also come from localhost web servers`() = testApp(publicBaseUrl = "http://localhost:8888") { t ->
