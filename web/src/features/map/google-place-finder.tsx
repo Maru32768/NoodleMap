@@ -198,10 +198,14 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
           inputValue={inputText}
           onInputChange={(x) => {
             setInputText(x);
+            setSuggestions([]);
             const query = ++latestQueryRef.current;
-            setIsLoading(x !== "");
-            if (x !== "") {
-              void querySuggestions(x, query);
+            const trimmed = x.trim();
+            setIsLoading(trimmed !== "");
+            if (trimmed) {
+              void querySuggestions(trimmed, query);
+            } else {
+              querySuggestions.cancel();
             }
           }}
           menuIsOpen={isSelectMenuOpen}

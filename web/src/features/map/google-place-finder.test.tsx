@@ -63,6 +63,38 @@ describe("GooglePlaceFinder", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("clears the previous options while loading a different name and after it fails", async () => {
+    server.use(
+      http.get(path, ({ request }) =>
+        new URL(request.url).searchParams.get("q") === "麺"
+          ? HttpResponse.json({ suggestions: [place] })
+          : HttpResponse.json(
+              { type: "google_places_failed" },
+              { status: 502 },
+            ),
+      ),
+    );
+    const { input, onSelect } = await startSearch();
+    expect(await screen.findByText("麺屋 新宿")).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "うどん" } });
+    expect(screen.queryByText("麺屋 新宿")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("HTTP 502 · google_places_failed"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("麺屋 新宿")).not.toBeInTheDocument();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("clears suggestions when the query is erased", async () => {
+    server.use(
+      http.get(path, () => HttpResponse.json({ suggestions: [place] })),
+    );
+    const { input } = await startSearch();
+    expect(await screen.findByText("麺屋 新宿")).toBeInTheDocument();
+    await userEvent.clear(input);
+    expect(screen.queryByText("麺屋 新宿")).not.toBeInTheDocument();
+  });
+
   it("does not store a replacement character in a damaged Place ID", async () => {
     const bytes = new TextEncoder().encode(
       JSON.stringify({ suggestions: [place] }),

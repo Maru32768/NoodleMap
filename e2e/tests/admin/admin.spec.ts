@@ -461,6 +461,45 @@ test("add form falls back to manual entry when Google Places is not configured",
   await expect(name).toHaveValue("手入力できる");
 });
 
+test("admin keeps manual values when a Place ID search or geocode returns incomplete data", async ({ page }) => {
+  await page.route("**/api/v1/auth/google-places/autocomplete?*", (route) =>
+    route.fulfill({
+      status: new URL(route.request().url()).searchParams.get("q") === "麺屋" ? 200 : 206,
+      json: { suggestions: [{ placeId: "old", mainText: "以前の候補" }] },
+    }),
+  );
+  await page.route("**/api/v1/auth/geocode?*", (route) =>
+    route.fulfill({ json: { candidates: [{ title: "範囲外", lat: 181, lng: 120 }] } }),
+  );
+  await openAdmin(page);
+  await page.getByRole("button", { name: "店舗追加" }).click();
+  await page.getByRole("button", { name: /フォームから追加/ }).click();
+  const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
+  const placeId = dialog.locator('label:has-text("Google Place ID") + input');
+  const latitude = dialog.locator('label:has-text("緯度") + input');
+  const longitude = dialog.locator('label:has-text("経度") + input');
+  await placeId.fill("manual");
+  await latitude.fill("35.68");
+  await longitude.fill("139.76");
+
+  await dialog.getByRole("radio", { name: "Google Place ID検索" }).click();
+  const query = dialog.getByRole("combobox", { name: "Google Place IDを検索" });
+  await query.fill("麺屋");
+  await expect(dialog.getByText("以前の候補")).toBeVisible();
+  await query.fill("うどん");
+  await expect(page.getByText("HTTP 206 · INVALID_RESPONSE", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("以前の候補")).toHaveCount(0);
+  await expect(placeId).toHaveValue("manual");
+
+  await dialog.getByRole("radio", { name: "地図" }).click();
+  await dialog.locator('label:has-text("住所") + input').fill("東京都千代田区丸の内1");
+  await dialog.getByRole("button", { name: "住所から座標を取得" }).click();
+  await expect(page.getByText("HTTP 200 · INVALID_RESPONSE", { exact: true })).toBeVisible();
+  await expect(latitude).toHaveValue("35.68");
+  await expect(longitude).toHaveValue("139.76");
+  await expect(placeId).toHaveValue("manual");
+});
+
 test("admin fills Place ID from Google autocomplete and coordinates from GSI geocode", async ({ page }) => {
   await page.route("**/api/v1/auth/google-places/autocomplete?*", (route) =>
     route.fulfill({
