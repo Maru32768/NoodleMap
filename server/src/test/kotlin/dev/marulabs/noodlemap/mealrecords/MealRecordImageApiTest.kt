@@ -527,6 +527,32 @@ class MealRecordImageApiTest {
         }
 
     @Test
+    fun `a lost PUT acknowledgment leaves neither an orphaned original nor a thumbnail`() {
+        var failAfter = 0
+        val store = object : MealRecordImageStore by r2 {
+            override suspend fun put(key: String, jpeg: ByteArray) {
+                r2.put(key, jpeg)
+                if (failAfter > 0 && --failAfter == 0) throw java.io.IOException("lost PUT acknowledgment")
+            }
+        }
+        testApp(mealRecordImageStore = store) { t ->
+            val admin = t.adminToken()
+            val (shopId, mealRecordId) = addMealRecord(admin)
+            val bytes = jpeg(halves(16, 8))
+            val kept = client.uploadOk(mealRecordId, bytes, admin)
+            val expectedKeys = s3.objects.keys.toSet()
+
+            for (position in 1..2) {
+                failAfter = position
+                client.upload(mealRecordId, bytes, admin).status shouldBe HttpStatusCode.InternalServerError
+                failAfter shouldBe 0
+                s3.objects.keys shouldBe expectedKeys
+                client.mealRecordImages(shopId).single().map { it.id } shouldBe listOf(kept.id)
+            }
+        }
+    }
+
+    @Test
     fun `a failed object delete still deletes the image`() = testApp(mealRecordImageStore = r2) { t ->
         val admin = t.adminToken()
         val (shopId, mealRecordId) = addMealRecord(admin)

@@ -168,8 +168,9 @@ class MealRecordImageHandler(
         val imageId = UUID.randomUUID()
         val key = mealRecordImageKey(mealRecordId, imageId)
         val thumbKey = mealRecordImageThumbKey(mealRecordId, imageId)
-        store.put(key, image.jpeg)
         try {
+            // A failed PUT can still have written its object before the connection was lost.
+            store.put(key, image.jpeg)
             store.put(thumbKey, image.thumbJpeg)
             db.transaction {
                 db.mealRecordImagesQueries.appendMealRecordImage(imageId, mealRecordId, key, thumbKey, image.width.toLong(), image.height.toLong())
