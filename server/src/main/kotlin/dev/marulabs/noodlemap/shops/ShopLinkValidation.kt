@@ -43,7 +43,10 @@ private fun isValidIpv4IfNumeric(host: String): Boolean {
     val labels = host.split('.').let { if (it.size > 1 && it.last().isEmpty()) it.dropLast(1) else it }
     if (!NUMERIC_LABEL.matches(labels.last())) return true
     // shortcut: browsers also accept short (1.2) and hex/octal IPv4 forms; extend if a link ever needs one.
-    return labels.size == 4 && labels.all { l -> l.length in 1..3 && l.all { it in '0'..'9' } && l.toInt() <= 255 }
+    return labels.size == 4 && labels.all { label ->
+        label.length in 1..3 && (label.length == 1 || !label.startsWith('0')) &&
+            label.all { it in '0'..'9' } && label.toInt() <= 255
+    }
 }
 
 internal fun normalizeLinks(links: List<ShopLinkInput>): List<ShopLinkInput> {
