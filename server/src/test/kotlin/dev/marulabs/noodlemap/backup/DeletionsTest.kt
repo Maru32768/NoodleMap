@@ -213,6 +213,62 @@ class DeletionsTest {
     }
 
     @Test
+    fun `all subsets of overlapping deletions leave exactly the unrelated rows on every retry`() = withTestDb { t ->
+        val user = UUID.randomUUID().toString()
+        val other = t.seedUser("kept@example.com").toString()
+        val second = UUID.randomUUID().toString()
+        val shared = UUID.randomUUID().toString()
+        val images = mapOf(
+            photo to meal, UUID.randomUUID().toString() to meal,
+            shared to second, UUID.randomUUID().toString() to second,
+        )
+        val events = listOf(
+            Deletion.Account(instant, user),
+            Deletion.Meal(instant, meal, listOf(photo), listOf(shop)),
+            Deletion.Meal(instant, second, listOf(shared), listOf(shop)),
+        ) + images.map { (image, parent) -> Deletion.Photo(instant, image, parent, listOf(shop)) }
+
+        t.dataSource.connection.use { db ->
+            db.createStatement().use { st ->
+                st.executeUpdate("INSERT INTO shops(id,name,lat,lng,address) VALUES ('$shop','shop',35,139,'Tokyo')")
+                for (mask in 0 until (1 shl events.size)) {
+                    st.executeUpdate("INSERT OR IGNORE INTO users(id,email) VALUES ('$user','removed@example.com')")
+                    for (id in listOf(meal, second)) {
+                        st.executeUpdate("INSERT OR IGNORE INTO meal_records(id) VALUES ('$id')")
+                        st.executeUpdate("INSERT OR IGNORE INTO meal_record_shops VALUES ('$id','$shop',0)")
+                    }
+                    st.executeUpdate("INSERT OR IGNORE INTO shop_representative_meal_records VALUES ('$shop','$meal')")
+                    for ((image, parent) in images) {
+                        st.executeUpdate(
+                            "INSERT OR IGNORE INTO meal_record_images(id,meal_record_id,storage_key,width,height,sort_order) " +
+                                "VALUES ('$image','$parent','meal-records/$parent/$image.jpg',1,1,0)",
+                        )
+                    }
+
+                    val selected = events.filterIndexed { index, _ -> mask and (1 shl index) != 0 }
+                    val keptUsers = if (events[0] in selected) setOf(other) else setOf(user, other)
+                    val keptMeals = setOfNotNull(
+                        meal.takeUnless { events[1] in selected },
+                        second.takeUnless { events[2] in selected },
+                    )
+                    val keptImages = images.filter { (image, parent) ->
+                        parent in keptMeals && Deletion.Photo(instant, image, parent, listOf(shop)) !in selected
+                    }.keys
+                    for (order in listOf(selected, selected.reversed() + selected)) {
+                        db.replayDeletions(order)
+                        db.values("SELECT id FROM users").toSet() shouldBe keptUsers
+                        db.values("SELECT id FROM meal_records").toSet() shouldBe keptMeals
+                        db.values("SELECT meal_record_id FROM meal_record_shops").toSet() shouldBe keptMeals
+                        db.values("SELECT meal_record_id FROM shop_representative_meal_records").toSet() shouldBe keptMeals.intersect(setOf(meal))
+                        db.values("SELECT id FROM meal_record_images").toSet() shouldBe keptImages
+                        db.values("SELECT id FROM shops") shouldBe listOf(shop)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun `a mismatched photo or ambiguous UUID rolls the entire replay back`() = withTestDb { t ->
         val user = t.seedUser("test@example.com")
         val account = Deletion.Account(instant, user.toString())
