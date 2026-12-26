@@ -208,6 +208,28 @@ describe("MealRecordEditor", () => {
     expect(representatives).toEqual([{ mealRecordId: mealRecord.id }, {}]);
   });
 
+  it.each([200, 202, 206])(
+    "keeps the representative on an unconfirmed HTTP %i reset",
+    async (status) => {
+      const { representatives } = await renderMealRecords({
+        target: { ...shop, representativeMealRecordId: mealRecord.id },
+        representativeResponse: () => HttpResponse.json({}, { status }),
+      });
+      await userEvent.click(
+        await screen.findByRole("button", { name: "自動選択に戻す" }),
+      );
+
+      expect(
+        await screen.findByText(`HTTP ${status} · INVALID_RESPONSE`),
+      ).toBeVisible();
+      expect(screen.getByText("代表に選択中")).toBeVisible();
+      expect(representatives).toEqual([{}]);
+      expect(
+        screen.queryByText("代表写真を自動選択に戻しました"),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it("retains the representative selection when the API rejects a reset", async () => {
     await renderMealRecords({
       target: { ...shop, representativeMealRecordId: mealRecord.id },

@@ -870,6 +870,26 @@ describe("ShopEditModal 店舗のお気に入り度", () => {
     expect(requests).toEqual([]);
   });
 
+  it.each([200, 202, 206])(
+    "keeps a rate edit open on an unconfirmed HTTP %i",
+    async (status) => {
+      const { rates, onClose } = await renderEditor(makeShop({ rate: 40 }), {
+        rateResponse: () => HttpResponse.json({}, { status }),
+      });
+      await userEvent.clear(rateInput());
+      await userEvent.type(rateInput(), "95");
+      await save();
+
+      expect(
+        await screen.findByText(`HTTP ${status} · INVALID_RESPONSE`),
+      ).toBeVisible();
+      expect(rateInput()).toHaveValue(95);
+      expect(rates).toEqual([{ rate: 95 }]);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.queryByText("保存しました")).not.toBeInTheDocument();
+    },
+  );
+
   it("stays open when the rate fails, and saving again converges", async () => {
     let response = () =>
       HttpResponse.json({ type: "internal_error" }, { status: 500 });

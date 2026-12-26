@@ -315,7 +315,7 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
           "/api/v1/auth/shops/{id}/representative-meal-record",
           { params: { path: { id } }, body: { mealRecordId } },
         );
-        if (res.error || !res.response.ok) {
+        if (res.response.status !== 204) {
           return apiError(
             "/api/v1/auth/shops/{id}/representative-meal-record",
             res.response,
@@ -338,7 +338,7 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
           params: { path: { id } },
           body: { rate },
         });
-        if (res.error || !res.response.ok) {
+        if (res.response.status !== 204) {
           return apiError(
             "/api/v1/auth/shops/{id}/rate",
             res.response,
