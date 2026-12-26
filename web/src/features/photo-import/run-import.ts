@@ -286,6 +286,9 @@ async function runEntry(
       mealRecordId,
       entry.photos,
       uploaded,
+      new Set(
+        mealRecords.flatMap((record) => record.images.map((image) => image.id)),
+      ),
       signal,
       onUploaded,
       onPhotoUploaded,
@@ -307,6 +310,7 @@ async function uploadFrom(
   mealRecordId: string,
   photos: readonly Photo[],
   from: number,
+  knownImageIds: Set<string>,
   signal: AbortSignal,
   onUploaded: (uploaded: number) => void,
   onPhotoUploaded: (photoIndex: number) => void,
@@ -328,9 +332,11 @@ async function uploadFrom(
     const outcome = await uploadMealRecordImage(mealRecordId, prepared.data, {
       signal,
       busyRetries: MAX_BUSY_RETRIES,
+      knownImageIds,
     });
     switch (outcome.kind) {
       case "saved":
+        knownImageIds.add(outcome.image.id);
         onPhotoUploaded(photos[i].index);
         onUploaded(i + 1);
         break;

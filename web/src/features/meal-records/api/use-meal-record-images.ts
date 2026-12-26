@@ -154,6 +154,7 @@ export interface UploadOptions {
   timeoutMs?: number;
   // Maximum extra attempts when the server returns meal_record_image_processing_busy.
   busyRetries?: number;
+  knownImageIds?: ReadonlySet<string>;
 }
 
 /**
@@ -192,7 +193,11 @@ export async function uploadRecordImage(
         signal: options.signal,
         timeoutMs: effectiveTimeoutMs,
       });
-      if (res.response.status !== 200 || !validMealImage(res.data)) {
+      if (
+        res.response.status !== 200 ||
+        !validMealImage(res.data) ||
+        options.knownImageIds?.has(res.data.id)
+      ) {
         return apiError(path, res.response, res.error);
       }
       return apiOk(res.data);

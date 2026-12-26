@@ -308,7 +308,11 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
       const outcome =
         storedSince.length > 0
           ? undefined
-          : await uploadImage(mealRecordId, item.prepared);
+          : await uploadImage(mealRecordId, item.prepared, {
+              knownImageIds: new Set(
+                latest.current.baseline.map((image) => image.id),
+              ),
+            });
       // Aborted or cut off: the server may still have saved the image.
       const unconfirmed =
         outcome?.kind === "uncertain" || outcome?.kind === "aborted";

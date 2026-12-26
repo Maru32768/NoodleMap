@@ -531,6 +531,41 @@ describe("runImport", () => {
     },
   );
 
+  it.each([0, 1])(
+    "never advances the photo cursor twice for one image (initially %i)",
+    async (initial) => {
+      const record = mealRecordWithImages("2023-04-01", initial);
+      const fake = fakeMealRecordServer({ [SHOP_A]: [record] });
+      let saved = record.images[0];
+      let attempts = 0;
+      server.use(
+        http.post(IMAGES, (info) => {
+          attempts++;
+          saved ??= fake.saveImage(info);
+          return HttpResponse.json(saved);
+        }),
+      );
+      const batch = plan(entry(SHOP_A, "2023-04-01", 3));
+      const recorded: number[] = [];
+      const result = await runImport(batch, {
+        signal: new AbortController().signal,
+        onProgress: () => {},
+        onPhotoUploaded: (_, index) => recorded.push(index),
+      });
+      expect(attempts).toBe(2 - initial);
+      expect(recorded).toEqual([batch.entries[0].photos[0].index]);
+      expect(result.progress).toMatchObject({
+        uploadedImages: 1 - initial,
+        failures: [
+          {
+            unconfirmed: true,
+            message: expect.stringContaining("INVALID_RESPONSE"),
+          },
+        ],
+      });
+    },
+  );
+
   it("waits out a busy server and sends the same photo again", async () => {
     const fake = fakeMealRecordServer();
     const busy = () =>

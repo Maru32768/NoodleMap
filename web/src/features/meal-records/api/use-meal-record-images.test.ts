@@ -110,6 +110,16 @@ describe.each([
     },
   );
 
+  it("does not confirm an upload that returns a pre-existing photo", async () => {
+    server.use(http.post(path, () => HttpResponse.json(savedImage)));
+    expect(
+      await upload("rec-1", image, { knownImageIds: new Set([savedImage.id]) }),
+    ).toMatchObject({
+      kind: "uncertain",
+      error: { status: 200, invalidResponse: true },
+    });
+  });
+
   it("retries a confirmed busy response and accepts the resulting image", async () => {
     let posts = 0;
     server.use(

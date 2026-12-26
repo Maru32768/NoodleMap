@@ -477,6 +477,32 @@ describe("MealRecordImageEditor saving", () => {
     ]);
   });
 
+  it("never writes a new caption to a previously saved image returned by an upload", async () => {
+    const previous = image(1, "味玉");
+    const { traffic } = await renderModal({
+      images: [previous],
+      uploadResponse: (attempt) =>
+        attempt === 1 ? HttpResponse.json(previous) : undefined,
+    });
+    await openEditForm();
+    await pick(jpeg("a.jpg"));
+    fireEvent.change(caption(2), { target: { value: "新しい一枚" } });
+    await save();
+    await partlySavedToast();
+    expect(traffic).toEqual(["put record", "upload:1"]);
+    expect(caption(1)).toHaveValue("味玉");
+    expect(caption(2)).toHaveValue("新しい一枚");
+
+    traffic.length = 0;
+    await save();
+    await savedToast();
+    expect(traffic).toEqual([
+      "put record",
+      "upload:2",
+      `caption:${image(52).id}:新しい一枚`,
+    ]);
+  });
+
   it("says an upload could not be confirmed and retries it", async () => {
     const { traffic } = await renderModal({
       uploadResponse: (attempt) =>
