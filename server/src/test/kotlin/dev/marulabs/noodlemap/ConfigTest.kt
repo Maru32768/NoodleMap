@@ -225,6 +225,28 @@ class ConfigTest {
     }
 
     @Test
+    fun `database seed and snapshot cannot alias one another's SQLite sidecars in either direction`(@TempDir dir: Path) {
+        val paths = mapOf("DB_PATH" to "app.db", "BACKUP_PATH" to "backup.db", "DB_SEED_PATH" to "template.db")
+            .mapValues { dir.resolve(it.value).toString() }
+        load(*paths.toList().toTypedArray())
+        for ((source, path) in paths) {
+            for (destination in paths.keys - source) {
+                for (suffix in listOf("-wal", "-shm", "-journal")) {
+                    shouldThrow<IllegalStateException> {
+                        load(*paths.toList().toTypedArray(), destination to "$path$suffix")
+                    }
+                }
+            }
+        }
+
+        val seedWal = Files.writeString(dir.resolve("template.db-wal"), "template WAL")
+        Files.createLink(dir.resolve("backup.db-journal"), seedWal)
+        shouldThrow<IllegalStateException> { load(*paths.toList().toTypedArray()) }
+            .message shouldContain "DB_SEED_PATH"
+        Files.readString(seedWal) shouldBe "template WAL"
+    }
+
+    @Test
     fun `backup bucket must not share either public image bucket`() {
         for (prefix in listOf("OG_R2_", "MEAL_RECORD_IMAGES_R2_")) {
             shouldThrow<IllegalStateException> {

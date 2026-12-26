@@ -1,5 +1,6 @@
 package dev.marulabs.noodlemap
 
+import dev.marulabs.noodlemap.db.sqliteSidecars
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
@@ -159,18 +160,21 @@ data class Config(
             env(key)?.takeIf { it.isNotBlank() } ?: error("$key is missing")
 
         private fun checkDatabasePaths(dbPath: String, snapshotPath: String, seedPath: String?) {
-            fun canonical(path: String) = Path.of(path).toFile().canonicalFile.toPath()
-            fun same(a: Path, b: Path) =
-                a == b || (Files.exists(a) && Files.exists(b) && Files.isSameFile(a, b))
+            fun files(path: String): List<Path> {
+                val main = Path.of(path).toFile().canonicalFile.toPath()
+                return listOf(main) + main.sqliteSidecars()
+            }
+            fun overlap(first: List<Path>, second: List<Path>) = first.any { a ->
+                second.any { b -> a == b || (Files.exists(a) && Files.exists(b) && Files.isSameFile(a, b)) }
+            }
 
-            val snapshot = canonical(snapshotPath)
-            val database = canonical(dbPath)
-            val live = listOf("", "-wal", "-shm", "-journal").map { Path.of("$database$it") }
-            check(live.none { same(snapshot, it) }) { "BACKUP_PATH must be separate from DB_PATH and its SQLite sidecars" }
+            val snapshot = files(snapshotPath)
+            val live = files(dbPath)
+            check(!overlap(snapshot, live)) { "BACKUP_PATH must be separate from DB_PATH and its SQLite sidecars" }
             if (seedPath != null) {
-                val seed = canonical(seedPath)
-                check(!same(seed, snapshot) && live.none { same(seed, it) }) {
-                    "DB_SEED_PATH must be separate from DB_PATH, its SQLite sidecars and BACKUP_PATH"
+                val seed = files(seedPath)
+                check(!overlap(seed, snapshot) && !overlap(seed, live)) {
+                    "DB_SEED_PATH and its SQLite sidecars must be separate from DB_PATH and BACKUP_PATH"
                 }
             }
         }
