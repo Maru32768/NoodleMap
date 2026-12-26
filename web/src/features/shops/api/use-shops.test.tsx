@@ -1,5 +1,11 @@
 import { toaster } from "@/components/ui/toaster.tsx";
-import { Shop, useShops, useTags } from "@/features/shops/api/use-shops.ts";
+import {
+  fetchShops,
+  fetchTags,
+  Shop,
+  useShops,
+  useTags,
+} from "@/features/shops/api/use-shops.ts";
 import type { components } from "@/generated/api.ts";
 import { makeShop, makeTag } from "@/test/fixtures.ts";
 import { renderHookWithProviders } from "@/test/render.tsx";
@@ -32,6 +38,51 @@ const addCommand = {
   category: "udon" as const,
   tagIds: [],
 };
+
+describe("catalog response encoding", () => {
+  it.each([0x80, 0xc0, 0xff])(
+    "rejects invalid UTF-8 byte %i before a catalog can be edited",
+    async (bad) => {
+      const damaged = (body: unknown) => {
+        const bytes = new TextEncoder().encode(JSON.stringify(body));
+        const start = bytes.indexOf(0xf0);
+        expect(start).toBeGreaterThan(0);
+        bytes[start] = bad;
+        return new HttpResponse(bytes.buffer, {
+          headers: { "Content-Type": "application/json" },
+        });
+      };
+      server.use(
+        http.get("/api/v1/shops", () =>
+          damaged({ shops: [apiShop({ name: "麺🍜" })] }),
+        ),
+        http.get("/api/v1/tags", () =>
+          damaged({ tags: [makeTag({ label: "塩🍜" })] }),
+        ),
+      );
+      for (const read of [fetchShops, fetchTags]) {
+        await expect(read()).rejects.toMatchObject({
+          status: 200,
+          invalidResponse: true,
+        });
+      }
+    },
+  );
+
+  it("preserves an explicitly encoded replacement character", async () => {
+    const name = "麺\uFFFD🍜";
+    server.use(
+      http.get("/api/v1/shops", () =>
+        HttpResponse.json({ shops: [apiShop({ name })] }),
+      ),
+      http.get("/api/v1/tags", () =>
+        HttpResponse.json({ tags: [makeTag({ label: name })] }),
+      ),
+    );
+    expect((await fetchShops())[0].name).toBe(name);
+    expect((await fetchTags())[0].label).toBe(name);
+  });
+});
 
 describe("useShops", () => {
   it("keeps the shop and its usable photo when either cover URL is broken", async () => {

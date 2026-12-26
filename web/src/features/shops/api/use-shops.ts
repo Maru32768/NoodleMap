@@ -100,17 +100,39 @@ export type SaveTagsErrorBody = ApiErrorBodyFor<"/api/v1/auth/tags", "put">;
 // Exported so other mutations (e.g. meal records) can revalidate the shop list.
 export const SHOPS_KEY = ["/api/v1/shops"];
 
+type CatalogLists = components["schemas"]["ShopsResponse"] &
+  components["schemas"]["TagsResponse"];
+
+// Response.json() replaces invalid UTF-8 with U+FFFD. An edit would send that text back to the server.
+function catalogList<K extends keyof CatalogLists>(
+  bytes: ArrayBuffer | undefined,
+  key: K,
+): CatalogLists[K] | undefined {
+  if (!bytes) {
+    return undefined;
+  }
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const body: Partial<CatalogLists> | null = JSON.parse(text);
+    return body?.[key];
+  } catch {
+    return undefined;
+  }
+}
+
 /** Production's shops as they are now. Throws `ApiError`. */
 export const fetchShops = () =>
   withApiError("/api/v1/shops", async () => {
-    const res = await apiClient.GET("/api/v1/shops");
+    const res = await apiClient.GET("/api/v1/shops", {
+      parseAs: "arrayBuffer",
+    });
     // openapi-fetch leaves `error` undefined for a non-OK response with an
     // empty body, so the status is checked too (here and below).
     if (res.error || !res.response.ok) {
       throwApiError("/api/v1/shops", res.response, res.error);
     }
 
-    const shops = res.data?.shops;
+    const shops = catalogList(res.data, "shops");
     if (res.response.status !== 200 || !validShops(shops)) {
       throwApiError("/api/v1/shops", res.response, undefined);
     }
@@ -121,15 +143,16 @@ export const fetchShops = () =>
 /** Production's tags as they are now. Throws `ApiError`. */
 export const fetchTags = () =>
   withApiError("/api/v1/tags", async () => {
-    const res = await apiClient.GET("/api/v1/tags");
+    const res = await apiClient.GET("/api/v1/tags", { parseAs: "arrayBuffer" });
     if (res.error || !res.response.ok) {
       throwApiError("/api/v1/tags", res.response, res.error);
     }
 
-    if (res.response.status !== 200 || !validTags(res.data?.tags)) {
+    const tags = catalogList(res.data, "tags");
+    if (res.response.status !== 200 || !validTags(tags)) {
       throwApiError("/api/v1/tags", res.response, undefined);
     }
-    return res.data.tags;
+    return tags;
   });
 
 /** Sends one update and leaves the SWR cache alone, for callers that update many shops. */
