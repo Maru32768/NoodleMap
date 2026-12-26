@@ -9,7 +9,7 @@ import {
   renderHookWithProviders,
   renderWithProviders,
 } from "@/test/render.tsx";
-import { server } from "@/test/server.ts";
+import { damagedJson, server } from "@/test/server.ts";
 import { apiErrorCode, isApiError } from "@/utils/request.ts";
 import { screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
@@ -109,6 +109,30 @@ describe("useMealRecordDrafts", () => {
       expect(outcome).toMatchObject({
         ok: false,
         error: { invalidResponse: true },
+      });
+    }
+  });
+
+  it("does not confirm saves or publication with damaged note bytes", async () => {
+    const path = `${drafts}/${draft.id}`;
+    const { result } = renderHookWithProviders(useMealRecordDraftMutations);
+    const input = { shopIds: [shop.id], privateNote: "確認@用" };
+    const saved = { ...draft, privateNote: input.privateNote };
+    server.use(
+      http.post(drafts, () => damagedJson(saved)),
+      http.put(path, () => damagedJson(saved)),
+      http.post(`${path}/publish`, () =>
+        damagedJson({ ...saved, id: crypto.randomUUID() }),
+      ),
+    );
+    for (const outcome of [
+      await result.current.createDraft(input),
+      await result.current.updateDraft(draft.id, input),
+      await result.current.publishDraft(draft.id),
+    ]) {
+      expect(outcome).toMatchObject({
+        ok: false,
+        error: { status: 200, invalidResponse: true },
       });
     }
   });

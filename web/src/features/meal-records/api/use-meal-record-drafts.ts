@@ -26,6 +26,7 @@ import {
   apiError,
   apiOk,
   isApiNotFound,
+  responseJson,
   responseList,
   throwApiError,
   withApiError,
@@ -114,15 +115,17 @@ export function useMealRecordDraftMutations() {
       >("/api/v1/auth/meal-record-drafts", async () => {
         const res = await apiClient.POST("/api/v1/auth/meal-record-drafts", {
           body: input,
+          parseAs: "arrayBuffer",
         });
-        if (res.response.status !== 200 || !validDraft(res.data)) {
+        const saved = responseJson<MealRecordDraft>(res.data);
+        if (res.response.status !== 200 || !validDraft(saved)) {
           return apiError(
             "/api/v1/auth/meal-record-drafts",
             res.response,
             res.error,
           );
         }
-        return apiOk(res.data);
+        return apiOk(saved);
       });
       if (result.ok) {
         await revalidate();
@@ -143,12 +146,14 @@ export function useMealRecordDraftMutations() {
           {
             params: { path: { draftId } },
             body: input,
+            parseAs: "arrayBuffer",
           },
         );
+        const saved = responseJson<MealRecordDraft>(res.data);
         if (
           res.response.status !== 200 ||
-          !validDraft(res.data) ||
-          res.data.id.toLowerCase() !== draftId.toLowerCase()
+          !validDraft(saved) ||
+          saved.id.toLowerCase() !== draftId.toLowerCase()
         ) {
           return apiError(
             "/api/v1/auth/meal-record-drafts/{draftId}",
@@ -156,7 +161,7 @@ export function useMealRecordDraftMutations() {
             res.error,
           );
         }
-        return apiOk(res.data);
+        return apiOk(saved);
       });
       if (result.ok || isApiNotFound(result.error)) {
         await revalidate();
@@ -200,13 +205,14 @@ export function useMealRecordDraftMutations() {
       >("/api/v1/auth/meal-record-drafts/{draftId}/publish", async () => {
         const res = await apiClient.POST(
           "/api/v1/auth/meal-record-drafts/{draftId}/publish",
-          { params: { path: { draftId } } },
+          { params: { path: { draftId } }, parseAs: "arrayBuffer" },
         );
+        const saved = responseJson<MealRecord>(res.data);
         if (
           res.response.status !== 200 ||
-          !validMeal(res.data) ||
-          res.data.id === draftId.toLowerCase() ||
-          (!res.data.shops.length && !res.data.venue)
+          !validMeal(saved) ||
+          saved.id === draftId.toLowerCase() ||
+          (!saved.shops.length && !saved.venue)
         ) {
           return apiError(
             "/api/v1/auth/meal-record-drafts/{draftId}/publish",
@@ -214,7 +220,7 @@ export function useMealRecordDraftMutations() {
             res.error,
           );
         }
-        return apiOk(res.data);
+        return apiOk(saved);
       });
       if (result.ok || isApiNotFound(result.error)) {
         await revalidate();

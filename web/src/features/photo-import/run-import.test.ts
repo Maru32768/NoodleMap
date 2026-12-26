@@ -9,7 +9,7 @@ import type { RunProgress } from "@/features/photo-import/import-state.ts";
 import type { Photo } from "@/features/photo-import/photos.ts";
 import { runImport } from "@/features/photo-import/run-import.ts";
 import { fakeMealRecordServer } from "@/test/meal-record-server.ts";
-import { server } from "@/test/server.ts";
+import { damagedJson, server } from "@/test/server.ts";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -249,6 +249,7 @@ describe("runImport", () => {
         () => HttpResponse.json(saved, { status: 206 }),
         () => HttpResponse.json({}),
         () => HttpResponse.json({ ...saved, id: "" }),
+        () => damagedJson({ ...saved, privateNote: "確認@用" }),
         () =>
           HttpResponse.json({ ...saved, shops: [{ id: SHOP_B, name: "B" }] }),
         () => HttpResponse.json({ ...saved, eatenOn: "2023-04-02" }),
@@ -270,6 +271,7 @@ describe("runImport", () => {
       }
       for (const respond of responses) {
         let writes = 0;
+        let uploads = 0;
         const receive = () => {
           writes++;
           return respond();
@@ -277,9 +279,14 @@ describe("runImport", () => {
         server.use(
           http.post("/api/v1/auth/meal-records", receive),
           http.put("/api/v1/auth/meal-records/:id", receive),
+          http.post(IMAGES, () => {
+            uploads++;
+            return HttpResponse.json({});
+          }),
         );
         const outcome = await run(plan(entry(SHOP_A, "2023-04-01", 1)));
         expect(writes).toBe(1);
+        expect(uploads).toBe(0);
         expect(outcome.progress).toMatchObject({
           failures: [{ unconfirmed: true }],
           uploadedImages: 0,

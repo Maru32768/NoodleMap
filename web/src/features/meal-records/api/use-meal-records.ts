@@ -178,11 +178,13 @@ export function postMealRecord(input: MealRecordInput) {
     async () => {
       const res = await apiClient.POST("/api/v1/auth/meal-records", {
         body: input,
+        parseAs: "arrayBuffer",
       });
-      if (res.response.status !== 200 || !validMeal(res.data)) {
+      const saved = responseJson<MealRecord>(res.data);
+      if (res.response.status !== 200 || !validMeal(saved)) {
         return apiError("/api/v1/auth/meal-records", res.response, res.error);
       }
-      return apiOk(res.data);
+      return apiOk(saved);
     },
   );
 }
@@ -197,12 +199,14 @@ export function putMealRecord(mealRecordId: string, input: MealRecordInput) {
         {
           params: { path: { mealRecordId } },
           body: input,
+          parseAs: "arrayBuffer",
         },
       );
+      const saved = responseJson<MealRecord>(res.data);
       if (
         res.response.status !== 200 ||
-        !validMeal(res.data) ||
-        res.data.id.toLowerCase() !== mealRecordId.toLowerCase()
+        !validMeal(saved) ||
+        saved.id.toLowerCase() !== mealRecordId.toLowerCase()
       ) {
         return apiError(
           "/api/v1/auth/meal-records/{mealRecordId}",
@@ -210,7 +214,7 @@ export function putMealRecord(mealRecordId: string, input: MealRecordInput) {
           res.error,
         );
       }
-      return apiOk(res.data);
+      return apiOk(saved);
     },
   );
 }

@@ -23,7 +23,7 @@ import { useShopRecordsForSuggestions } from "@/features/meal-records/menu-sugge
 import { useShops } from "@/features/shops/api/use-shops.ts";
 import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
-import { server } from "@/test/server.ts";
+import { damagedJson, server } from "@/test/server.ts";
 import { apiErrorCode, isApiError, toApiError } from "@/utils/request.ts";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -59,31 +59,22 @@ describe("venue history cache", () => {
       venue,
       privateNote: "自分用@メモ",
     };
-    function damaged(value: unknown) {
-      const bytes = new TextEncoder().encode(JSON.stringify(value));
-      const index = bytes.indexOf(0x40);
-      expect(index).toBeGreaterThan(0);
-      bytes[index] = 0xff;
-      return new HttpResponse(bytes, {
-        headers: { "Content-Type": "application/json" },
-      });
-    }
     server.use(
       http.get("/api/v1/meal-records", () =>
-        damaged({ mealRecords: [record] }),
+        damagedJson({ mealRecords: [record] }),
       ),
-      http.get("/api/v1/meal-records/:id", () => damaged(record)),
+      http.get("/api/v1/meal-records/:id", () => damagedJson(record)),
       http.get("/api/v1/shops/:id/meal-records", () =>
-        damaged({ mealRecords: [record] }),
+        damagedJson({ mealRecords: [record] }),
       ),
       http.get("/api/v1/venues", () =>
-        damaged({ venues: [{ ...venue, name: "会場@" }] }),
+        damagedJson({ venues: [{ ...venue, name: "会場@" }] }),
       ),
       http.get("/api/v1/venues/:id/meal-records", () =>
-        damaged({ venue, mealRecords: [record] }),
+        damagedJson({ venue, mealRecords: [record] }),
       ),
       http.get("/api/v1/auth/meal-record-drafts", () =>
-        damaged({ drafts: [{ ...record, rateShopIds: [] }] }),
+        damagedJson({ drafts: [{ ...record, rateShopIds: [] }] }),
       ),
     );
 
