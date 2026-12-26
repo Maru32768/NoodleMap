@@ -64,6 +64,33 @@ function mealRecordWithImages(
 }
 
 describe("runImport", () => {
+  it("never targets a noncanonical meal or a history with unusable resource IDs", async () => {
+    const record = mealRecordWithImages(undefined, 1);
+    const fake = fakeMealRecordServer();
+    const histories = [
+      { ...record, id: "short", images: [] },
+      { ...record, id: "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA" },
+      { ...record, images: [{ ...record.images[0], id: "invalid" }] },
+      { ...record, shops: [{ ...record.shops[0], id: "invalid" }] },
+      { ...record, venue: { id: "invalid", name: "催事" } },
+    ];
+    for (const row of histories) {
+      server.use(
+        http.get(`/api/v1/shops/${SHOP_A}/meal-records`, () =>
+          HttpResponse.json({ mealRecords: [row] }),
+        ),
+      );
+      const outcome = await run(plan(entry(SHOP_A, "2023-04-01", 1)));
+      expect(outcome.progress.failures).toMatchObject([
+        {
+          unconfirmed: false,
+          message: expect.stringContaining("HTTP 200 · INVALID_RESPONSE"),
+        },
+      ]);
+      expect(fake.log).toEqual([]);
+    }
+  });
+
   it.each([
     ["partial", 206, { mealRecords: [] }],
     ["missing", 200, {}],
@@ -304,7 +331,7 @@ describe("runImport", () => {
       shops: [{ id: SHOP_A, name: "A" }],
       menuItems: [{ name: "中華そば", isLimited: true, price: 900 }],
       rate: 70,
-      venue: { id: "venue-1", name: "催事" },
+      venue: { id: crypto.randomUUID(), name: "催事" },
       publicNote: "旧アプリ",
       privateNote: "非公開",
     };
@@ -648,19 +675,21 @@ describe("runImport", () => {
 
     it("does not create a duplicate after a partial venue list or a wrong venue response", async () => {
       const fake = fakeMealRecordServer();
-      const venue = { id: "venue-first", name: FESTIVAL };
+      const venue = { id: crypto.randomUUID(), name: FESTIVAL };
       for (const list of [
         () => HttpResponse.json({ venues: [] }, { status: 206 }),
         () => HttpResponse.json({ venues: [null] }),
         () =>
-          HttpResponse.json({ venues: [venue, { ...venue, id: "second" }] }),
+          HttpResponse.json({
+            venues: [venue, { ...venue, id: crypto.randomUUID() }],
+          }),
         () => HttpResponse.json({ venues: [venue] }),
       ]) {
         server.use(
           http.get("/api/v1/venues", list),
           http.get("/api/v1/venues/:venueId/meal-records", () =>
             HttpResponse.json({
-              venue: { ...venue, id: "other" },
+              venue: { ...venue, id: crypto.randomUUID() },
               mealRecords: [],
             }),
           ),

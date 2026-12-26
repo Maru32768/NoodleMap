@@ -7,6 +7,9 @@ import { server } from "@/test/server.ts";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
+const shopA = crypto.randomUUID();
+const shopB = crypto.randomUUID();
+
 // What the server received, as JSON.
 function capturePut(response: MealRecord) {
   const bodies: unknown[] = [];
@@ -25,8 +28,8 @@ describe("mealRecordInputOf", () => {
       id: "00000000-0000-4000-8000-0000000000a1",
       eatenOn: "2023-04-01",
       shops: [
-        { id: "shop-a", name: "A" },
-        { id: "shop-b", name: "B" },
+        { id: shopA, name: "A" },
+        { id: shopB, name: "B" },
       ],
       menuItems: [
         { name: "特製中華そば", isLimited: true, price: 1200 },
@@ -34,7 +37,7 @@ describe("mealRecordInputOf", () => {
       ],
       totalPrice: 1200,
       rate: 85,
-      venue: { id: "venue-1", name: "ラーメン博" },
+      venue: { id: crypto.randomUUID(), name: "ラーメン博" },
       publicNote: "公開メモ",
       privateNote: "自分用メモ",
       images: [
@@ -52,7 +55,7 @@ describe("mealRecordInputOf", () => {
 
     expect(bodies).toEqual([
       {
-        shopIds: ["shop-a", "shop-b"],
+        shopIds: [shopA, shopB],
         eatenOn: "2023-04-01",
         menuItems: [
           { name: "特製中華そば", isLimited: true, price: 1200 },
@@ -70,8 +73,8 @@ describe("mealRecordInputOf", () => {
     const mealRecord: MealRecord = {
       id: "00000000-0000-4000-8000-0000000000a2",
       shops: [
-        { id: "shop-a", name: "A" },
-        { id: "shop-b", name: "B" },
+        { id: shopA, name: "A" },
+        { id: shopB, name: "B" },
       ],
       menuItems: [],
       images: [],
@@ -80,6 +83,6 @@ describe("mealRecordInputOf", () => {
 
     await putMealRecord(mealRecord.id, mealRecordInputOf(mealRecord));
 
-    expect(bodies).toEqual([{ shopIds: ["shop-a", "shop-b"], menuItems: [] }]);
+    expect(bodies).toEqual([{ shopIds: [shopA, shopB], menuItems: [] }]);
   });
 });

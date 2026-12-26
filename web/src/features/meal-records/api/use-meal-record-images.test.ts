@@ -14,7 +14,7 @@ const image = {
   fileName: "ramen.jpg",
 };
 const savedImage = {
-  id: "img-1",
+  id: crypto.randomUUID(),
   url: "https://img.example/1.jpg",
   width: 100,
   height: 100,

@@ -20,9 +20,9 @@ describe("record associations", () => {
     const a = makeShop({ name: "A" });
     const b = makeShop({ name: "B" });
     const mealRecord: MealRecord = {
-      id: "record",
+      id: crypto.randomUUID(),
       shops: [a, b],
-      venue: { id: "venue", name: "ラーメンWalkerキッチン" },
+      venue: { id: crypto.randomUUID(), name: "ラーメンWalkerキッチン" },
       menuItems: [],
       images: [],
     };
@@ -140,16 +140,17 @@ describe("record associations", () => {
     const user = userEvent.setup();
     const a = makeShop({ name: "青葉", mealRecordCount: 2 });
     const b = makeShop({ name: "蔦", mealRecordCount: 1 });
+    const venueId = crypto.randomUUID();
     const sharedCollab: MealRecord = {
-      id: "shared",
+      id: crypto.randomUUID(),
       eatenOn: "2026-05-01",
       shops: [a, b],
-      venue: { id: "v2", name: "ラーメンWalkerキッチン" },
+      venue: { id: venueId, name: "ラーメンWalkerキッチン" },
       menuItems: [{ name: "コラボ限定そば", isLimited: true, price: 1500 }],
       images: [],
     };
     const aRecord: MealRecord = {
-      id: "r-a",
+      id: crypto.randomUUID(),
       eatenOn: "2026-06-01",
       shops: [a],
       menuItems: [
@@ -159,7 +160,7 @@ describe("record associations", () => {
       images: [],
     };
     const bRecord: MealRecord = {
-      id: "r-b",
+      id: crypto.randomUUID(),
       eatenOn: "2026-04-01",
       shops: [b],
       menuItems: [{ name: "醤油Soba", isLimited: false, price: 1300 }],
@@ -170,8 +171,8 @@ describe("record associations", () => {
       http.get("/api/v1/venues", () =>
         HttpResponse.json({
           venues: [
-            { id: "v1", name: "新宿地下ラーメン" },
-            { id: "v2", name: "ラーメンWalkerキッチン" },
+            { id: crypto.randomUUID(), name: "新宿地下ラーメン" },
+            { id: venueId, name: "ラーメンWalkerキッチン" },
           ],
         }),
       ),
@@ -235,7 +236,7 @@ describe("record associations", () => {
   it("marks the form dirty when toggling 店舗のお気に入り度への反映", async () => {
     const a = makeShop({ name: "A", rate: 80 });
     const mealRecord: MealRecord = {
-      id: "r-rate",
+      id: crypto.randomUUID(),
       eatenOn: "2026-06-01",
       shops: [a],
       rate: 80,
@@ -278,7 +279,7 @@ describe("record associations", () => {
     const a = makeShop({ name: "甲", rate: 80 });
     const b = makeShop({ name: "乙", rate: 80 });
     const mealRecord: MealRecord = {
-      id: "r-collab",
+      id: crypto.randomUUID(),
       eatenOn: "2026-06-01",
       shops: [a, b],
       rate: 80,
@@ -326,13 +327,13 @@ describe("record associations", () => {
   it("retries with the same rateShopIds after a partial image failure", async () => {
     const a = makeShop({ name: "甲", rate: 80 });
     const img = {
-      id: "img-1",
+      id: crypto.randomUUID(),
       url: "https://img.example/1.jpg",
       width: 100,
       height: 100,
     };
     const withRate: MealRecord = {
-      id: "r-with-rate",
+      id: crypto.randomUUID(),
       eatenOn: "2026-06-01",
       shops: [a],
       rate: 80,
@@ -392,7 +393,7 @@ describe("record associations", () => {
     );
 
     const createdBlank: MealRecord = {
-      id: "r-blank-rate",
+      id: crypto.randomUUID(),
       eatenOn: "2026-06-01",
       shops: [a],
       menuItems: [],
@@ -502,7 +503,7 @@ describe("record associations", () => {
       images: [],
     };
     const published: MealRecord = {
-      id: "pub-2",
+      id: crypto.randomUUID(),
       eatenOn: "2026-06-03",
       shops: [a],
       rate: 90,

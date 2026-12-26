@@ -405,6 +405,7 @@ describe("PhotoImportModal", () => {
       id: "00000000-0000-4000-8000-0000000000ff",
       name: "大つけ麺博",
     };
+    const imageId = crypto.randomUUID();
     const fake = fakeMealRecordServer({
       "venue:大つけ麺博": [
         {
@@ -415,7 +416,7 @@ describe("PhotoImportModal", () => {
           menuItems: [],
           images: [
             {
-              id: "image-1",
+              id: imageId,
               url: "https://img.example/1.jpg",
               width: 1,
               height: 1,
@@ -447,7 +448,7 @@ describe("PhotoImportModal", () => {
     await screen.findByText("取り込みが完了しました");
     expect(fake.log).not.toContain("create 2023-04-03");
     expect(fake.mealRecordsOf("venue:大つけ麺博")).toMatchObject([
-      { images: [{ id: "image-1" }] },
+      { images: [{ id: imageId }] },
     ]);
   });
 

@@ -1,11 +1,12 @@
 import { isHttpUrl } from "@/features/shops/shop-links.ts";
 import type { components } from "@/generated/api.ts";
+import { isApiUuid } from "@/utils/api-uuid.ts";
 import { MENU_ITEM_PRICE_MAX } from "@/utils/toast.ts";
 
 type MealImage = components["schemas"]["MealRecordImage"];
 
 function hasId(value: { id: string } | undefined) {
-  return typeof value?.id === "string" && value.id.trim() !== "";
+  return isApiUuid(value?.id);
 }
 
 function validDimension(px: number) {

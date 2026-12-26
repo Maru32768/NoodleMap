@@ -88,7 +88,7 @@ async function renderModal({
     id: RECORD_ID,
     eatenOn: "2026-09-30",
     shops: [shop],
-    venue: { id: "venue-1", name: "ラーメンWalkerキッチン" },
+    venue: { id: crypto.randomUUID(), name: "ラーメンWalkerキッチン" },
     menuItems: [{ name: "中華そば", isLimited: false }],
     images,
   };

@@ -20,7 +20,7 @@ const admin: CurrentUser = {
   email: "admin@example.com",
   type: "admin",
 };
-const venue = { id: "venue-1", name: "日本ご当地ラーメン総選挙" };
+const venue = { id: crypto.randomUUID(), name: "日本ご当地ラーメン総選挙" };
 
 function renderVenue(user: CurrentUser) {
   let records: MealRecord[] = [];
@@ -38,7 +38,7 @@ function renderVenue(user: CurrentUser) {
       const body = (await request.json()) as MealRecordInput;
       posted.push(body);
       const record: MealRecord = {
-        id: "booth",
+        id: crypto.randomUUID(),
         shops: [],
         venue,
         eatenOn: body.eatenOn,

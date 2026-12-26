@@ -20,13 +20,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ramen = makeShop({ name: "ラーメン店", category: "ramen" });
 const udon = makeShop({ name: "うどん店", category: "udon" });
-const record = (id: string, shops: MealRecord["shops"], eatenOn?: string) =>
-  ({ id, shops, eatenOn, menuItems: [], images: [] }) satisfies MealRecord;
-const fair = { id: "fair", name: "北海道物産展" };
-const fes = { id: "fes", name: "ラーメンフェス" };
-const ramenOnly = { ...record("r", [ramen], "2024-03-01"), venue: fair };
-const collab = { ...record("c", [ramen, udon], "2024-02-01"), venue: fes };
-const udonUndated = record("u", [udon]);
+const record = (shops: MealRecord["shops"], eatenOn?: string) =>
+  ({
+    id: crypto.randomUUID(),
+    shops,
+    eatenOn,
+    menuItems: [],
+    images: [],
+  }) satisfies MealRecord;
+const fair = { id: crypto.randomUUID(), name: "北海道物産展" };
+const fes = { id: crypto.randomUUID(), name: "ラーメンフェス" };
+const ramenOnly = { ...record([ramen], "2024-03-01"), venue: fair };
+const collab = { ...record([ramen, udon], "2024-02-01"), venue: fes };
+const udonUndated = record([udon]);
 const admin: CurrentUser = {
   id: "admin",
   email: "admin@example.com",
@@ -72,8 +78,8 @@ function renderPage(
       const body = (await request.json()) as MealRecordInput;
       posted.push(body);
       const created: MealRecord = {
-        ...record("booth", [], body.eatenOn),
-        venue: { id: "new-venue", name: body.venueName ?? "" },
+        ...record([], body.eatenOn),
+        venue: { id: crypto.randomUUID(), name: body.venueName ?? "" },
       };
       records = [created, ...records];
       return HttpResponse.json(created);
@@ -129,7 +135,7 @@ describe("MealRecordsPage on a phone", () => {
 
   it("shows square album tiles and keeps the filters in a drawer", async () => {
     const user = userEvent.setup();
-    renderPage("/meal-records?venue=fes");
+    renderPage(`/meal-records?venue=${fes.id}`);
 
     expect(
       await screen.findByRole("button", { name: "ラーメン店 × うどん店" }),
@@ -142,7 +148,7 @@ describe("MealRecordsPage on a phone", () => {
     const drawer = await screen.findByRole("dialog", { name: "絞り込み" });
     expect(
       within(drawer).getByRole("combobox", { name: "催事・出店先" }),
-    ).toHaveValue("fes");
+    ).toHaveValue(fes.id);
   });
 });
 
@@ -207,7 +213,7 @@ describe("MealRecordsPage", () => {
       fes.name,
     );
     expect(await cardShopNames()).toEqual(["ラーメン店 × うどん店"]);
-    expect(screen.getByTestId("search")).toHaveTextContent("?venue=fes");
+    expect(screen.getByTestId("search")).toHaveTextContent(`?venue=${fes.id}`);
   });
 
   it("keeps the way back to the map when a filter changes", async () => {
@@ -226,7 +232,7 @@ describe("MealRecordsPage", () => {
       screen.getByRole("combobox", { name: "催事・出店先" }),
       fes.name,
     );
-    expect(screen.getByTestId("search")).toHaveTextContent("?venue=fes");
+    expect(screen.getByTestId("search")).toHaveTextContent(`?venue=${fes.id}`);
     expect(screen.getByTestId("state")).toHaveTextContent(
       JSON.stringify(state),
     );
@@ -259,10 +265,10 @@ describe("MealRecordsPage", () => {
   });
 
   it("restores the venue and dates from the URL and says when nothing matches", async () => {
-    renderPage("/meal-records?venue=fair&from=2024-01-01&to=2024-12-31");
+    renderPage(`/meal-records?venue=${fair.id}&from=2024-01-01&to=2024-12-31`);
     expect(await cardShopNames()).toEqual(["ラーメン店"]);
     expect(screen.getByRole("combobox", { name: "催事・出店先" })).toHaveValue(
-      "fair",
+      fair.id,
     );
     expect(screen.getByLabelText("食べた日（から）")).toHaveValue("2024-01-01");
     expect(screen.getByLabelText("食べた日（まで）")).toHaveValue("2024-12-31");
@@ -368,9 +374,16 @@ describe("MealRecordsPage", () => {
         state: null,
       },
     };
-    renderPage({ pathname: "/meal-records", search: `?shop=${udon.id}`, state });
+    renderPage({
+      pathname: "/meal-records",
+      search: `?shop=${udon.id}`,
+      state,
+    });
 
-    expect(await cardShopNames()).toEqual(["ラーメン店 × うどん店", "うどん店"]);
+    expect(await cardShopNames()).toEqual([
+      "ラーメン店 × うどん店",
+      "うどん店",
+    ]);
     expect(screen.getByRole("link", { name: "店舗を見る" })).toHaveAttribute(
       "href",
       `/search?shop=${udon.id}&custom=one#details`,
@@ -448,7 +461,7 @@ describe("MealRecordsPage category shop load states", () => {
     const records: MealRecord[] = [
       { ...ramenOnly, menuItems: [{ name: "醤油ラーメン", isLimited: false }] },
       {
-        ...record("v", [], "2024-03-02"),
+        ...record([], "2024-03-02"),
         venue: fes,
         menuItems: [{ name: "催事ラーメン", isLimited: false }],
       },

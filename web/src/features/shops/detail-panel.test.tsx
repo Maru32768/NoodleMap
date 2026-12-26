@@ -240,7 +240,7 @@ describe("DetailPanel meal records", () => {
       ],
       totalPrice: 1350,
       rate: 85,
-      venue: { id: "venue-1", name: "大つけ麺博" },
+      venue: { id: crypto.randomUUID(), name: "大つけ麺博" },
       publicNote: "スープが濃厚",
       images: [],
     },
@@ -381,15 +381,16 @@ describe("DetailPanel images", () => {
   });
 
   it("shows each meal record's images; Esc closes the lightbox, not the panel", async () => {
+    const shop = makeShop({ coverPhotoUrl: image.url });
     serveMealRecords([
       {
         id: "00000000-0000-4000-8000-0000000000a1",
-        shops: [{ id: "shop-a", name: "A" }],
+        shops: [shop],
         menuItems: [],
         images: [image],
       },
     ]);
-    const { onClose } = renderPanel(makeShop({ coverPhotoUrl: image.url }));
+    const { onClose } = renderPanel(shop);
 
     const images = await screen.findByRole("list", {
       ...hidden,

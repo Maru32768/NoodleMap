@@ -2,11 +2,10 @@ import { BUSINESS_DAYS } from "@/features/shops/business-hours.ts";
 import { isHttpUrl, SHOP_LINK_TYPES } from "@/features/shops/shop-links.ts";
 import { WISH_LEVELS } from "@/features/shops/status.ts";
 import type { components } from "@/generated/api.ts";
+import { isApiUuid } from "@/utils/api-uuid.ts";
 
 type Shop = components["schemas"]["Shop"];
 type Tag = components["schemas"]["Tag"];
-
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function hasDistinctIds(rows: readonly { id: string }[]) {
   return new Set(rows.map((row) => row.id)).size === rows.length;
@@ -17,8 +16,7 @@ export function validTags(tags: Tag[] | undefined): tags is Tag[] {
     Array.isArray(tags) &&
     tags.every(
       (tag) =>
-        typeof tag?.id === "string" &&
-        uuid.test(tag.id) &&
+        isApiUuid(tag?.id) &&
         (tag.category === undefined ||
           tag.category === "ramen" ||
           tag.category === "udon") &&
@@ -60,8 +58,7 @@ function validBusinessHours(hours: Shop["businessHours"]) {
 
 export function validShop(shop: Shop | undefined): shop is Shop {
   return (
-    typeof shop?.id === "string" &&
-    uuid.test(shop.id) &&
+    isApiUuid(shop?.id) &&
     typeof shop.name === "string" &&
     typeof shop.address === "string" &&
     optionalText(shop.nameKana) &&
@@ -77,8 +74,7 @@ export function validShop(shop: Shop | undefined): shop is Shop {
       (Number.isFinite(shop.rate) && shop.rate >= 0 && shop.rate <= 100)) &&
     (shop.wishLevel === undefined || WISH_LEVELS.includes(shop.wishLevel)) &&
     (shop.representativeMealRecordId === undefined ||
-      (typeof shop.representativeMealRecordId === "string" &&
-        uuid.test(shop.representativeMealRecordId))) &&
+      isApiUuid(shop.representativeMealRecordId)) &&
     Number.isInteger(shop.mealRecordCount) &&
     shop.mealRecordCount >= 0 &&
     (shop.temporaryClosure === undefined ||

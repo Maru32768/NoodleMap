@@ -38,7 +38,8 @@ const admin: CurrentUser = {
   email: "admin@example.com",
   type: "admin",
 };
-const venue = { id: "venue-1", name: "ラーメンWalkerキッチン" };
+const recordId = crypto.randomUUID();
+const venue = { id: crypto.randomUUID(), name: "ラーメンWalkerキッチン" };
 
 function History() {
   const history = useVenueMealRecords(venue.id);
@@ -48,7 +49,7 @@ function History() {
 describe("venue history cache", () => {
   it("isolates all four histories and menu suggestions across role changes and failed auth", async () => {
     const record: MealRecord = {
-      id: "record",
+      id: recordId,
       shops: [],
       menuItems: [],
       images: [],
@@ -122,7 +123,7 @@ describe("venue history cache", () => {
           venue,
           mealRecords: [
             {
-              id: "record",
+              id: recordId,
               shops: [],
               menuItems: [],
               images: [],
@@ -158,7 +159,7 @@ describe("venue history cache", () => {
           venue,
           mealRecords: [
             {
-              id: "record",
+              id: recordId,
               shops: [],
               menuItems: [],
               images: [],
@@ -182,7 +183,7 @@ describe("venue history cache", () => {
     expect(screen.getByTestId("history")).not.toHaveTextContent("秘密");
     await waitFor(() => expect(requests).toBe(2));
     await waitFor(() =>
-      expect(screen.getByTestId("history")).toHaveTextContent("record"),
+      expect(screen.getByTestId("history")).toHaveTextContent(recordId),
     );
     privateResponse = true;
     rerender(view({ type: "guest", authError }));
@@ -194,12 +195,17 @@ describe("venue history cache", () => {
     const a = makeShop({ name: "A" });
     const b = makeShop({ name: "B" });
     let record: MealRecord = {
-      id: "record",
+      id: recordId,
       shops: [a, b],
       venue,
       menuItems: [],
       images: [
-        { id: "photo", url: "https://example.com/a.jpg", width: 1, height: 1 },
+        {
+          id: crypto.randomUUID(),
+          url: "https://example.com/a.jpg",
+          width: 1,
+          height: 1,
+        },
       ],
     };
     const reads = { a: 0, b: 0, venue: 0, venues: 0, shops: 0 };
@@ -265,7 +271,9 @@ describe("venue history cache", () => {
           {/* Image writes leave the refetch to their caller, as the form's save does. */}
           <button
             onClick={() =>
-              void updateCaption("photo", "画像を編集").then(revalidate)
+              void updateCaption(record.images[0].id, "画像を編集").then(
+                revalidate,
+              )
             }
           >
             画像を編集

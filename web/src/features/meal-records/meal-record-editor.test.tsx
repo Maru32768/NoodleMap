@@ -37,7 +37,7 @@ const mealRecord: MealRecord = {
   images: [],
 };
 
-function savedMeal(body: MealRecordInput, id = "new") {
+function savedMeal(body: MealRecordInput, id: string = crypto.randomUUID()) {
   return HttpResponse.json({
     id,
     ...body,
@@ -47,7 +47,9 @@ function savedMeal(body: MealRecordInput, id = "new") {
       isLimited: item.isLimited ?? false,
     })),
     images: [],
-    venue: body.venueName ? { id: "venue", name: body.venueName } : undefined,
+    venue: body.venueName
+      ? { id: crypto.randomUUID(), name: body.venueName }
+      : undefined,
   });
 }
 
@@ -180,7 +182,7 @@ describe("MealRecordEditor", () => {
   it("selects an older record as representative and resets to automatic selection through the API", async () => {
     const limited = {
       ...mealRecord,
-      id: "limited",
+      id: crypto.randomUUID(),
       menuItems: [{ name: "限定そば", isLimited: true }],
     };
     const { representatives, fetched } = await renderMealRecords({

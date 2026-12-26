@@ -13,9 +13,11 @@ describe("MealRecordDetailPage", () => {
       http.get(`/api/v1/meal-records/${id}`, () =>
         HttpResponse.json({
           id,
-          shops: [{ id: "shop-1", name: "中華そば 試作軒" }],
+          shops: [{ id: crypto.randomUUID(), name: "中華そば 試作軒" }],
           eatenOn: "2026-12-20",
-          menuItems: [{ name: "特製醤油らぁ麺", isLimited: false, price: 1200 }],
+          menuItems: [
+            { name: "特製醤油らぁ麺", isLimited: false, price: 1200 },
+          ],
           totalPrice: 1200,
           rate: 90,
           publicNote: "澄んだ鶏出汁が最高",
