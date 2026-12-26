@@ -48,6 +48,34 @@ class DeletionsTest {
     }
 
     @Test
+    fun `contradictory photo owners are rejected before changing the private ledger`(@TempDir dir: Path) {
+        val ledger = dir.resolve("deletions.json")
+        val other = "dddddddd-1111-4222-8333-444455556666"
+        fun photoAt(owner: String) = Json.encodeToString<Deletion>(
+            Deletion.Photo(instant, photo.uppercase(), owner, emptyList()),
+        )
+        fun mealAt(owner: String) = Json.encodeToString<Deletion>(
+            Deletion.Meal(instant, owner, listOf(photo), listOf(shop)),
+        )
+
+        for (first in listOf(photoAt(meal), mealAt(meal))) {
+            Files.writeString(ledger, "[]")
+            recordDeletion(ledger, first)
+            val before = Files.readAllBytes(ledger)
+            for (next in listOf(photoAt(other), mealAt(other))) {
+                shouldThrow<IllegalStateException> { recordDeletion(ledger, next) }
+                Files.readAllBytes(ledger).contentEquals(before) shouldBe true
+                Files.writeString(ledger, "[$first,$next]")
+                shouldThrow<IllegalStateException> { readDeletions(ledger) }
+                Files.write(ledger, before)
+            }
+            recordDeletion(ledger, mealAt(meal))
+            recordDeletion(ledger, photoAt(meal.uppercase()))
+            readDeletions(ledger).size shouldBe 2
+        }
+    }
+
+    @Test
     fun `a second writer cannot replace the deletion file while it is in use`(@TempDir dir: Path) {
         val ledger = Files.writeString(dir.resolve("private.json"), "[]")
         val event = Json.encodeToString<Deletion>(Deletion.Account(instant, shop))

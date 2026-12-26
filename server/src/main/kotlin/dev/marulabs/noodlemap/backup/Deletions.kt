@@ -69,8 +69,23 @@ private inline fun <reified T> decodeRecord(text: String): T = try {
     throw IllegalArgumentException("Invalid deletion record format")
 }
 
+private fun photoOwners(events: List<Deletion>): Map<String, String> {
+    val photos = mutableMapOf<String, String>()
+    fun photo(image: String, meal: String) {
+        check(photos.getOrPut(image) { meal } == meal) { "Conflicting photo ownership in deletion records" }
+    }
+    for (event in events) {
+        when (event) {
+            is Deletion.Account -> Unit
+            is Deletion.Photo -> photo(event.imageId, event.mealRecordId)
+            is Deletion.Meal -> event.imageIds.forEach { photo(it, event.mealRecordId) }
+        }
+    }
+    return photos
+}
+
 internal fun readDeletions(file: Path): List<Deletion> =
-    decodeRecord<List<Deletion>>(Files.readString(file)).map { it.normalized() }
+    decodeRecord<List<Deletion>>(Files.readString(file)).map { it.normalized() }.also { photoOwners(it) }
 
 // Replacing the ledger changes its inode, so all writers lock a separate, stable file.
 internal fun <T> withDeletionLock(file: Path, action: () -> T): T {
@@ -85,9 +100,11 @@ internal fun recordDeletion(file: Path, entry: String) = withDeletionLock<Unit>(
     val events = readDeletions(file)
     val event = decodeRecord<Deletion>(entry).normalized()
     if (event in events) return@withDeletionLock
+    val updated = events + event
+    photoOwners(updated)
     val pending = Files.createTempFile(file.toAbsolutePath().parent, "deletions-", ".tmp")
     try {
-        Files.writeString(pending, Json.encodeToString(events + event))
+        Files.writeString(pending, Json.encodeToString(updated))
         Files.move(pending, file, ATOMIC_MOVE, REPLACE_EXISTING)
     } finally {
         Files.deleteIfExists(pending)
@@ -146,22 +163,9 @@ private fun Connection.legacyAdminCandidates(): Set<String> = createStatement().
 
 internal fun Connection.replayDeletions(events: List<Deletion>) {
     // A key's timestamp cannot tell which concurrent deletions the snapshot captured.
-    val accounts = mutableSetOf<String>()
-    val meals = mutableSetOf<String>()
-    val photos = mutableMapOf<String, String>()
-    fun photo(image: String, meal: String) {
-        check(photos.getOrPut(image) { meal } == meal) { "Conflicting photo ownership in deletion records" }
-    }
-    for (event in events) {
-        when (event) {
-            is Deletion.Account -> accounts += event.userId
-            is Deletion.Photo -> photo(event.imageId, event.mealRecordId)
-            is Deletion.Meal -> {
-                meals += event.mealRecordId
-                event.imageIds.forEach { photo(it, event.mealRecordId) }
-            }
-        }
-    }
+    val accounts = events.filterIsInstance<Deletion.Account>().map { it.userId }.toSet()
+    val meals = events.filterIsInstance<Deletion.Meal>().map { it.mealRecordId }.toSet()
+    val photos = photoOwners(events)
 
     check(autoCommit)
     createStatement().use { it.execute("PRAGMA foreign_keys = ON") }
