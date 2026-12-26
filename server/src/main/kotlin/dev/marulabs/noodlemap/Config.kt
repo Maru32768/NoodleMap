@@ -124,6 +124,9 @@ data class Config(
                 error("BACKUP_R2_BUCKET must not be shared with a public image bucket")
             }
             val mealRecordDraftImagesR2 = env("MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET")?.trim()?.takeIf { it.isNotEmpty() }?.let { bucket ->
+                check(bucket != backupR2?.bucket) {
+                    "MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET must be separate from BACKUP_R2_BUCKET and its retention policy"
+                }
                 if (bucket == mealRecordImagesR2?.bucket || bucket == ogR2?.bucket) {
                     error("MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET must be a dedicated private bucket, not shared with public buckets: $bucket")
                 }

@@ -273,6 +273,20 @@ class ConfigTest {
     }
 
     @Test
+    fun `private draft images are outside the backup retention bucket`() {
+        val draft = "MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET" to " draft-images "
+        val backup = "BACKUP_R2_BUCKET" to "draft-images"
+        for (prefix in listOf("db-backup", "drafts", " /drafts/ ")) {
+            val failure = shouldThrow<IllegalStateException> {
+                load(*sharedR2, draft, backup, "BACKUP_R2_PREFIX" to prefix)
+            }
+            failure.message shouldContain "MEAL_RECORD_DRAFT_IMAGES_R2_BUCKET"
+            failure.message shouldContain "BACKUP_R2_BUCKET"
+        }
+        load(*sharedR2, draft, "BACKUP_R2_BUCKET" to "backups").backup.r2?.bucket shouldBe "backups"
+    }
+
+    @Test
     fun `draft images bucket requires shared connection and rejects collision with public buckets`() {
         val cfg = load(
             *sharedR2,
