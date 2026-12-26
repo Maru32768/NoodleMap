@@ -10,6 +10,7 @@ import {
   DEFAULT_SPRING_CONFIG,
   evaluateSpring,
   findDetentByName,
+  MAX_RELEASE_VELOCITY_PX_S,
   nextTapDetent,
   resolveTargetDetent,
   type VelocitySample,
@@ -64,6 +65,77 @@ describe("computeSheetDetents", () => {
     expect(detents).toEqual([{ name: "full", visibleHeight: 0, y: 0 }]);
   });
 });
+
+it.each(["detail", "list"] as const)(
+  "keeps %s stops ordered and every release reachable across viewport sizes",
+  (mode) => {
+    const heights = [0, 56, 130, 156, 240, 319.5, 375, 540, 668, 844, 1024, 1600];
+    for (const viewportHeight of heights) {
+      for (const footerHeight of [0, 55.5, 72, 99.75]) {
+        const sheetHeight = Math.max(0, viewportHeight - 16);
+        const geometry = { viewportHeight, sheetHeight, footerHeight };
+        const detents = computeSheetDetents(mode, geometry);
+        const lowest = detents[detents.length - 1];
+        let tapped = lowest;
+        const visited = new Set<string>();
+        for (const [index, stop] of detents.entries()) {
+          visited.add(tapped.name);
+          tapped = nextTapDetent(detents, tapped.name);
+          expect(stop.y).toBeGreaterThan(detents[index - 1]?.y ?? -1);
+          expect(stop.y + stop.visibleHeight).toBe(Math.round(sheetHeight));
+          expect(stop.visibleHeight).toBeGreaterThanOrEqual(0);
+          const offset = computeMapControlsOffset({
+            ...geometry,
+            currentY: stop.y,
+          });
+          expect(offset).toBeGreaterThanOrEqual(0);
+          expect(offset).toBeLessThanOrEqual(
+            computePeekAboveFooter(viewportHeight),
+          );
+
+          for (const delta of [-2000, -131, -18, 0, 18, 131, 2000]) {
+            const currentY = applyDragBounds(stop.y + delta, 0, lowest.y);
+            const samples = [
+              { y: stop.y, time: 0 },
+              { y: currentY, time: 32 },
+            ];
+            const velocityY = computeReleaseVelocity(samples, 32);
+            expect(Math.abs(velocityY)).toBeLessThanOrEqual(
+              MAX_RELEASE_VELOCITY_PX_S,
+            );
+            expect(computeReleaseVelocity(samples, 200)).toBe(0);
+            const target = resolveTargetDetent({
+              detents,
+              startY: stop.y,
+              currentY,
+              velocityY,
+            });
+            expect(detents).toContain(target);
+            const initialVelocity = clampSpringInitialVelocity({
+              initialValue: currentY,
+              targetValue: target.y,
+              initialVelocity: velocityY,
+              minY: 0,
+            });
+            const settled = evaluateSpring({
+              initialValue: currentY,
+              targetValue: target.y,
+              initialVelocity,
+              elapsedSec: 2,
+            });
+            expect(settled).toEqual({
+              value: target.y,
+              velocity: 0,
+              settled: true,
+            });
+          }
+        }
+        expect(tapped).toBe(lowest);
+        expect(visited.size).toBe(detents.length);
+      }
+    }
+  },
+);
 
 describe("resolveTargetDetent", () => {
   const detailDetents = computeSheetDetents("detail", {
