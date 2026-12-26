@@ -18,7 +18,11 @@ import { InitialEntry, MemoryRouter, useLocation } from "react-router";
 import { VirtuosoGridMockContext } from "react-virtuoso";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const ramen = makeShop({ name: "ラーメン店", category: "ramen" });
+const ramen = makeShop({
+  id: "00000000-0000-4000-8000-0000000000a1",
+  name: "ラーメン店",
+  category: "ramen",
+});
 const udon = makeShop({ name: "うどん店", category: "udon" });
 const record = (shops: MealRecord["shops"], eatenOn?: string) =>
   ({
@@ -29,7 +33,10 @@ const record = (shops: MealRecord["shops"], eatenOn?: string) =>
     images: [],
   }) satisfies MealRecord;
 const fair = { id: crypto.randomUUID(), name: "北海道物産展" };
-const fes = { id: crypto.randomUUID(), name: "ラーメンフェス" };
+const fes = {
+  id: "00000000-0000-4000-8000-0000000000b2",
+  name: "ラーメンフェス",
+};
 const ramenOnly = { ...record([ramen], "2024-03-01"), venue: fair };
 const collab = { ...record([ramen, udon], "2024-02-01"), venue: fes };
 const udonUndated = record([udon]);
@@ -203,6 +210,27 @@ describe("MealRecordsPage", () => {
     expect(screen.getByRole("radio", { name: "ラーメン" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "古い順" })).toBeChecked();
   });
+
+  it.each([
+    [ramen.id.toUpperCase(), fes.id],
+    [ramen.id, fes.id.toUpperCase()],
+    [ramen.id.toUpperCase(), fes.id.toUpperCase()],
+  ])(
+    "matches mixed-case shop and venue IDs without changing the shared query (%#)",
+    async (shop, venue) => {
+      const search = `?shop=${shop}&venue=${venue}&source=A&source=B`;
+      renderPage("/meal-records" + search);
+      expect(await cardShopNames()).toEqual(["ラーメン店 × うどん店"]);
+      expect(
+        screen.getByRole("combobox", { name: "催事・出店先" }),
+      ).toHaveValue(fes.id);
+      expect(screen.getByRole("link", { name: "店舗を見る" })).toHaveAttribute(
+        "href",
+        `/search?shop=${ramen.id}`,
+      );
+      expect(screen.getByTestId("search").textContent).toBe(search);
+    },
+  );
 
   it("filters by venue and keeps it in the URL", async () => {
     const user = userEvent.setup();

@@ -126,8 +126,8 @@ export default function MealRecordsPage() {
   const category: CategoryChoice =
     CATEGORY_OPTIONS.find((c) => c.id === rawCategory)?.id ?? "all";
   const order: MealRecordsOrder = params.get("order") === "asc" ? "asc" : "desc";
-  const venueId = params.get("venue") ?? "";
-  const shopId = params.get("shop") ?? "";
+  const venueId = params.get("venue")?.toLowerCase() ?? "";
+  const shopId = params.get("shop")?.toLowerCase() ?? "";
   const query = params.get("q") ?? "";
   const mapOpen = params.get("map") === "1";
   const dateParam = (key: string) => {
