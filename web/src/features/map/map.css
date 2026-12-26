@@ -128,6 +128,10 @@
     max-width: calc(100% - var(--nm-map-left) - var(--nm-map-right));
   }
 
+  .nm-maplibre--above-sheet.maplibregl-map .maplibregl-ctrl-attrib {
+    background-color: var(--chakra-colors-nm-paper);
+  }
+
   .nm-search[data-detail-open] .maplibregl-ctrl-bottom-right {
     bottom: auto;
     top: 0;

@@ -83,6 +83,8 @@ async function checkMapSpace(page: Page, width: number, detail: boolean) {
     await expect(legend).toBeVisible();
   }
   await expect(credits).toBeVisible();
+  // Chromium serializes translucent sRGB colors as rgba(). Pins must not show through the text.
+  await expect(credits).toHaveCSS("background-color", /^rgb\(/);
   const link = credits.getByRole("link", { name: "国土地理院" });
   await expect(credits.locator("a")).toHaveCount(4);
   if (!(await link.isVisible())) await credits.locator("summary").click();
