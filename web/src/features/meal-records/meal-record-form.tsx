@@ -36,7 +36,11 @@ import {
   useShopRecordsForSuggestions,
 } from "@/features/meal-records/menu-suggestions.ts";
 import { VenueInput } from "@/features/meal-records/venue-input.tsx";
-import { normalizeForSearch } from "@/features/search/normalize.ts";
+import {
+  matchesSearchTokens,
+  normalizeForSearch,
+  tokenizeSearchQuery,
+} from "@/features/search/normalize.ts";
 import { Shop, useShops } from "@/features/shops/api/use-shops.ts";
 import { RateInput } from "@/features/shops/rate-input.tsx";
 import {
@@ -101,13 +105,8 @@ function matchesShopOption(
   option: { readonly data: ShopOption },
   rawInput: string,
 ): boolean {
-  const tokens = normalizeShopSearchText(rawInput).split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) {
-    return true;
-  }
-  return tokens.every((token) =>
-    option.data.searchFields.some((field) => field.includes(token)),
-  );
+  const tokens = tokenizeSearchQuery(rawInput, normalizeShopSearchText);
+  return matchesSearchTokens(option.data.searchFields, tokens);
 }
 
 // Strings as typed, so a cleared number input stays blank instead of becoming 0.

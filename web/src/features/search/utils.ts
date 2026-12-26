@@ -2,7 +2,9 @@ import { distanceM } from "@/features/map/lat-lng.ts";
 import { isInBounds, type MapBounds } from "@/features/map/map-handle.ts";
 import {
   getShopSearchFields,
+  matchesSearchTokens,
   normalizeForSearch,
+  tokenizeSearchQuery,
 } from "@/features/search/normalize.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { isOpenAt } from "@/features/shops/business-hours.ts";
@@ -157,16 +159,11 @@ export function filterShops(
 // is split on whitespace; every token must appear within a single field, but
 // different tokens may match different fields (「中華そば 新宿」).
 export function createQueryMatcher(query: string): (shop: Shop) => boolean {
-  const tokens = normalizeForSearch(query).split(/\s+/).filter(Boolean);
+  const tokens = tokenizeSearchQuery(query);
   if (tokens.length === 0) {
     return () => true;
   }
-  return (shop) => {
-    const fields = getShopSearchFields(shop);
-    return tokens.every((token) =>
-      fields.some((field) => field.includes(token)),
-    );
-  };
+  return (shop) => matchesSearchTokens(getShopSearchFields(shop), tokens);
 }
 
 export function sortShops(

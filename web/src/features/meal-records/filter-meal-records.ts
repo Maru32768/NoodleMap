@@ -3,7 +3,9 @@ import type { MapBounds } from "@/features/map/map-handle.ts";
 import type { MealRecord } from "@/features/meal-records/api/use-meal-records.ts";
 import {
   getShopSearchFields,
+  matchesSearchTokens,
   normalizeForSearch,
+  tokenizeSearchQuery,
 } from "@/features/search/normalize.ts";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
 
@@ -34,8 +36,7 @@ const MAX_LOCAL_LAT_SPAN = 10;
 const MAX_LOCAL_LNG_SPAN = 12;
 
 export function parseMealSearchTokens(query: string): string[] {
-  const normalized = normalizeForSearch(query).trim();
-  return normalized ? normalized.split(/\s+/) : [];
+  return tokenizeSearchQuery(query);
 }
 
 function buildMealRecordSearchFields(
@@ -74,8 +75,10 @@ function matchesMealRecordQuery(
   if (tokens.length === 0) {
     return true;
   }
-  const fields = buildMealRecordSearchFields(record, shopById);
-  return tokens.every((token) => fields.some((field) => field.includes(token)));
+  return matchesSearchTokens(
+    buildMealRecordSearchFields(record, shopById),
+    tokens,
+  );
 }
 
 export function filterMealRecords(

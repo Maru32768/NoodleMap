@@ -6,7 +6,11 @@ import {
   mealRecordsCacheScope,
   useMealRecords,
 } from "@/features/meal-records/api/use-meal-records.ts";
-import { normalizeForSearch } from "@/features/search/normalize.ts";
+import {
+  matchesSearchTokens,
+  normalizeForSearch,
+  tokenizeSearchQuery,
+} from "@/features/search/normalize.ts";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
 import { useId, useMemo } from "react";
 import useSWR from "swr";
@@ -143,14 +147,13 @@ export function filterSuggestionsByQuery<T>(
   textOf: (item: T) => string,
   query: string,
 ): T[] {
-  const tokens = normalizeForSearch(query).trim().split(/\s+/).filter(Boolean);
+  const tokens = tokenizeSearchQuery(query);
   if (tokens.length === 0) {
     return [...items];
   }
-  return items.filter((item) => {
-    const normalized = normalizeForSearch(textOf(item));
-    return tokens.every((token) => normalized.includes(token));
-  });
+  return items.filter((item) =>
+    matchesSearchTokens([normalizeForSearch(textOf(item))], tokens),
+  );
 }
 
 /**
