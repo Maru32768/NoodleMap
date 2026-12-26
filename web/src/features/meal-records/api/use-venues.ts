@@ -81,8 +81,7 @@ export function fetchVenueMealRecordsByName(venueName: string) {
     if (
       res.response.status !== 200 ||
       !validVenueHistory(res.data, venue.id) ||
-      res.data.venue.name !== venueName ||
-      res.data.mealRecords.some((record) => record.venue?.id !== venue.id)
+      res.data.venue.name !== venueName
     ) {
       throwApiError(VENUE_MEAL_RECORDS_PATH, res.response, res.error);
     }

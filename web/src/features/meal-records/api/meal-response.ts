@@ -103,7 +103,12 @@ export function validVenueHistory(
     !!data &&
     validName(data.venue) &&
     data.venue.id.toLowerCase() === venueId.toLowerCase() &&
-    validMealList(data.mealRecords)
+    validMealList(data.mealRecords) &&
+    data.mealRecords.every(
+      (record) =>
+        record.venue?.id === data.venue.id &&
+        record.venue.name === data.venue.name,
+    )
   );
 }
 

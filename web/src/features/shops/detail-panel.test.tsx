@@ -298,8 +298,9 @@ describe("DetailPanel meal records", () => {
   });
 
   it("shows 未設定 when the shop has no お気に入り度 of its own", async () => {
-    serveMealRecords([mealRecords[1]]);
-    renderPanel(makeShop({ eaten: true, rate: undefined, mealRecordCount: 1 }));
+    const shop = makeShop({ eaten: true, rate: undefined, mealRecordCount: 1 });
+    serveMealRecords([{ ...mealRecords[1], shops: [shop] }]);
+    renderPanel(shop);
 
     await screen.findByRole("list", { ...hidden, name: "食べた記録" });
     expect(screen.getByText("未設定")).toBeInTheDocument();

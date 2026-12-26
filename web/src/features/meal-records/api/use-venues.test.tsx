@@ -47,10 +47,54 @@ function History() {
 }
 
 describe("venue history cache", () => {
+  it.each(["missing", "other", "renamed"] as const)(
+    "rejects the entire history if a venue reference is %s",
+    async (kind) => {
+      const good: MealRecord = {
+        id: crypto.randomUUID(),
+        venue,
+        shops: [],
+        menuItems: [],
+        images: [],
+      };
+      const inconsistent = {
+        ...good,
+        id: crypto.randomUUID(),
+        venue:
+          kind === "missing"
+            ? undefined
+            : kind === "other"
+              ? { ...venue, id: crypto.randomUUID() }
+              : { ...venue, name: "別の催事" },
+      };
+      server.use(
+        http.get("/api/v1/venues/:venueId/meal-records", () =>
+          HttpResponse.json({ venue, mealRecords: [good, inconsistent] }),
+        ),
+      );
+      function Result() {
+        const { data, error } = useVenueMealRecords(venue.id);
+        return (
+          <output>
+            {data ? "loaded" : error?.invalidResponse ? "invalid" : "pending"}
+          </output>
+        );
+      }
+      renderWithProviders(
+        <CurrentUserProvider value={admin}>
+          <Result />
+        </CurrentUserProvider>,
+      );
+      await screen.findByText("invalid");
+    },
+  );
+
   it("isolates all four histories and menu suggestions across role changes and failed auth", async () => {
+    const shopIds = Array.from({ length: 3 }, () => crypto.randomUUID());
     const record: MealRecord = {
       id: recordId,
-      shops: [],
+      venue,
+      shops: shopIds.map((id) => ({ id, name: id })),
       menuItems: [],
       images: [],
       publicNote: "公開",
@@ -74,11 +118,11 @@ describe("venue history cache", () => {
     function Histories() {
       const all = useAllMealRecords().data;
       const single = useMealRecord(record.id).data;
-      const shop = useMealRecords("shop").mealRecords;
+      const shop = useMealRecords(shopIds[0]).mealRecords;
       const history = useVenueMealRecords(venue.id).data;
       const suggestions = useShopRecordsForSuggestions(
-        ["first", "second"],
-        ["first", "second"].map((id) => ({ id, mealRecordCount: 1 })),
+        shopIds.slice(1),
+        shopIds.slice(1).map((id) => ({ id, mealRecordCount: 1 })),
       );
       return (
         <output data-testid="histories">
@@ -125,6 +169,7 @@ describe("venue history cache", () => {
             {
               id: recordId,
               shops: [],
+              venue,
               menuItems: [],
               images: [],
               privateNote: "秘密",
@@ -161,6 +206,7 @@ describe("venue history cache", () => {
             {
               id: recordId,
               shops: [],
+              venue,
               menuItems: [],
               images: [],
               ...(privateResponse ? { privateNote: "秘密" } : {}),

@@ -64,6 +64,28 @@ function mealRecordWithImages(
 }
 
 describe("runImport", () => {
+  it("never creates a duplicate from a history that includes another shop's record", async () => {
+    const fake = fakeMealRecordServer();
+    const requested = mealRecordWithImages("2023-03-31");
+    const different = {
+      ...mealRecordWithImages(undefined),
+      shops: [{ id: SHOP_B, name: "他店" }],
+    };
+    server.use(
+      http.get(`/api/v1/shops/${SHOP_A}/meal-records`, () =>
+        HttpResponse.json({ mealRecords: [requested, different] }),
+      ),
+    );
+    const outcome = await run(plan(entry(SHOP_A, "2023-04-01", 1)));
+    expect(outcome.progress.failures).toMatchObject([
+      {
+        unconfirmed: false,
+        message: expect.stringContaining("HTTP 200 · INVALID_RESPONSE"),
+      },
+    ]);
+    expect(fake.log).toEqual([]);
+  });
+
   it("never targets a noncanonical meal or a history with unusable resource IDs", async () => {
     const record = mealRecordWithImages(undefined, 1);
     const fake = fakeMealRecordServer();

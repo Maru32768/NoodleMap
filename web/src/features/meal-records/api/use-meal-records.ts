@@ -153,7 +153,14 @@ export function fetchMealRecords(shopId: string): Promise<MealRecord[]> {
     const res = await apiClient.GET("/api/v1/shops/{id}/meal-records", {
       params: { path: { id: shopId } },
     });
-    if (res.response.status !== 200 || !validMealList(res.data?.mealRecords)) {
+    if (
+      res.response.status !== 200 ||
+      !validMealList(res.data?.mealRecords) ||
+      res.data.mealRecords.some(
+        (record) =>
+          !record.shops.some((shop) => shop.id === shopId.toLowerCase()),
+      )
+    ) {
       throwApiError("/api/v1/shops/{id}/meal-records", res.response, res.error);
     }
     return res.data.mealRecords;
