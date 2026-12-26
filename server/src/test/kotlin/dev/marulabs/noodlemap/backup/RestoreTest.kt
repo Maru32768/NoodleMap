@@ -125,7 +125,8 @@ class RestoreTest {
 
         val published = "INSERT INTO meal_records(id,status) VALUES ('$target','published')"
         val secondDraft = "INSERT INTO meal_records(id,status) VALUES ('$shop','draft')"
-        val valid = archive(version = 26, extra = listOf(published, photo, secondDraft))
+        val linked = "INSERT INTO meal_record_shops VALUES ('$target','$shop',0)"
+        val valid = archive(version = 26, extra = listOf(published, linked, photo, secondDraft))
         withRestoredSnapshot(valid, ledger, dir) { staged ->
             DriverManager.getConnection("jdbc:sqlite:$staged").use { db ->
                 db.createStatement().use { st ->
@@ -239,6 +240,42 @@ class RestoreTest {
                     it.getString(2) shouldBe """["$target"]"""
                     it.getString(3) shouldBe """[{"name":"麺","isLimited":false,"price":800}]"""
                 }
+            }
+        }
+    }
+
+    @Test
+    fun `a published meal needs a shop or a venue after replay and at the final swap`() {
+        Files.writeString(ledger, "[]")
+        val db = dir.resolve("current.db")
+        val originals = stoppedFiles()
+        val meal = "INSERT INTO meal_records(id) VALUES ('$target')"
+        val draft = "INSERT INTO meal_record_drafts(id) VALUES ('$shop')"
+        val orphan = archive(extra = listOf(meal, draft))
+        shouldThrow<IllegalStateException> { restoreStoppedDatabase(orphan, ledger, db) }
+            .message shouldBe "Published meal has neither a shop nor a venue"
+
+        for ((linked, detach) in listOf(
+            listOf(meal, "INSERT INTO meal_record_shops VALUES ('$target','$shop',0)") to "DELETE FROM meal_record_shops",
+            listOf("INSERT INTO venues VALUES ('$shop','催事')", "INSERT INTO meal_records(id,venue_id) VALUES ('$target','$shop')") to
+                "UPDATE meal_records SET venue_id = NULL",
+        )) {
+            val archive = archive(extra = linked + draft)
+            withRestoredSnapshot(archive, ledger, dir) { staged ->
+                DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
+                    conn.createStatement().use { it.execute(detach) }
+                }
+                shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }
+                    .message shouldBe "Published meal has neither a shop nor a venue"
+            }
+        }
+        originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
+        Files.writeString(ledger, """[{"type":"meal_record","deletedAt":"2026-12-25T00:00:00Z","mealRecordId":"$target","imageIds":[],"shopIds":[]}]""")
+        restoreStoppedDatabase(orphan, ledger, db)
+        DriverManager.getConnection("jdbc:sqlite:$db").use { conn ->
+            conn.createStatement().use { st ->
+                st.executeQuery("SELECT count(*) FROM meal_records").use { it.getInt(1) shouldBe 0 }
+                st.executeQuery("SELECT id FROM meal_record_drafts").use { it.getString(1) shouldBe shop }
             }
         }
     }

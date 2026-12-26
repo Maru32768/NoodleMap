@@ -107,6 +107,16 @@ private fun Connection.checkStoredDrafts() {
 internal fun Connection.checkStoredData() {
     checkStoredDrafts()
     createStatement().use { st ->
+        st.executeQuery(
+            """
+            SELECT 1 FROM meal_records m
+            WHERE m.venue_id IS NULL
+              AND NOT EXISTS (SELECT 1 FROM meal_record_shops s WHERE s.meal_record_id = m.id)
+            LIMIT 1
+            """.trimIndent(),
+        ).use { check(!it.next()) { "Published meal has neither a shop nor a venue" } }
+    }
+    createStatement().use { st ->
         for ((table, column) in expected.uuidColumns) {
             st.executeQuery("SELECT $column, typeof($column) FROM $table WHERE $column IS NOT NULL").use { rows ->
                 while (rows.next()) {
