@@ -240,8 +240,12 @@ const SearchMapViewport = memo(function SearchMapViewport({
       {isPc && (
         <Box
           position="absolute"
+          role="group"
+          aria-label="地図の凡例"
           bottom="28px"
-          left="396px"
+          left="calc(var(--nm-map-left, 23.75rem) + 1rem)"
+          maxW="calc(100% - var(--nm-map-left, 23.75rem) - var(--nm-map-right, 0px) - 5.5rem)"
+          flexWrap="wrap"
           zIndex={500}
           bg="nm.paper"
           borderRadius="nmMd"
@@ -270,6 +274,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
               display="flex"
               alignItems="center"
               gap="6px"
+              whiteSpace="nowrap"
               color="nm.inkSoft"
             >
               <Box
@@ -302,8 +307,12 @@ const SearchMapViewport = memo(function SearchMapViewport({
         borderRadius="full"
         bottom="calc(var(--nm-footer-h) + 0.75rem)"
         willChange="transform"
-        right={3}
-        lg={{ bottom: 20, right: 5, willChange: "auto" }}
+        right="calc(var(--nm-map-right, 0px) + 0.75rem)"
+        lg={{
+          bottom: 20,
+          right: "calc(var(--nm-map-right, 0px) + 1.25rem)",
+          willChange: "auto",
+        }}
       >
         <FlyToLocationButton
           trackingMode={locationTrackingMode}
@@ -503,6 +512,8 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
 
   return (
     <Box
+      className="nm-search"
+      data-detail-open={isPc && selectedShop ? "" : undefined}
       position="relative"
       h="100vh"
       w="100vw"

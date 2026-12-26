@@ -199,7 +199,7 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
       top="0.875rem"
       right="0.875rem"
       bottom="0.875rem"
-      w="26.25rem"
+      w="var(--nm-detail-width, 26.25rem)"
       maxW="calc(100% - 1.75rem)"
       bg="nm.paper"
       borderRadius="nmLg"
