@@ -147,6 +147,37 @@ class BackupTest {
     }
 
     @Test
+    fun `a missing or modified local snapshot is repaired without waiting for a write or the next day`() =
+        withTestDb { t ->
+            t.seedUser("owner@example.com")
+            BackupService(t.dataSource, t.config.backup) { Instant.EPOCH }.use { backups ->
+                runBlocking {
+                    backups.run() shouldBe true
+                    backups.run() shouldBe false
+                    val first = Files.readAllBytes(t.snapshot)
+                    val modified = Files.getLastModifiedTime(t.snapshot)
+                    Files.write(t.snapshot, first.copyOf(first.size / 2))
+                    Files.setLastModifiedTime(t.snapshot, modified)
+                    backups.run() shouldBe true
+                    t.snapshot.userEmails() shouldBe listOf("owner@example.com")
+                    Files.write(t.snapshot, ByteArray(first.size))
+                    Files.setLastModifiedTime(t.snapshot, java.nio.file.attribute.FileTime.fromMillis(0))
+                    backups.run() shouldBe true
+                    t.snapshot.userEmails() shouldBe listOf("owner@example.com")
+                    Files.delete(t.snapshot)
+                    backups.run() shouldBe true
+                    t.snapshot.userEmails() shouldBe listOf("owner@example.com")
+                    backups.run() shouldBe false
+                    val journal = Files.writeString(Path.of("${t.snapshot}-journal"), "previous")
+                    shouldThrow<IllegalStateException> { backups.run() }
+                    Files.readString(journal) shouldBe "previous"
+                    Files.delete(journal)
+                    backups.run() shouldBe false
+                }
+            }
+        }
+
+    @Test
     fun `a failed VACUUM preserves the last good snapshot and leaves no partial files`() = withTestDb { t ->
         val directory = Files.createDirectory(t.snapshot.resolveSibling("user's backups"))
         val snapshot = directory.resolve("last.db")

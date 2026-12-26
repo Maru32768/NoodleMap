@@ -11,9 +11,13 @@ import dev.marulabs.noodlemap.db.sqliteSidecars
 import dev.marulabs.noodlemap.errors.DomainException
 import java.io.Closeable
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
 import java.sql.Connection
 import java.time.Duration
 import java.time.Instant
@@ -40,7 +44,18 @@ class BackupService(
     private val now: () -> Instant = Instant::now,
 ) : Closeable {
     private val running = AtomicBoolean()
+    private val snapshot = Path.of(cfg.snapshotPath).toAbsolutePath()
     private var lastVersion: Long? = null
+    private var lastSnapshot: SnapshotStamp? = null
+
+    private data class SnapshotStamp(val size: Long, val modified: FileTime, val fileKey: Any?)
+
+    private fun stamp(path: Path): SnapshotStamp? = try {
+        val file = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+        if (file.isRegularFile) SnapshotStamp(file.size(), file.lastModifiedTime(), file.fileKey()) else null
+    } catch (_: NoSuchFileException) {
+        null
+    }
     private var nextRefresh = Instant.MIN
     // SQLite data_version values can only be compared on the same connection. Keep this
     // observer out of the pool until shutdown; it never starts a transaction or writes.
@@ -57,12 +72,16 @@ class BackupService(
                 }
                 val started = now()
                 // R2 expires snapshots even when no one edits the database.
-                if (!force && version == lastVersion && started < nextRefresh) {
+                checkNoSidecars(snapshot)
+                if (!force && version == lastVersion && started < nextRefresh &&
+                    lastSnapshot != null && stamp(snapshot) == lastSnapshot
+                ) {
                     log.info("backup: no changes since last backup, skipping")
                     return@withContext false
                 }
-                writeSnapshot(started)
+                val published = writeSnapshot(started)
                 currentCoroutineContext().ensureActive()
+                lastSnapshot = published
                 lastVersion = version
                 nextRefresh = started.plus(Duration.ofDays(1))
                 true
@@ -72,8 +91,8 @@ class BackupService(
         }
     }
 
-    private suspend fun writeSnapshot(started: Instant) {
-        val snapshot = Path.of(cfg.snapshotPath).toAbsolutePath()
+    private suspend fun writeSnapshot(started: Instant): SnapshotStamp {
+        val published: SnapshotStamp
         val pending = Files.createTempFile(snapshot.parent, "snapshot-", ".tmp")
         try {
             dataSource.connection.use { conn ->
@@ -85,6 +104,7 @@ class BackupService(
             currentCoroutineContext().ensureActive()
             checkDatabaseCopy(pending, "Backup snapshot", allowLegacyOrphans = true)
             currentCoroutineContext().ensureActive()
+            published = checkNotNull(stamp(pending))
             checkNoSidecars(snapshot)
             Files.move(pending, snapshot, ATOMIC_MOVE, REPLACE_EXISTING)
         } finally {
@@ -96,7 +116,7 @@ class BackupService(
 
         val r2 = cfg.r2 ?: run {
             log.info("backup: R2 not configured, keeping local snapshot only")
-            return
+            return published
         }
         val key = buildString {
             append(cfg.keyPrefix).append('/').append(datePrefix.format(started)).append('/')
@@ -113,6 +133,7 @@ class BackupService(
             }
         }
         log.info("backup: uploaded to R2 bucket {}/{}", r2.bucket, key)
+        return published
     }
 
     override fun close() {
