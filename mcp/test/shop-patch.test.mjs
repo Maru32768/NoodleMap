@@ -151,6 +151,29 @@ test('patch_shop moves a shop by address, coordinates, and place id together, an
   assert.throws(() => buildPatchShopPayload(baseShop, { lat: 35, allowOverwrite: true }, tags), /lat and lng together/);
 });
 
+test('an incomplete shop never becomes a full PUT, even with overwrite permission', async () => {
+  const partials = [
+    { tags: undefined }, { tags: null }, { tags: [{}] }, { tags: [null] }, { tags: [{ slug: 'missing-id' }] },
+    { links: undefined }, { links: null }, { links: [null] }, { links: [{ type: 'official' }] },
+    { category: null }, { lat: NaN }, { lng: 181 }, { name: undefined }, { address: 42 },
+  ];
+  const writes = [];
+  for (const partial of partials) {
+    const api = {
+      listShops: async () => [{ ...baseShop, ...partial }],
+      listTags: async () => tags,
+      updateShop: async (...args) => writes.push(args),
+    };
+    for (const patch of [
+      { closedAt: '2026-10-01' }, { addLinks: [{ type: 'official', url: 'https://example.test/' }] },
+      { replaceLinks: [], replaceTagSlugs: [], allowOverwrite: true },
+    ]) {
+      await assert.rejects(patchShop(api, { shopId: baseShop.id, ...patch }), /incomplete shop/i);
+    }
+  }
+  assert.deepEqual(writes, []);
+});
+
 test('omitted, null and equivalent fields do not send unchanged optional values or trigger a PUT', async () => {
   const shop = {
     ...baseShop, openedAt: '2020-02-01', nameKana: 'そら', temporaryClosure: { startsOn: '2026-01-10' },

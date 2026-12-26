@@ -191,7 +191,7 @@ test('concurrent patch_shop calls on the same shop are serialized so neither upd
 });
 
 test('a failed PUT does not block the next queued patch or reuse a stale shop', async () => {
-  let shop = { id: SHOP_ID, name: '麺屋', lat: 35, lng: 139, address: '東京都', category: 'ramen', tags: [] };
+  let shop = { id: SHOP_ID, name: '麺屋', lat: 35, lng: 139, address: '東京都', category: 'ramen', tags: [], links: [] };
   const events = [];
   const server = createNoodleMapMcpServer({
     listShops: async () => {

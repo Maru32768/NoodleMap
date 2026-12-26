@@ -157,6 +157,22 @@ test('writing reports patches that failed, did not arrive, or met another edit',
   assert.deepEqual(result.changedElsewhere, [C]);
 });
 
+test('preview and writing both reject an incomplete production read before replacing tags or links', async () => {
+  const patch = { shopId: A, openedAt: '2020-01-01', addLinks: [{ type: 'official', url: 'https://example.test/' }] };
+  for (const partial of [{ tags: null }, { links: undefined }, { tags: [{}] }, { links: [{ type: 'official' }] }]) {
+    const catalog = { shops: [shop(A, partial)], tags: [] };
+    const [preview] = previewPatches(catalog, [patch]);
+    assert.match(preview.error, /incomplete shop/i);
+    let puts = 0;
+    const result = await writePatches({
+      listShops: async () => catalog.shops, listTags: async () => [],
+      updateShop: async () => { puts++; },
+    }, [patch], async () => catalog);
+    assert.equal(puts, 0);
+    assert.deepEqual(result.failed, [{ shopId: A, error: preview.error }]);
+  }
+});
+
 test('a preview refuses to replace a value without allowOverwrite', () => {
   const catalog = { shops: [shop(A)], tags: [] };
   assert.match(previewPatches(catalog, [{ shopId: A, name: '新' }])[0].error, /allowOverwrite/);

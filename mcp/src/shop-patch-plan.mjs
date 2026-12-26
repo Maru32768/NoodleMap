@@ -1,3 +1,4 @@
+import { hasShopFields } from './shop-catalog.mjs';
 import {
   mergeLinks,
   normalizeAddress,
@@ -17,6 +18,7 @@ const DEFAULT_OVERWRITABLE = new Set(['closedAt', 'temporaryClosure', 'businessH
 const nullable = (normalize) => (value, field) => value === null ? null : normalize(value, field);
 
 export function planShopPatch(currentShop, patch, allTags, { inspectReplacements = false } = {}) {
+  if (!hasShopFields(currentShop)) throw new Error('Cannot patch an incomplete shop response');
   const allowOverwrite = patch.allowOverwrite === true || inspectReplacements === true;
   const changes = [];
   const { name, address, lat, lng, category, openedAt, closedAt } = currentShop;
@@ -61,7 +63,7 @@ export function planShopPatch(currentShop, patch, allTags, { inspectReplacements
   update('businessHours', nullable(normalizeBusinessHours));
   update('publicNote', nullable(normalizePublicNote));
 
-  const tags = currentShop.tags ?? [];
+  const tags = currentShop.tags;
   const tagIds = tags.map((t) => t.id);
   values.tagIds = tagIds;
   if (patch.addTagSlugs !== undefined && patch.replaceTagSlugs !== undefined) {
@@ -93,7 +95,7 @@ export function planShopPatch(currentShop, patch, allTags, { inspectReplacements
     throw new Error('Specify either addLinks or replaceLinks, not both');
   }
   if (patch.addLinks !== undefined || patch.replaceLinks !== undefined) {
-    const before = (currentShop.links ?? []).map(shopLinkToInput);
+    const before = currentShop.links.map(shopLinkToInput);
     const replacing = patch.replaceLinks !== undefined;
     const after = replacing ? normalizeLinks(patch.replaceLinks) : mergeLinks(before, patch.addLinks);
     const changed = replacing ? JSON.stringify(before) !== JSON.stringify(after) : before.length !== after.length;
