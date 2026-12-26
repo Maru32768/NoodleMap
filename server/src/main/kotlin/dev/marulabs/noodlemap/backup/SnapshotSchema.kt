@@ -17,16 +17,16 @@ private fun Connection.shape(): Set<List<String>> = createStatement().use { st -
     st.executeQuery(
         """
         SELECT type, tbl_name, name, CASE WHEN type = 'trigger' THEN sql ELSE '' END, '', '', '' FROM sqlite_schema
-          WHERE name NOT LIKE 'sqlite_%' AND type IN ('table', 'index', 'trigger')
+          WHERE name NOT GLOB 'sqlite_*' AND type IN ('table', 'index', 'trigger')
         UNION ALL
         SELECT 'index key', t.name, i.name, i."unique" || ':' || i.partial,
                k.seqno || ':' || count(*) OVER (PARTITION BY t.name, i.name), coalesce(k.name, ''), k.coll || ':' || k."desc"
           FROM sqlite_schema t, pragma_index_list(t.name) i, pragma_index_xinfo(i.name) k
-          WHERE t.type = 'table' AND k."key" = 1 AND t.name NOT LIKE 'sqlite_%'
+          WHERE t.type = 'table' AND k."key" = 1 AND t.name NOT GLOB 'sqlite_*'
         UNION ALL
         SELECT 'column', t.name, c.name, c.type, c."notnull", c.pk || ':' || c.hidden, coalesce(c.dflt_value, 'NULL')
           FROM sqlite_schema t, pragma_table_xinfo(t.name) c
-          WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite_%' AND t.name <> 'goose_db_version'
+          WHERE t.type = 'table' AND t.name NOT GLOB 'sqlite_*' AND t.name <> 'goose_db_version'
         UNION ALL
         SELECT 'foreign key', t.name, f."from", f."table", f."to", f.on_update, f.on_delete
           FROM sqlite_schema t, pragma_foreign_key_list(t.name) f

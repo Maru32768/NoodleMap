@@ -391,6 +391,7 @@ class RestoreTest {
                 "CREATE TRIGGER update_shops_modtime AFTER UPDATE ON shops BEGIN SELECT 1; END",
             ),
             listOf("CREATE TRIGGER unexpected AFTER DELETE ON users BEGIN SELECT 1; END"),
+            listOf("CREATE TRIGGER sqliteAudit AFTER INSERT ON shops BEGIN SELECT 1; END"),
         )) {
             val damaged = archive(extra = extra)
             shouldThrow<IllegalStateException> { restoreStoppedDatabase(damaged, ledger, original) }
