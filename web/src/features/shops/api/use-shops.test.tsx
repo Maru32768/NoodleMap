@@ -1,3 +1,4 @@
+import { toaster } from "@/components/ui/toaster.tsx";
 import { Shop, useShops, useTags } from "@/features/shops/api/use-shops.ts";
 import type { components } from "@/generated/api.ts";
 import { makeShop, makeTag } from "@/test/fixtures.ts";
@@ -5,7 +6,11 @@ import { renderHookWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
 import { act, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+
+afterEach(() => {
+  toaster.remove();
+});
 
 type ApiShop = components["schemas"]["Shop"];
 
@@ -35,7 +40,11 @@ describe("useShops", () => {
         HttpResponse.json({
           shops: [
             apiShop({ name: "closed", closedAt: "2000-01-01", eaten: true }),
-            apiShop({ name: "bad date", openedAt: "2025-02-30" }),
+            apiShop({
+              id: "00000000-0000-4000-8000-0000000000a2",
+              name: "bad date",
+              openedAt: "2025-02-30",
+            }),
           ],
         }),
       ),
@@ -52,6 +61,104 @@ describe("useShops", () => {
     });
     expect(badDate.openedAtDate).toBeNull();
     expect(badDate.lifecycleStatus).toBe("open");
+  });
+
+  it.each([
+    { shops: undefined },
+    { shops: [null] },
+    { shops: [apiShop({}), apiShop({})] },
+    { shops: [{ ...apiShop({}), id: null }] },
+    { shops: [{ ...apiShop({}), id: "invalid" }] },
+    { shops: [{ ...apiShop({}), lat: 91 }] },
+    { shops: [{ ...apiShop({}), tags: [null] }] },
+    { shops: [{ ...apiShop({}), links: [null] }] },
+    {
+      shops: [
+        { ...apiShop({}), links: [{ type: "other", url: "file:///tmp/menu" }] },
+      ],
+    },
+    { shops: [{ ...apiShop({}), mealRecordCount: -1 }] },
+    { shops: [{ ...apiShop({}), rate: 101 }] },
+    { shops: [{ ...apiShop({}), wishLevel: "unknown" }] },
+    { shops: [{ ...apiShop({}), representativeMealRecordId: "not-an-id" }] },
+    { shops: [{ ...apiShop({}), favorite: "false" }] },
+    { shops: [{ ...apiShop({}), eaten: 0 }] },
+    { shops: [{ ...apiShop({}), publicNote: {} }] },
+    { shops: [{ ...apiShop({}), nearestStation: {} }] },
+    { shops: [{ ...apiShop({}), temporaryClosure: [] }] },
+    { shops: [{ ...apiShop({}), name: {} }] },
+    {
+      shops: [
+        {
+          ...apiShop({}),
+          businessHours: {
+            kind: "weekly",
+            days: [{ day: "sun", periods: [null] }],
+          },
+        },
+      ],
+    },
+  ])("keeps malformed shop lists out of the cache (%#)", async (body) => {
+    server.use(http.get("/api/v1/shops", () => HttpResponse.json(body)));
+    const { result } = renderHookWithProviders(() =>
+      useShops({ shouldRetryOnError: false }),
+    );
+    await waitFor(() => expect(result.current.isValidating).toBe(false));
+    expect(result.current.error?.status).toBe(200);
+    expect(result.current.shops).toBeUndefined();
+  });
+
+  it("accepts a weekly schedule, public links, and shops from before the links field", async () => {
+    const weekly = makeShop({
+      name: "weekly",
+      links: [{ type: "official", url: "https://shop.example/menu" }],
+      businessHours: {
+        kind: "weekly",
+        days: [
+          {
+            day: "sun",
+            periods: [{ opensAt: "11:00", closesAt: "15:00" }],
+            closedWeeks: [1, 3],
+          },
+        ],
+      },
+    });
+    const legacy = { ...makeShop({ name: "legacy" }), links: undefined };
+    server.use(
+      http.get("/api/v1/shops", () =>
+        HttpResponse.json({ shops: [weekly, legacy] }),
+      ),
+    );
+    const { result } = renderHookWithProviders(() => useShops());
+    await waitFor(() => expect(result.current.shops).toHaveLength(2));
+    expect(result.current.shops?.[0].businessHours).toEqual(
+      weekly.businessHours,
+    );
+    expect(result.current.shops?.[0].links).toEqual(weekly.links);
+    expect(result.current.shops?.[1].links).toBeUndefined();
+  });
+
+  it("retains the full list after a partial HTTP response", async () => {
+    server.use(
+      http.get("/api/v1/shops", () =>
+        HttpResponse.json({ shops: [apiShop({ name: "original" })] }),
+      ),
+    );
+    const { result } = renderHookWithProviders(() => {
+      const { error, shops, mutate } = useShops({ shouldRetryOnError: false });
+      return { error, shops, mutate };
+    });
+    await waitFor(() => expect(result.current.shops).toHaveLength(1));
+    server.use(
+      http.get("/api/v1/shops", () =>
+        HttpResponse.json({ shops: [] }, { status: 206 }),
+      ),
+    );
+    await act(async () => {
+      await result.current.mutate();
+    });
+    expect(result.current.error?.status).toBe(206);
+    expect(result.current.shops?.[0].name).toBe("original");
   });
 
   it("exposes the load error instead of shops when the request fails", async () => {
@@ -131,6 +238,21 @@ describe("useShops", () => {
     ]);
   });
 
+  it("keeps a single copy if a revalidation already returned the new shop", async () => {
+    const added = apiShop({ name: "saved" });
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [added] })),
+      http.post("/api/v1/auth/shops", () => HttpResponse.json(added)),
+    );
+    const { result } = renderHookWithProviders(() => useShops());
+    await waitFor(() => expect(result.current.shops).toHaveLength(1));
+    await act(async () => {
+      const response = await result.current.addShop(addCommand);
+      expect(response.ok).toBe(true);
+    });
+    expect(result.current.shops?.map((shop) => shop.id)).toEqual([added.id]);
+  });
+
   it("removes a deleted shop from the cached list", async () => {
     server.use(
       http.get("/api/v1/shops", () =>
@@ -203,6 +325,28 @@ describe("useShops", () => {
       lifecycleStatus: "closed",
     });
     expect(result.current.shops?.[0].googlePlaceId).toBeUndefined();
+  });
+
+  it("keeps mismatched updates and malformed additions out of the cache", async () => {
+    const shop = apiShop({ name: "original" });
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [shop] })),
+      http.put("/api/v1/auth/shops/:id", () =>
+        HttpResponse.json(makeShop({ name: "other" })),
+      ),
+      http.post("/api/v1/auth/shops", () =>
+        HttpResponse.json({ ...shop, tags: [null] }),
+      ),
+    );
+    const { result } = renderHookWithProviders(() => useShops());
+    await waitFor(() => expect(result.current.shops).toHaveLength(1));
+    await act(async () => {
+      const put = await result.current.updateShop(shop.id, addCommand);
+      expect(!put.ok && put.error.status).toBe(200);
+      const post = await result.current.addShop(addCommand);
+      expect(!post.ok && post.error.status).toBe(200);
+    });
+    expect(result.current.shops?.map((row) => row.name)).toEqual(["original"]);
   });
 
   it("revalidates shops when PUT returns an empty 200 body", async () => {
@@ -336,6 +480,21 @@ describe("useTags", () => {
       await screen.findByText("タグ一覧を読み込めませんでした"),
     ).toBeInTheDocument();
     expect(result.current.tags).toBeUndefined();
+  });
+
+  it("keeps the cached tags if the saved list is unreadable", async () => {
+    const tag = makeTag();
+    server.use(
+      http.get("/api/v1/tags", () => HttpResponse.json({ tags: [tag] })),
+      http.put("/api/v1/auth/tags", () => HttpResponse.json({ tags: [null] })),
+    );
+    const { result } = renderHookWithProviders(() => useTags());
+    await waitFor(() => expect(result.current.tags).toEqual([tag]));
+    await act(async () => {
+      const saved = await result.current.saveTags([tag]);
+      expect(!saved.ok && saved.error.status).toBe(200);
+    });
+    expect(result.current.tags).toEqual([tag]);
   });
 
   it("returns a rejected save as an error and keeps the cached tags", async () => {

@@ -1,3 +1,8 @@
+import {
+  validShop,
+  validShops,
+  validTags,
+} from "@/features/shops/api/shop-response.ts";
 import type {
   ShopClosureStatus,
   ShopEatenStatus,
@@ -96,8 +101,12 @@ export const fetchShops = () =>
       throwApiError("/api/v1/shops", res.response, res.error);
     }
 
+    const shops = res.data?.shops;
+    if (res.response.status !== 200 || !validShops(shops)) {
+      throwApiError("/api/v1/shops", res.response, undefined);
+    }
     const now = dayjs();
-    return res.data.shops.map((shop) => decorateShop(shop, now));
+    return shops.map((shop) => decorateShop(shop, now));
   });
 
 /** Production's tags as they are now. Throws `ApiError`. */
@@ -108,6 +117,9 @@ export const fetchTags = () =>
       throwApiError("/api/v1/tags", res.response, res.error);
     }
 
+    if (res.response.status !== 200 || !validTags(res.data?.tags)) {
+      throwApiError("/api/v1/tags", res.response, undefined);
+    }
     return res.data.tags;
   });
 
@@ -128,6 +140,12 @@ export const putShop = (id: string, command: UpdateShopCommand) =>
 
       // Older servers during rolling deploys answer 200 with an empty body.
       const updated: ApiShop | undefined = res.data;
+      if (
+        res.response.status !== 200 ||
+        (updated !== undefined && (!validShop(updated) || updated.id !== id))
+      ) {
+        return apiError("/api/v1/auth/shops/{id}", res.response, undefined);
+      }
       return apiOk(updated);
     },
   );
@@ -200,9 +218,13 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
             return apiError("/api/v1/auth/shops", res.response, res.error);
           }
 
+          if (res.response.status !== 200 || !validShop(res.data)) {
+            return apiError("/api/v1/auth/shops", res.response, undefined);
+          }
           const added = decorateShop(res.data);
           mutate((current) => {
-            if (!current) {
+            // An in-flight list refresh may already include the server's new ID.
+            if (!current || current.some((shop) => shop.id === added.id)) {
               return current;
             }
 
@@ -361,6 +383,9 @@ export function useTags(config?: SWRConfiguration<Tag[]>) {
             return apiError("/api/v1/auth/tags", res.response, res.error);
           }
 
+          if (res.response.status !== 200 || !validTags(res.data?.tags)) {
+            return apiError("/api/v1/auth/tags", res.response, undefined);
+          }
           mutate(res.data.tags, false);
 
           return apiOk(res.data.tags);
