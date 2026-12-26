@@ -30,6 +30,7 @@ import {
   apiError,
   apiOk,
   isApiNotFound,
+  responseJson,
   responseList,
   throwApiError,
   withApiError,
@@ -142,21 +143,20 @@ export const putShop = (id: string, command: UpdateShopCommand) =>
     "/api/v1/auth/shops/{id}",
     async () => {
       const res = await apiClient.PUT("/api/v1/auth/shops/{id}", {
-        params: {
-          path: { id },
-        },
+        params: { path: { id } },
         body: command,
+        parseAs: "arrayBuffer",
       });
-      if (res.error || !res.response.ok) {
+      if (res.response.status !== 200) {
         return apiError("/api/v1/auth/shops/{id}", res.response, res.error);
       }
 
       // Older servers during rolling deploys answer 200 with an empty body.
-      const updated: ApiShop | undefined = res.data;
-      if (
-        res.response.status !== 200 ||
-        (updated !== undefined && (!validShop(updated) || updated.id !== id))
-      ) {
+      if (!res.data?.byteLength) {
+        return apiOk(undefined);
+      }
+      const updated = responseJson<ApiShop>(res.data);
+      if (!validShop(updated) || updated.id !== id) {
         return apiError("/api/v1/auth/shops/{id}", res.response, undefined);
       }
       return apiOk(updated);
@@ -226,15 +226,13 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
         async () => {
           const res = await apiClient.POST("/api/v1/auth/shops", {
             body: command,
+            parseAs: "arrayBuffer",
           });
-          if (res.error || !res.response.ok) {
+          const saved = responseJson<ApiShop>(res.data);
+          if (res.response.status !== 200 || !validShop(saved)) {
             return apiError("/api/v1/auth/shops", res.response, res.error);
           }
-
-          if (res.response.status !== 200 || !validShop(res.data)) {
-            return apiError("/api/v1/auth/shops", res.response, undefined);
-          }
-          const added = decorateShop(res.data);
+          const added = decorateShop(saved);
           mutate((current) => {
             // An in-flight list refresh may already include the server's new ID.
             if (!current || current.some((shop) => shop.id === added.id)) {

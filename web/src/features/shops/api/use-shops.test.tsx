@@ -9,7 +9,7 @@ import {
 import type { components } from "@/generated/api.ts";
 import { makeShop, makeTag } from "@/test/fixtures.ts";
 import { renderHookWithProviders } from "@/test/render.tsx";
-import { server } from "@/test/server.ts";
+import { damagedJson, server } from "@/test/server.ts";
 import { act, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
@@ -432,6 +432,42 @@ describe("useShops", () => {
       expect(!post.ok && post.error.status).toBe(200);
     });
     expect(result.current.shops?.map((row) => row.name)).toEqual(["original"]);
+  });
+
+  it("distinguishes an empty legacy PUT body from damaged shop confirmations", async () => {
+    const shop = apiShop({ name: "元の店" });
+    let reads = 0;
+    server.use(
+      http.get("/api/v1/shops", () => {
+        reads++;
+        return HttpResponse.json({ shops: [shop] });
+      }),
+    );
+    const { result } = renderHookWithProviders(() => useShops());
+    await waitFor(() => expect(result.current.shops).toHaveLength(1));
+    for (const reply of [
+      (id: string) => damagedJson(apiShop({ id, name: "新しい@店" })),
+      () => HttpResponse.text('{"name":'),
+      () => HttpResponse.json(null),
+    ]) {
+      server.use(
+        http.put("/api/v1/auth/shops/:id", () => reply(shop.id)),
+        http.post("/api/v1/auth/shops", () => reply(crypto.randomUUID())),
+      );
+      await act(async () => {
+        for (const outcome of [
+          await result.current.updateShop(shop.id, addCommand),
+          await result.current.addShop(addCommand),
+        ]) {
+          expect(outcome).toMatchObject({
+            ok: false,
+            error: { status: 200, invalidResponse: true },
+          });
+        }
+      });
+      expect(result.current.shops?.map(({ name }) => name)).toEqual(["元の店"]);
+      expect(reads).toBe(1);
+    }
   });
 
   it("revalidates shops when PUT returns an empty 200 body", async () => {
