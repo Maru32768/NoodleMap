@@ -131,6 +131,61 @@ test('xUsersLookup sends the bearer token only in headers, parses pinned posts a
   );
 });
 
+test('an incomplete X response leaves only unaccounted shops for the next run', async () => {
+  const batch = { shops: ['alpha', 'beta', 'gone'].map((id) => ({
+    id, links: [], candidates: { twitter: [`https://x.com/${id}`] },
+  })) };
+  const files = new Map();
+  const options = {
+    hasShopFile: (id) => files.has(id),
+    writeShopFile: (id, data) => files.set(id, data.profiles),
+    pause: async () => {},
+  };
+  const missing = { parameter: 'usernames', type: 'https://api.x.com/2/problems/resource-not-found', value: 'GONE' };
+  const lookup = (body) => xUsersLookup('test-token', async () => Response.json(body));
+  for (const body of [{}, { data: [] }, { data: [null, { username: 'other' }] }, { errors: [{ ...missing, parameter: 'posts' }] }]) {
+    await assert.rejects(fetchProfilesForBatch(batch, lookup(body), options), /retryable errors for 3/);
+    assert.equal(files.size, 0);
+  }
+
+  await assert.rejects(fetchProfilesForBatch(batch, lookup({
+    data: [{ username: 'Alpha', name: 'A' }], errors: [missing],
+  }), options), /retryable errors for 1/);
+  assert.deepEqual([...files.keys()], ['alpha', 'gone']);
+  assert.deepEqual(files.get('gone'), []);
+  const retried = await fetchProfilesForBatch(batch, lookup({ data: [{ username: 'BETA', name: 'B' }] }), options);
+  assert.equal(retried.shopsSkipped, 2);
+  assert.equal(retried.handlesQueried, 1);
+  assert.equal(files.get('beta')[0].handle, 'BETA');
+});
+
+test('X only returns requested and unambiguous profiles', async () => {
+  const result = await xUsersLookup('test-token', async () => Response.json({
+    data: [
+      { username: 'a', name: 'one' }, { username: 'A', name: 'two' },
+      { username: 'B', name: 'ok' },
+      { username: 'other', name: 'not requested' },
+      { username: 'C', description: 'missing name' },
+      { username: 'D', name: 'D', description: {} },
+    ],
+  }))(['A', 'B', 'C', 'D']);
+  assert.deepEqual([...result.profiles.keys()], ['b']);
+  assert.deepEqual([...result.retryableFailed].sort(), ['a', 'c', 'd']);
+});
+
+test('failed X reads never expose provider credentials or accept a partial HTTP response', async () => {
+  for (const reply of [
+    () => { throw new Error('secret-bearer-token'); },
+    () => new Response('secret-bearer-token'),
+    () => Response.json({ data: 'secret-bearer-token' }),
+    () => Response.json({ includes: { posts: [null] } }),
+    () => Response.json({ data: [{ username: 'alpha' }] }, { status: 206 }),
+  ]) {
+    await assert.rejects(xUsersLookup('secret-bearer-token', reply)(['alpha']),
+      (error) => /X API/.test(error.message) && !error.message.includes('secret-bearer-token'));
+  }
+});
+
 test('fetchProfilesForBatch deduplicates across shops, skips existing files, chunks at 100, and preserves progress on failure', async () => {
   const batch = {
     shops: [

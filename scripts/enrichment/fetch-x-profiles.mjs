@@ -4,6 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { canonicalLinkUrl, parseBatch, todayInJapan } from '../../.claude/skills/shop-research/scripts/validate-results.mjs';
+import { providerJson } from './provider-json.mjs';
 
 const ENDPOINT = 'https://api.x.com/2/users/by';
 // X API v2 /2/users/by accepts at most 100 usernames per request.
@@ -88,17 +89,19 @@ export function formatProfile(user, postsById = new Map()) {
   };
 }
 
-function retryableHandlesFromErrors(errors, requestedHandles) {
-  const failed = new Set();
+function unresolvedHandles(errors, requested) {
+  const missing = new Set();
+  const transient = new Set();
   for (const err of errors ?? []) {
-    if (PERMANENT_ERROR_TYPES.has(err?.type)) continue;
-    if (err?.parameter === 'usernames' && typeof err?.value === 'string') {
-      failed.add(err.value.toLowerCase());
-    } else {
-      for (const handle of requestedHandles) failed.add(handle.toLowerCase());
+    const permanent = PERMANENT_ERROR_TYPES.has(err?.type);
+    if (err?.parameter === 'usernames' && typeof err.value === 'string') {
+      (permanent ? missing : transient).add(err.value.toLowerCase());
+    } else if (!permanent) {
+      return new Set(requested);
     }
   }
-  return failed;
+  // A partial success may omit a requested handle without an accompanying error.
+  return new Set([...requested].filter((key) => !missing.has(key) || transient.has(key)));
 }
 
 /**
@@ -119,17 +122,35 @@ export function xUsersLookup(token, fetchImpl = fetch) {
       expansions: 'pinned_post_id',
       'post.fields': POST_FIELDS,
     });
-    const response = await fetchImpl(url, { headers: { Authorization: `Bearer ${token}` } });
-    if (!response.ok) throw new Error(`X API answered ${response.status} for ${handles.length} handles`);
-    const body = await response.json();
+    const body = await providerJson(fetchImpl, url, { Authorization: `Bearer ${token}` }, 'X API');
+    if (!body || !Array.isArray(body.data ?? []) || !Array.isArray(body.errors ?? [])) {
+      throw new Error('X API returned an invalid profile response');
+    }
     const posts = body.includes?.posts ?? body.includes?.tweets ?? [];
+    if (!Array.isArray(posts) || posts.some((post) => typeof post?.id !== 'string')) {
+      throw new Error('X API returned an invalid post response');
+    }
     const postsById = new Map(posts.map((post) => [post.id, post]));
+    const requested = new Set(handles.map((handle) => handle.toLowerCase()));
+    const retryableFailed = unresolvedHandles(body.errors, requested);
     const profiles = new Map();
+    const invalid = new Set();
     for (const user of body.data ?? []) {
       if (typeof user?.username !== 'string') continue;
-      profiles.set(user.username.toLowerCase(), formatProfile(user, postsById));
+      const key = user.username.toLowerCase();
+      if (!requested.has(key)) continue;
+      if (profiles.has(key) || typeof user.name !== 'string' ||
+        (user.description != null && typeof user.description !== 'string') ||
+        (user.location != null && typeof user.location !== 'string')) {
+        invalid.add(key);
+        continue;
+      }
+      profiles.set(key, formatProfile(user, postsById));
     }
-    const retryableFailed = retryableHandlesFromErrors(body.errors, handles);
+    for (const key of invalid) {
+      profiles.delete(key);
+      retryableFailed.add(key);
+    }
     for (const key of profiles.keys()) retryableFailed.delete(key);
     return { profiles, retryableFailed };
   };
