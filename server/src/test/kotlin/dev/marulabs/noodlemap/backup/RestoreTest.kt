@@ -369,6 +369,40 @@ class RestoreTest {
     }
 
     @Test
+    fun `restored menu items must still be editable without losing names or truncating prices`() {
+        Files.writeString(ledger, "[]")
+        val db = dir.resolve("current.db")
+        val originals = stoppedFiles()
+        fun menuItem(index: Int) =
+            "INSERT INTO meal_record_menu_items(id,meal_record_id,name,price,sort_order) " +
+                "VALUES ('aaaaaaaa-1111-4222-8333-${index.toString().padStart(12, '0')}','$target','麺$index',${if (index == 0) "NULL" else "10000000"},$index)"
+        val valid = listOf(
+            "INSERT INTO meal_records(id) VALUES ('$target')",
+            "INSERT INTO meal_record_shops VALUES ('$target','$shop',0)",
+        ) + (0..9).map(::menuItem)
+        val snapshot = archive(extra = valid)
+        for (change in listOf(
+            "UPDATE meal_record_menu_items SET price = 500.5",
+            "UPDATE meal_record_menu_items SET name = '　 '",
+            "UPDATE meal_record_menu_items SET name = '旧' || char(0) || '名'",
+            "UPDATE meal_record_menu_items SET name = CAST(name AS BLOB)",
+            "UPDATE meal_record_menu_items SET name = CAST(X'FF' AS TEXT)",
+            menuItem(10),
+        )) {
+            shouldThrow<IllegalStateException> { restoreStoppedDatabase(archive(extra = valid + change), ledger, db) }
+                .message shouldBe "Invalid stored menu item"
+            withRestoredSnapshot(snapshot, ledger, dir) { staged ->
+                DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
+                    conn.createStatement().use { it.execute(change) }
+                }
+                shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }
+                    .message shouldBe "Invalid stored menu item"
+            }
+        }
+        originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
+    }
+
+    @Test
     fun `a failed atomic move puts every detached sidecar back`() {
         Files.writeString(ledger, "[]")
         FileSystems.newFileSystem(dir.resolve("other.zip"), mapOf("create" to "true")).use { other ->

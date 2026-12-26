@@ -4,14 +4,19 @@ import dev.marulabs.noodlemap.common.normalizedUuid
 import dev.marulabs.noodlemap.db.currentMigrationVersion
 import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
+import dev.marulabs.noodlemap.errors.FieldError
+import dev.marulabs.noodlemap.generated.models.MenuItemInput
 import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGE_MAX_EDGE
+import dev.marulabs.noodlemap.mealrecords.MENU_ITEMS_MAX
 import dev.marulabs.noodlemap.mealrecords.decodeStoredDraft
 import dev.marulabs.noodlemap.mealrecords.draftImageKey
 import dev.marulabs.noodlemap.mealrecords.draftImageThumbKey
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageKey
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageThumbKey
+import dev.marulabs.noodlemap.mealrecords.normalizeMenuItems
 import java.sql.Connection
 import java.sql.DriverManager
+import java.sql.ResultSet
 import java.util.UUID
 
 private data class Schema(
@@ -91,18 +96,38 @@ internal fun Connection.checkRestorableSchema() {
     }
 }
 
+private fun ResultSet.storedText(index: Int, problem: String): String {
+    val value = getObject(index)
+    // SQLite can return a BLOB as text or silently substitute damaged UTF-8.
+    check(value is String && getBytes(index).contentEquals(value.encodeToByteArray())) { problem }
+    return value
+}
+
+private fun Connection.checkStoredMenus() {
+    val problem = "Invalid stored menu item"
+    createStatement().use { st ->
+        st.executeQuery(
+            """
+            SELECT name, price, count(*) OVER (PARTITION BY meal_record_id) FROM meal_record_menu_items
+            """.trimIndent(),
+        ).use { rows ->
+            while (rows.next()) {
+                val price = rows.getObject(2)
+                check((price == null || price is Int) && rows.getLong(3) <= MENU_ITEMS_MAX) { problem }
+                val item = MenuItemInput(name = rows.storedText(1, problem), price = price as Int?)
+                val errors = mutableListOf<FieldError>()
+                normalizeMenuItems(listOf(item), errors)
+                check(errors.isEmpty()) { problem }
+            }
+        }
+    }
+}
+
 private fun Connection.checkStoredDrafts() {
     createStatement().use { st ->
         st.executeQuery("SELECT shop_ids, rate_shop_ids, menu_items, rate FROM meal_record_drafts").use { rows ->
             while (rows.next()) {
-                fun draftText(index: Int): String {
-                    val value = rows.getObject(index)
-                    // SQLite can return a BLOB as text or silently substitute damaged UTF-8.
-                    check(value is String && rows.getBytes(index).contentEquals(value.encodeToByteArray())) {
-                        "Invalid stored draft data"
-                    }
-                    return value
-                }
+                fun draftText(index: Int) = rows.storedText(index, "Invalid stored draft data")
                 val rate = rows.getDouble(4).takeUnless { rows.wasNull() }
                 decodeStoredDraft(draftText(1), draftText(2), draftText(3), rate)
             }
@@ -112,6 +137,7 @@ private fun Connection.checkStoredDrafts() {
 
 internal fun Connection.checkStoredData() {
     checkStoredDrafts()
+    checkStoredMenus()
     createStatement().use { st ->
         st.executeQuery(
             """
