@@ -13,6 +13,13 @@ export function loginReturnPath(value: string | null): string {
   let url: URL;
   try {
     url = new URL(value, location.origin);
+    // React Router also matches percent-encoded, case-insensitive paths with trailing slashes.
+    const path = decodeURIComponent(url.pathname)
+      .replace(/\/+$/, "")
+      .toLowerCase();
+    if (path === LOGIN_PATH) {
+      return SEARCH_PATH;
+    }
   } catch {
     return SEARCH_PATH;
   }

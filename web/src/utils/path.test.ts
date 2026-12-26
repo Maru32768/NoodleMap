@@ -15,9 +15,30 @@ describe("loginReturnPath", () => {
     "/\\example.org",
     "/\\example.org:99999",
     "/..//example.org",
+    "/admin/%2e%2e//example.org",
+    "/\t/example.org",
+    "/login",
+    "/LOGIN/?redirectTo=%2Faccount",
+    "/%6cogin#again",
+    "/account/../login/",
   ])("returns to search for an invalid destination %s", (value) =>
     expect(loginReturnPath(value)).toBe("/search"),
   );
+});
+
+it("keeps every normalized login destination same-origin and stable on a second pass", () => {
+  const parts = ["", "/", "\\\\", "/..", "/%2e", "/%2F", "/%5C", "/\t", "/\r\n", "/login", "/admin"];
+  for (const start of parts) {
+    for (const middle of parts) {
+      for (const suffix of ["/example.org", "?next=//other.example", "#/account", "/"]) {
+        const result = loginReturnPath(start + middle + suffix);
+        const url = new URL(result, location.origin);
+        expect(url.origin).toBe(location.origin);
+        expect(result).toBe(url.pathname + url.search + url.hash);
+        expect(loginReturnPath(result)).toBe(result);
+      }
+    }
+  }
 });
 
 describe("shopShareUrl", () => {

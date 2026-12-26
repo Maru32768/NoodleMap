@@ -1,11 +1,10 @@
 import { UnderlineLink } from "@/components/underline-link.tsx";
 import { useAuth } from "@/features/auth/use-auth.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
-import { loginReturnPath, PRIVACY_PATH } from "@/utils/path.ts";
+import { PRIVACY_PATH } from "@/utils/path.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { Box, Flex, VStack } from "@chakra-ui/react";
 import { useEffect, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router";
 
 declare global {
   interface Window {
@@ -81,10 +80,7 @@ function loadGoogleIdentityScript() {
 export default function LoginPage() {
   useDocumentTitle("ログイン");
   const { loginWithGoogle } = useAuth();
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const buttonRef = useRef<HTMLDivElement>(null);
-  const redirectTo = loginReturnPath(searchParams.get("redirectTo"));
 
   useEffect(() => {
     const clientId = import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID;
@@ -105,13 +101,12 @@ export default function LoginPage() {
         window.google.accounts.id.initialize({
           client_id: clientId,
           callback: (response) => {
-            if (!response.credential) {
+            if (cancelled || !response.credential) {
               return;
             }
 
             loginWithGoogle(response.credential).then((result) => {
-              if (result.ok) {
-                navigate(redirectTo, { replace: true });
+              if (result.ok || cancelled) {
                 return;
               }
 
@@ -134,7 +129,7 @@ export default function LoginPage() {
     return () => {
       cancelled = true;
     };
-  }, [loginWithGoogle, navigate, redirectTo]);
+  }, [loginWithGoogle]);
 
   return (
     <Flex

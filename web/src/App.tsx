@@ -12,6 +12,7 @@ import {
   ADMIN_ACCOUNT_PATH,
   ADMIN_PATH,
   LOGIN_PATH,
+  loginReturnPath,
   MEAL_RECORDS_PATH,
   PRIVACY_PATH,
   SEARCH_PATH,
@@ -151,7 +152,12 @@ function App() {
                   <LazyLoginPage />
                 )
               ) : (
-                <Navigate to={SEARCH_PATH} replace />
+                <Navigate
+                  to={loginReturnPath(
+                    new URLSearchParams(location.search).get("redirectTo"),
+                  )}
+                  replace
+                />
               )
             }
           />

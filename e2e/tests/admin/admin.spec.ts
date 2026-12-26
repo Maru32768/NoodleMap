@@ -484,6 +484,17 @@ test("admin runs a forced DB backup from the desktop topbar and hides the button
   await expect(backupButton).toBeHidden();
 });
 
+test("signed-in admin returns to a validated login destination including query and fragment", async ({ page }) => {
+  const path = "/admin/account?view=devices&view=tokens#active";
+  await page.goto(`/login?redirectTo=${encodeURIComponent(path)}`);
+  await expect(page).toHaveURL(BASE_URL + path);
+
+  for (const destination of ["/LOGIN/", "/%6cogin?again", "/..//other.example", "/\\other.example", "/\t/other.example"]) {
+    await page.goto(`/login?redirectTo=${encodeURIComponent(destination)}`);
+    await expect(page).toHaveURL(`${BASE_URL}/search`);
+  }
+});
+
 test("signed-in admin is redirected away from /login", async ({ page }) => {
   await page.goto("/login");
   await expect(page).toHaveURL(/\/search$/);
