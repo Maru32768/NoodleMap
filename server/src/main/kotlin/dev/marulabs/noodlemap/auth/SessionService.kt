@@ -7,6 +7,7 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.userAgent
 import dev.marulabs.noodlemap.Config
 import dev.marulabs.noodlemap.common.SessionTime
+import dev.marulabs.noodlemap.common.storedUuidOrNull
 import dev.marulabs.noodlemap.common.uuidOrNull
 import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.errors.DomainException
@@ -46,9 +47,6 @@ class SessionService(
 
     private data class Session(val id: UUID, val userId: UUID, val email: String, val googleSub: String?)
 
-    // A key that changes on a UUID round trip cannot be reliably revoked by id.
-    private fun storedId(raw: String?): UUID? = uuidOrNull(raw)?.takeIf { it.toString() == raw }
-
     private data class CredentialLifetime(val createdAt: Instant, val expiresAt: Instant) {
         fun activeAt(now: Instant) = !createdAt.isAfter(now) && expiresAt.isAfter(now)
     }
@@ -69,7 +67,7 @@ class SessionService(
         val current = requireSession(call)
         val now = Instant.now()
         return sessions.findValidSessionsByUserId(userId = current.userId, now = SessionTime.format(now)).executeAsList().mapNotNull {
-            val id = storedId(it.id) ?: return@mapNotNull null
+            val id = storedUuidOrNull(it.id) ?: return@mapNotNull null
             val lifetime = credentialLifetime(it.created_at, it.expires_at)
             if (lifetime == null) {
                 // Skip rather than fail the whole list; revoke-others still removes it.
@@ -115,8 +113,8 @@ class SessionService(
             now = SessionTime.format(now),
         ).executeAsOneOrNull() ?: return null
 
-        val id = storedId(session.id) ?: return null
-        val userId = storedId(session.user_id) ?: return null
+        val id = storedUuidOrNull(session.id) ?: return null
+        val userId = storedUuidOrNull(session.user_id) ?: return null
         val lifetime = credentialLifetime(session.created_at, session.expires_at) ?: return null
         if (!lifetime.activeAt(now)) return null
         val expiresAt = lifetime.expiresAt
@@ -159,7 +157,7 @@ class SessionService(
         val userId = UUID.fromString(admin.id)
         val now = Instant.now()
         return apiTokens.findValidApiTokensByUserId(userId = userId, now = SessionTime.format(now)).executeAsList().mapNotNull {
-            val id = storedId(it.id) ?: return@mapNotNull null
+            val id = storedUuidOrNull(it.id) ?: return@mapNotNull null
             val lifetime = credentialLifetime(it.created_at, it.expires_at)
             if (lifetime == null) {
                 log.warn("skipping api token {} with invalid timestamps", it.id)
@@ -196,7 +194,7 @@ class SessionService(
         db.transaction {
             apiTokens.deleteExpiredApiTokens(nowText)
             val activeCount = apiTokens.findValidApiTokensByUserId(userId = userId, now = nowText).executeAsList()
-                .count { storedId(it.id) != null && credentialLifetime(it.created_at, it.expires_at)?.activeAt(now) == true }
+                .count { storedUuidOrNull(it.id) != null && credentialLifetime(it.created_at, it.expires_at)?.activeAt(now) == true }
             if (activeCount >= MAX_ACTIVE_API_TOKENS) {
                 throw DomainException.InvalidRequest("too many active api tokens")
             }
@@ -244,8 +242,8 @@ class SessionService(
             now = nowText,
         ).executeAsOneOrNull() ?: return null
 
-        val id = storedId(row.id) ?: return null
-        val userId = storedId(row.user_id) ?: return null
+        val id = storedUuidOrNull(row.id) ?: return null
+        val userId = storedUuidOrNull(row.user_id) ?: return null
         if (credentialLifetime(row.created_at, row.expires_at)?.activeAt(now) != true) return null
         val lastUsed = row.last_used_at?.let(SessionTime::parseOrNull)
         if (lastUsed == null || lastUsed.isBefore(now.minus(API_TOKEN_TOUCH_INTERVAL))) {

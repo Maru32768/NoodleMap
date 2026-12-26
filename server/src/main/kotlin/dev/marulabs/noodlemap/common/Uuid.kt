@@ -9,3 +9,6 @@ internal fun normalizedUuid(raw: String?): String? =
     raw?.takeIf { it.length == 36 }?.lowercase()?.takeIf(uuidText::matches)
 
 internal fun uuidOrNull(raw: String?): UUID? = normalizedUuid(raw)?.let(UUID::fromString)
+
+// SQLite distinguishes case. A changed key could update a different row or revoke the wrong session.
+internal fun storedUuidOrNull(raw: String?): UUID? = uuidOrNull(raw)?.takeIf { it.toString() == raw }

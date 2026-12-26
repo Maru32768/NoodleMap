@@ -4,6 +4,7 @@ import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.driver.jdbc.asJdbcDriver
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import dev.marulabs.noodlemap.common.storedUuidOrNull
 import java.sql.Connection
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -17,7 +18,7 @@ private val log = LoggerFactory.getLogger("Database")
 
 /** UUID <-> lowercase text. `UUID.toString()` is already lowercase (CLAUDE.md rule). */
 object UuidAdapter : ColumnAdapter<UUID, String> {
-    override fun decode(databaseValue: String): UUID = UUID.fromString(databaseValue)
+    override fun decode(databaseValue: String): UUID = checkNotNull(storedUuidOrNull(databaseValue)) { "Invalid stored UUID" }
     override fun encode(value: UUID): String = value.toString()
 }
 

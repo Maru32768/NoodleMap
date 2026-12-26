@@ -35,7 +35,7 @@ SELECT google_sub FROM legacy_admin WHERE id = 1 AND email = :email;
 -- omitted from the declared schema. (They remain on the existing prod database.)
 
 findUserByGoogleSub:
-SELECT id, email FROM users WHERE google_sub = ?;
+SELECT id, email FROM users WHERE google_sub = ? AND typeof(id) = 'text';
 
 findUserById:
 SELECT id, email FROM users WHERE id = ?;
