@@ -31,6 +31,15 @@ data class Config(
     ) {
         val keyPrefix = prefix.orEmpty().trim { it == '/' || it.isWhitespace() }.ifEmpty { DEFAULT_PREFIX }
 
+        init {
+            // The HTTP client resolves dot segments before sending a PUT, changing the retention prefix.
+            if (r2 != null) {
+                check(keyPrefix.split('/').none { it == "." || it == ".." } && keyPrefix.none { it.isISOControl() }) {
+                    "BACKUP_R2_PREFIX must not contain dot segments or control characters"
+                }
+            }
+        }
+
         companion object {
             const val DEFAULT_PREFIX = "db-backup"
         }

@@ -207,6 +207,19 @@ class ConfigTest {
     }
 
     @Test
+    fun `backup prefixes cannot be normalized into another retention path`() {
+        val bucket = "BACKUP_R2_BUCKET" to "backups"
+        for (prefix in listOf(".", "..", " /./ ", "a/./b", "a/../b", "/a//../b", "a/..", "a\nb", "a\tb")) {
+            shouldThrow<IllegalStateException> {
+                load(*sharedR2, bucket, "BACKUP_R2_PREFIX" to prefix)
+            }.message shouldContain "BACKUP_R2_PREFIX"
+        }
+        for (prefix in listOf("a//b", ".archive/v1.0", "a/.../b", "a/%2E/b", "記録/件数 + 100%")) {
+            load(*sharedR2, bucket, "BACKUP_R2_PREFIX" to " /$prefix/ ").backup.keyPrefix shouldBe prefix
+        }
+    }
+
+    @Test
     fun `backup only requires its bucket and shared connection without any public URL`() {
         val cfg = load(*sharedR2, "BACKUP_R2_BUCKET" to " backups ", "BACKUP_PATH" to "/backups/snap.db", "BACKUP_R2_PREFIX" to "noodle/")
         cfg.backup shouldBe Config.BackupConfig(
