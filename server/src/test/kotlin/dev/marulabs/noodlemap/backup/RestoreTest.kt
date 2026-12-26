@@ -421,6 +421,27 @@ class RestoreTest {
     }
 
     @Test
+    fun `shop links must load and remain editable as a complete list for each shop`() {
+        fun link(index: Int, owner: String): String {
+            val id = "aaaaaaaa-1111-4222-8333-${index.toString().padStart(12, '0')}"
+            return "INSERT INTO shop_links(id,shop_id,type,label,url,sort_order) " +
+                "VALUES ('$id','$owner','official','本店','https://らーめん.jp/献立/$index',$index)"
+        }
+        val valid = listOf(
+            "INSERT INTO shops(id,name,lat,lng,address) VALUES ('$target','店',35,139,'東京')",
+            link(11, target),
+        ) + (0..9).map { link(it, shop) }
+        val changes = listOf(
+            link(10, shop),
+            "UPDATE shop_links SET url = 'broken'",
+            "UPDATE shop_links SET url = 'https://192.0.2.09/'",
+            "UPDATE shop_links SET url = 'https://example.org/' || printf('%02048d', 0)",
+            "UPDATE shop_links SET label = printf('%0101d', 0)",
+        )
+        checkRejectedAtBothStages(valid, changes, "Invalid stored shop link")
+    }
+
+    @Test
     fun `restored menu items must still be editable without losing names or truncating prices`() {
         Files.writeString(ledger, "[]")
         val db = dir.resolve("current.db")

@@ -6,7 +6,7 @@ import dev.marulabs.noodlemap.errors.FieldErrorType
 import dev.marulabs.noodlemap.generated.models.ShopLinkInput
 import java.net.IDN
 
-private const val SHOP_LINKS_MAX = 10
+internal const val SHOP_LINKS_MAX = 10
 private const val SHOP_LINK_URL_MAX_LENGTH = 2048
 private const val SHOP_LINK_LABEL_MAX_LENGTH = 100
 

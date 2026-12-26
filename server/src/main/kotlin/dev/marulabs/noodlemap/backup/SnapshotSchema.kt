@@ -4,8 +4,11 @@ import dev.marulabs.noodlemap.common.normalizedUuid
 import dev.marulabs.noodlemap.db.currentMigrationVersion
 import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
+import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.errors.FieldError
 import dev.marulabs.noodlemap.generated.models.MenuItemInput
+import dev.marulabs.noodlemap.generated.models.ShopLinkInput
+import dev.marulabs.noodlemap.generated.models.ShopLinkType
 import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGES_PER_MEAL_RECORD_MAX
 import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGE_MAX_EDGE
 import dev.marulabs.noodlemap.mealrecords.MENU_ITEMS_MAX
@@ -15,6 +18,8 @@ import dev.marulabs.noodlemap.mealrecords.draftImageThumbKey
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageKey
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageThumbKey
 import dev.marulabs.noodlemap.mealrecords.normalizeMenuItems
+import dev.marulabs.noodlemap.shops.SHOP_LINKS_MAX
+import dev.marulabs.noodlemap.shops.normalizeLinks
 import dev.marulabs.noodlemap.shops.validTagFields
 import java.sql.Connection
 import java.sql.DriverManager
@@ -186,8 +191,27 @@ internal fun Connection.checkStoredData() {
         }
     }
     checkStoredTags()
+    checkStoredLinks()
     checkImageData("meal_record_images", "meal_record_id", ::mealRecordImageKey, ::mealRecordImageThumbKey)
     checkImageData("meal_record_draft_images", "draft_id", ::draftImageKey, ::draftImageThumbKey)
+}
+
+private fun Connection.checkStoredLinks() {
+    val problem = "Invalid stored shop link"
+    createStatement().use { st ->
+        st.executeQuery("SELECT type, label, url, count(*) OVER (PARTITION BY shop_id) FROM shop_links").use { rows ->
+            while (rows.next()) {
+                check(rows.getLong(4) <= SHOP_LINKS_MAX) { problem }
+                val type = checkNotNull(ShopLinkType.fromValue(rows.getString(1))) { problem }
+                val link = ShopLinkInput(type, rows.getString(2), rows.getString(3))
+                try {
+                    normalizeLinks(listOf(link))
+                } catch (_: DomainException.InvalidRequestWithFields) {
+                    error(problem)
+                }
+            }
+        }
+    }
 }
 
 private fun Connection.checkStoredTags() {
