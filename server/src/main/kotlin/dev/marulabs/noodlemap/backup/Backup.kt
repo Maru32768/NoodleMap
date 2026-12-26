@@ -2,10 +2,10 @@ package dev.marulabs.noodlemap.backup
 
 import aws.sdk.kotlin.services.s3.putObject
 import aws.smithy.kotlin.runtime.content.ByteStream
+import aws.smithy.kotlin.runtime.content.asByteStream
 import dev.marulabs.noodlemap.Config
 import dev.marulabs.noodlemap.common.r2Client
 import dev.marulabs.noodlemap.errors.DomainException
-import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.nio.file.Files
 import java.nio.file.Path
@@ -91,18 +91,18 @@ class BackupService(
             log.info("backup: R2 not configured, keeping local snapshot only")
             return
         }
-        val gz = gzip(Files.readAllBytes(snapshot))
-        currentCoroutineContext().ensureActive()
         val key = buildString {
             append(cfg.keyPrefix).append('/').append(datePrefix.format(started)).append('/')
             append("noodle_map-").append(fileStamp.format(started)).append('-').append(UUID.randomUUID()).append(".db.gz")
         }
-        r2Client(r2.connection).use { s3 ->
-            s3.putObject {
-                bucket = r2.bucket
-                this.key = key
-                body = ByteStream.fromBytes(gz)
-                contentType = "application/gzip"
+        withCompressedSnapshot(snapshot) { compressed ->
+            r2Client(r2.connection).use { s3 ->
+                s3.putObject {
+                    bucket = r2.bucket
+                    this.key = key
+                    body = compressed
+                    contentType = "application/gzip"
+                }
             }
         }
         log.info("backup: uploaded to R2 bucket {}/{}", r2.bucket, key)
@@ -113,8 +113,16 @@ class BackupService(
     }
 }
 
-private fun gzip(data: ByteArray): ByteArray {
-    val out = ByteArrayOutputStream()
-    GZIPOutputStream(out).use { it.write(data) }
-    return out.toByteArray()
+// Signing and retrying an upload may read the body more than once. Keep both copies off the heap.
+internal suspend fun withCompressedSnapshot(snapshot: Path, upload: suspend (ByteStream) -> Unit) {
+    val archive = Files.createTempFile(snapshot.parent, "snapshot-", ".db.gz.tmp")
+    try {
+        Files.newOutputStream(archive).use { output ->
+            GZIPOutputStream(output).use { gzip -> Files.copy(snapshot, gzip) }
+        }
+        currentCoroutineContext().ensureActive()
+        upload(archive.asByteStream())
+    } finally {
+        Files.deleteIfExists(archive)
+    }
 }

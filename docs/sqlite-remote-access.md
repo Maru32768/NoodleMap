@@ -51,6 +51,7 @@ DB バックアップは非公開の Cloudflare R2 バケットへ保存しま�
 本番の`BACKUP_R2_PREFIX`は`db-backup`です。前後の空白と`/`を除き、未設定や空なら`db-backup`を使います。キーの日付と時刻は取得開始時のUTCです。公開画像用のバケットをバックアップ先に指定すると起動できません。
 `BACKUP_R2_BUCKET` が未設定の場合はローカルの `BACKUP_PATH`（既定値は `DB_PATH.bak`）だけに保存します。
 `BACKUP_PATH`はDB本体とその`-wal`･`-shm`･`-journal`を避け、同じディレクトリで一時ファイルを作成して原子的に置き換えられる場所にします。
+R2に送るときは、同じディレクトリにローカルのスナップショットと圧縮ファイル1個を置ける容量が必要です。圧縮ファイルは送信完了時も送信失敗時も削除します。
 アプリ用トークンはバックアップ･OGP･食べた記録画像･下書き画像の4バケットへのObject Read & Writeに限定し、
 Terraform state バケットは含めません。Terraform 用の `AWS_*` 認証情報とは分けてください。
 旧 `BACKUP_R2_ENDPOINT`、`BACKUP_R2_ACCESS_KEY_ID`、`BACKUP_R2_SECRET_ACCESS_KEY` は削除してください。

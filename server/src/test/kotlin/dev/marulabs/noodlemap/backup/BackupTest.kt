@@ -1,6 +1,8 @@
 package dev.marulabs.noodlemap.backup
 
 import aws.sdk.kotlin.services.s3.model.S3Exception
+import aws.smithy.kotlin.runtime.content.ByteStream
+import aws.smithy.kotlin.runtime.content.toInputStream
 import com.sun.net.httpserver.HttpServer
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
@@ -149,6 +151,35 @@ class BackupTest {
     }
 
     @Test
+    fun `compressed backups are replayable without buffering the database and leave no temporary file`() = withTestDb { t ->
+        val dir = Files.createDirectory(t.snapshot.resolveSibling("private"))
+        val bytes = kotlin.random.Random(42).nextBytes(256 * 1024 + 1)
+        val snapshot = Files.write(dir.resolve("data.bak"), bytes)
+        runBlocking {
+            for (fail in listOf(true, false)) {
+                var reads = 0
+                suspend fun send() = withCompressedSnapshot(snapshot) { body ->
+                    (body is ByteStream.SourceStream) shouldBe true
+                    body.isOneShot shouldBe false
+                    repeat(2) {
+                        GZIPInputStream(body.toInputStream()).use { it.readAllBytes().contentEquals(bytes) shouldBe true }
+                        reads++
+                    }
+                    if (fail) error("failed transfer")
+                }
+                if (fail) {
+                    shouldThrow<IllegalStateException> { send() }.message shouldBe "failed transfer"
+                } else {
+                    send()
+                }
+                reads shouldBe 2
+                Files.list(dir).use { it.toList() } shouldBe listOf(snapshot)
+                Files.readAllBytes(snapshot).contentEquals(bytes) shouldBe true
+            }
+        }
+    }
+
+    @Test
     fun `R2 retries failed uploads under the retained prefix and dates keys at snapshot start`() = withTestDb { t ->
         val received = LinkedBlockingQueue<String>()
         val accept = AtomicBoolean(false)
@@ -193,10 +224,14 @@ class BackupTest {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         var path = ""
         var authorization = ""
+        var encoding: String? = null
+        var length: String? = null
         var uploaded = byteArrayOf()
         server.createContext("/") { exchange ->
             path = exchange.requestURI.path
             authorization = exchange.requestHeaders.getFirst("Authorization")
+            encoding = exchange.requestHeaders.getFirst("Content-Encoding")
+            length = exchange.requestHeaders.getFirst("Content-Length")
             uploaded = exchange.requestBody.readAllBytes()
             received.countDown()
             release.await(10, TimeUnit.SECONDS)
@@ -206,6 +241,10 @@ class BackupTest {
         server.start()
         try {
             t.seedUser("backup@example.com")
+            // A small gzip body would not cross the SDK's aws-chunked threshold.
+            t.dataSource.connection.use { conn ->
+                conn.createStatement().use { it.execute("CREATE TABLE large_payload AS SELECT randomblob(2097152) AS data") }
+            }
             val cfg = t.config.backup.copy(
                 r2 = Config.BackupR2Config("private-backups", Config.R2ConnectionConfig("http://127.0.0.1:${server.address.port}", "test-key", "test-secret")),
                 prefix = "db-backup",
@@ -224,8 +263,11 @@ class BackupTest {
                 }
                 path shouldContain "/private-backups/db-backup/"
                 authorization shouldContain "Credential=test-key/"
+                encoding shouldBe null
+                length shouldBe uploaded.size.toString()
                 val restored = t.snapshot.resolveSibling("restored.db")
                 Files.write(restored, GZIPInputStream(uploaded.inputStream()).use { it.readAllBytes() })
+                Files.mismatch(restored, t.snapshot) shouldBe -1L
                 restored.userEmails() shouldBe listOf("backup@example.com")
                 val firstPath = path
                 runBlocking { backups.run(force = true) } shouldBe true

@@ -12,6 +12,8 @@ fun r2Client(cfg: Config.R2ConnectionConfig): S3Client = S3Client {
     region = "auto"
     endpointUrl = Url.parse(cfg.endpoint)
     forcePathStyle = true
+    // Keep a fixed Content-Length even when a file-backed snapshot exceeds the SDK's chunking threshold.
+    enableAwsChunked = false
     credentialsProvider = StaticCredentialsProvider {
         accessKeyId = cfg.accessKeyId
         secretAccessKey = cfg.secretAccessKey
