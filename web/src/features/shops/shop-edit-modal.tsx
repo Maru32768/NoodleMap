@@ -46,7 +46,7 @@ import {
 } from "@/features/shops/shop-links.ts";
 import type { WishLevel } from "@/features/shops/status.ts";
 import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
-import { invalidRequestFieldErrors } from "@/utils/request.ts";
+import { invalidRequestFieldErrors, isApiNotFound } from "@/utils/request.ts";
 import {
   mealRecordFieldErrorMessage,
   SHOP_ALREADY_DELETED_TITLE,
@@ -327,7 +327,7 @@ export function ShopEditModal({
         ),
       );
       if (!result.ok) {
-        if (result.error.type === "not_found") {
+        if (isApiNotFound(result.error)) {
           toastApiError(result.error, {
             fallbackTitle: SHOP_ALREADY_DELETED_TITLE,
           });

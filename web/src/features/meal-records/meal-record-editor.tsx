@@ -17,7 +17,7 @@ import {
   MealRecordsLoadState,
 } from "@/features/meal-records/meal-record-list.tsx";
 import { useShops } from "@/features/shops/api/use-shops.ts";
-import { ApiError } from "@/utils/request.ts";
+import { ApiError, isApiNotFound } from "@/utils/request.ts";
 import {
   MEAL_RECORD_ALREADY_DELETED_TITLE,
   MEAL_RECORD_DELETE_FAILED_TITLE,
@@ -48,7 +48,7 @@ const smallButtonProps = {
 // On an edit or delete: the meal record was deleted elsewhere (the list was refetched).
 // On an add: a chosen shop is gone.
 function isGone(error: ApiError) {
-  return error.type === "not_found";
+  return isApiNotFound(error);
 }
 
 /** Busy state shared by the list and the shop's own controls, so one write runs at a time. */

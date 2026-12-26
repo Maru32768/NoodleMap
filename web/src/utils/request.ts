@@ -154,6 +154,16 @@ export function apiErrorCode(error: ApiError): string {
   return error.type ? `${status} · ${error.type}` : status;
 }
 
+export function isApiNotFound(
+  result: ApiError | { response: Response; error?: ApiErrorBody },
+) {
+  const [status, type] =
+    "response" in result
+      ? [result.response.status, result.error?.type]
+      : [result.status, result.type];
+  return status === 404 && type === "not_found";
+}
+
 export function isApiError(err: unknown): err is ApiError {
   return err instanceof ApiError;
 }

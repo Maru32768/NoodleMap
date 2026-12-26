@@ -18,6 +18,7 @@ import {
   apiClient,
   apiError,
   apiOk,
+  isApiNotFound,
   throwApiError,
   withApiError,
   withApiResult,
@@ -138,7 +139,7 @@ export function useMealRecordDraftMutations() {
         }
         return apiOk(res.data);
       });
-      if (result.ok || result.error.type === "not_found") {
+      if (result.ok || isApiNotFound(result.error)) {
         await revalidate();
       }
       return result;
@@ -155,8 +156,8 @@ export function useMealRecordDraftMutations() {
             "/api/v1/auth/meal-record-drafts/{draftId}",
             { params: { path: { draftId } } },
           );
-          if (res.error || !res.response.ok) {
-            if (res.error?.type === "not_found") {
+          if (res.response.status !== 204) {
+            if (isApiNotFound(res)) {
               await revalidate();
             }
             return apiError(
@@ -191,7 +192,7 @@ export function useMealRecordDraftMutations() {
         }
         return apiOk(res.data);
       });
-      if (result.ok || result.error.type === "not_found") {
+      if (result.ok || isApiNotFound(result.error)) {
         await revalidate();
       }
       return result;
@@ -261,7 +262,7 @@ export function useMealRecordDraftImageMutations() {
             "/api/v1/auth/meal-record-draft-images/{imageId}",
             { params: { path: { imageId } } },
           );
-          if (res.error || !res.response.ok) {
+          if (res.response.status !== 204) {
             return apiError(
               "/api/v1/auth/meal-record-draft-images/{imageId}",
               res.response,

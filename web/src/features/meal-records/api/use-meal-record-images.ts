@@ -300,7 +300,7 @@ export function useMealRecordImageMutations() {
             "/api/v1/auth/meal-record-images/{imageId}",
             { params: { path: { imageId } } },
           );
-          if (res.error || !res.response.ok) {
+          if (res.response.status !== 204) {
             return apiError(
               "/api/v1/auth/meal-record-images/{imageId}",
               res.response,

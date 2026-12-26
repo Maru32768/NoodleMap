@@ -8,6 +8,7 @@ import {
 } from "@/features/meal-records/api/use-meal-record-drafts.ts";
 import { formatMealRecordDate } from "@/features/meal-records/meal-record-list.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
+import { isApiNotFound } from "@/utils/request.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { Box, Image } from "@chakra-ui/react";
 import { useState } from "react";
@@ -29,7 +30,7 @@ export function DraftList({
   const handleDelete = async (target: MealRecordDraft) => {
     const res = await deleteDraft(target.id);
     if (!res.ok) {
-      if (res.error.type === "not_found") {
+      if (isApiNotFound(res.error)) {
         setDeleteOpen(false);
       }
       toastApiError(res.error, {

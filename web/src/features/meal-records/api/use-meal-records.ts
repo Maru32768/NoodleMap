@@ -14,6 +14,7 @@ import {
   apiClient,
   apiError,
   apiOk,
+  isApiNotFound,
   throwApiError,
   withApiError,
   withApiResult,
@@ -306,7 +307,7 @@ export function useMealRecordMutations() {
     async (mealRecordId: string, input: MealRecordInput) => {
       const result = await putMealRecord(mealRecordId, input);
       // not_found: deleted elsewhere, so refresh to drop it from the list.
-      if (result.ok || result.error.type === "not_found") {
+      if (result.ok || isApiNotFound(result.error)) {
         await revalidate();
       }
       return result;
@@ -325,8 +326,8 @@ export function useMealRecordMutations() {
               params: { path: { mealRecordId } },
             },
           );
-          if (res.error || !res.response.ok) {
-            if (res.error?.type === "not_found") {
+          if (res.response.status !== 204) {
+            if (isApiNotFound(res)) {
               // Deleted elsewhere: refresh so it leaves the list.
               await revalidate();
             }

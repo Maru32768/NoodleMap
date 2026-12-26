@@ -702,6 +702,32 @@ describe("MealRecordImageEditor saving", () => {
     ]);
   });
 
+  it.each([202, 500])(
+    "keeps a delete pending after an unconfirmed %i response",
+    async (status) => {
+      let uncertain = true;
+      const { traffic } = await renderModal({
+        images: [image(1)],
+        deleteResponse: () =>
+          uncertain
+            ? HttpResponse.json({ type: "not_found" }, { status })
+            : undefined,
+      });
+      await openEditForm();
+      await userEvent.click(
+        screen.getByRole("button", { name: "画像 1 を削除" }),
+      );
+      await save();
+      await partlySavedToast();
+
+      uncertain = false;
+      traffic.length = 0;
+      await save();
+      await savedToast();
+      expect(traffic).toEqual(["put record", `delete:${image(1).id}`]);
+    },
+  );
+
   it("counts deleting an image already gone as done", async () => {
     await renderModal({
       images: [image(1)],

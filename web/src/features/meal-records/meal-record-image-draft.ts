@@ -6,7 +6,7 @@ import {
   PreparedImage,
   prepareImageForUpload,
 } from "@/features/meal-records/prepare-image.ts";
-import { invalidRequestFieldErrors } from "@/utils/request.ts";
+import { invalidRequestFieldErrors, isApiNotFound } from "@/utils/request.ts";
 import {
   MEAL_RECORD_IMAGE_ALREADY_DELETED_TITLE,
   MEAL_RECORD_IMAGE_CAPTION_FAILED_TITLE,
@@ -269,7 +269,7 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
       }
       sent = true;
       const result = await deleteImage(image.id);
-      if (result.ok || result.error.type === "not_found") {
+      if (result.ok || isApiNotFound(result.error)) {
         update((state) => ({
           ...state,
           baseline: state.baseline.filter((other) => other.id !== image.id),
@@ -387,7 +387,7 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
         }));
         continue;
       }
-      if (result.error.type === "not_found") {
+      if (isApiNotFound(result.error)) {
         update((state) => ({
           items: state.items.filter((other) => other.key !== item.key),
           baseline: state.baseline.filter(

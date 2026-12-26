@@ -26,6 +26,7 @@ import type { Photo } from "@/features/photo-import/photos.ts";
 import {
   ApiError,
   apiErrorCode,
+  isApiNotFound,
   isUnconfirmedResponse,
 } from "@/utils/request.ts";
 import { err } from "@/utils/result.ts";
@@ -260,9 +261,7 @@ async function runEntry(
         if (!result.ok) {
           // not_found: the dateless meal record was deleted meanwhile, so the next look creates one.
           const stop =
-            canRetry &&
-            result.error.status === 404 &&
-            result.error.type === "not_found"
+            canRetry && isApiNotFound(result.error)
               ? REENTER
               : writeFailure(result.error, signal, canRetry);
           if (stop === REENTER) {

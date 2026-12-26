@@ -377,6 +377,63 @@ describe("useShops", () => {
     expect(result.current.shops?.[0].name).toBe("after-reload");
   });
 
+  it.each([401, 403, 500])(
+    "retains a shop when a %i response claims it is gone",
+    async (status) => {
+      const shop = apiShop({ name: "kept" });
+      const path = `/api/v1/auth/shops/${shop.id}`;
+      const reject = () => HttpResponse.json({ type: "not_found" }, { status });
+      server.use(
+        http.get("/api/v1/shops", () => HttpResponse.json({ shops: [shop] })),
+        http.put(path, reject),
+        http.delete(path, reject),
+      );
+      const { result } = renderHookWithProviders(() => useShops());
+      await waitFor(() => expect(result.current.shops).toHaveLength(1));
+
+      await act(async () => {
+        expect(
+          await result.current.updateShop(shop.id, addCommand),
+        ).toMatchObject({ ok: false, error: { status } });
+      });
+      expect(result.current.shops).toMatchObject([
+        { id: shop.id, name: shop.name },
+      ]);
+      await act(async () => {
+        expect(await result.current.deleteShop(shop.id)).toMatchObject({
+          ok: false,
+          error: { status },
+        });
+      });
+      expect(result.current.shops).toMatchObject([
+        { id: shop.id, name: shop.name },
+      ]);
+    },
+  );
+
+  it.each([
+    { status: 202, type: "not_found", ok: false },
+    { status: 404, type: "internal_error", ok: false },
+    { status: 404, type: "not_found", ok: true },
+  ])(
+    "requires confirmation before dropping a deleted shop ($status, $type)",
+    async ({ status, type, ok }) => {
+      const shop = apiShop({ name: "kept" });
+      server.use(
+        http.get("/api/v1/shops", () => HttpResponse.json({ shops: [shop] })),
+        http.delete(`/api/v1/auth/shops/${shop.id}`, () =>
+          HttpResponse.json({ type }, { status }),
+        ),
+      );
+      const { result } = renderHookWithProviders(() => useShops());
+      await waitFor(() => expect(result.current.shops).toHaveLength(1));
+      await act(async () => {
+        expect((await result.current.deleteShop(shop.id)).ok).toBe(ok);
+      });
+      expect(result.current.shops).toHaveLength(ok ? 0 : 1);
+    },
+  );
+
   it("drops a shop that the update reports as not found", async () => {
     server.use(
       http.get("/api/v1/shops", () =>

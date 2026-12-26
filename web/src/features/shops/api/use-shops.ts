@@ -27,6 +27,7 @@ import {
   apiClient,
   apiError,
   apiOk,
+  isApiNotFound,
   throwApiError,
   withApiError,
   withApiResult,
@@ -242,7 +243,7 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
     async (id: string, command: UpdateShopCommand) => {
       const result = await putShop(id, command);
       if (!result.ok) {
-        if (result.error.type === "not_found") {
+        if (isApiNotFound(result.error)) {
           // Deleted elsewhere: drop it so the edit modal and selection close.
           mutate((current) => current?.filter((x) => x.id !== id), false);
         }
@@ -276,10 +277,7 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
             },
           });
           // A shop that is already gone (e.g. deleted elsewhere) counts as deleted.
-          if (
-            (res.error || !res.response.ok) &&
-            res.error?.type !== "not_found"
-          ) {
+          if (res.response.status !== 204 && !isApiNotFound(res)) {
             return apiError("/api/v1/auth/shops/{id}", res.response, res.error);
           }
 
