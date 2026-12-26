@@ -108,6 +108,51 @@ class RestoreTest {
     }
 
     @Test
+    fun `a visit-era backup retains the correct photo keys after migration and deletion replay`() {
+        val keep = "bbbbbbbb-1111-4222-8333-444455556666"
+        val delete = "cccccccc-1111-4222-8333-444455556666"
+        val oldMeal = "dddddddd-1111-4222-8333-444455556666"
+        val oldPhoto = "eeeeeeee-1111-4222-8333-444455556666"
+        fun visit(id: String) = "INSERT INTO visit_logs(id,shop_id) VALUES ('$id','$shop')"
+        fun image(id: String, parent: String, order: Int) =
+            "INSERT INTO visit_images(id,visit_log_id,storage_key,width,height,sort_order) " +
+                "VALUES ('$id','$parent','visits/$parent/$id.jpg',2048,1200,$order)"
+        val backup = archive(version = 15, withShop = false, extra = listOf(
+            "INSERT INTO shops(id,name,lat,lng,postal_code,address) VALUES ('$shop','shop',35,139,'1000001','Tokyo')",
+            visit(target), image(delete, target, 0), image(keep, target, 1),
+            visit(oldMeal), image(oldPhoto, oldMeal, 0),
+        ))
+        val original = Files.readAllBytes(backup)
+        Files.writeString(ledger, """
+            [
+              {"type":"photo","deletedAt":"2026-01-01T00:00:00Z","imageId":"${delete.uppercase()}","mealRecordId":"$target","shopIds":["$shop"]},
+              {"type":"meal_record","deletedAt":"2026-01-01T00:00:00Z","mealRecordId":"$oldMeal","imageIds":["$oldPhoto"],"shopIds":["$shop"]}
+            ]
+        """.trimIndent())
+        repeat(2) {
+            withRestoredSnapshot(backup, ledger, dir) { staged ->
+                DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
+                    conn.createStatement().use { st ->
+                        st.executeQuery("SELECT storage_key,thumb_storage_key FROM meal_record_images").use { row ->
+                            row.next() shouldBe true
+                            row.getString(1) shouldBe "meal-records/$target/$keep.jpg"
+                            row.getString(2) shouldBe null
+                            row.next() shouldBe false
+                        }
+                        st.executeQuery("SELECT meal_record_id,shop_id FROM meal_record_shops").use { row ->
+                            row.next() shouldBe true
+                            row.getString(1) shouldBe target
+                            row.getString(2) shouldBe shop
+                            row.next() shouldBe false
+                        }
+                    }
+                }
+            }
+        }
+        Files.readAllBytes(backup).contentEquals(original) shouldBe true
+    }
+
+    @Test
     fun `a legacy draft photo must not silently disappear during a restore`() {
         Files.writeString(ledger, "[]")
         val draft = "INSERT INTO meal_records(id,status) VALUES ('$target','draft')"
