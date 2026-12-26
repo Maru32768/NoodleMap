@@ -23,7 +23,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 
 function App() {
   const { currentUser: authUser, isLoading, error: authError } = useAuth();
-  const currentUser = toCurrentUser(authUser, !!authError, isLoading);
+  const currentUser = toCurrentUser(authUser, authError, isLoading);
   const location = useLocation();
   // Rebuilding the map is slow, so the search page stays mounted (hidden)
   // while the user is on a page the footer or a record links to.

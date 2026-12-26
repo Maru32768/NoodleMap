@@ -7,6 +7,7 @@ import {
   PENDING_GUEST_USER,
 } from "@/features/auth/use-current-user.ts";
 import { renderWithProviders } from "@/test/render.tsx";
+import { toApiError } from "@/utils/request.ts";
 import { screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -50,6 +51,19 @@ describe("ProtectedRoute", () => {
   it("waits on a loading state instead of redirecting while auth is pending", () => {
     renderAdminRoute(PENDING_GUEST_USER, "/admin");
 
+    expect(screen.queryByText(/at \/login/)).not.toBeInTheDocument();
+    expect(screen.queryByText("admin page")).not.toBeInTheDocument();
+  });
+
+  it("keeps a protected page hidden and offers a retry when sign-in status is unknown", () => {
+    const authError = toApiError(
+      "/api/v1/auth/me",
+      new Response(null, { status: 503 }),
+      undefined,
+    );
+    renderAdminRoute({ type: "guest", authError }, "/admin?shop=1#edit");
+    expect(screen.getByRole("alert")).toHaveTextContent("HTTP 503");
+    expect(screen.getByRole("button", { name: "再試行" })).toBeEnabled();
     expect(screen.queryByText(/at \/login/)).not.toBeInTheDocument();
     expect(screen.queryByText("admin page")).not.toBeInTheDocument();
   });

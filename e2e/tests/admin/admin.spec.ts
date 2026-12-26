@@ -513,6 +513,37 @@ test("admin runs a forced DB backup from the desktop topbar and hides the button
   await expect(backupButton).toBeHidden();
 });
 
+test("a failed login status refresh hides the account until a successful retry", async ({ page }) => {
+  const destination = "/admin/account?view=tokens&view=devices#active";
+  let status = 200;
+  await page.route("**/api/v1/auth/me", (route) =>
+    status === 200
+      ? route.continue()
+      : route.fulfill({ status, json: { message: "private-detail" } }),
+  );
+  await page.goto(destination);
+  const devices = page.getByRole("list", { name: "ログイン中の端末" });
+  await expect(devices).toBeVisible();
+  status = 503;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("HTTP 503");
+  await expect(alert).not.toContainText("private-detail");
+  await expect(devices).toHaveCount(0);
+  await expect(page.getByText(ADMIN_EMAIL, { exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(BASE_URL + destination);
+
+  status = 200;
+  await alert.getByRole("button", { name: "再試行" }).click();
+  await expect(devices).toBeVisible();
+  await expect(page).toHaveURL(BASE_URL + destination);
+
+  status = 401;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page).toHaveURL(`${BASE_URL}/login?redirectTo=${encodeURIComponent(destination)}`);
+});
+
 test("signed-in admin returns to a validated login destination including query and fragment", async ({ page }) => {
   const path = "/admin/account?view=devices&view=tokens#active";
   await page.goto(`/login?redirectTo=${encodeURIComponent(path)}`);

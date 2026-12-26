@@ -1,15 +1,16 @@
-import { User } from "@/features/auth/use-auth.ts";
+import type { User } from "@/features/auth/use-auth.ts";
+import type { ApiError } from "@/utils/request.ts";
 import { createContext, useContext } from "react";
 
 export type UserType = "guest" | "admin" | "normal";
 
 type UserProfile = Omit<User, "isAdmin">;
 
-// `authFailed`: /auth/me failed, so the viewer may in fact be signed in.
+// `authError`: /auth/me failed, so the viewer may in fact be signed in.
 // `authPending`: /auth/me is still in flight; public pages render immediately while protected/private reads wait.
 export type GuestUser = {
   type: "guest";
-  authFailed?: boolean;
+  authError?: ApiError;
   authPending?: boolean;
 };
 export type AuthenticatedUser = UserProfile & { type: "admin" | "normal" };
@@ -23,14 +24,14 @@ export const PENDING_GUEST_USER: GuestUser = {
 
 export function toCurrentUser(
   user: User | undefined,
-  authFailed = false,
+  authError?: ApiError,
   authPending = false,
 ): CurrentUser {
   if (!user) {
     if (authPending) {
       return PENDING_GUEST_USER;
     }
-    return authFailed ? { type: "guest", authFailed } : GUEST_USER;
+    return authError ? { type: "guest", authError } : GUEST_USER;
   }
 
   const { isAdmin, ...profile } = user;

@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect } from "react";
 import useSWR, { SWRResponse } from "swr";
 
+export const CURRENT_USER_KEY = "useAuth-currentUser";
 export type User = components["schemas"]["User"];
 type GoogleAuthErrorBody = ApiErrorBodyFor<"/api/v1/auth/google", "post">;
 type LogoutErrorBody = ApiErrorBodyFor<"/api/v1/auth/logout", "post">;
@@ -34,7 +35,8 @@ function createAuthReturn<TActions extends Record<string, unknown>>(
 ) {
   return {
     get currentUser() {
-      return resp.data;
+      // SWR keeps the previous identity when a refresh fails, even after an account switch.
+      return resp.error ? undefined : resp.data;
     },
     get isLoading() {
       return resp.isLoading;
@@ -49,7 +51,7 @@ function createAuthReturn<TActions extends Record<string, unknown>>(
 
 export function useAuth() {
   const resp = useSWR(
-    "useAuth-currentUser",
+    CURRENT_USER_KEY,
     () => {
       return withApiError("/api/v1/auth/me", async () => {
         const res = await apiClient.GET("/api/v1/auth/me");

@@ -22,11 +22,17 @@ import { useShops } from "@/features/shops/api/use-shops.ts";
 import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
+import { toApiError } from "@/utils/request.ts";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
+const authError = toApiError(
+  "/api/v1/auth/me",
+  new Response(null, { status: 503 }),
+  undefined,
+);
 const admin: CurrentUser = {
   id: "admin",
   email: "admin@example.com",
@@ -94,7 +100,7 @@ describe("venue history cache", () => {
     const viewers: CurrentUser[] = [
       { ...admin, type: "normal" },
       GUEST_USER,
-      { type: "guest", authFailed: true },
+      { type: "guest", authError },
     ];
     for (const viewer of viewers) {
       rerender(view(viewer));
@@ -179,7 +185,7 @@ describe("venue history cache", () => {
       expect(screen.getByTestId("history")).toHaveTextContent("record"),
     );
     privateResponse = true;
-    rerender(view({ type: "guest", authFailed: true }));
+    rerender(view({ type: "guest", authError }));
     expect(screen.getByTestId("history")).not.toHaveTextContent("秘密");
     await waitFor(() => expect(requests).toBe(3));
   });

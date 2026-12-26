@@ -51,7 +51,7 @@ export function mealRecordsCacheScope(
   if (user.authPending) {
     return null;
   }
-  return user.authFailed ? `unknown:${unknownOwner}` : "guest";
+  return user.authError ? `unknown:${unknownOwner}` : "guest";
 }
 
 // The session cookie may have changed in another tab since /auth/me.

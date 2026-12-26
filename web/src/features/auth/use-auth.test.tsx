@@ -105,6 +105,34 @@ describe("useAuth", () => {
     expect(result.current.error).toBeUndefined();
   });
 
+  it.each([200, 503])(
+    "hides the cached admin during a failed session refresh (HTTP %s) and recovers on focus",
+    async (status) => {
+      let available = true;
+      server.use(
+        http.get("/api/v1/auth/me", () =>
+          available
+            ? HttpResponse.json(user)
+            : HttpResponse.json({ message: "unrecognized" }, { status }),
+        ),
+      );
+      const { result } = renderAuth();
+      await waitFor(() => expect(result.current.currentUser).toEqual(user));
+      available = false;
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(() => expect(result.current.error?.status).toBe(status));
+      expect(result.current.currentUser).toBeUndefined();
+      available = true;
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(() => expect(result.current.currentUser).toEqual(user));
+      expect(result.current.error).toBeUndefined();
+    },
+  );
+
   it("treats 401 as signed out instead of an error", async () => {
     let calls = 0;
     server.use(
