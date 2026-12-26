@@ -56,7 +56,7 @@ export function linkDedupeKey(type, rawUrl) {
   try {
     const parsed = new URL(normalized);
     // Hostnames are case-insensitive, while path and query case can distinguish pages.
-    return `${type}:${parsed.protocol}//${parsed.hostname.toLowerCase()}${parsed.pathname}${parsed.search}`;
+    return `${type}:${parsed.protocol}//${parsed.host}${parsed.pathname}${parsed.search}`;
   } catch {
     return `${type}:${normalized}`;
   }

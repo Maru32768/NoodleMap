@@ -54,6 +54,19 @@ test('normalizeLinks canonicalizes URLs, deduplicates SNS case-insensitively, an
   assert.throws(() => normalizeLinks([{ type: 'official', url: 'https://tabelog.com/tokyo/A1319/A131905/13000001/' }]), /Invalid URL/);
 });
 
+test('patch_shop distinguishes an existing non-default port from the default shop URL', () => {
+  for (const [scheme, port] of [['https', 443], ['http', 80]]) {
+    const link = { type: 'official', url: `${scheme}://shop.example/menu` };
+    const other = { ...link, url: `${scheme}://SHOP.example:8443/menu` };
+    const standard = { ...link, url: `${scheme}://SHOP.example:${port}/menu` };
+    const patch = { addLinks: [link] };
+    const { payload, changes } = buildPatchShopPayload({ ...baseShop, links: [other] }, patch, tags);
+    assert.deepEqual(payload.links, [other, link]);
+    assert.deepEqual(changes, [{ field: 'links', before: [other], after: [other, link] }]);
+    assert.deepEqual(buildPatchShopPayload({ ...baseShop, links: [standard] }, patch, tags).changes, []);
+  }
+});
+
 test('patch_shop overwrites placeholder closedAt by default while preserving omitted fields', () => {
   const { payload, changes } = buildPatchShopPayload(
     baseShop,
