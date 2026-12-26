@@ -22,6 +22,9 @@ insertTag:
 INSERT INTO tags (id, category, label, slug, color, sort_order)
 VALUES (?, ?, ?, ?, ?, ?);
 
+updateTagSlug:
+UPDATE tags SET slug = :slug WHERE id = :id;
+
 updateTag:
 UPDATE tags
 SET category   = :category,

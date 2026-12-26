@@ -95,13 +95,25 @@ class ShopHandler(
             // Acquire SQLite's write lock before inserts/updates to avoid SQLITE_BUSY_SNAPSHOT in a deferred WAL transaction.
             if (keep.isEmpty()) db.tagsQueries.deleteAllTags() else db.tagsQueries.deleteTagsNotIn(keep)
 
+            // SQLite enforces UNIQUE(slug) row by row, even when the final set is a permutation.
+            val current = db.tagsQueries.findAllTags().executeAsList().associate { it.id to it.slug }
+            if (current.keys != keep) throw DomainException.InvalidRequest()
+            val reserved = (current.values + seenSlugs).toMutableSet()
+            for ((tag, id) in tags) {
+                if (id == null) continue
+                val old = current.getValue(id)
+                if (old != tag.slug && old in seenSlugs) {
+                    val temporary = generateSequence { UUID.randomUUID().toString() }.first { reserved.add(it) }
+                    db.tagsQueries.updateTagSlug(temporary, id)
+                }
+            }
+
             for ((t, id) in tags) {
                 val category = t.category?.value
                 if (id == null) {
                     db.tagsQueries.insertTag(UUID.randomUUID(), category, t.label, t.slug, t.color, t.sortOrder.toLong())
                 } else {
-                    val updated = db.tagsQueries.updateTag(category, t.label, t.slug, t.color, t.sortOrder.toLong(), id)
-                    if (updated.value == 0L) throw DomainException.InvalidRequest()
+                    db.tagsQueries.updateTag(category, t.label, t.slug, t.color, t.sortOrder.toLong(), id)
                 }
             }
         }

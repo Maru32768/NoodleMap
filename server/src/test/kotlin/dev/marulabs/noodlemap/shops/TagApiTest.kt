@@ -118,6 +118,38 @@ class TagApiTest {
     }
 
     @Test
+    fun `swapping slugs preserves tag identities and shop links in any save order`() = testApp { t ->
+        val admin = t.adminToken()
+        client.postJson("/api/v1/auth/shops", encode(addShopRequest(tagIds = listOf(SHOYU))), admin)
+            .status shouldBe HttpStatusCode.OK
+        val first = client.tags().single { it.id == SHOYU }.slug
+        val second = client.tags().single { it.id == SHIO }.slug
+        for (swap in listOf(true, false)) {
+            val a = input(if (swap) second else first, id = SHOYU.uppercase())
+            val b = input(if (swap) first else second, id = SHIO)
+            val response = if (swap) client.saveTags(admin, a, b) else client.saveTags(admin, b, a)
+            response.status shouldBe HttpStatusCode.OK
+            client.tags().associate { it.id to it.slug } shouldBe mapOf(SHOYU to a.slug, SHIO to b.slug)
+            client.shops().single().tags.single().id shouldBe SHOYU
+        }
+        val third = client.saveTags(admin, input(first, id = SHOYU), input(second, id = SHIO), input("third"))
+            .body<TagsResponse>().tags.single { it.slug == "third" }.id
+        val ids = listOf(SHOYU, SHIO, third)
+        val slugs = listOf(first, second, "third")
+        for (i in slugs.indices) {
+            for (j in slugs.indices.filter { it != i }) {
+                val desired = ids.zip(listOf(slugs[i], slugs[j], slugs[3 - i - j])).toMap()
+                val inputs = desired.map { (id, slug) -> input(slug, id = id) }
+                client.saveTags(admin, *inputs.toTypedArray()).status shouldBe HttpStatusCode.OK
+                client.tags().associate { it.id to it.slug } shouldBe desired
+                client.shops().single().tags.single().id shouldBe SHOYU
+            }
+        }
+        client.saveTags(admin, input(first), input("renamed", id = SHOYU)).status shouldBe HttpStatusCode.OK
+        client.shops().single().tags.single().slug shouldBe "renamed"
+    }
+
+    @Test
     fun `deleting a tag removes it from shops`() = testApp { t ->
         val admin = t.adminToken()
         client.postJson("/api/v1/auth/shops", encode(addShopRequest(tagIds = listOf(SHOYU, SHIO))), admin)
