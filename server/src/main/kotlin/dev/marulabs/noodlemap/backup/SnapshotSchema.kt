@@ -140,9 +140,15 @@ private fun Connection.checkStoredMenus() {
 
 private fun Connection.checkStoredDrafts() {
     createStatement().use { st ->
-        st.executeQuery("SELECT shop_ids, rate_shop_ids, menu_items, rate FROM meal_record_drafts").use { rows ->
+        st.executeQuery(
+            "SELECT shop_ids, rate_shop_ids, menu_items, rate, version, typeof(version) FROM meal_record_drafts",
+        ).use { rows ->
             while (rows.next()) {
                 fun draftText(index: Int) = rows.storedText(index, "Invalid stored draft data")
+                // Publication compares a Long version, and an overflowing SQLite increment produces a REAL.
+                check(rows.getString(6) == "integer" && rows.getLong(5) in 0L until Long.MAX_VALUE) {
+                    "Invalid stored draft data"
+                }
                 val rate = rows.getDouble(4).takeUnless { rows.wasNull() }
                 decodeStoredDraft(draftText(1), draftText(2), draftText(3), rate)
             }

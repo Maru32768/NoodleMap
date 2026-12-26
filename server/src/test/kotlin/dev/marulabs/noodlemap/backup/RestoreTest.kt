@@ -239,12 +239,12 @@ class RestoreTest {
     }
 
     @Test
-    fun `restore preserves draft arrays without silently losing malformed shops or menus`() {
+    fun `restore requires usable draft fields and a version that can still advance`() {
         val db = dir.resolve("current.db")
         val originals = stoppedFiles()
         Files.writeString(ledger, "[]")
-        val draft = """INSERT INTO meal_record_drafts(id,shop_ids,rate,rate_shop_ids,menu_items)
-            VALUES ('$shop','["$shop","$target"]',85,'["$target"]','[{"name":"麺","isLimited":false,"price":800}]')"""
+        val draft = """INSERT INTO meal_record_drafts(id,shop_ids,rate,rate_shop_ids,menu_items,version)
+            VALUES ('$shop','["$shop","$target"]',85,'["$target"]','[{"name":"麺","isLimited":false,"price":800}]',2147483648)"""
         val valid = archive(extra = listOf(draft))
         for (set in listOf(
             """shop_ids = '["$shop","${target.uppercase()}"]'""",
@@ -258,6 +258,11 @@ class RestoreTest {
             """menu_items = '[{"name":"麺","isLimited":false,"price":10000001}]'""",
             """menu_items = '[{"name":"  ","isLimited":true}]'""",
             """rate = NULL""",
+            "version = '5x'",
+            "version = X'35'",
+            "version = 0.5",
+            "version = -1",
+            "version = 9223372036854775807",
             "shop_ids = CAST(shop_ids AS BLOB)",
             "rate_shop_ids = CAST(rate_shop_ids AS BLOB)",
             "menu_items = CAST(menu_items AS BLOB)",
@@ -281,10 +286,11 @@ class RestoreTest {
         restoreStoppedDatabase(valid, ledger, db)
         DriverManager.getConnection("jdbc:sqlite:$db").use { conn ->
             conn.createStatement().use { st ->
-                st.executeQuery("SELECT shop_ids,rate_shop_ids,menu_items FROM meal_record_drafts").use {
+                st.executeQuery("SELECT shop_ids,rate_shop_ids,menu_items,version FROM meal_record_drafts").use {
                     it.getString(1) shouldBe """["$shop","$target"]"""
                     it.getString(2) shouldBe """["$target"]"""
                     it.getString(3) shouldBe """[{"name":"麺","isLimited":false,"price":800}]"""
+                    it.getLong(4) shouldBe 2147483648L
                 }
             }
         }
