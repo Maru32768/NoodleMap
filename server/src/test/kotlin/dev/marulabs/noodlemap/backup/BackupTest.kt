@@ -350,7 +350,14 @@ class BackupTest {
             val start = Instant.parse("2025-12-31T23:59:59.999Z")
             val connection = Config.R2ConnectionConfig("http://127.0.0.1:${server.address.port}", "test-key", "test-secret")
             val r2 = Config.BackupR2Config("snapshots", connection)
-            for ((prefix, folder) in listOf(null to "db-backup", " / / " to "db-backup", " /nested/db/// " to "nested/db")) {
+            for ((prefix, folder) in listOf(
+                null to "db-backup",
+                " / / " to "db-backup",
+                " /nested/db/// " to "nested/db",
+                "a//b" to "a//b",
+                ".archive/%2E/..." to ".archive/%2E/...",
+                " /記録/件数 + 100%/ " to "記録/件数 + 100%",
+            )) {
                 val cfg = t.config.backup.copy(r2 = r2, prefix = prefix)
                 BackupService(t.dataSource, cfg) { start }.use { backups ->
                     if (!accept.get()) {
@@ -403,13 +410,15 @@ class BackupTest {
                 r2 = Config.BackupR2Config("private-backups", Config.R2ConnectionConfig("http://127.0.0.1:${server.address.port}", "test-key", "test-secret")),
                 prefix = "db-backup",
             )
-            BackupService(t.dataSource, cfg).use { backups ->
+            val instant = Instant.parse("2026-12-31T23:59:59.999Z")
+            BackupService(t.dataSource, cfg) { instant }.use { backups ->
                 runBlocking {
                     val first = async(Dispatchers.IO) { backups.run() }
                     try {
                         received.await(10, TimeUnit.SECONDS) shouldBe true
                         shouldThrow<DomainException.BackupBusy> { backups.run(force = true) }
                         shouldThrow<DomainException.BackupBusy> { backups.run() }
+                        t.seedUser("during-upload@example.com")
                     } finally {
                         release.countDown()
                     }
@@ -424,8 +433,15 @@ class BackupTest {
                 Files.mismatch(restored, t.snapshot) shouldBe -1L
                 restored.userEmails() shouldBe listOf("backup@example.com")
                 val firstPath = path
+                runBlocking { backups.run() } shouldBe true
+                Files.write(restored, GZIPInputStream(uploaded.inputStream()).use { it.readAllBytes() })
+                restored.userEmails() shouldBe listOf("backup@example.com", "during-upload@example.com")
+                val secondPath = path
+                runBlocking { backups.run() } shouldBe false
                 runBlocking { backups.run(force = true) } shouldBe true
-                (path != firstPath) shouldBe true
+                val paths = setOf(firstPath, secondPath, path)
+                paths.size shouldBe 3
+                paths.forEach { it shouldStartWith "/private-backups/db-backup/2026/12/31/noodle_map-20261231-235959-" }
             }
         } finally {
             release.countDown()
