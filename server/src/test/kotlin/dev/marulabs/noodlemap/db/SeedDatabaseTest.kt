@@ -202,6 +202,17 @@ class SeedDatabaseTest {
     }
 
     @Test
+    fun `a seed containing two databases is not installed`() {
+        val target = directory.resolve("app.db")
+        val contents = Files.readAllBytes(seed)
+        val template = Files.write(directory.resolve("seed.db"), contents + contents)
+        shouldThrow<IllegalStateException> { prepareDatabaseFile(target, template) }
+            .message shouldBe "Unexpected SQLite file length"
+        Files.exists(target) shouldBe false
+        Files.size(template) shouldBe 2L * contents.size
+    }
+
+    @Test
     fun `a missing configured seed fails without creating an empty database`() {
         val target = directory.resolve("missing.db")
         shouldThrow<java.nio.file.NoSuchFileException> {

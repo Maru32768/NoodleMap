@@ -1,5 +1,6 @@
 package dev.marulabs.noodlemap.backup
 
+import dev.marulabs.noodlemap.db.checkFileLength
 import dev.marulabs.noodlemap.db.currentMigrationVersion
 import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
@@ -14,7 +15,8 @@ import java.sql.Connection
 import java.sql.DriverManager
 import java.util.zip.GZIPInputStream
 
-private fun Connection.checkSnapshot() {
+private fun Connection.checkSnapshot(file: Path) {
+    checkFileLength(file)
     createStatement().use { statement ->
         statement.executeQuery("PRAGMA integrity_check").use {
             check(it.next() && it.getString(1) == "ok" && !it.next()) { "SQLite integrity check failed" }
@@ -54,7 +56,7 @@ private fun prepareSnapshot(archive: Path, ledger: Path, candidate: Path) {
     }
     check(Files.size(candidate) > 0) { "Empty snapshot" }
     DriverManager.getConnection("jdbc:sqlite:$candidate").use { db ->
-        db.checkSnapshot()
+        db.checkSnapshot(candidate)
         db.checkLegacyDraftPhotos()
         // Older snapshots may predate api_tokens, legacy_admin or the meal record table names.
         migrate(db, loadMigrations())
@@ -65,7 +67,7 @@ private fun prepareSnapshot(archive: Path, ledger: Path, candidate: Path) {
         db.createStatement().use { st ->
             st.executeQuery("PRAGMA journal_mode = DELETE").use { check(it.next() && it.getString(1) == "delete") }
         }
-        db.checkSnapshot()
+        db.checkSnapshot(candidate)
     }
 }
 
@@ -102,7 +104,7 @@ private fun checkReplacement(candidate: Path, ledger: Path) {
     check(candidate.currentFiles().size == 1) { "Unexpected sidecar on the restore copy" }
     check(Files.size(candidate) > 0) { "Empty snapshot" }
     withQueryOnlyCopy(candidate) { db ->
-        db.checkSnapshot()
+        db.checkSnapshot(candidate)
         db.checkRestorableSchema()
         db.checkStoredData()
         db.checkDeletionsAbsent(readDeletions(ledger))

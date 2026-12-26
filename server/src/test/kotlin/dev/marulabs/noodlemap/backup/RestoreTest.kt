@@ -717,6 +717,35 @@ class RestoreTest {
     }
 
     @Test
+    fun `an appended file is not part of a SQLite snapshot even when integrity check passes`() {
+        val db = dir.resolve("current.db")
+        val originals = stoppedFiles()
+        Files.writeString(ledger, "[]")
+        val archive = archive()
+        val combined = dir.resolve("combined.db.gz")
+        val first = Files.readAllBytes(archive)
+        Files.write(combined, first + first)
+        shouldThrow<IllegalStateException> { restoreStoppedDatabase(combined, ledger, db) }
+            .message shouldBe "Unexpected SQLite file length"
+        for (extra in listOf(1, 4096)) {
+            withRestoredSnapshot(archive, ledger, dir) { candidate ->
+                Files.write(candidate, ByteArray(extra), java.nio.file.StandardOpenOption.APPEND)
+                DriverManager.getConnection("jdbc:sqlite:$candidate").use { conn ->
+                    conn.createStatement().use { statement ->
+                        statement.executeQuery("PRAGMA integrity_check").use { rows ->
+                            rows.next() shouldBe true
+                            rows.getString(1) shouldBe "ok"
+                        }
+                    }
+                }
+                shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, candidate, ledger) }
+                    .message shouldBe "Unexpected SQLite file length"
+            }
+        }
+        originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
+    }
+
+    @Test
     fun `incomplete archives and a missing deletion file never produce a replacement`() {
         val valid = archive()
         shouldThrow<java.nio.file.NoSuchFileException> { withRestoredSnapshot(valid, ledger, dir) { error("unexpected") } }

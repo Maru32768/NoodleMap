@@ -92,8 +92,23 @@ internal fun <T> withQueryOnlyCopy(copy: Path, block: (Connection) -> T): T {
     }
 }
 
+// integrity_check only visits the pages SQLite considers part of the database.
+// Call this on a standalone, checkpointed copy, never on a live WAL database.
+internal fun Connection.checkFileLength(copy: Path) {
+    createStatement().use { st ->
+        fun readPragma(sql: String) = st.executeQuery(sql).use {
+            check(it.next())
+            it.getLong(1)
+        }
+        val pageSize = readPragma("PRAGMA page_size")
+        val pages = readPragma("PRAGMA page_count")
+        check(pages > 0 && Files.size(copy) == pageSize * pages) { "Unexpected SQLite file length" }
+    }
+}
+
 internal fun checkDatabaseCopy(copy: Path, label: String, allowLegacyOrphans: Boolean = false) {
     withQueryOnlyCopy(copy) { db ->
+        db.checkFileLength(copy)
         db.createStatement().use { st ->
             st.executeQuery("PRAGMA integrity_check").use {
                 check(it.next() && it.getString(1) == "ok" && !it.next()) { "$label failed integrity_check" }
