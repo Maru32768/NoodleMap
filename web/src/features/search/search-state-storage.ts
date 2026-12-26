@@ -50,7 +50,7 @@ function isMapCenter(value: unknown): value is MapCenter {
     value.length === 2 &&
     typeof value[0] === "number" &&
     typeof value[1] === "number" &&
-    Number.isFinite(value[0]) &&
+    Math.abs(value[0]) <= 90 &&
     Number.isFinite(value[1])
   );
 }

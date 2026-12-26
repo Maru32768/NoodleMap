@@ -98,6 +98,20 @@ describe("search state storage", () => {
     expect(readSavedSearchState()?.inViewport).toBe(true);
   });
 
+  it("accepts wrapped longitudes but never restores a latitude outside the poles", () => {
+    for (const latitude of [-1000, -90.01, -90, 0, 90, 90.01, 1000]) {
+      for (const longitude of [-540.25, -180, 0, 180, 540.25]) {
+        const center: [number, number] = [latitude, longitude];
+        writeSavedSearchState({ ...state, mapView: { center, zoom: 10 } });
+        if (Math.abs(latitude) <= 90) {
+          expect(readSavedSearchState()?.mapView.center).toEqual(center);
+        } else {
+          expect(readSavedSearchState()).toBeNull();
+        }
+      }
+    }
+  });
+
   it("returns null when nothing is saved", () => {
     expect(readSavedSearchState()).toBeNull();
   });
