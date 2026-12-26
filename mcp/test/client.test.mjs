@@ -45,6 +45,36 @@ test('reads reject malformed rows and ambiguous IDs and return lowercase IDs', a
   }
 });
 
+test('reads and write confirmations enforce int32 bounds and valid weeks of the month', async () => {
+  const tag = { id, slug: 'tag', label: '塩', color: '#fff', sortOrder: 0 };
+  const api = (body) => clientWith(() => Response.json(body));
+  const hours = (closedWeeks) => ({
+    kind: 'weekly', days: [{ day: 'sun', periods: [{ opensAt: '11:00', closesAt: '15:00' }], closedWeeks }],
+  });
+  const sunday = { ...shop, businessHours: hours([1, 5]) };
+  assert.deepEqual(await api({ shops: [sunday] }).listShops(), [sunday]);
+  for (const week of [0, 6, 2_147_483_648, 1.5]) {
+    const invalid = { ...shop, businessHours: hours([week]) };
+    await assert.rejects(api({ shops: [invalid] }).listShops(), /invalid shop/);
+    await assert.rejects(api(invalid).updateShop(id, {}), /check the shop before retrying/i);
+  }
+  for (const value of [-2_147_483_648, 2_147_483_647]) {
+    const tags = [{ ...tag, sortOrder: value }];
+    const valid = { ...shop, tags, mealRecordCount: 2_147_483_647, nearestStation: { name: '新宿', distanceMeters: 0 } };
+    assert.deepEqual(await api({ tags }).listTags(), tags);
+    assert.deepEqual(await api({ shops: [valid] }).listShops(), [valid]);
+  }
+  for (const value of [-2_147_483_649, 2_147_483_648, 1.25, Number.MAX_VALUE]) {
+    const tags = [{ ...tag, sortOrder: value }];
+    await assert.rejects(api({ tags }).listTags(), /invalid tag/);
+    for (const change of [{ tags }, { mealRecordCount: value }, { nearestStation: { name: '新宿', distanceMeters: value } }]) {
+      const invalid = { ...shop, ...change };
+      await assert.rejects(api({ shops: [invalid] }).listShops(), /invalid (tag|shop)/);
+      await assert.rejects(api(invalid).updateShop(id, {}), /check the shop before retrying/i);
+    }
+  }
+});
+
 test('place and geocode results must be complete arrays with valid items', async () => {
   const query = { q: '東京' };
   const cases = [

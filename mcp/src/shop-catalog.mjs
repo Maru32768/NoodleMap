@@ -1,6 +1,7 @@
 const GUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export const isCatalogId = (value) => typeof value === 'string' && GUID.test(value);
 const nonblank = (text) => typeof text === 'string' && text.trim().length > 0;
+const isInt32 = (value) => Number.isInteger(value) && value >= -2_147_483_648 && value <= 2_147_483_647;
 
 export function indexById(rows, kind) {
   const byId = new Map();
@@ -15,7 +16,7 @@ export function indexById(rows, kind) {
 
 export function catalogTags(tags) {
   if (!Array.isArray(tags) || !tags.every((tag) => isCatalogId(tag?.id) &&
-    nonblank(tag.slug) && nonblank(tag.label) && nonblank(tag.color) && Number.isInteger(tag.sortOrder) &&
+    nonblank(tag.slug) && nonblank(tag.label) && nonblank(tag.color) && isInt32(tag.sortOrder) &&
     (tag.category == null || tag.category === 'ramen' || tag.category === 'udon'))) {
     throw new Error('NoodleMap API returned an invalid tag response');
   }
@@ -33,13 +34,16 @@ function hasScheduleFields({ temporaryClosure, businessHours: hours }) {
     Array.isArray(hours.days) && hours.days.every((row) =>
       nonblank(row?.day) && Array.isArray(row.periods) &&
       row.periods.every((period) => nonblank(period?.opensAt) && nonblank(period.closesAt)) &&
-      (row.closedWeeks == null || (Array.isArray(row.closedWeeks) && row.closedWeeks.every(Number.isInteger))));
+      (row.closedWeeks == null || (Array.isArray(row.closedWeeks) &&
+        row.closedWeeks.every((week) => isInt32(week) && week >= 1 && week <= 5))));
 }
 
 export function shopResponse(shop, expectedId) {
   if (!hasShopFields(shop) || !isCatalogId(shop.id) || (expectedId && shop.id.toLowerCase() !== expectedId.toLowerCase()) ||
-    typeof shop.eaten !== 'boolean' || typeof shop.favorite !== 'boolean' || !Number.isInteger(shop.mealRecordCount) ||
+    typeof shop.eaten !== 'boolean' || typeof shop.favorite !== 'boolean' || !isInt32(shop.mealRecordCount) ||
     shop.mealRecordCount < 0 || !optionalText(shop.nameKana) || !optionalText(shop.openedAt) ||
+    (shop.nearestStation != null && (typeof shop.nearestStation.name !== 'string' ||
+      !isInt32(shop.nearestStation.distanceMeters) || shop.nearestStation.distanceMeters < 0)) ||
     !optionalText(shop.closedAt) || !hasScheduleFields(shop)) {
     throw new Error('NoodleMap API returned an invalid shop response');
   }
