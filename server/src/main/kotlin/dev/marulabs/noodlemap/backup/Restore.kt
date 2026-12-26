@@ -4,6 +4,7 @@ import dev.marulabs.noodlemap.db.currentMigrationVersion
 import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
 import dev.marulabs.noodlemap.db.sqliteSidecars
+import dev.marulabs.noodlemap.db.withQueryOnlyCopy
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
@@ -12,7 +13,6 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.sql.Connection
 import java.sql.DriverManager
 import java.util.zip.GZIPInputStream
-import org.sqlite.SQLiteConfig
 
 private fun Connection.checkSnapshot() {
     createStatement().use { statement ->
@@ -101,8 +101,7 @@ private fun Path.currentFiles(): List<Path> =
 private fun checkReplacement(candidate: Path, ledger: Path) {
     check(candidate.currentFiles().size == 1) { "Unexpected sidecar on the restore copy" }
     check(Files.size(candidate) > 0) { "Empty snapshot" }
-    val readOnly = SQLiteConfig().apply { setReadOnly(true) }.toProperties()
-    DriverManager.getConnection("jdbc:sqlite:$candidate", readOnly).use { db ->
+    withQueryOnlyCopy(candidate) { db ->
         db.checkSnapshot()
         db.checkRestorableSchema()
         db.checkStoredData()

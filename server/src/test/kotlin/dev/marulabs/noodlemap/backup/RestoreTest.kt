@@ -2,6 +2,7 @@ package dev.marulabs.noodlemap.backup
 
 import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
+import dev.marulabs.noodlemap.db.withQueryOnlyCopy
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import java.nio.file.AtomicMoveNotSupportedException
@@ -486,6 +487,34 @@ class RestoreTest {
                 st.executeQuery("SELECT 1 FROM users").use { it.next() shouldBe false }
                 st.executeQuery("PRAGMA integrity_check").use { it.getString(1) shouldBe "ok" }
             }
+        }
+    }
+
+    @Test
+    fun `the final inspection checks constraints without permitting writes to the staged database`() {
+        val originals = stoppedFiles()
+        val db = dir.resolve("current.db")
+        val backup = archive()
+        Files.writeString(ledger, "[]")
+        for (invalid in listOf("rate = 101", "category = 'other'", "wish_level = 'unknown'")) {
+            withRestoredSnapshot(backup, ledger, dir) { staged ->
+                withQueryOnlyCopy(staged) { inspection ->
+                    inspection.createStatement().use { st ->
+                        shouldThrow<SQLException> { st.executeUpdate("DELETE FROM shops") }
+                    }
+                }
+                DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
+                    conn.createStatement().use { st ->
+                        st.execute("PRAGMA ignore_check_constraints = ON")
+                        st.executeUpdate("UPDATE shops SET $invalid")
+                    }
+                }
+                val broken = Files.readAllBytes(staged)
+                shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }
+                    .message shouldBe "SQLite integrity check failed"
+                Files.readAllBytes(staged).contentEquals(broken) shouldBe true
+            }
+            originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
         }
     }
 
