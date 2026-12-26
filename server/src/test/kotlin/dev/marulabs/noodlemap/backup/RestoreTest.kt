@@ -4,6 +4,8 @@ import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
@@ -26,7 +28,7 @@ class RestoreTest {
             migrate(db, loadMigrations().filter { it.version <= version })
             db.createStatement().use { st ->
                 if (withShop) st.executeUpdate("INSERT INTO shops(id,name,lat,lng,address) VALUES ('$shop','shop',35,139,'Tokyo')")
-                extra.forEach { st.executeUpdate(it) }
+                extra.forEach { st.execute(it) }
             }
         }
         val compressed = Files.createTempFile(dir, "backup-", ".db.gz")
@@ -58,6 +60,103 @@ class RestoreTest {
             Files.readAllBytes(compressed).contentEquals(original) shouldBe true
             Files.list(dir).use { entries -> entries.noneMatch { Files.isDirectory(it) } } shouldBe true
         }
+    }
+
+    private fun stoppedFiles(root: Path = dir): Map<Path, ByteArray> = listOf("", "-wal", "-shm", "-journal").associate { suffix ->
+        val bytes = "original$suffix".toByteArray()
+        Files.write(root.resolve("current.db$suffix"), bytes) to bytes
+    }
+
+    @Test
+    fun `a failed atomic move puts every detached sidecar back`() {
+        Files.writeString(ledger, "[]")
+        FileSystems.newFileSystem(dir.resolve("other.zip"), mapOf("create" to "true")).use { other ->
+            val originals = stoppedFiles(other.getPath("/"))
+            withRestoredSnapshot(archive(), ledger, dir) { staged ->
+                shouldThrow<AtomicMoveNotSupportedException> {
+                    replaceStoppedDatabase(other.getPath("/current.db"), staged, ledger)
+                }
+            }
+            for ((file, bytes) in originals) Files.readAllBytes(file).contentEquals(bytes) shouldBe true
+        }
+    }
+
+    @Test
+    fun `offline replacement accepts a closed WAL database and refuses to overwrite its inputs`() {
+        val backup = archive(extra = listOf("PRAGMA journal_mode = WAL"))
+        Files.writeString(ledger, "[]")
+        val original = Files.readAllBytes(backup)
+        for (input in listOf(backup, ledger)) {
+            shouldThrow<IllegalStateException> { restoreStoppedDatabase(backup, ledger, input) }
+        }
+        val db = Files.writeString(dir.resolve("current.db"), "original")
+        restoreStoppedDatabase(backup, ledger, db)
+        Files.readAllBytes(backup).contentEquals(original) shouldBe true
+        Files.readString(ledger) shouldBe "[]"
+        DriverManager.getConnection("jdbc:sqlite:$db").use { conn ->
+            conn.createStatement().use { it.executeQuery("SELECT id FROM shops").use { rows -> rows.getString(1) shouldBe shop } }
+        }
+    }
+
+    @Test
+    fun `replace saves each original byte including sidecars and installs only the verified copy`() {
+        val originals = stoppedFiles()
+        val db = dir.resolve("current.db")
+        Files.writeString(ledger, """[{"type":"account","userId":"$target","deletedAt":"2026-12-25T23:59:59Z"}]""")
+        val backup = archive(extra = listOf("INSERT INTO users(id,email) VALUES ('$target','test@example.com')"))
+        withRestoredSnapshot(backup, ledger, dir) { staged ->
+            val saved = replaceStoppedDatabase(db, staged, ledger)
+            for ((file, bytes) in originals) {
+                Files.readAllBytes(saved.resolve(file.fileName)).contentEquals(bytes) shouldBe true
+                Files.exists(file) shouldBe (file == db)
+            }
+            Files.exists(staged) shouldBe false
+        }
+        DriverManager.getConnection("jdbc:sqlite:$db").use { conn ->
+            conn.createStatement().use { st ->
+                st.executeQuery("SELECT id FROM shops").use { it.getString(1) shouldBe shop }
+                st.executeQuery("SELECT 1 FROM users").use { it.next() shouldBe false }
+                st.executeQuery("PRAGMA integrity_check").use { it.getString(1) shouldBe "ok" }
+            }
+        }
+    }
+
+    @Test
+    fun `changes after replay abort replacement without disturbing the stopped database`() {
+        val originals = stoppedFiles()
+        val db = dir.resolve("current.db")
+        val backup = archive()
+        Files.writeString(ledger, """[{"type":"account","userId":"$target","deletedAt":"2026-12-25T23:59:59Z"}]""")
+        val changes = listOf(
+            "DELETE FROM shops",
+            "INSERT INTO meal_record_shops VALUES ('$target','$shop',0)",
+            "INSERT INTO users(id,email) VALUES ('$target','test@example.com')",
+            "DELETE FROM goose_db_version",
+        )
+        for (sql in changes) {
+            withRestoredSnapshot(backup, ledger, dir) { staged ->
+                DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
+                    conn.createStatement().use { st ->
+                        st.execute("PRAGMA foreign_keys = OFF")
+                        st.executeUpdate(sql)
+                    }
+                }
+                shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }
+            }
+            for ((file, bytes) in originals) Files.readAllBytes(file).contentEquals(bytes) shouldBe true
+        }
+        for (suffix in listOf("-journal", "-wal", "-shm")) {
+            withRestoredSnapshot(backup, ledger, dir) { staged ->
+                Files.writeString(Path.of("$staged$suffix"), "unmerged")
+                shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }
+            }
+            for ((file, bytes) in originals) Files.readAllBytes(file).contentEquals(bytes) shouldBe true
+        }
+        withRestoredSnapshot(backup, ledger, dir) { staged ->
+            Files.writeString(staged, "not SQLite")
+            shouldThrow<SQLException> { replaceStoppedDatabase(db, staged, ledger) }
+        }
+        for ((file, bytes) in originals) Files.readAllBytes(file).contentEquals(bytes) shouldBe true
     }
 
     @Test

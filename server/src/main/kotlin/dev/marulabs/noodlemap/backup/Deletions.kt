@@ -114,6 +114,22 @@ private fun Connection.change(sql: String, vararg values: String): Int =
         statement.executeUpdate()
     }
 
+internal fun Connection.checkDeletionsAbsent(events: List<Deletion>) {
+    fun absent(table: String, id: String) {
+        check(storedId(table, id) == null) { "A deletion target remains in $table" }
+    }
+    for (event in events) {
+        when (event) {
+            is Deletion.Account -> absent("users", event.userId)
+            is Deletion.Photo -> absent("meal_record_images", event.imageId)
+            is Deletion.Meal -> {
+                absent("meal_records", event.mealRecordId)
+                event.imageIds.forEach { absent("meal_record_images", it) }
+            }
+        }
+    }
+}
+
 internal fun Connection.replayDeletions(events: List<Deletion>) {
     // A key's timestamp cannot tell which concurrent deletions the snapshot captured.
     val accounts = mutableSetOf<String>()
@@ -161,9 +177,7 @@ internal fun Connection.replayDeletions(events: List<Deletion>) {
             change("DELETE FROM meal_record_images WHERE meal_record_id = ?", id)
             check(change("DELETE FROM meal_records WHERE id = ?", id) == 1)
         }
-        check(accounts.none { storedId("users", it) != null })
-        check(photos.keys.none { storedId("meal_record_images", it) != null })
-        check(meals.none { storedId("meal_records", it) != null })
+        checkDeletionsAbsent(events)
         createStatement().use { it.executeQuery("PRAGMA foreign_key_check").use { rows -> check(!rows.next()) } }
         commit()
     } catch (error: Throwable) {

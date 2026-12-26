@@ -152,63 +152,42 @@ aws --endpoint-url "$R2_ENDPOINT" --region auto \
 
 Renderダッシュボード → `noodle-map-backend` → **Suspend Service**
 
-> Render Shellはサービス起動中にしか使えず、停止すると切断されることがあります。作業前に接続手段を確認し、可能であれば本番DBに触れる前に別コピーで復元と整合性確認を試してください。`sqlite3`と`aws`がコンテナに無い場合は、それらを備えた別環境または永続ディスクを扱える手段で実行してください。
+> サービスを停止するとRender Shellは切断されることがあります。作業前に停止中の永続ディスクへアクセスできることを確かめ、別コピーで復元と整合性確認を試してください。
 
-### 3. ShellでR2から復元
+### 3. バックアップのダウンロードと検証
+
+サービス停止中に永続ディスクへアクセスできる環境で実行します。ダウンロードにはAWS CLI、復元にはJava 21と対象バージョンの実行用JARを使います。`KEY`には一覧にある実際のキーをプレフィックスから指定します。`LEDGER`には最新の非公開の削除記録を指定してください。記録を紛失した場合は復元を中止します。
 
 ```sh
 set -euo pipefail
-
-# サービス停止後に現在のDBとWALサイドカー(-wal/-shm)をまとめて退避
 umask 077
-backup_dir=$(mktemp -d /work/db-data/backup-before-restore.XXXXXXXX)
-printf '%s\n' "$backup_dir"
-cp /work/db-data/noodle_map.db "$backup_dir/"
-for suffix in -wal -shm; do
-  sidecar="/work/db-data/noodle_map.db$suffix"
-  if test -f "$sidecar"; then cp "$sidecar" "$backup_dir/"; fi
-done
-
-# R2から復元したいバックアップをダウンロード(KEYは一覧に出た実際のオブジェクトキー)
+work=$(mktemp -d /work/db-data/restore-download.XXXXXXXX)
+ARCHIVE="$work/snapshot.db.gz"
 AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
 AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
 aws --endpoint-url "$R2_ENDPOINT" --region auto \
-  s3 cp "s3://$BACKUP_R2_BUCKET/KEY" /work/db-data/noodle_map.db.gz
-
-# 別ファイルへ解凍し、既存DBを置き換える前に空ファイルでないこと･整合性･主要テーブルを確認
-gzip -dc /work/db-data/noodle_map.db.gz > /work/db-data/noodle_map.db.restored
-rm /work/db-data/noodle_map.db.gz
-test -s /work/db-data/noodle_map.db.restored
-test "$(sqlite3 /work/db-data/noodle_map.db.restored "PRAGMA integrity_check;")" = "ok"
-test "$(sqlite3 /work/db-data/noodle_map.db.restored "SELECT count(*) FROM shops;")" -gt 0
-
+  s3 cp "s3://$BACKUP_R2_BUCKET/$KEY" "$ARCHIVE"
+java -cp "$JAR" dev.marulabs.noodlemap.backup.RestoreKt verify "$ARCHIVE" "$LEDGER"
 ```
 
-保管中の削除依頼をすべて非公開の記録と照合し、復元用DBで削除を再適用します。
-
-- アカウントは記録したユーザーIDで特定します。上の削除SQLの`deletion_target`を作る条件を、復元時に限り`WHERE id = :user_id`とし、対応するセッション、APIトークン、管理者設定、ユーザーを削除します。`legacy_admin`がない世代ではその更新だけを省きます。登録前のバックアップでは対象が0件でも正常です。対象の残存が0件で外部キー違反がなければコミットします。
-- 写真は画像IDで、食事記録は記録IDで対象を特定し、残っていれば削除します。
-
-すべての対象が消えていることと、`PRAGMA foreign_key_check`の結果が空であることを確認し、復元用DBの接続をすべて閉じます。
+DBを開いているアプリ･SQLiteクライアントがないことを確認します。対象のパスとバックアップを照合し、停止したサービスのDBだけを指定して実行します。
 
 ```sh
-set -euo pipefail
-test -s /work/db-data/noodle_map.db.restored
-test "$(sqlite3 /work/db-data/noodle_map.db.restored "PRAGMA integrity_check;")" = "ok"
-test "$(sqlite3 /work/db-data/noodle_map.db.restored "SELECT count(*) FROM shops;")" -gt 0
-violations=$(sqlite3 /work/db-data/noodle_map.db.restored "PRAGMA foreign_key_check;")
-test -z "$violations"
-test ! -s /work/db-data/noodle_map.db.restored-wal
-
-# 上の確認をすべて通った後、古いWALサイドカーを消して原子的に置換
-rm -f /work/db-data/noodle_map.db-wal /work/db-data/noodle_map.db-shm
-mv /work/db-data/noodle_map.db.restored /work/db-data/noodle_map.db
+java -cp "$JAR" dev.marulabs.noodlemap.backup.RestoreKt replace-stopped \
+  "$ARCHIVE" "$LEDGER" /work/db-data/noodle_map.db
 ```
 
-`set -euo pipefail`により、退避･ダウンロード･解凍･非空確認･`integrity_check = ok`･`shops`件数確認のいずれかが失敗した時点で停止し、既存DBとWALサイドカーを触りません。
+`replace-stopped`は毎回新しい作業ディレクトリに解凍し、既存のマイグレーションを復元用コピーだけに適用してから、削除を1つのトランザクションで再適用します。置換時はDBを1ファイルにまとめます。サービスが再起動時にWALを有効にします。
+
+- アカウントはユーザーIDで照合します。対象のセッション･APIトークンを削除し、そのユーザーのGoogleの固定IDに一致する管理者設定を解除します。登録前や削除済みなら何もしません。同じアドレスで登録し直した別IDのアカウントも維持します。
+- 写真は画像IDと食事記録IDを照合します。食事記録の削除ではその写真･メニュー･店舗との関連･代表記録の選択も削除し、店舗や別の食事記録は残します。オブジェクトストレージとCDNは別途確認してください。
+
+現行のDB本体と存在する`-wal`･`-shm`･`-journal`を同じ親ディレクトリの`backup-before-restore.*`に退避します。表示された退避先を非公開で控えます。置換直前に復元用DBの整合性･スキーマ･店舗の存在･外部キー･削除対象の残存･サイドカーの有無と、退避したファイルの内容を再確認します。すべて通った場合だけ古いサイドカーを外し、DB本体を原子的に置き換えます。
+
+検査の失敗時は現行DBとサイドカーに触れません。置換時に例外が発生した場合は取り外したサイドカーの復旧を試みます。異常終了や復旧失敗の場合はサービスを停止したまま、元のDBとサイドカーの組み合わせを退避先と照合し、必要なら一式を元に戻します。別世代のWALを復元したDBと組み合わせないでください。
 
 ### 4. サービスを再開
 
 Renderダッシュボード → **Resume Service**
 
-`/health`と復元データを確認したら、今回の`backup_dir`に退避したDB･WAL･SHMとそのディレクトリを削除します。途中で失敗した場合も、不要な`.gz`や`.restored`は直ちに削除します。復旧のために退避分の保管を続ける場合は、保管場所と削除期限を非公開で記録し、復旧完了時か退避から90日後の早い方までに手動で削除します。永続ディスクにはR2の自動削除が適用されません。
+`/health`と復元データを確認したら、今回の退避先とダウンロードに使った非公開の作業ディレクトリを削除します。途中で失敗した場合も不要なコピーはすぐに削除します。復旧のために退避分の保管を続ける場合は、保管場所と削除期限を非公開で記録し、復旧完了時か退避から90日後の早い方までに手動で削除します。永続ディスクにはR2の自動削除が適用されません。
