@@ -7,6 +7,7 @@ import io.ktor.server.request.header
 import io.ktor.server.request.userAgent
 import dev.marulabs.noodlemap.Config
 import dev.marulabs.noodlemap.common.SessionTime
+import dev.marulabs.noodlemap.common.uuidOrNull
 import dev.marulabs.noodlemap.db.FindValidSessionByTokenHash
 import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.errors.DomainException
@@ -68,7 +69,7 @@ class SessionService(
     /** Deletes one of the caller's sessions; another user's or an unknown id is 404. */
     fun revokeSession(call: ApplicationCall, id: String) {
         val current = requireSession(call)
-        val sessionId = runCatching { UUID.fromString(id) }.getOrNull() ?: throw DomainException.NotFound()
+        val sessionId = uuidOrNull(id) ?: throw DomainException.NotFound()
         if (sessions.deleteSessionOfUser(id = sessionId, userId = current.user_id).value == 0L) {
             throw DomainException.NotFound()
         }
@@ -199,7 +200,7 @@ class SessionService(
     fun revokeApiToken(call: ApplicationCall, id: String) {
         val admin = requireAdmin(call)
         val userId = UUID.fromString(admin.id)
-        val tokenId = runCatching { UUID.fromString(id) }.getOrNull() ?: throw DomainException.NotFound()
+        val tokenId = uuidOrNull(id) ?: throw DomainException.NotFound()
         if (apiTokens.deleteApiTokenOfUser(id = tokenId, userId = userId).value == 0L) {
             throw DomainException.NotFound()
         }

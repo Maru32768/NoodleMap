@@ -278,7 +278,9 @@ class ShopApiTest {
     @Test
     fun `unknown or malformed tag ids are rejected and nothing is written`() = testApp { t ->
         val admin = t.adminToken()
-        for (tagIds in listOf(listOf(UUID.randomUUID().toString()), listOf("not-a-uuid"), listOf(SHOYU, "nope"))) {
+        for (tagIds in listOf(
+            listOf(UUID.randomUUID().toString()), listOf("not-a-uuid"), listOf(SHOYU, "nope"), listOf(SHOYU.drop(1)),
+        )) {
             val res = client.postJson("/api/v1/auth/shops", encode(addShopRequest(tagIds = tagIds)), admin)
             res.status shouldBe HttpStatusCode.BadRequest
             res.body<ErrorBody>() shouldBe invalidTagIds
@@ -727,6 +729,30 @@ class ShopApiTest {
         res.body<ErrorBody>() shouldBe ErrorBody(ErrorType.NOT_FOUND, "not found")
         client.shops() shouldContainExactly listOf(existing)
         t.countRows("shops_tags", unknown) shouldBe 0L
+    }
+
+    @Test
+    fun `short UUID aliases cannot read, update or delete a shop but uppercase UUIDs work`() = testApp { t ->
+        val admin = t.adminToken()
+        val id = "0ab12ef0-1111-4222-8333-044455556666"
+        t.dataSource.connection.use { c ->
+            c.prepareStatement("INSERT INTO shops (id,name,lat,lng,address) VALUES (?, 'original',35,139,'Tokyo')").use {
+                it.setString(1, id)
+                it.executeUpdate()
+            }
+        }
+        val before = client.shops().single()
+        val body = encode(addShopRequest().toUpdate())
+        for (alias in listOf(id.drop(1), id.replace("-0444", "-444"), id.replaceFirst("0", "+"))) {
+            client.get("/api/v1/og/shops/$alias").status shouldBe HttpStatusCode.NotFound
+            client.putJson("/api/v1/auth/shops/$alias", body, admin).status shouldBe HttpStatusCode.BadRequest
+            client.deleteWithSession("/api/v1/auth/shops/$alias", admin).status shouldBe HttpStatusCode.BadRequest
+            client.shops().single() shouldBe before
+        }
+        client.get("/api/v1/og/shops/${id.uppercase()}").status shouldBe HttpStatusCode.OK
+        client.putJson("/api/v1/auth/shops/${id.uppercase()}", body, admin).status shouldBe HttpStatusCode.OK
+        client.shops().single().id shouldBe id
+        client.deleteWithSession("/api/v1/auth/shops/${id.uppercase()}", admin).status shouldBe HttpStatusCode.NoContent
     }
 
     @Test

@@ -3,6 +3,7 @@ package dev.marulabs.noodlemap.og
 import dev.marulabs.noodlemap.common.BitmapWorkGate
 import dev.marulabs.noodlemap.common.JST
 import dev.marulabs.noodlemap.common.retrySoon
+import dev.marulabs.noodlemap.common.uuidOrNull
 import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.shops.ShopCatalog
@@ -22,7 +23,6 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.head
 import java.time.LocalDate
-import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -240,15 +240,13 @@ class OgHandler(
     }
 
     private fun preview(call: ApplicationCall): OgPreview {
-        val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-            ?: throw DomainException.NotFound()
+        val id = uuidOrNull(call.parameters["id"]) ?: throw DomainException.NotFound()
         val record = shops.find(id) ?: throw DomainException.NotFound()
         return OgPreview(record, publicBaseUrl, LocalDate.now(JST))
     }
 
     private fun mealPreview(call: ApplicationCall): MealOgPreview {
-        val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-            ?: throw DomainException.NotFound()
+        val id = uuidOrNull(call.parameters["id"]) ?: throw DomainException.NotFound()
         val card = loadMealOgCard(db, id) ?: throw DomainException.NotFound()
         return MealOgPreview(card, publicBaseUrl)
     }

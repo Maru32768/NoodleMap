@@ -6,6 +6,7 @@ import dev.marulabs.noodlemap.common.JST
 import dev.marulabs.noodlemap.common.retrySoon
 import dev.marulabs.noodlemap.db.Meal_record_draft_images
 import dev.marulabs.noodlemap.db.Meal_record_drafts
+import dev.marulabs.noodlemap.common.uuidOrNull
 import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.errors.FieldError
@@ -87,7 +88,7 @@ private fun Meal_record_draft_images.toApi(store: MealRecordDraftImageStore) = M
 
 private fun decodeUuidList(raw: String): List<UUID> =
     runCatching { draftJson.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
-        .mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
+        .mapNotNull(::uuidOrNull)
 
 private fun decodeMenuItems(raw: String): List<MenuItem> =
     runCatching { draftJson.decodeFromString<List<MenuItem>>(raw) }.getOrDefault(emptyList())
@@ -472,6 +473,4 @@ class MealRecordDraftHandler(
             )
         }
     }
-
-    private fun uuidOrNull(raw: String?): UUID? = raw?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 }

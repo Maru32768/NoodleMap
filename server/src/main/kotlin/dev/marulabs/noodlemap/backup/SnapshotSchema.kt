@@ -1,5 +1,6 @@
 package dev.marulabs.noodlemap.backup
 
+import dev.marulabs.noodlemap.common.normalizedUuid
 import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
 import java.sql.Connection
@@ -63,7 +64,8 @@ internal fun Connection.checkStoredUuids() {
         for ((table, column) in expected.uuidColumns) {
             st.executeQuery("SELECT $column FROM $table WHERE $column IS NOT NULL").use { rows ->
                 while (rows.next()) {
-                    check(uuidText.matches(rows.getString(1))) { "Noncanonical UUID in $table.$column" }
+                    val id = rows.getString(1)
+                    check(normalizedUuid(id) == id) { "Noncanonical UUID in $table.$column" }
                 }
             }
         }

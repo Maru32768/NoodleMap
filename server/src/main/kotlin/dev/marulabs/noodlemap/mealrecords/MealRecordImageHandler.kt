@@ -3,6 +3,7 @@ package dev.marulabs.noodlemap.mealrecords
 import dev.marulabs.noodlemap.auth.SessionService
 import dev.marulabs.noodlemap.common.BitmapWorkGate
 import dev.marulabs.noodlemap.common.retrySoon
+import dev.marulabs.noodlemap.common.uuidOrNull
 import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.db.Meal_record_images
 import dev.marulabs.noodlemap.errors.DomainException
@@ -264,6 +265,4 @@ class MealRecordImageHandler(
         deleteStoredMealRecordImages(store, listOfNotNull(row.storage_key, row.thumb_storage_key))
         call.respond(HttpStatusCode.NoContent)
     }
-
-    private fun uuidOrNull(raw: String?): UUID? = raw?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 }

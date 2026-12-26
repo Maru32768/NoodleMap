@@ -3,6 +3,7 @@ package dev.marulabs.noodlemap.mealrecords
 import dev.marulabs.noodlemap.auth.SessionService
 import dev.marulabs.noodlemap.common.JST
 import dev.marulabs.noodlemap.db.Meal_records
+import dev.marulabs.noodlemap.common.uuidOrNull
 import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.errors.FieldError
@@ -69,7 +70,7 @@ private fun validateRecordFields(
     requireShopOrVenue: Boolean,
 ): MealRecordFields {
     val errors = mutableListOf<FieldError>()
-    val shopIds = rawShopIds.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
+    val shopIds = rawShopIds.mapNotNull(::uuidOrNull)
     if (shopIds.size != rawShopIds.size || shopIds.distinct().size != shopIds.size) {
         errors += FieldError("shopIds", FieldErrorType.INVALID_FORMAT)
     }
@@ -109,7 +110,7 @@ private fun validateRecordFields(
         MenuItem(name = name, isLimited = item.isLimited == true, price = item.price)
     }
     if (rawRate != null && rawRate !in 0.0..100.0) errors += FieldError("rate", FieldErrorType.OUT_OF_RANGE)
-    val rateShopIds = rawRateShopIds.orEmpty().mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
+    val rateShopIds = rawRateShopIds.orEmpty().mapNotNull(::uuidOrNull)
     if (rateShopIds.size != rawRateShopIds.orEmpty().size || !shopIds.containsAll(rateShopIds)) {
         errors += FieldError("rateShopIds", FieldErrorType.INVALID_FORMAT)
     }
@@ -265,8 +266,6 @@ class MealRecordHandler(
     private fun setShopRates(v: MealRecordFields) {
         v.rateShopIds.forEach { db.shopsQueries.setShopRate(v.rate, it) }
     }
-
-    private fun uuidOrNull(raw: String): UUID? = runCatching { UUID.fromString(raw) }.getOrNull()
 
     /** Runs [block], turning a foreign key violation (a row it points at is gone) into Not Found. */
     private fun notFoundOnForeignKeyViolation(block: () -> Unit) {

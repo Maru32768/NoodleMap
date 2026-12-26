@@ -1,5 +1,6 @@
 package dev.marulabs.noodlemap.backup
 
+import dev.marulabs.noodlemap.common.normalizedUuid
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -42,11 +43,7 @@ internal sealed interface Deletion {
     ) : Deletion
 }
 
-internal val uuidText = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
-
-private fun uuid(value: String): String = value.lowercase().also {
-    require(uuidText.matches(it)) { "Invalid deletion UUID" }
-}
+private fun uuid(value: String): String = requireNotNull(normalizedUuid(value)) { "Invalid deletion UUID" }
 
 private fun Deletion.normalized(): Deletion {
     val time = try {

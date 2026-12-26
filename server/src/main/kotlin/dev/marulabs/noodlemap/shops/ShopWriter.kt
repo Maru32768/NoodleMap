@@ -1,5 +1,6 @@
 package dev.marulabs.noodlemap.shops
 
+import dev.marulabs.noodlemap.common.uuidOrNull
 import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.generated.models.ShopLinkInput
@@ -69,11 +70,7 @@ internal class ShopWriter(private val db: NoodleMapDb) {
         val existing = db.tagsQueries.findAllTags().executeAsList().map { it.id }.toSet()
         val normalized = LinkedHashSet<UUID>()
         for (raw in tagIds) {
-            val tagId = try {
-                UUID.fromString(raw)
-            } catch (_: IllegalArgumentException) {
-                throw DomainException.InvalidShopTagIds()
-            }
+            val tagId = uuidOrNull(raw) ?: throw DomainException.InvalidShopTagIds()
             if (tagId !in existing) throw DomainException.InvalidShopTagIds()
             normalized.add(tagId)
         }

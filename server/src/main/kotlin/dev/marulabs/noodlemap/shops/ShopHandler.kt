@@ -4,6 +4,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
 import dev.marulabs.noodlemap.auth.SessionService
+import dev.marulabs.noodlemap.common.uuidOrNull
 import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthShopsController
@@ -48,9 +49,9 @@ class ShopHandler(
         call: ApplicationCall,
     ) {
         sessions.requireAdmin(call)
-        val shopId = runCatching { UUID.fromString(id) }.getOrNull() ?: throw DomainException.InvalidRequest()
+        val shopId = uuidOrNull(id) ?: throw DomainException.InvalidRequest()
         val recordId = setRepresentativeMealRecordRequest.mealRecordId?.let {
-            runCatching { UUID.fromString(it) }.getOrNull() ?: throw DomainException.InvalidRequest()
+            uuidOrNull(it) ?: throw DomainException.InvalidRequest()
         }
         db.transaction {
             // Acquire SQLite's write lock before validation. A rejected selection rolls this deletion back.
@@ -68,7 +69,7 @@ class ShopHandler(
 
     override suspend fun setShopRate(id: String, setShopRateRequest: SetShopRateRequest, call: ApplicationCall) {
         sessions.requireAdmin(call)
-        val shopId = runCatching { UUID.fromString(id) }.getOrNull() ?: throw DomainException.InvalidRequest()
+        val shopId = uuidOrNull(id) ?: throw DomainException.InvalidRequest()
         val rate = setShopRateRequest.rate
         if (rate != null && rate !in 0.0..100.0) throw DomainException.InvalidRequest()
         if (db.shopsQueries.setShopRate(rate, shopId).value == 0L) throw DomainException.NotFound()
@@ -82,8 +83,8 @@ class ShopHandler(
         val keep = HashSet<UUID>()
         val tags = saveTagsRequest.tags.map { t ->
             val id = t.id?.let { raw ->
-                val parsed = runCatching { UUID.fromString(raw) }.getOrNull() ?: throw DomainException.InvalidRequest()
-                if (!raw.equals(parsed.toString(), ignoreCase = true) || !keep.add(parsed)) throw DomainException.InvalidRequest()
+                val parsed = uuidOrNull(raw) ?: throw DomainException.InvalidRequest()
+                if (!keep.add(parsed)) throw DomainException.InvalidRequest()
                 parsed
             }
             if (t.label.isBlank() || t.slug.isBlank() || t.color.isBlank()) throw DomainException.InvalidTagCommand()
@@ -133,11 +134,7 @@ class ShopHandler(
     override suspend fun updateShop(id: String, updateShopRequest: UpdateShopRequest, call: TypedApplicationCall<Shop>) {
         // Order mirrors Gin: auth (401) -> bad id (400) -> admin (403).
         val user = sessions.requireShopEditorUser(call)
-        val shopId = try {
-            UUID.fromString(id)
-        } catch (_: IllegalArgumentException) {
-            throw DomainException.InvalidRequest("invalid id")
-        }
+        val shopId = uuidOrNull(id) ?: throw DomainException.InvalidRequest("invalid id")
         if (!user.isAdmin) throw DomainException.PermissionDenied()
 
         val shop = writer.update(shopId, UpdateShopCommand(updateShopRequest)) {
@@ -149,11 +146,7 @@ class ShopHandler(
     override suspend fun deleteShop(id: String, call: ApplicationCall) {
         // Same order as updateShop: auth (401) -> bad id (400) -> admin (403).
         val user = sessions.requireUser(call)
-        val shopId = try {
-            UUID.fromString(id)
-        } catch (_: IllegalArgumentException) {
-            throw DomainException.InvalidRequest("invalid id")
-        }
+        val shopId = uuidOrNull(id) ?: throw DomainException.InvalidRequest("invalid id")
         if (!user.isAdmin) throw DomainException.PermissionDenied()
 
         db.transaction {
