@@ -22,6 +22,66 @@ test("guest opening /admin is sent to the Google login page", async ({ page }) =
   await expect(page.getByText("ADMIN", { exact: true })).toHaveCount(0);
 });
 
+test("a stalled Google script leaves a retry on the same login URL", async ({ page }) => {
+  const script = "https://accounts.google.com/gsi/client";
+  const login = "/login?redirectTo=%2Fadmin%2Faccount";
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.clock.install();
+  await page.route(script, async (route) => {
+    await held;
+    await route.abort();
+  });
+  try {
+    const requested = page.waitForRequest(script);
+    await page.goto(login, { waitUntil: "domcontentloaded" });
+    await requested;
+    await page.clock.fastForward(15_001);
+    await expect(page.getByRole("button", { name: "再試行" })).toBeVisible();
+    await expect(page.locator(`script[src="${script}"]`)).toHaveCount(0);
+    await expect(page).toHaveURL(login);
+  } finally {
+    release();
+  }
+});
+
+test("Google script failures offer a retry without losing the intended login destination", async ({ page }) => {
+  const path = "/privacy?from=login&from=account#profile";
+  const link = `/login?redirectTo=${encodeURIComponent(path)}`;
+  let scripts = 0;
+  await page.route("https://accounts.google.com/gsi/client", (route) => {
+    scripts++;
+    if (scripts === 1) return route.abort();
+    const body = scripts === 2
+      ? "window.google = {};"
+      : `
+        window.google = { accounts: { id: {
+          initialize({ callback }) { this.signIn = callback; },
+          renderButton(parent) {
+            const button = document.createElement("button");
+            button.textContent = "Offline sign-in";
+            button.onclick = () => this.signIn({ credential: "test-credential" });
+            parent.appendChild(button);
+          },
+        } } };
+      `;
+    return route.fulfill({ contentType: "application/javascript", body });
+  });
+  await page.route("**/api/v1/auth/google", (route) => route.fulfill({
+    json: { user: { id: "0f8e5d0c-1111-4222-8333-444455556666", email: "test@example.test", isAdmin: false } },
+  }));
+  await page.goto(link);
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("Googleログインを読み込めませんでした");
+    await expect(page).toHaveURL(link);
+    await alert.getByRole("button", { name: "再試行" }).click();
+    await expect.poll(() => scripts).toBe(attempt + 1);
+  }
+  await page.getByRole("button", { name: "Offline sign-in" }).click();
+  await expect(page).toHaveURL(path);
+});
+
 test("guest opening a saved login URL returns once the sign-in response updates the session", async ({ page }) => {
   await page.route("https://accounts.google.com/gsi/client", (route) => route.fulfill({
     contentType: "application/javascript",
