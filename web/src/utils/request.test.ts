@@ -118,6 +118,35 @@ describe("invalidRequestFieldErrors", () => {
     ).toEqual(fieldErrors);
   });
 
+  it("ignores malformed lists and keeps only usable field errors", () => {
+    const read = (fieldErrors: unknown) =>
+      invalidRequestFieldErrors({
+        type: "invalid_request",
+        fieldErrors: fieldErrors as never,
+      });
+    const valid = { field: "name", type: "required" };
+    const invalid = [
+      null,
+      false,
+      "error",
+      {},
+      { ...valid, field: "toString" },
+      { ...valid, field: "__proto__" },
+      { ...valid, field: "" },
+      { ...valid, field: false },
+      { ...valid, field: "first name" },
+      { ...valid, type: "other" },
+      { ...valid, type: "constructor" },
+      { ...valid, message: 123 },
+      { ...valid, message: {} },
+    ];
+    for (const input of ["oops", { length: 2 }, null, invalid]) {
+      expect(read(input)).toBeUndefined();
+    }
+    const future = { ...valid, field: "unknownField" };
+    expect(read([...invalid, valid, future])).toEqual([valid, future]);
+  });
+
   it("returns undefined when there are no field errors", () => {
     expect(
       invalidRequestFieldErrors({ type: "invalid_request" }),

@@ -18,6 +18,7 @@ import {
 import { FieldLabel } from "@/features/shops/shop-form-controls.tsx";
 import { TagChips } from "@/features/shops/tag-chips.tsx";
 import { randomId } from "@/utils/random-id.ts";
+import { invalidRequestFieldErrors } from "@/utils/request.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Box, Input } from "@chakra-ui/react";
@@ -64,16 +65,11 @@ const EMPTY_DRAFT: TagDraft = {
 const TEMP_ID_PREFIX = "temp-tag-";
 
 function isDuplicateSlugError(body: SaveTagsErrorBody | undefined): boolean {
-  if (body?.type === "invalid_request") {
-    const fieldErrors = body.fieldErrors;
-    return (
-      fieldErrors?.some(
-        (fieldError) =>
-          fieldError.field === "slug" && fieldError.type === "duplicate",
-      ) ?? false
-    );
-  }
-  return false;
+  return (
+    invalidRequestFieldErrors(body)?.some(
+      ({ field, type }) => field === "slug" && type === "duplicate",
+    ) ?? false
+  );
 }
 
 function toDraft(tag: Tag): TagDraft {

@@ -145,6 +145,15 @@ export function throwApiError<TBody extends ApiErrorBody | undefined>(
   throw toApiError(input, response, body);
 }
 
+const fieldErrorTypes: Record<Schema["FieldErrorType"], true> = {
+  required: true,
+  invalid_format: true,
+  out_of_range: true,
+  too_long: true,
+  duplicate: true,
+  unknown: true,
+};
+
 type FieldErrorOf<TBody> = TBody extends {
   type: "invalid_request";
   fieldErrors?: (infer TFieldError)[];
@@ -159,11 +168,21 @@ export function invalidRequestFieldErrors<
   if (
     body?.type !== "invalid_request" ||
     !("fieldErrors" in body) ||
-    !body.fieldErrors?.length
+    !Array.isArray(body.fieldErrors)
   ) {
     return undefined;
   }
-  return body.fieldErrors as FieldErrorOf<TBody>[];
+  const fields = body.fieldErrors.filter(
+    (entry) =>
+      typeof entry?.field === "string" &&
+      // New server fields still need a generic message in older clients.
+      /^[A-Za-z][A-Za-z0-9_]*$/.test(entry.field) &&
+      !Object.hasOwn(Object.prototype, entry.field) &&
+      typeof entry.type === "string" &&
+      Object.hasOwn(fieldErrorTypes, entry.type) &&
+      (entry.message === undefined || typeof entry.message === "string"),
+  );
+  return fields.length ? (fields as FieldErrorOf<TBody>[]) : undefined;
 }
 
 export function apiOk<TData>(data: TData): Result<TData, never> {
