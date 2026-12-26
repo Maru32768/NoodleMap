@@ -48,6 +48,8 @@ test('MCP server exposes shop-only tools, patches closedAt and businessHours, an
       if (init.method === 'PUT' && parsed.pathname === `/api/v1/auth/shops/${SHOP_ID}`) {
         const body = JSON.parse(init.body);
         shops[0] = { ...shops[0], ...body, tags: TAGS.filter((t) => body.tagIds.includes(t.id)) };
+        if (body.temporaryClosure && !body.temporaryClosure.startsOn) delete shops[0].temporaryClosure;
+        if (body.businessHours && !body.businessHours.kind) delete shops[0].businessHours;
         return Response.json(shops[0]);
       }
       return new Response(JSON.stringify({ type: 'not_found' }), { status: 404 });
@@ -109,6 +111,8 @@ test('MCP server exposes shop-only tools, patches closedAt and businessHours, an
     const lastPutBody = JSON.parse(requests.filter((r) => r.method === 'PUT').at(-1).body);
     assert.deepEqual(lastPutBody.temporaryClosure, {});
     assert.deepEqual(lastPutBody.businessHours, {});
+    assert.equal(shops[0].temporaryClosure, undefined);
+    assert.equal(shops[0].businessHours, undefined);
 
     // The research validator writes a missing note as null.
     const nullNoteRes = await client.callTool({

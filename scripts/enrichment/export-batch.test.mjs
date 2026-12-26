@@ -76,6 +76,24 @@ test('a batch carries exactly the public shop fields', () => {
   }
 });
 
+test('the hours in an isolated batch include only named schedule fields without altering source text', () => {
+  const extra = { privateField: 'not-for-research' };
+  const hours = {
+    kind: 'weekly', note: '11時～ 🍜', checkedOn: '2026-12-22',
+    days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((day) => day === 'mon'
+      ? { day, periods: [{ opensAt: '10:00', closesAt: '17:00' }], closedWeeks: [1, 4] }
+      : { day, periods: [] }),
+  };
+  const expanded = structuredClone(hours);
+  Object.assign(expanded, extra);
+  Object.assign(expanded.days[0], extra);
+  Object.assign(expanded.days[0].periods[0], extra);
+  const batch = exportBatch({ shops: [{ ...fullShop, businessHours: expanded }], tags: [] }, options);
+  assert.deepEqual(batch.shops[0].businessHours, hours);
+  assert.ok(!JSON.stringify(batch).includes('not-for-research'));
+  assert.equal(expanded.privateField, extra.privateField);
+});
+
 test('tags keep their sort order and links their display order', () => {
   const batch = exportBatch(makeCatalog(), { ...options, shopIds: ['a'] });
   assert.deepEqual(batch.tags.map((tag) => tag.slug), ['shoyu-ramen', 'queue']);
@@ -178,6 +196,11 @@ test('export never partitions a partial or ambiguous catalog', async () => {
     [206, [], []],
     [200, [fullShop, { ...fullShop, id: fullShop.id.toUpperCase() }], []],
     [200, [{ ...fullShop, links: null }], []],
+    [200, [{ ...fullShop, nameKana: { extra: true } }], []],
+    [200, [{ ...fullShop, closedAt: [] }], []],
+    [200, [{ ...fullShop, temporaryClosure: { startsOn: { privateField: 'unexpected' } } }], []],
+    [200, [{ ...fullShop, businessHours: { kind: 'irregular', days: [], note: { extra: true } } }], []],
+    [200, [{ ...fullShop, businessHours: { kind: 'weekly', days: [{ day: 'mon', periods: [null] }] } }], []],
     [200, [fullShop], [fullTag, fullTag]],
     [200, [fullShop], [{ ...fullTag, slug: null }]],
   ]) {

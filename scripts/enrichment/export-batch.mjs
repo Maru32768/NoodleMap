@@ -32,6 +32,20 @@ export async function fetchCatalog(api) {
 const bySortOrder = (a, b) => a.sortOrder - b.sortOrder;
 const canonicalIds = (ids) => new Set(Array.from(ids, (id) => id.toLowerCase()));
 
+function publicHours(hours) {
+  if (hours == null) return null;
+  return {
+    kind: hours.kind,
+    days: hours.days.map(({ day, periods, closedWeeks }) => ({
+      day,
+      periods: periods.map(({ opensAt, closesAt }) => ({ opensAt, closesAt })),
+      ...(closedWeeks == null ? {} : { closedWeeks }),
+    })),
+    ...(hours.note == null ? {} : { note: hours.note }),
+    ...(hours.checkedOn == null ? {} : { checkedOn: hours.checkedOn }),
+  };
+}
+
 /**
  * Builds the file that enters the isolated environment. The API also serves rate, wishLevel, and
  * coordinates, so each field is picked by name to keep the research from seeing them.
@@ -61,7 +75,7 @@ export function exportBatch(catalog, { runId, fields, batch = null, shopIds = nu
       temporaryClosure: shop.temporaryClosure
         ? { startsOn: shop.temporaryClosure.startsOn, reopensOn: shop.temporaryClosure.reopensOn ?? null }
         : null,
-      businessHours: shop.businessHours ?? null,
+      businessHours: publicHours(shop.businessHours),
       tags: shop.tags.toSorted(bySortOrder).map((tag) => tag.slug),
       links: shop.links.map((link) => ({ type: link.type, label: link.label ?? null, url: link.url })),
     })),

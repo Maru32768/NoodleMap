@@ -24,10 +24,23 @@ export function catalogTags(tags) {
   return [...byId].map(([id, tag]) => ({ ...tag, id }));
 }
 
+const optionalText = (value) => value == null || typeof value === 'string';
+
+function hasScheduleFields({ temporaryClosure, businessHours: hours }) {
+  if (temporaryClosure != null && (!nonblank(temporaryClosure.startsOn) || !optionalText(temporaryClosure.reopensOn))) return false;
+  if (hours == null) return true;
+  return ['weekly', 'irregular'].includes(hours.kind) && optionalText(hours.note) && optionalText(hours.checkedOn) &&
+    Array.isArray(hours.days) && hours.days.every((row) =>
+      nonblank(row?.day) && Array.isArray(row.periods) &&
+      row.periods.every((period) => nonblank(period?.opensAt) && nonblank(period.closesAt)) &&
+      (row.closedWeeks == null || (Array.isArray(row.closedWeeks) && row.closedWeeks.every(Number.isInteger))));
+}
+
 export function shopResponse(shop, expectedId) {
   if (!hasShopFields(shop) || !isCatalogId(shop.id) || (expectedId && shop.id.toLowerCase() !== expectedId.toLowerCase()) ||
     typeof shop.eaten !== 'boolean' || typeof shop.favorite !== 'boolean' || !Number.isInteger(shop.mealRecordCount) ||
-    shop.mealRecordCount < 0) {
+    shop.mealRecordCount < 0 || !optionalText(shop.nameKana) || !optionalText(shop.openedAt) ||
+    !optionalText(shop.closedAt) || !hasScheduleFields(shop)) {
     throw new Error('NoodleMap API returned an invalid shop response');
   }
   return { ...shop, id: shop.id.toLowerCase(), tags: catalogTags(shop.tags) };
