@@ -674,4 +674,84 @@ describe("record associations", () => {
       screen.getByRole("option", { name: itto.name }),
     ).toBeInTheDocument();
   });
+
+  it("ignores Latin accents without conflating Japanese dakuten or handakuten", async () => {
+    const user = userEvent.setup();
+    const laden = makeShop({
+      id: "shop-laden",
+      name: "Zweiter Läden",
+      nameKana: undefined,
+    });
+    const kuche = makeShop({
+      id: "shop-kuche",
+      name: "KÜCHE",
+      nameKana: undefined,
+    });
+    const dakuten = makeShop({
+      id: "shop-dakuten",
+      name: "麺屋 雅",
+      nameKana: "がっつりぱんゔ",
+    });
+    server.use(
+      http.get("/api/v1/shops", () =>
+        HttpResponse.json({ shops: [laden, kuche, dakuten] }),
+      ),
+      http.get("/api/v1/venues", () => HttpResponse.json({ venues: [] })),
+      http.get("/api/v1/shops/:id/meal-records", () =>
+        HttpResponse.json({ mealRecords: [] }),
+      ),
+    );
+    renderWithProviders(
+      <MealRecordForm
+        scope={{ kind: "all" }}
+        onSave={vi.fn(async () => null)}
+        onSaved={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    const select = screen.getByLabelText("提供した店舗");
+    await waitFor(() => expect(select).toBeEnabled());
+
+    await user.type(select, "laden");
+    expect(
+      screen.getByRole("option", { name: laden.name }),
+    ).toBeInTheDocument();
+
+    await user.clear(select);
+    await user.type(select, "kuche");
+    expect(
+      screen.getByRole("option", { name: kuche.name }),
+    ).toBeInTheDocument();
+
+    await user.clear(select);
+    await user.type(select, "küche");
+    expect(
+      screen.getByRole("option", { name: kuche.name }),
+    ).toBeInTheDocument();
+
+    await user.clear(select);
+    await user.type(select, "かっつり");
+    expect(
+      screen.queryByRole("option", { name: dakuten.name }),
+    ).not.toBeInTheDocument();
+
+    await user.clear(select);
+    await user.type(select, "はん");
+    expect(
+      screen.queryByRole("option", { name: dakuten.name }),
+    ).not.toBeInTheDocument();
+
+    await user.clear(select);
+    await user.type(select, "う");
+    expect(
+      screen.queryByRole("option", { name: dakuten.name }),
+    ).not.toBeInTheDocument();
+
+    await user.clear(select);
+    await user.type(select, "がっつり");
+    expect(
+      screen.getByRole("option", { name: dakuten.name }),
+    ).toBeInTheDocument();
+  });
 });

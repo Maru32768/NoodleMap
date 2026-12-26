@@ -70,6 +70,15 @@ interface ShopOption {
   readonly searchFields: readonly string[];
 }
 
+// Strip Latin combining marks only (U+0300-U+036F) and recompose with NFC so
+// Japanese dakuten/handakuten (U+3099/U+309A) stay distinct when matching.
+function normalizeShopSearchText(text: string): string {
+  return normalizeForSearch(text)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC");
+}
+
 function buildShopOptions(
   ...groups: readonly (
     | readonly {
@@ -83,9 +92,9 @@ function buildShopOptions(
   const byId = new Map<string, ShopOption>();
   for (const group of groups) {
     for (const shop of group ?? []) {
-      const searchFields = [normalizeForSearch(shop.name)];
+      const searchFields = [normalizeShopSearchText(shop.name)];
       if (shop.nameKana !== undefined) {
-        const kana = normalizeForSearch(shop.nameKana).trim();
+        const kana = normalizeShopSearchText(shop.nameKana).trim();
         if (kana !== "") {
           searchFields.push(kana);
         }
@@ -100,7 +109,7 @@ function matchesShopOption(
   option: { readonly data: ShopOption },
   rawInput: string,
 ): boolean {
-  const tokens = normalizeForSearch(rawInput).split(/\s+/).filter(Boolean);
+  const tokens = normalizeShopSearchText(rawInput).split(/\s+/).filter(Boolean);
   if (tokens.length === 0) {
     return true;
   }
