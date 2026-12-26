@@ -8,9 +8,8 @@ import {
   useMemo,
   useRef,
   type RefObject,
-  type SetStateAction,
 } from "react";
-import { useLocation, useSearchParams } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { restoresSearchCamera } from "./search-navigation.tsx";
 import type { MapView } from "./search-state-storage.ts";
 import {
@@ -35,35 +34,42 @@ export function useShopSelection({
   handleMapViewChange: (view: MapView) => void;
 }) {
   // The selected shop lives in `?shop=<id>` so the detail view is linkable.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const selectedId = searchParams.get(SHOP_PARAM);
-  // setSearchParams changes identity with every URL change; a ref keeps the
-  // select/close callbacks stable for the map and list children.
-  const setSearchParamsRef = useRef(setSearchParams);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const selectedId = useMemo(
+    () =>
+      new URLSearchParams(location.search).get(SHOP_PARAM)?.toLowerCase() ??
+      null,
+    [location.search],
+  );
+  // Keep select/close stable for the map and list while using the latest URL.
+  const route = useRef({ location, navigate, selectedId });
   const mapZoomRef = useRef(zoom);
   useLayoutEffect(() => {
-    setSearchParamsRef.current = setSearchParams;
+    route.current = { location, navigate, selectedId };
     mapZoomRef.current = zoom;
   });
 
-  const setSelectedId = useCallback((update: SetStateAction<string | null>) => {
-    setSearchParamsRef.current(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        const id =
-          typeof update === "function" ? update(prev.get(SHOP_PARAM)) : update;
-        if (id) {
-          next.set(SHOP_PARAM, id);
-        } else {
-          next.delete(SHOP_PARAM);
-        }
-        return next;
+  const setSelectedId = useCallback((id: string | null, expected?: string) => {
+    const { location, navigate, selectedId } = route.current;
+    if (expected !== undefined && expected !== selectedId) {
+      return;
+    }
+    const next = new URLSearchParams(location.search);
+    if (id) {
+      next.set(SHOP_PARAM, id);
+    } else {
+      next.delete(SHOP_PARAM);
+    }
+    void navigate(
+      {
+        pathname: location.pathname,
+        search: next.toString(),
+        hash: location.hash,
       },
       { replace: true },
     );
   }, []);
-
-  const location = useLocation();
   const restoreCamera = restoresSearchCamera(location.state);
   const camera = useRef<SelectionCameraState>({
     handledLocationKey: restoreCamera ? location.key : null,
@@ -109,8 +115,9 @@ export function useShopSelection({
 
   const select = useCallback(
     (id: string, details: MapSelectDetails = { source: "external" }) => {
-      camera.current = queueSelectionPending(camera.current, id, details);
-      setSelectedId(id);
+      const normalized = id.toLowerCase();
+      camera.current = queueSelectionPending(camera.current, normalized, details);
+      setSelectedId(normalized);
     },
     [setSelectedId],
   );
@@ -121,7 +128,7 @@ export function useShopSelection({
 
   const clearIfSelected = useCallback(
     (id: string) => {
-      setSelectedId((current) => (current === id ? null : current));
+      setSelectedId(null, id.toLowerCase());
     },
     [setSelectedId],
   );

@@ -11,7 +11,11 @@ import {
 import { expect, it, vi } from "vitest";
 import { useShopSelection } from "./use-shop-selection.ts";
 
-const shop = makeShop({ lat: 35, lng: 139 });
+const shop = makeShop({
+  id: "aa11bb22-1111-4222-8333-444455556666",
+  lat: 35,
+  lng: 139,
+});
 const shops = [shop];
 const selectedSearch = "?q=ramen&shop=" + shop.id;
 const restoreState = {
@@ -98,6 +102,39 @@ it("keeps callbacks stable across URL changes and always replaces the latest que
   await act(async () => clear());
   expect(current().location.search).toBe("?other=1");
   expect(current().select).toBe(select);
+});
+
+it("matches uppercase IDs and preserves other parameters and the hash when changing selection", async () => {
+  const { current, panTo } = setup();
+  const other = "?q=ramen&q=shio&from=%2Fadmin";
+  const hash = "#memo";
+  await act(async () => {
+    await current().navigate(
+      `/search${other}&shop=${shop.id.toUpperCase()}&shop=ignored${hash}`,
+    );
+  });
+  expect(current().selectedShop).toBe(shop);
+  expect(current().selectedId).toBe(shop.id);
+  const key = current().location.key;
+  await act(async () => current().clearIfSelected("other"));
+  expect(current().location.key).toBe(key);
+  expect(panTo).toHaveBeenCalledOnce();
+
+  await act(async () => current().clearIfSelected(shop.id.toUpperCase()));
+  expect(current().location).toMatchObject({ search: other, hash });
+  await act(async () => current().select(shop.id.toUpperCase()));
+  expect(current().location).toMatchObject({
+    search: `${other}&shop=${shop.id}`,
+    hash,
+  });
+  await act(async () => current().clear());
+  expect(current().location).toMatchObject({ search: other, hash });
+  await act(async () => {
+    await current().navigate(`/search${other}&shop=missing${hash}`);
+  });
+  await waitFor(() =>
+    expect(current().location).toMatchObject({ search: other, hash }),
+  );
 });
 
 it("retains the pending click while hidden or loading, applies the latest zoom before panning and consumes it once", async () => {

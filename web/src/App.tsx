@@ -83,7 +83,22 @@ function App() {
       )}
       <Routes>
         {/* Rendered above, so the map survives a trip to another page. */}
-        <Route path={SEARCH_PATH} element={null} />
+        <Route
+          path={SEARCH_PATH}
+          element={
+            onSearch ? null : (
+              <Navigate
+                to={{
+                  pathname: SEARCH_PATH,
+                  search: location.search,
+                  hash: location.hash,
+                }}
+                state={location.state}
+                replace
+              />
+            )
+          }
+        />
 
         <Route
           element={

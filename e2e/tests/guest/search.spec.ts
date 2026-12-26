@@ -278,6 +278,22 @@ for (const moment of ["drag", "slide"] as const) {
   });
 }
 
+test("guest opens a shared search URL with trailing slashes and preserves other query values and hash", async ({ page, api }) => {
+  const shop = await api.createShop({ name: `${uid()} 共有軒` });
+  const query = "?q=ramen&q=shio&from=%2Fadmin";
+  const hash = "#memo";
+  const url = `${query}&shop=${shop.id.toUpperCase()}${hash}`;
+  await page.goto(`/SEARCH/${url}`);
+  await expect(page).toHaveURL(`/search${url}`);
+  const close = page.locator("#root").getByRole("button", { name: "閉じる" });
+  await expect(close.locator("..").getByText(shop.name, { exact: true })).toBeVisible();
+  await close.click();
+  await expect(page).toHaveURL(`/search${query}${hash}`);
+
+  await page.goto(`/search/${query}&shop=unknown${hash}`);
+  await expect(page).toHaveURL(`/search${query}${hash}`);
+});
+
 test("guest drops an unknown shop id from the URL", async ({ page }) => {
   await page.goto("/search?shop=00000000-0000-4000-8000-000000000000");
   await expect(page).toHaveURL(/\/search$/);
