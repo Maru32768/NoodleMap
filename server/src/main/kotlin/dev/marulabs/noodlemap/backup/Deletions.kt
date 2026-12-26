@@ -11,8 +11,9 @@ import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.WRITE
 import java.sql.Connection
 import java.sql.DriverManager
+import java.time.DateTimeException
 import java.time.OffsetDateTime
-import java.time.format.DateTimeParseException
+import java.time.ZoneOffset
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -50,8 +51,8 @@ private fun List<String>.normalizedIds() = map(::uuid).distinct().sorted()
 
 private fun Deletion.normalized(): Deletion {
     val time = try {
-        OffsetDateTime.parse(deletedAt).toInstant().toString()
-    } catch (_: DateTimeParseException) {
+        OffsetDateTime.parse(deletedAt).withOffsetSameInstant(ZoneOffset.UTC).toInstant().toString()
+    } catch (_: DateTimeException) {
         throw IllegalArgumentException("Expected a deletion timestamp with a UTC offset")
     }
     return when (this) {

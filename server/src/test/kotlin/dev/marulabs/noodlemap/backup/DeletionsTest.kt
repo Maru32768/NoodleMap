@@ -115,6 +115,23 @@ class DeletionsTest {
     }
 
     @Test
+    fun `a deletion must still be readable after conversion to UTC`(@TempDir dir: Path) {
+        val ledger = Files.writeString(dir.resolve("private.json"), "[]")
+        fun add(time: String) = recordDeletion(ledger, Json.encodeToString<Deletion>(Deletion.Account(time, shop)))
+        for (sameInstant in listOf(instant, "2026-12-26T03:00:00+18:00", "2026-12-24T15:00:00-18:00")) {
+            add(sameInstant)
+            readDeletions(ledger) shouldBe listOf(Deletion.Account(instant, shop))
+        }
+        val original = Files.readAllBytes(ledger)
+        for (overflow in listOf("+999999999-12-31T23:59:59-01:00", "-999999999-01-01T00:00:00+01:00")) {
+            shouldThrow<IllegalArgumentException> { add(overflow) }.message shouldNotContain overflow
+            Files.readAllBytes(ledger).contentEquals(original) shouldBe true
+        }
+        add("2026-12-25T09:00:00.000000001Z")
+        readDeletions(ledger).size shouldBe 2
+    }
+
+    @Test
     fun `a second writer cannot replace the deletion file while it is in use`(@TempDir dir: Path) {
         val ledger = Files.writeString(dir.resolve("private.json"), "[]")
         val event = Json.encodeToString<Deletion>(Deletion.Account(instant, shop))
