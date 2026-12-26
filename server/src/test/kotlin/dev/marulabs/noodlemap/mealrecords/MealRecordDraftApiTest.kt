@@ -27,22 +27,60 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.ktor.client.request.delete
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.util.UUID
 import javax.imageio.ImageIO
 import org.junit.jupiter.api.Test
 
 class MealRecordDraftApiTest {
+
+    @Test
+    fun `unreadable draft fields cannot be published or returned as empty arrays`() = testApp { t ->
+        val admin = t.adminToken()
+        val user = t.userToken()
+        val base = "/api/v1/auth/meal-record-drafts"
+        for ((shops, rates, menu) in listOf(
+            Triple("[]", "[]", """[{"name":"private-input"}]"""),
+            Triple("""["bad-id"]""", "[]", "[]"),
+            Triple("[]", "{}", "[]"),
+            Triple("[]", """["${UUID.randomUUID()}"]""", "[]"),
+        )) {
+            val id = UUID.randomUUID()
+            t.db.mealRecordDraftsQueries.insertDraft(
+                id = id, shop_ids = shops, venue_name = "催事", eaten_on = null,
+                menu_items = menu, rate = 80.0, rate_shop_ids = rates, public_note = null, private_note = "private-input",
+            )
+            val before = t.db.mealRecordDraftsQueries.findDraft(id).executeAsOne()
+            client.post("$base/$id/publish") { session(user) }.status shouldBe HttpStatusCode.Forbidden
+            for (response in listOf(
+                client.post("$base/$id/publish") { session(admin) },
+                client.get("$base/$id") { session(admin) },
+                client.get(base) { session(admin) },
+            )) {
+                response.status shouldBe HttpStatusCode.InternalServerError
+                val body = response.bodyAsText()
+                body shouldContain "internal_error"
+                body shouldNotContain "private-input"
+            }
+            t.db.mealRecordDraftsQueries.findDraft(id).executeAsOne() shouldBe before
+            client.get("/api/v1/meal-records").body<MealRecordsResponse>().mealRecords.shouldBeEmpty()
+            client.get("/api/v1/venues").body<VenuesResponse>().venues.shouldBeEmpty()
+            t.db.mealRecordDraftsQueries.deleteDraft(id)
+        }
+    }
 
     private fun sampleJpegBytes(): ByteArray {
         val img = BufferedImage(40, 30, BufferedImage.TYPE_INT_RGB)

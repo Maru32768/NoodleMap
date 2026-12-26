@@ -24,7 +24,6 @@ import dev.marulabs.noodlemap.generated.models.MealRecordImage
 import dev.marulabs.noodlemap.generated.models.MealRecordImagesResponse
 import dev.marulabs.noodlemap.generated.models.MealRecordInput
 import dev.marulabs.noodlemap.generated.models.MealRecordShop
-import dev.marulabs.noodlemap.generated.models.MenuItem
 import dev.marulabs.noodlemap.generated.models.MenuItemInput
 import dev.marulabs.noodlemap.generated.models.ReorderMealRecordImagesRequest
 import dev.marulabs.noodlemap.generated.models.UpdateMealRecordImageRequest
@@ -46,13 +45,11 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import org.sqlite.SQLiteErrorCode
 import org.sqlite.SQLiteException
 
 private val DRAFT_ORDER = latestFirst<Meal_record_drafts>({ it.eaten_on }, { it.created_at }, { it.id })
-private val draftJson = Json { ignoreUnknownKeys = true }
 private val log = LoggerFactory.getLogger("MealRecordDrafts")
 private const val CAPTION_MAX_LENGTH = 100
 private const val MULTIPART_OVERHEAD_BYTES = 16L * 1024
@@ -82,13 +79,6 @@ private fun Meal_record_draft_images.toApi(store: MealRecordDraftImageStore) = M
     height = height.toInt(),
     caption = caption,
 )
-
-private fun decodeUuidList(raw: String): List<UUID> =
-    runCatching { draftJson.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
-        .mapNotNull(::uuidOrNull)
-
-private fun decodeMenuItems(raw: String): List<MenuItem> =
-    runCatching { draftJson.decodeFromString<List<MenuItem>>(raw) }.getOrDefault(emptyList())
 
 class MealRecordDraftHandler(
     private val db: NoodleMapDb,
@@ -182,9 +172,7 @@ class MealRecordDraftHandler(
         val draft = db.mealRecordDraftsQueries.findDraft(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
         val storedImages = db.mealRecordDraftImagesQueries.findDraftImagesByDraftIds(listOf(id)).executeAsList()
 
-        val shopIds = decodeUuidList(draft.shop_ids)
-        val rateShopIds = decodeUuidList(draft.rate_shop_ids)
-        val menuItems = decodeMenuItems(draft.menu_items)
+        val (shopIds, rateShopIds, menuItems) = decodeStoredDraft(draft.shop_ids, draft.rate_shop_ids, draft.menu_items)
         val validated = normalizeMealRecord(
             MealRecordInput(
                 shopIds = shopIds.map(UUID::toString),
@@ -443,11 +431,10 @@ class MealRecordDraftHandler(
             .groupBy(keySelector = { it.draft_id }, valueTransform = { it.toApi(draftImages) })
         val shopNameById = db.shopsQueries.findAllShops().executeAsList().associate { it.id to it.name }
         return rows.map { row ->
-            val shopIds = decodeUuidList(row.shop_ids)
+            val (shopIds, rawRateShopIds, items) = decodeStoredDraft(row.shop_ids, row.rate_shop_ids, row.menu_items)
             val resolvedShops = shopIds.mapNotNull { sid -> shopNameById[sid]?.let { MealRecordShop(sid.toString(), it) } }
             val resolvedShopIdSet = resolvedShops.mapTo(HashSet()) { it.id }
-            val rateShopIds = decodeUuidList(row.rate_shop_ids).map(UUID::toString).filter { it in resolvedShopIdSet }
-            val items = decodeMenuItems(row.menu_items)
+            val rateShopIds = rawRateShopIds.map(UUID::toString).filter { it in resolvedShopIdSet }
             MealRecordDraft(
                 id = row.id.toString(),
                 shops = resolvedShops,
