@@ -1,5 +1,7 @@
 package dev.marulabs.noodlemap.db
 
+import dev.marulabs.noodlemap.backup.checkRestorableSchema
+import dev.marulabs.noodlemap.backup.checkStoredUuids
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import java.nio.file.Files
@@ -31,6 +33,8 @@ class SeedDatabaseTest {
                 statement.executeQuery("PRAGMA integrity_check").use { rows -> rows.next(); rows.getString(1) shouldBe "ok" }
                 statement.executeQuery("PRAGMA foreign_key_check").use { rows -> rows.next() shouldBe false }
             }
+            connection.checkRestorableSchema()
+            connection.checkStoredUuids()
             connection.count("users") shouldBe 0
             connection.count("sessions") shouldBe 0
             connection.count("api_tokens") shouldBe 0

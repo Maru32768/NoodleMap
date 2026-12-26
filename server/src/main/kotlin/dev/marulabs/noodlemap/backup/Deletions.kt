@@ -42,7 +42,7 @@ internal sealed interface Deletion {
     ) : Deletion
 }
 
-private val uuidText = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
+internal val uuidText = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")
 
 private fun uuid(value: String): String = value.lowercase().also {
     require(uuidText.matches(it)) { "Invalid deletion UUID" }

@@ -132,6 +132,11 @@ class RestoreTest {
             "INSERT INTO meal_record_shops VALUES ('$target','$shop',0)",
             "INSERT INTO users(id,email) VALUES ('$target','test@example.com')",
             "DELETE FROM goose_db_version",
+            "ALTER TABLE shops RENAME COLUMN address TO missing_address",
+            "DROP TRIGGER update_shops_modtime",
+            "DROP INDEX idx_tags_category_sort_order",
+            "UPDATE shops SET id = '${target.uppercase()}'",
+            "UPDATE tags SET id = 'bad-key' WHERE id = (SELECT id FROM tags LIMIT 1)",
         )
         for (sql in changes) {
             withRestoredSnapshot(backup, ledger, dir) { staged ->
@@ -160,6 +165,23 @@ class RestoreTest {
     }
 
     @Test
+    fun `replay removes a case variant of its target but never installs unusable surviving UUIDs`() {
+        Files.writeString(ledger, """[{"type":"account","userId":"$target","deletedAt":"2026-01-01T00:00:00Z"}]""")
+        val account = "INSERT INTO users(id,email) VALUES ('${target.uppercase()}','test@example.com')"
+        val original = Files.writeString(dir.resolve("db"), "stopped")
+        val broken = archive(extra = listOf(account, "UPDATE shops SET id = '${target.uppercase()}'"))
+        shouldThrow<IllegalStateException> { restoreStoppedDatabase(broken, ledger, original) }
+        Files.readString(original) shouldBe "stopped"
+        restoreStoppedDatabase(archive(extra = listOf(account)), ledger, original)
+        DriverManager.getConnection("jdbc:sqlite:$original").use { db ->
+            db.createStatement().use { st ->
+                st.executeQuery("SELECT count(*) FROM users").use { it.getInt(1) shouldBe 0 }
+                st.executeQuery("SELECT id FROM shops").use { it.getString(1) shouldBe shop }
+            }
+        }
+    }
+
+    @Test
     fun `incomplete archives and a missing deletion file never produce a replacement`() {
         val valid = archive()
         shouldThrow<java.nio.file.NoSuchFileException> { withRestoredSnapshot(valid, ledger, dir) { error("unexpected") } }
@@ -170,7 +192,8 @@ class RestoreTest {
         shouldThrow<IllegalStateException> { withRestoredSnapshot(empty, ledger, dir) { error("unexpected") } }
             .message shouldBe "No shops in snapshot"
         val missing = archive(extra = listOf("DROP TABLE api_tokens"))
-        shouldThrow<SQLException> { withRestoredSnapshot(missing, ledger, dir) { error("unexpected") } }
+        shouldThrow<IllegalStateException> { withRestoredSnapshot(missing, ledger, dir) { error("unexpected") } }
+            .message shouldBe "Missing or changed schema object: table api_tokens"
         val orphan = archive(extra = listOf(
             "PRAGMA foreign_keys = OFF",
             "INSERT INTO meal_record_shops VALUES ('$target','$shop',0)",

@@ -35,8 +35,9 @@ private fun prepareSnapshot(archive: Path, ledger: Path, candidate: Path) {
         db.checkSnapshot()
         // Older snapshots may predate api_tokens, legacy_admin or the meal record table names.
         migrate(db, loadMigrations())
-        db.checkCurrentSchema()
+        db.checkRestorableSchema()
         db.replayDeletions(events)
+        db.checkStoredUuids()
         // Even a read-only verification can leave sidecars on a WAL database. The server enables WAL on startup.
         db.createStatement().use { st ->
             st.executeQuery("PRAGMA journal_mode = DELETE").use { check(it.next() && it.getString(1) == "delete") }
@@ -56,22 +57,6 @@ internal fun withRestoredSnapshot(archive: Path, ledger: Path, directory: Path, 
             Files.deleteIfExists(staging.resolve("snapshot.db$suffix"))
         }
         Files.delete(staging)
-    }
-}
-
-private fun Connection.checkCurrentSchema() {
-    val current = loadMigrations().maxOf { it.version }
-    createStatement().use { st ->
-        st.executeQuery("SELECT max(version_id) FROM goose_db_version WHERE is_applied = 1").use {
-            check(it.next() && it.getLong(1) == current) { "Unexpected snapshot schema version" }
-        }
-        for (table in listOf(
-            "users", "sessions", "api_tokens", "legacy_admin", "tags", "shops_tags", "shop_links", "shop_images", "venues",
-            "meal_records", "meal_record_shops", "meal_record_images", "meal_record_menu_items",
-            "shop_representative_meal_records", "meal_record_drafts", "meal_record_draft_images",
-        )) {
-            st.executeQuery("SELECT 1 FROM $table LIMIT 0").close()
-        }
     }
 }
 
@@ -101,7 +86,8 @@ private fun checkReplacement(candidate: Path, ledger: Path) {
     val readOnly = SQLiteConfig().apply { setReadOnly(true) }.toProperties()
     DriverManager.getConnection("jdbc:sqlite:$candidate", readOnly).use { db ->
         db.checkSnapshot()
-        db.checkCurrentSchema()
+        db.checkRestorableSchema()
+        db.checkStoredUuids()
         db.checkDeletionsAbsent(readDeletions(ledger))
     }
     check(candidate.currentFiles().size == 1) { "Restore copy still has sidecars" }
