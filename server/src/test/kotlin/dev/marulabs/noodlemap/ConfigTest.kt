@@ -58,6 +58,18 @@ class ConfigTest {
     }
 
     @Test
+    fun `site URLs for OGP use the browser's origin spelling without rewriting a path`() {
+        for ((url, expected) in listOf(
+            "HTTPS://NOODLE.Example:443/" to "https://noodle.example",
+            "HtTP://LOCALHOST:80///" to "http://localhost",
+            "HTTPS://NOODLE.Example:8443/Mixed%20Case/" to "https://noodle.example:8443/Mixed%20Case",
+            "HTTP://[::1]:8080/" to "http://[::1]:8080",
+        )) {
+            load("PUBLIC_BASE_URL" to url).publicBaseUrl shouldBe expected
+        }
+    }
+
+    @Test
     fun `shared R2 connection requires all settings and validates the account endpoint`() {
         for (key in sharedR2.map { it.first }) {
             shouldThrow<IllegalStateException> { load(*sharedR2, key to " ") }.message shouldContain "missing: $key"

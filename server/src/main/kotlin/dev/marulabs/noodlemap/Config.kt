@@ -106,7 +106,7 @@ data class Config(
             checkDatabasePaths(dbPath, snapshotPath, seedPath)
 
             val publicBaseUrl = env("PUBLIC_BASE_URL")?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
-                ?.also { httpUrl("PUBLIC_BASE_URL", it) }
+                ?.let(::publicSiteUrl)
                 ?: "http://localhost:$serverPort".also {
                     log.warn("PUBLIC_BASE_URL is empty; OGP tags use {} for absolute URLs", it)
                 }
@@ -195,6 +195,15 @@ data class Config(
                 error("$key must be an absolute http(s) URL without credentials, query or fragment")
             }
             return value
+        }
+
+        // The edge Worker compares OGP links with URL.origin, which omits default ports.
+        private fun publicSiteUrl(value: String): String {
+            val uri = URI(httpUrl("PUBLIC_BASE_URL", value))
+            val scheme = uri.scheme.lowercase()
+            val defaultPort = if (scheme == "https") 443 else 80
+            val port = if (uri.port == -1 || uri.port == defaultPort) "" else ":${uri.port}"
+            return "$scheme://${uri.host.lowercase()}$port${uri.rawPath}"
         }
 
         private fun r2(env: (String) -> String?, prefix: String, connection: R2ConnectionConfig?): R2Config? {
