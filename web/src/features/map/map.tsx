@@ -246,7 +246,8 @@ export const Map = memo(
       );
 
       const handleMapClick = (e: maplibregl.MapMouseEvent) => {
-        onMapClickEvent({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+        const { lat, lng } = e.lngLat.wrap();
+        onMapClickEvent({ lat, lng });
       };
 
       map.on("load", () => {

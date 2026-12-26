@@ -4,6 +4,7 @@ import { openAdmin, openEditModal } from "../../support/admin.ts";
 import { seedSession } from "../../support/db.ts";
 import { ADMIN_EMAIL, BASE_URL, DB_PATH, SESSION_COOKIE } from "../../support/env.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
+import { exposeMap } from "../../support/map.ts";
 import { waitForSheetPeek } from "../../support/mobile-sheet.ts";
 
 function measureHeaderLayout(page: Page) {
@@ -434,6 +435,34 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
   // Google's address for the picked place must never be geocoded: only the typed address is.
   expect(geocodeQueries).toEqual(["東京都千代田区丸の内1"]);
 });
+
+for (const direction of [-1, 1]) {
+  test(`dropping a pin past longitude ${direction * 180} keeps the form in range`, async ({ page }) => {
+    await openAdmin(page);
+    await page.getByRole("button", { name: "店舗追加" }).click();
+    await page.getByRole("button", { name: /地図上でピンを立てて追加/ }).click();
+    const canvas = page.locator(".nm-adding-mode canvas");
+    await expect(canvas).toBeVisible();
+    await exposeMap(page);
+    const point = await page.evaluate((sign) => {
+      const map = (window as unknown as Record<string, any>).__testMap;
+      map.jumpTo({ center: [sign * 179.999, 35.68], zoom: 12 });
+      const { clientWidth, clientHeight } = map.getCanvas();
+      const x = Math.floor(clientWidth / 2) + sign * 100;
+      const y = Math.floor(clientHeight / 2);
+      const { lng, lat } = map.unproject([x, y]);
+      return { x, y, lng, lat };
+    }, direction);
+    expect(direction * point.lng).toBeGreaterThan(180);
+    await canvas.click({ position: { x: point.x, y: point.y } });
+    const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
+    await expect(dialog).toBeVisible();
+    const lng = await dialog.locator('label:has-text("経度") + input').inputValue();
+    const lat = await dialog.locator('label:has-text("緯度") + input').inputValue();
+    expect(Number(lng)).toBeCloseTo(point.lng - direction * 360, 5);
+    expect(Number(lat)).toBeCloseTo(point.lat, 5);
+  });
+}
 
 test("dropping a pin on the map opens the add form", async ({ page }) => {
   await openAdmin(page);
