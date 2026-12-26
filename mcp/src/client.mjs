@@ -7,6 +7,12 @@ const nonblank = (value) => typeof value === 'string' && value.trim().length > 0
 
 const CHECK_WRITE = 'Check the shop before retrying the write.';
 
+// Response.json() silently substitutes U+FFFD in fields that may be written back to a shop.
+export async function readResponseJson(response) {
+  const utf8 = new TextDecoder('utf-8', { fatal: true });
+  return JSON.parse(utf8.decode(await response.arrayBuffer()));
+}
+
 function confirmedShop(shop, expectedId) {
   try {
     return shopResponse(shop, expectedId);
@@ -57,7 +63,7 @@ export function createApiClient({ origin = DEFAULT_ORIGIN, token, fetchImpl = fe
     }
 
     try {
-      parsed = JSON.parse(await response.text());
+      parsed = await readResponseJson(response);
     } catch {
       // A proxy may return HTML or interrupt the stream. Keep the status, never echo the body.
     }

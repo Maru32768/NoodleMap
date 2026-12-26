@@ -1,3 +1,5 @@
+import { readResponseJson } from '../../mcp/src/client.mjs';
+
 export async function providerJson(fetchImpl, url, headers, provider) {
   let response;
   try {
@@ -11,7 +13,7 @@ export async function providerJson(fetchImpl, url, headers, provider) {
     throw new Error(`${provider} answered ${response.status}`);
   }
   try {
-    return await response.json();
+    return await readResponseJson(response);
   } catch {
     throw new Error(`${provider} returned unreadable JSON`);
   }

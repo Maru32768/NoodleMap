@@ -148,6 +148,16 @@ async function withServer(handler, run) {
 const fullTag = { ...shoyu, id: '2997ca2b-6579-4543-9caa-1f0099068f0f' };
 const fullShop = { ...makeCatalog().shops[0], id: 'bad392d9-887a-42f2-be7d-13b34b108d11' };
 
+test('an unreadable UTF-8 sequence cannot enter the research batch or its error text', async () => {
+  await withServer((request, response) => {
+    if (request.url.endsWith('/tags')) return response.end('{"tags":[]}');
+    const bytes = Buffer.from(JSON.stringify({ shops: [{ ...fullShop, name: 'private-input🍜' }] }));
+    bytes[bytes.indexOf('🍜') + 1] = 0xff;
+    response.end(bytes);
+  }, (origin) => assert.rejects(fetchCatalog(origin), (error) =>
+    error.message.includes('unreadable JSON') && !error.message.includes('private-input')));
+});
+
 test('export never partitions a partial or ambiguous catalog', async () => {
   for (const [status, shops, tags] of [
     [206, [], []],

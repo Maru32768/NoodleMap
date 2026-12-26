@@ -13,6 +13,18 @@ function clientWith(reply) {
   return createApiClient({ origin: 'https://api.example', token, fetchImpl: reply });
 }
 
+test('an invalid UTF-8 shop name cannot become a replacement character in the next PUT', async () => {
+  const reply = (obj) => {
+    const bytes = Buffer.from(JSON.stringify(obj));
+    bytes[bytes.indexOf('麺')] = 0xff;
+    return new Response(bytes);
+  };
+  await assert.rejects(clientWith(() => reply({ shops: [shop] })).listShops(), /invalid response.*200/i);
+  await assert.rejects(clientWith(() => reply(shop)).updateShop(id, {}), /check the shop before retrying/i);
+  const explicit = { ...shop, name: '\uFFFD🍜' };
+  assert.deepEqual(await clientWith(() => Response.json({ shops: [explicit] })).listShops(), [explicit]);
+});
+
 test('reads reject malformed rows and ambiguous IDs and return lowercase IDs', async () => {
   const tag = { id: '11111111-1111-4111-8111-1111111111ab', slug: 'tag', label: '汁', color: '#ffddee', sortOrder: 1 };
   const upper = { ...tag, id: tag.id.toUpperCase() };
