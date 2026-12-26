@@ -580,6 +580,10 @@ describe("ShopEnrichmentModal", () => {
       ),
     ).toBe("dropped");
     await user.click(await screen.findByLabelText("開店日を選択"));
+    expect(screen.getByLabelText("開店日を選択")).toBeChecked();
+    expect(
+      screen.getByRole("button", { name: "選択した 1 件を本番へ反映" }),
+    ).toBeEnabled();
 
     dropFile(
       screen.getByRole("group", { name: "店" }),
@@ -587,7 +591,12 @@ describe("ShopEnrichmentModal", () => {
     );
     expect(await screen.findByText(/^b08-2026-11-13 /)).toBeInTheDocument();
     expect(screen.queryByText(/^b07-2026-11-06 /)).toBeNull();
-    expect(screen.getByLabelText("開店日を選択")).not.toBeChecked();
+    expect(
+      screen.getByRole("button", { name: "選択した 0 件を本番へ反映" }),
+    ).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.getByLabelText("開店日を選択")).not.toBeChecked(),
+    );
   });
 
   it("ignores a file dropped while a run is going", async () => {
