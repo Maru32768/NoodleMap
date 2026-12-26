@@ -13,6 +13,26 @@ function clientWith(reply) {
   return createApiClient({ origin: 'https://api.example', token, fetchImpl: reply });
 }
 
+test('reads reject malformed rows and ambiguous IDs and return lowercase IDs', async () => {
+  const tag = { id: '11111111-1111-4111-8111-1111111111ab', slug: 'tag', label: '汁', color: '#ffddee', sortOrder: 1 };
+  const upper = { ...tag, id: tag.id.toUpperCase() };
+  const mixed = { ...shop, id: shop.id.toUpperCase(), tags: [upper] };
+  const api = (rows) => clientWith(() => Response.json(rows));
+  assert.deepEqual(await api({ shops: [mixed] }).listShops(), [{ ...shop, tags: [tag] }]);
+  assert.deepEqual(await api({ tags: [upper] }).listTags(), [tag]);
+  for (const tags of [
+    [null], [tag, upper], [{ ...tag, slug: null }], [{ ...tag, category: 'wrong' }],
+    [tag, { ...tag, id }], [{ ...tag, id: 'a' }], [{ ...tag, sortOrder: '1' }],
+  ]) {
+    await assert.rejects(api({ tags }).listTags(), /tag|shop/i);
+    await assert.rejects(api({ shops: [{ ...shop, tags }] }).listShops(), /tag|shop/i);
+  }
+  for (const shops of [[null], [shop, mixed], [{ ...shop, links: null }], [{ ...shop, id: 'no id' }],
+    [{ ...shop, mealRecordCount: -1 }], [{ ...shop, favorite: 1 }]]) {
+    await assert.rejects(api({ shops }).listShops(), /shop/i);
+  }
+});
+
 test('place and geocode results must be complete arrays with valid items', async () => {
   const query = { q: '東京' };
   const cases = [
@@ -45,7 +65,7 @@ test('ambiguous write responses are reported once and never silently retried', a
     for (const send of [(api) => api.addShop({}), (api) => api.updateShop(id, {})]) {
       let attempts = 0;
       const api = clientWith(() => { attempts++; return reply(); });
-      await assert.rejects(send(api), /invalid.*response/i);
+      await assert.rejects(send(api), /invalid.*response.*check the shop before retrying/i);
       assert.equal(attempts, 1);
     }
   }

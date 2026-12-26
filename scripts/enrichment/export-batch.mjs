@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } fr
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { catalogShops, catalogTags } from '../../mcp/src/shop-catalog.mjs';
 import { CHECK_FIELDS, todayInJapan } from '../../.claude/skills/shop-research/scripts/validate-results.mjs';
 
 const PRODUCTION_ORIGIN = 'https://noodle-map.marulabs.dev';
@@ -18,14 +19,14 @@ const dirNameOf = (batch) => String(batch).padStart(2, '0');
 export async function fetchCatalog(api) {
   const read = async (name) => {
     const url = new URL(`/api/v1/${name}`, api);
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`GET ${url} answered ${response.status}`);
-    const list = (await response.json())[name];
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(30_000) });
+    if (response.status !== 200) throw new Error(`GET ${url} answered ${response.status}`);
+    const list = (await response.json())?.[name];
     if (!Array.isArray(list)) throw new Error(`GET ${url} returned no ${name} list`);
     return list;
   };
   const [shops, tags] = await Promise.all([read('shops'), read('tags')]);
-  return { shops, tags };
+  return { shops: catalogShops(shops), tags: catalogTags(tags) };
 }
 
 const bySortOrder = (a, b) => a.sortOrder - b.sortOrder;

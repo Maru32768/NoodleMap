@@ -6,7 +6,10 @@ import { createApiClient } from '../src/client.mjs';
 import { createNoodleMapMcpServer } from '../src/server.mjs';
 
 const SHOP_ID = '90475e3c-e722-06c1-83a4-39c190d05518';
-const TAGS = [{ id: '11111111-1111-4111-8111-111111111111', slug: 'tonkotsu-ramen', label: '豚骨', category: 'ramen' }];
+const TAGS = [{
+  id: '11111111-1111-4111-8111-111111111111', slug: 'tonkotsu-ramen', label: '豚骨',
+  category: 'ramen', sortOrder: 10, color: '#ffff00',
+}];
 
 test('MCP server exposes shop-only tools, patches closedAt and businessHours, and sends Bearer token safely', async () => {
   const shops = [

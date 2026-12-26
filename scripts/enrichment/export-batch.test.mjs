@@ -145,11 +145,29 @@ async function withServer(handler, run) {
   }
 }
 
+const fullTag = { ...shoyu, id: '2997ca2b-6579-4543-9caa-1f0099068f0f' };
+const fullShop = { ...makeCatalog().shops[0], id: 'bad392d9-887a-42f2-be7d-13b34b108d11' };
+
+test('export never partitions a partial or ambiguous catalog', async () => {
+  for (const [status, shops, tags] of [
+    [206, [], []],
+    [200, [fullShop, { ...fullShop, id: fullShop.id.toUpperCase() }], []],
+    [200, [{ ...fullShop, links: null }], []],
+    [200, [fullShop], [fullTag, fullTag]],
+    [200, [fullShop], [{ ...fullTag, slug: null }]],
+  ]) {
+    await withServer((request, response) => {
+      response.statusCode = status;
+      response.end(JSON.stringify(request.url.endsWith('/shops') ? { shops } : { tags }));
+    }, (origin) => assert.rejects(fetchCatalog(origin), /206|tag|shop/i));
+  }
+});
+
 test('the catalog comes from the public shop and tag endpoints', async () => {
-  const bodies = { '/api/v1/shops': { shops: [{ id: 'a' }] }, '/api/v1/tags': { tags: [shoyu] } };
+  const bodies = { '/api/v1/shops': { shops: [fullShop] }, '/api/v1/tags': { tags: [fullTag] } };
   await withServer(
     (request, response) => response.end(JSON.stringify(bodies[request.url])),
-    async (origin) => assert.deepEqual(await fetchCatalog(origin), { shops: [{ id: 'a' }], tags: [shoyu] }),
+    async (origin) => assert.deepEqual(await fetchCatalog(origin), { shops: [fullShop], tags: [fullTag] }),
   );
 });
 

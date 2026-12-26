@@ -1,19 +1,18 @@
-import { hasCoordinates, hasShopFields } from './shop-catalog.mjs';
+import { catalogShops, catalogTags, hasCoordinates, shopResponse } from './shop-catalog.mjs';
 
 export const DEFAULT_ORIGIN = 'https://noodle-map.marulabs.dev';
 
 const TOKEN_PATTERN = /^nm_[A-Za-z0-9_-]+$/;
-const GUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const nonblank = (value) => typeof value === 'string' && value.trim().length > 0;
 
-function shopResponse(shop, expectedId) {
-  if (!hasShopFields(shop) || !GUID.test(shop.id) || (expectedId && shop.id.toLowerCase() !== expectedId.toLowerCase()) ||
-    !shop.tags.every((tag) => GUID.test(tag.id)) ||
-    typeof shop.eaten !== 'boolean' || typeof shop.favorite !== 'boolean' || !Number.isInteger(shop.mealRecordCount) ||
-    shop.mealRecordCount < 0) {
-    throw new Error('NoodleMap API returned an invalid shop response. Check the shop before retrying the write.');
+const CHECK_WRITE = 'Check the shop before retrying the write.';
+
+function confirmedShop(shop, expectedId) {
+  try {
+    return shopResponse(shop, expectedId);
+  } catch {
+    throw new Error(`NoodleMap API returned an invalid shop response. ${CHECK_WRITE}`);
   }
-  return shop;
 }
 
 function errorDetails(body, token) {
@@ -42,6 +41,7 @@ export function createApiClient({ origin = DEFAULT_ORIGIN, token, fetchImpl = fe
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
     const label = `NoodleMap API ${method} ${path.split('?')[0].replaceAll(token, '[redacted]')}`;
+    const hint = method === 'GET' ? '' : `. ${CHECK_WRITE}`;
     let response;
     let parsed;
     try {
@@ -53,7 +53,7 @@ export function createApiClient({ origin = DEFAULT_ORIGIN, token, fetchImpl = fe
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
-      throw new Error(`${label} network error`);
+      throw new Error(`${label} network error${hint}`);
     }
 
     try {
@@ -63,7 +63,7 @@ export function createApiClient({ origin = DEFAULT_ORIGIN, token, fetchImpl = fe
     }
     if (!response.ok) throw new Error(`${label} failed with ${response.status}${errorDetails(parsed, token)}`);
     if (response.status !== 200 || parsed === undefined) {
-      throw new Error(`${label} invalid response (HTTP ${response.status})`);
+      throw new Error(`${label} invalid response (HTTP ${response.status})${hint}`);
     }
     return parsed;
   }
@@ -72,12 +72,12 @@ export function createApiClient({ origin = DEFAULT_ORIGIN, token, fetchImpl = fe
     async listShops() {
       const body = await request('GET', '/api/v1/shops');
       if (!Array.isArray(body?.shops)) throw new Error('NoodleMap API returned no shops list');
-      return body.shops;
+      return catalogShops(body.shops);
     },
     async listTags() {
       const body = await request('GET', '/api/v1/tags');
       if (!Array.isArray(body?.tags)) throw new Error('NoodleMap API returned no tags list');
-      return body.tags;
+      return catalogTags(body.tags);
     },
     async searchPlaces({ q, lat, lng }) {
       const params = new URLSearchParams({ q });
@@ -102,11 +102,11 @@ export function createApiClient({ origin = DEFAULT_ORIGIN, token, fetchImpl = fe
       return { candidates: body.candidates };
     },
     async addShop(payload) {
-      return shopResponse(await request('POST', '/api/v1/auth/shops', { body: payload, auth: true }));
+      return confirmedShop(await request('POST', '/api/v1/auth/shops', { body: payload, auth: true }));
     },
     async updateShop(shopId, payload) {
       const shop = await request('PUT', `/api/v1/auth/shops/${encodeURIComponent(shopId)}`, { body: payload, auth: true });
-      shopResponse(shop, shopId);
+      confirmedShop(shop, shopId);
     },
   };
 }
