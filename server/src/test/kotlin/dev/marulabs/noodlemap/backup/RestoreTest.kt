@@ -328,6 +328,29 @@ class RestoreTest {
     }
 
     @Test
+    fun `additional foreign keys cannot cascade account deletion into unrelated data`() {
+        val originals = stoppedFiles()
+        val db = dir.resolve("current.db")
+        Files.writeString(ledger, """[{"type":"account","userId":"$target","deletedAt":"2026-12-25T23:59:59Z"}]""")
+        val foreignKey = "ALTER TABLE shops ADD COLUMN imported_by TEXT REFERENCES users(id) ON DELETE CASCADE"
+        val affected = archive(extra = listOf(
+            foreignKey,
+            "INSERT INTO users(id,email) VALUES ('$target','test@example.com')",
+            "UPDATE shops SET imported_by = '$target'",
+            "INSERT INTO shops(id,name,lat,lng,address) VALUES ('$target','other',35,139,'Tokyo')",
+        ))
+        shouldThrow<IllegalStateException> { restoreStoppedDatabase(affected, ledger, db) }
+
+        withRestoredSnapshot(archive(), ledger, dir) { staged ->
+            DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
+                conn.createStatement().use { it.execute(foreignKey) }
+            }
+            shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }
+        }
+        originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
+    }
+
+    @Test
     fun `an index must retain its uniqueness and exact keys at restore and at the final swap`() {
         val originals = stoppedFiles()
         val target = dir.resolve("current.db")

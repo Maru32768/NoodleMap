@@ -70,6 +70,8 @@ internal fun Connection.checkRestorableSchema() {
     val tables = expected.objects.filter { it.first() == "table" }.mapTo(mutableSetOf()) { it[1] }
     for (entry in actual - expected.objects) {
         check(entry.first() != "trigger") { "Unexpected trigger in snapshot" }
+        // An unexpected cascade can erase unrelated rows and still pass foreign_key_check.
+        check(entry.first() != "foreign key") { "Unexpected foreign key in snapshot" }
         if (entry[1] !in tables) continue
         // An extra required column or unique index can make the next ordinary write fail.
         when (entry.first()) {
