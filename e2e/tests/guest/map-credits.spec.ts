@@ -27,8 +27,22 @@ for (const selected of [false, true]) {
     const shop = selected ? await api.createShop({ name: `${uid()} 出典確認` }) : null;
     await page.goto(shop ? `/search?shop=${shop.id}` : "/search");
     await showMapCredits(page);
-    for (const width of [1440, 1280, 1279, 1024, 1023, 768, 767, 320, 768]) {
-      await page.setViewportSize({ width, height: width === 1024 ? 360 : 780 });
+    for (const [width, height] of [
+      [1440, 780],
+      [1280, 780],
+      [1279, 780],
+      [1024, 360],
+      [1023, 780],
+      [768, 780],
+      [767, 780],
+      [320, 780],
+      [320, 480],
+      [568, 320],
+      [667, 375],
+      [768, 360],
+      [768, 780],
+    ] as const) {
+      await page.setViewportSize({ width, height });
       await checkMapSpace(page, width, selected);
     }
     if (shop) {
@@ -104,7 +118,7 @@ async function checkMapSpace(page: Page, width: number, detail: boolean) {
         }
         return issues;
       },
-      { message: `map controls at ${width}px` },
+      { message: `map controls at ${width}×${page.viewportSize()!.height}` },
     )
     .toEqual([]);
   for (const source of await credits.getByRole("link").all()) {
