@@ -36,6 +36,7 @@ import {
   useShopRecordsForSuggestions,
 } from "@/features/meal-records/menu-suggestions.ts";
 import { VenueInput } from "@/features/meal-records/venue-input.tsx";
+import { normalizeForSearch } from "@/features/search/normalize.ts";
 import { Shop, useShops } from "@/features/shops/api/use-shops.ts";
 import { RateInput } from "@/features/shops/rate-input.tsx";
 import {
@@ -62,6 +63,51 @@ import { isEqual } from "es-toolkit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LuX } from "react-icons/lu";
 import Select from "react-select";
+
+interface ShopOption {
+  readonly value: string;
+  readonly label: string;
+  readonly searchFields: readonly string[];
+}
+
+function buildShopOptions(
+  ...groups: readonly (
+    | readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly nameKana?: string;
+      }[]
+    | undefined
+  )[]
+): ShopOption[] {
+  const byId = new Map<string, ShopOption>();
+  for (const group of groups) {
+    for (const shop of group ?? []) {
+      const searchFields = [normalizeForSearch(shop.name)];
+      if (shop.nameKana !== undefined) {
+        const kana = normalizeForSearch(shop.nameKana).trim();
+        if (kana !== "") {
+          searchFields.push(kana);
+        }
+      }
+      byId.set(shop.id, { value: shop.id, label: shop.name, searchFields });
+    }
+  }
+  return [...byId.values()];
+}
+
+function matchesShopOption(
+  option: { readonly data: ShopOption },
+  rawInput: string,
+): boolean {
+  const tokens = normalizeForSearch(rawInput).split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) {
+    return true;
+  }
+  return tokens.every((token) =>
+    option.data.searchFields.some((field) => field.includes(token)),
+  );
+}
 
 // Strings as typed, so a cleared number input stays blank instead of becoming 0.
 interface MealRecordDraft {
@@ -609,15 +655,10 @@ export function MealRecordForm({
   };
 
   const rate = draft.rate.trim() === "" ? undefined : Number(draft.rate);
-  const options = [
-    ...new Map(
-      [
-        ...(draftRecord?.shops ?? []),
-        ...(mealRecord?.shops ?? []),
-        ...(shops ?? []),
-      ].map((shop) => [shop.id, { value: shop.id, label: shop.name }]),
-    ).values(),
-  ];
+  const options = useMemo(
+    () => buildShopOptions(draftRecord?.shops, mealRecord?.shops, shops),
+    [draftRecord?.shops, mealRecord?.shops, shops],
+  );
 
   return (
     <Box
@@ -663,11 +704,12 @@ export function MealRecordForm({
               // An imported meal record without a shop stays without one: its venue keys it.
               isDisabled={!shops || importDraft?.shopIds.length === 0 || saving}
               options={options}
+              filterOption={matchesShopOption}
               // In the order picked, so an import's own shop stays first.
               value={draft.shopIds.flatMap((id) =>
                 options.filter((option) => option.value === id),
               )}
-              placeholder="店舗名で検索"
+              placeholder="店名･読みで検索"
               noOptionsMessage={() => "該当する店舗がありません"}
               onChange={(selected) => {
                 const ids = selected.map((option) => option.value);

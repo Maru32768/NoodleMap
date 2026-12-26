@@ -535,4 +535,143 @@ describe("record associations", () => {
     expect(onPublishDraft).toHaveBeenCalledWith(draft.id);
     expect(onSaved).toHaveBeenCalledWith("publish");
   });
+
+  it("filters shops by reading (nameKana), normalized kana/width, and multi-token queries", async () => {
+    const user = userEvent.setup();
+    const hechikan = makeShop({
+      id: "aaaa-1111",
+      name: "丿貫 福富町本店",
+      nameKana: "へちかん ふくとみちょうほんてん",
+    });
+    const itto = makeShop({
+      id: "bbbb-2222",
+      name: "麺屋 一燈",
+      nameKana: "めんや いっとう",
+    });
+    const totonoe = makeShop({
+      id: "cccc-3333",
+      name: "ramen club トトノエ",
+      nameKana: undefined,
+    });
+    server.use(
+      http.get("/api/v1/shops", () =>
+        HttpResponse.json({ shops: [hechikan, itto, totonoe] }),
+      ),
+      http.get("/api/v1/venues", () => HttpResponse.json({ venues: [] })),
+      http.get("/api/v1/shops/:id/meal-records", () =>
+        HttpResponse.json({ mealRecords: [] }),
+      ),
+    );
+    const save = vi.fn(async () => null);
+    renderWithProviders(
+      <MealRecordForm
+        scope={{ kind: "all" }}
+        onSave={save}
+        onSaved={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    const select = screen.getByLabelText("提供した店舗");
+    await waitFor(() => expect(select).toBeEnabled());
+
+    // Hiragana reading matches kanji shop name.
+    await user.type(select, "へちかん");
+    expect(
+      screen.getByRole("option", { name: hechikan.name }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: itto.name }),
+    ).not.toBeInTheDocument();
+
+    // Katakana and half-width kana normalize to hiragana when matching reading.
+    await user.clear(select);
+    await user.type(select, "ｲｯﾄｳ");
+    expect(
+      screen.getByRole("option", { name: itto.name }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: hechikan.name }),
+    ).not.toBeInTheDocument();
+
+    // Multi-token query with full-width space matches across name and reading.
+    await user.clear(select);
+    await user.type(select, "めんや\u3000一燈");
+    expect(
+      screen.getByRole("option", { name: itto.name }),
+    ).toBeInTheDocument();
+
+    // A single token does not span name and reading boundaries.
+    await user.clear(select);
+    await user.type(select, "燈め");
+    expect(screen.getByText("該当する店舗がありません")).toBeInTheDocument();
+
+    // Full-width ASCII and katakana/hiragana normalize on shop names without nameKana.
+    await user.clear(select);
+    await user.type(select, "\uFF32\uFF21\uFF2D\uFF25\uFF2E ととのえ");
+    expect(
+      screen.getByRole("option", { name: totonoe.name }),
+    ).toBeInTheDocument();
+
+    // Missing nameKana does not match "undefined", and shop UUID is not matched.
+    await user.clear(select);
+    await user.type(select, "undefined");
+    expect(screen.getByText("該当する店舗がありません")).toBeInTheDocument();
+    await user.clear(select);
+    await user.type(select, "aaaa-1111");
+    expect(screen.getByText("該当する店舗がありません")).toBeInTheDocument();
+
+    // Selecting a shop found via its reading saves that shop's id.
+    await user.clear(select);
+    await user.type(select, "ヘチカン");
+    await user.click(screen.getByRole("option", { name: hechikan.name }));
+    await user.click(screen.getByRole("button", { name: "食べた記録を保存" }));
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ shopIds: [hechikan.id] }),
+      undefined,
+    );
+  });
+
+  it("keeps reading lookup for shops preloaded from an existing meal record", async () => {
+    const user = userEvent.setup();
+    const itto = makeShop({
+      id: "shop-itto",
+      name: "麺屋 一燈",
+      nameKana: "めんや いっとう",
+    });
+    const mealRecord: MealRecord = {
+      id: "rec-existing",
+      eatenOn: "2026-06-01",
+      // API MealRecordShop carries only id and name; reading comes from /api/v1/shops.
+      shops: [{ id: itto.id, name: itto.name }],
+      menuItems: [],
+      images: [],
+    };
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [itto] })),
+      http.get("/api/v1/venues", () => HttpResponse.json({ venues: [] })),
+      http.get(`/api/v1/shops/${itto.id}/meal-records`, () =>
+        HttpResponse.json({ mealRecords: [mealRecord] }),
+      ),
+    );
+    renderWithProviders(
+      <MealRecordForm
+        scope={{ kind: "all" }}
+        mealRecord={mealRecord}
+        onSave={vi.fn(async () => null)}
+        onSaved={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    const select = screen.getByLabelText("提供した店舗");
+    await waitFor(() => expect(select).toBeEnabled());
+    await user.click(
+      screen.getByRole("button", { name: `Remove ${itto.name}` }),
+    );
+    await user.type(select, "いっとう");
+    expect(
+      screen.getByRole("option", { name: itto.name }),
+    ).toBeInTheDocument();
+  });
 });
