@@ -15,6 +15,7 @@ import dev.marulabs.noodlemap.mealrecords.draftImageThumbKey
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageKey
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageThumbKey
 import dev.marulabs.noodlemap.mealrecords.normalizeMenuItems
+import dev.marulabs.noodlemap.shops.validTagFields
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.ResultSet
@@ -184,8 +185,21 @@ internal fun Connection.checkStoredData() {
             }
         }
     }
+    checkStoredTags()
     checkImageData("meal_record_images", "meal_record_id", ::mealRecordImageKey, ::mealRecordImageThumbKey)
     checkImageData("meal_record_draft_images", "draft_id", ::draftImageKey, ::draftImageThumbKey)
+}
+
+private fun Connection.checkStoredTags() {
+    createStatement().use { st ->
+        st.executeQuery("SELECT label, slug, color, sort_order FROM tags").use { rows ->
+            while (rows.next()) {
+                check(
+                    rows.getObject(4) is Int && validTagFields(rows.getString(1), rows.getString(2), rows.getString(3)),
+                ) { "Invalid stored tag" }
+            }
+        }
+    }
 }
 
 private fun Connection.checkImageData(

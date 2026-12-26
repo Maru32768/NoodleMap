@@ -407,6 +407,20 @@ class RestoreTest {
     }
 
     @Test
+    fun `tag fields must survive a catalog read and the next full replacement`() {
+        val valid = listOf(
+            "INSERT INTO tags(id,label,slug,color,sort_order) VALUES ('$target','🍜','restore-tag','#fff',-2147483648)",
+            "UPDATE tags SET sort_order = 2147483647 WHERE id <> '$target'",
+            "INSERT INTO shops_tags(id,shop_id,tag_id) VALUES ('$shop','$shop','$target')",
+        )
+        val changes = listOf(
+            "label = '　'", "slug = char(65279)", "color = ''", "sort_order = -2147483649",
+            "sort_order = 2147483648", "sort_order = 1.5", "sort_order = '2nd'",
+        ).map { "UPDATE tags SET $it WHERE id = '$target'" }
+        checkRejectedAtBothStages(valid, changes, "Invalid stored tag")
+    }
+
+    @Test
     fun `restored menu items must still be editable without losing names or truncating prices`() {
         Files.writeString(ledger, "[]")
         val db = dir.resolve("current.db")
