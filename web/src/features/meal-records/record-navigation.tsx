@@ -7,13 +7,13 @@ import { MEAL_RECORDS_PATH, SEARCH_PATH, SHOP_PARAM } from "@/utils/path.ts";
 import { chakra } from "@chakra-ui/react";
 import { createContext, ReactNode, useContext, useState } from "react";
 import { LuArrowRight, LuBookOpen } from "react-icons/lu";
-import { Link, type LinkProps, useLocation } from "react-router";
+import { Link, type LinkProps, useLocation, useMatch } from "react-router";
 
 const ChakraLink = chakra(Link);
-const LastMealRecordsSearchContext = createContext("");
+const LastMealRecordsTargetContext = createContext<string>(MEAL_RECORDS_PATH);
 
 /**
- * Remembers the latest `/meal-records` query string across in-app navigation so
+ * Remembers the latest `/meal-records` query string and fragment across in-app navigation so
  * returning via the bottom 食べた記録 tab (or PC link) restores filters and map state.
  */
 export function MealRecordsNavigationProvider({
@@ -21,26 +21,24 @@ export function MealRecordsNavigationProvider({
 }: {
   children: ReactNode;
 }) {
-  const location = useLocation();
-  const [lastSearch, setLastSearch] = useState(
-    location.pathname === MEAL_RECORDS_PATH ? location.search : "",
+  const { search, hash } = useLocation();
+  const onList = !!useMatch(MEAL_RECORDS_PATH);
+  const target = MEAL_RECORDS_PATH + search + hash;
+  const [lastTarget, setLastTarget] = useState(
+    onList ? target : MEAL_RECORDS_PATH,
   );
-  if (
-    location.pathname === MEAL_RECORDS_PATH &&
-    lastSearch !== location.search
-  ) {
-    setLastSearch(location.search);
+  if (onList && lastTarget !== target) {
+    setLastTarget(target);
   }
   return (
-    <LastMealRecordsSearchContext value={lastSearch}>
+    <LastMealRecordsTargetContext value={lastTarget}>
       {children}
-    </LastMealRecordsSearchContext>
+    </LastMealRecordsTargetContext>
   );
 }
 
 export function useMealRecordsTarget(): LinkProps["to"] {
-  const lastSearch = useContext(LastMealRecordsSearchContext);
-  return lastSearch ? `${MEAL_RECORDS_PATH}${lastSearch}` : MEAL_RECORDS_PATH;
+  return useContext(LastMealRecordsTargetContext);
 }
 
 export function RecordVenueLink({

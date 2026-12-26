@@ -50,7 +50,7 @@ import {
   LuSearch,
   LuX,
 } from "react-icons/lu";
-import { useLocation, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 
 const LazyAddMealRecordDialog = lazy(() =>
   import("@/features/meal-records/add-meal-record-dialog.tsx").then((m) => ({
@@ -109,7 +109,8 @@ export default function MealRecordsPage() {
     isValidating: shopsValidating,
     mutate: mutateShops,
   } = useShops();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
   const location = useLocation();
   const isPc = useIsPc();
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -146,9 +147,12 @@ export default function MealRecordsPage() {
       }
       pendingParamsRef.current = next;
       // Keeps the way back to the map (returnToSearch) across filter changes.
-      setParams(next, { replace: true, state: location.state });
+      void navigate(
+        { search: next.toString(), hash: location.hash },
+        { replace: true, state: location.state },
+      );
     },
-    [params, setParams, location.state],
+    [params, navigate, location.hash, location.state],
   );
 
   const handleQueryCommit = useCallback(

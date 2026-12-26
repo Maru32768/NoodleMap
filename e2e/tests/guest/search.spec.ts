@@ -278,6 +278,27 @@ for (const moment of ["drag", "slide"] as const) {
   });
 }
 
+for (const path of ["/MEAL-RECORDS/", "/meal-records"]) {
+  test(`guest keeps a meal search and fragment through the map tab from ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    const footer = page.getByRole("navigation", { name: "メインメニュー" });
+    const query = page.getByRole("searchbox", { name: "食べた記録を検索" });
+    const initial = "?q=shio&via=one&via=two&from=2024-03-01#album";
+    await page.goto(path + initial);
+    await expect(query).toHaveValue("shio");
+    if (path === "/meal-records") {
+      await query.fill("白 味噌");
+      await expect(page).toHaveURL("/meal-records" + initial.replace("shio", "%E7%99%BD+%E5%91%B3%E5%99%8C"));
+    }
+    const { search, hash } = new URL(page.url());
+    await footer.getByRole("link", { name: "地図" }).click();
+    await expect(page).toHaveURL(/\/search$/);
+    await footer.getByRole("link", { name: "食べた記録" }).click();
+    await expect(page).toHaveURL("/meal-records" + search + hash);
+    await expect(query).toHaveValue(path === "/meal-records" ? "白 味噌" : "shio");
+  });
+}
+
 test("guest opens a shared search URL with trailing slashes and preserves other query values and hash", async ({ page, api }) => {
   const shop = await api.createShop({ name: `${uid()} 共有軒` });
   const query = "?q=ramen&q=shio&from=%2Fadmin";
