@@ -19,11 +19,24 @@ import java.sql.DriverManager
 import java.sql.ResultSet
 import java.util.UUID
 
+private data class TextColumn(val name: String, val uuid: Boolean, val problem: String)
+
 private data class Schema(
     val version: Long,
     val objects: Set<List<String>>,
     val uuidColumns: List<Pair<String, String>>,
-)
+) {
+    val textColumns = objects.filter { it[0] == "column" && it[3] == "TEXT" }
+        .groupBy({ it[1] }) { (_, table, column) ->
+            val uuid = (table to column) in uuidColumns
+            val problem = when {
+                uuid -> "Noncanonical UUID in $table.$column"
+                column == "storage_key" || column == "thumb_storage_key" -> "Invalid stored image data"
+                else -> "Invalid text in $table.$column"
+            }
+            TextColumn(column, uuid, problem)
+        }
+}
 
 private fun Connection.shape(): Set<List<String>> = createStatement().use { st ->
     st.executeQuery(
@@ -96,12 +109,14 @@ internal fun Connection.checkRestorableSchema() {
     }
 }
 
-private fun ResultSet.storedText(index: Int, problem: String): String {
-    val value = getObject(index)
+private fun ResultSet.checkedText(index: Int, problem: String): String? {
+    val value = getObject(index) ?: return null
     // SQLite can return a BLOB as text or silently substitute damaged UTF-8.
     check(value is String && getBytes(index).contentEquals(value.encodeToByteArray())) { problem }
     return value
 }
+
+private fun ResultSet.storedText(index: Int, problem: String) = checkNotNull(checkedText(index, problem)) { problem }
 
 private fun Connection.checkStoredMenus() {
     val problem = "Invalid stored menu item"
@@ -149,11 +164,15 @@ internal fun Connection.checkStoredData() {
         ).use { check(!it.next()) { "Published meal has neither a shop nor a venue" } }
     }
     createStatement().use { st ->
-        for ((table, column) in expected.uuidColumns) {
-            st.executeQuery("SELECT $column, typeof($column) FROM $table WHERE $column IS NOT NULL").use { rows ->
+        for ((table, columns) in expected.textColumns) {
+            val names = columns.joinToString { it.name }
+            st.executeQuery("SELECT $names FROM $table").use { rows ->
                 while (rows.next()) {
-                    val id = rows.getString(1)
-                    check(rows.getString(2) == "text" && normalizedUuid(id) == id) { "Noncanonical UUID in $table.$column" }
+                    for (index in columns.indices) {
+                        val column = columns[index]
+                        val value = rows.checkedText(index + 1, column.problem) ?: continue
+                        if (column.uuid) check(normalizedUuid(value) == value) { column.problem }
+                    }
                 }
             }
         }

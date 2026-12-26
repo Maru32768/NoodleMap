@@ -403,6 +403,39 @@ class RestoreTest {
     }
 
     @Test
+    fun `restore rejects SQLite text that would change on a read and write round trip`() {
+        Files.writeString(ledger, "[]")
+        val db = dir.resolve("current.db")
+        val originals = stoppedFiles()
+        val valid = listOf(
+            "INSERT INTO meal_records(id, private_note) VALUES ('$target','麺🍜')",
+            "INSERT INTO meal_record_shops VALUES ('$target','$shop',0)",
+            "INSERT INTO meal_record_drafts(id) VALUES ('$shop')",
+        )
+        val snapshot = archive(extra = valid)
+        for ((table, column) in listOf(
+            "shops" to "name",
+            "meal_records" to "private_note",
+            "meal_record_drafts" to "public_note",
+        )) {
+            for (value in listOf("CAST('private-input' AS BLOB)", "CAST('private-input' || X'FF' AS TEXT)")) {
+                val change = "UPDATE $table SET $column = $value"
+                val message = "Invalid text in $table.$column"
+                shouldThrow<IllegalStateException> { restoreStoppedDatabase(archive(extra = valid + change), ledger, db) }
+                    .message shouldBe message
+                withRestoredSnapshot(snapshot, ledger, dir) { staged ->
+                    DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
+                        conn.createStatement().use { it.execute(change) }
+                    }
+                    shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }
+                        .message shouldBe message
+                }
+            }
+        }
+        originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
+    }
+
+    @Test
     fun `a failed atomic move puts every detached sidecar back`() {
         Files.writeString(ledger, "[]")
         FileSystems.newFileSystem(dir.resolve("other.zip"), mapOf("create" to "true")).use { other ->
