@@ -32,9 +32,11 @@ const daemonArgs = isWindows
   ? ' --no-daemon "-Dorg.gradle.jvmargs=-Xmx1g -XX:MaxMetaspaceSize=512m"' +
     " -Pkotlin.compiler.execution.strategy=in-process"
   : "";
+// Sharing Gradle's execution history can delete classes from a running server or test on a cache miss.
+const projectCache = resolve(dirname(buildDir), "server-gradle-cache");
 // A .bat needs a shell on Windows; one command string avoids Node's DEP0190 warning.
 const build = spawnSync(
-  `"${gradlew}" buildFatJar --quiet${daemonArgs} "-PnoodleMapBuildDir=${buildDir}"`,
+  `"${gradlew}" buildFatJar --quiet${daemonArgs} --project-cache-dir "${projectCache}" "-PnoodleMapBuildDir=${buildDir}"`,
   { cwd: serverDir, stdio: "inherit", shell: true },
 );
 if (build.status !== 0) {
