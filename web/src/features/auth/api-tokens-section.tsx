@@ -27,6 +27,8 @@ export function ApiTokensSection() {
     revokeApiToken,
   } = useApiTokens();
   const [name, setName] = useState("");
+  // HTML maxLength counts UTF-16 units. The API counts code points after trimming.
+  const nameTooLong = Array.from(name.trim()).length > 60;
   const [issued, setIssued] = useState<CreateApiTokenResponse | null>(null);
 
   const handleCreate = async () => {
@@ -62,7 +64,9 @@ export function ApiTokensSection() {
       });
       return;
     }
-    setIssued((current) => (current?.apiToken.id === token.id ? null : current));
+    setIssued((current) =>
+      current?.apiToken.id === token.id ? null : current,
+    );
     toaster.success({ description: "一時APIトークンを失効しました" });
   };
 
@@ -81,7 +85,8 @@ export function ApiTokensSection() {
         <Input
           aria-label="トークン名"
           placeholder="用途メモ(例: claude-p用)"
-          maxLength={60}
+          aria-invalid={nameTooLong || undefined}
+          aria-describedby={nameTooLong ? "token-name-error" : undefined}
           value={name}
           onChange={(e) => setName(e.target.value)}
           flex="1"
@@ -93,12 +98,23 @@ export function ApiTokensSection() {
           size="sm"
           bg="nm.shu"
           color="white"
-          disabled={!apiTokens}
+          disabled={!apiTokens || nameTooLong}
           onClick={handleCreate}
         >
           発行(24時間有効)
         </LoadableButton>
       </Flex>
+
+      {nameTooLong && (
+        <Text
+          id="token-name-error"
+          role="alert"
+          color="nm.shuDeep"
+          fontSize="13px"
+        >
+          トークン名は60文字以内で入力してください
+        </Text>
+      )}
 
       {issued && (
         <Box
@@ -177,10 +193,12 @@ export function ApiTokensSection() {
                     </Box>
                   </Flex>
                   <Text fontSize="12px" color="nm.inkMuted">
-                    発行: {formatTime(token.createdAt)} / 期限: {formatTime(token.expiresAt)}
+                    発行: {formatTime(token.createdAt)} / 期限:{" "}
+                    {formatTime(token.expiresAt)}
                   </Text>
                   <Text fontSize="12px" color="nm.inkMuted">
-                    最終利用: {token.lastUsedAt ? formatTime(token.lastUsedAt) : "未使用"}
+                    最終利用:{" "}
+                    {token.lastUsedAt ? formatTime(token.lastUsedAt) : "未使用"}
                   </Text>
                 </Box>
                 <LoadableButton

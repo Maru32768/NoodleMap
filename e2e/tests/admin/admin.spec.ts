@@ -24,6 +24,29 @@ function measureHeaderLayout(page: Page) {
   });
 }
 
+test("a token label can contain 60 Japanese characters including supplementary characters", async ({ page }) => {
+  await page.goto("/admin/account");
+  const input = page.getByRole("textbox", { name: "トークン名" });
+  const issue = page.getByRole("button", { name: "発行(24時間有効)" });
+  await expect(issue).toBeEnabled();
+  const label = "麺".repeat(59) + "🍜";
+  await input.fill(label);
+  await expect(input).toHaveValue(label);
+  await expect(issue).toBeEnabled();
+  await input.fill(label + "🍜");
+  await expect(issue).toBeDisabled();
+  await expect(page.getByText("トークン名は60文字以内で入力してください")).toBeVisible();
+
+  await input.fill(` ${label} `);
+  await issue.click();
+  await expect(page.getByTestId("issued-api-token")).toBeVisible();
+  const row = page.getByRole("list", { name: "有効な一時APIトークン" }).getByRole("listitem").filter({ hasText: label });
+  await expect(row).toHaveCount(1);
+  await row.getByRole("button", { name: "失効" }).click();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByTestId("issued-api-token")).toHaveCount(0);
+});
+
 test("admin narrows by 気になる度 and × クリア clears every level", async ({ page, api }) => {
   const id = uid();
   const shop = await api.createShop({ name: `${id} 気になる店` });
