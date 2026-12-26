@@ -12,10 +12,14 @@ const ID = "0f8e5d0c-1111-4222-8333-444455556666";
 const SEARCH = `/search?shop=${ID}`;
 
 let originStatus;
+let originType;
+let originPage;
 let backend;
 let backendCalls;
 beforeEach(() => {
   originStatus = 200;
+  originType = "text/html";
+  originPage = PAGE;
   backend = (url) => new Response(url.pathname.includes("/meal-records/") ? MEAL_META : META, {
     headers: { "content-type": "text/html; charset=utf-8" },
   });
@@ -34,9 +38,9 @@ const mf = new Miniflare({
       if (request.headers.get("if-none-match") === '"abc"' || request.headers.get("if-modified-since") === LAST_MODIFIED) {
         return new Response(null, { status: 304 });
       }
-      return new Response(request.method === "HEAD" ? null : PAGE, {
+      return new Response(request.method === "HEAD" ? null : originPage, {
         status: originStatus,
-        headers: { "content-type": "text/html", etag: '"abc"', "last-modified": LAST_MODIFIED },
+        headers: { "content-type": originType, etag: '"abc"', "last-modified": LAST_MODIFIED },
       });
     }
     backendCalls.push(url.pathname + url.search);
@@ -125,6 +129,68 @@ test("an origin error preserves its page, status and validators", async () => {
   assert.equal(await res.text(), PAGE);
 });
 
+test("only complete HTML pages can be rewritten, and body titles are preserved", async () => {
+  for (const [status, type] of [[206, "text/html"], [200, "text/plain"], [200, "application/json"]]) {
+    originStatus = status;
+    originType = type;
+    const res = await mf.dispatchFetch(`https://noodle.example${SEARCH}`);
+    assert.equal(res.status, status);
+    assert.equal(res.headers.get("etag"), '"abc"');
+    assert.equal(await res.text(), PAGE);
+  }
+  originType = "Text/HTML; charset=utf-8";
+  originPage = PAGE.replace("<body>", "<body><svg><title>map marker</title></svg>");
+  const html = await get(SEARCH);
+  assert.ok(html.includes(META));
+  assert.ok(html.includes("<svg><title>map marker</title></svg>"));
+});
+
+test("unexpected metadata status, encoding, markup or URLs leave the original response untouched", async () => {
+  const html = (text, status = 200) =>
+    new Response(text, { status, headers: { "content-type": "text/html; charset=UTF-8" } });
+  const replies = [
+    () => html(null, 204),
+    () => html(META, 206),
+    () => new Response(META, { headers: { "content-type": "text/plain" } }),
+    () => Response.redirect("https://backend.test/wrong-id"),
+    () => html(""),
+    () => html(PAGE),
+    () => html(MEAL_META),
+    () => html(META.slice(0, -10)),
+    () => html(META.replaceAll("麺屋", "x".repeat(40000))),
+    () => html(META + "<div>unexpected</div>"),
+    () => html(META + '<meta name="description" content="duplicate">'),
+    () => html(META.replaceAll("麺屋", '麺屋" data-other="raw')),
+    () => html(META.replaceAll("麺屋", "麺屋</title>")),
+    () => html(META.replaceAll("https://noodle.example", "https://other.example")),
+    () => html(META.replaceAll(ID, ID.toUpperCase())),
+    () => html(META.replace(".png", ".png?another")),
+    () => html(META.replace('rel="canonical"', 'rel="alternate"')),
+    () => html(new Uint8Array([0xff, ...new TextEncoder().encode(META)])),
+  ];
+  for (const [index, reply] of replies.entries()) {
+    backend = reply;
+    const res = await mf.dispatchFetch(`https://noodle.example${SEARCH}`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("etag"), '"abc"', `case ${index}`);
+    assert.equal(res.headers.get("last-modified"), LAST_MODIFIED);
+    assert.equal(await res.text(), PAGE, `case ${index}`);
+  }
+  assert.equal(backendCalls.length, replies.length);
+});
+
+test("escaped multilingual content survives arbitrary UTF-8 stream boundaries", async () => {
+  const expected = META.replaceAll("麺屋", "麺屋🍜\n&copy;").replaceAll("\n", "\r\n");
+  const data = new TextEncoder().encode(expected);
+  backend = () => new Response(new ReadableStream({
+    start(controller) {
+      for (let i = 0; i < data.length; i += 7) controller.enqueue(data.slice(i, i + 7));
+      controller.close();
+    },
+  }), { headers: { "content-type": "text/html" } });
+  assert.ok((await get(SEARCH)).includes(expected));
+});
+
 test("an unknown shop or a failing backend leaves the page as it is", async () => {
   for (const reply of [
     () => new Response("{}", { status: 404 }),
@@ -143,6 +209,27 @@ test("a backend slower than the timeout leaves the page as it is", async () => {
   assert.equal(await get(SEARCH), PAGE);
   assert.equal(backendCalls.length, 1);
   assert.ok(Date.now() - started < 5000);
+});
+
+test("a metadata body that stalls after the headers also leaves the page intact", async () => {
+  let timer;
+  backend = () => new Response(new ReadableStream({
+    start(controller) {
+      const bytes = new TextEncoder().encode(META);
+      controller.enqueue(bytes.slice(0, 10));
+      timer = setTimeout(() => {
+        controller.enqueue(bytes.slice(10));
+        controller.close();
+      }, 3500);
+    },
+    cancel() { clearTimeout(timer); },
+  }), { headers: { "content-type": "text/html" } });
+  try {
+    assert.equal(await get(SEARCH), PAGE);
+    assert.equal(backendCalls.length, 1);
+  } finally {
+    clearTimeout(timer);
+  }
 });
 
 test("a revalidation still gets the shop's tags, and the page carries no validator of index.html", async () => {
