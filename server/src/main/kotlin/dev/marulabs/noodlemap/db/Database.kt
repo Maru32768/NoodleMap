@@ -85,11 +85,11 @@ internal fun prepareDatabaseFile(target: Path, seed: Path?) {
     }
 }
 
-private fun checkNoSidecars(path: Path) {
-    for (suffix in listOf("-wal", "-shm", "-journal")) {
-        check(Files.notExists(path.resolveSibling("${path.fileName}$suffix"), NOFOLLOW_LINKS)) {
-            "Expected a standalone database without SQLite sidecars during seeding"
-        }
+internal fun Path.sqliteSidecars() = listOf("-wal", "-shm", "-journal").map { resolveSibling("$fileName$it") }
+
+internal fun checkNoSidecars(path: Path) {
+    check(path.sqliteSidecars().all { Files.notExists(it, NOFOLLOW_LINKS) }) {
+        "Expected a standalone database without SQLite sidecars"
     }
 }
 

@@ -3,6 +3,7 @@ package dev.marulabs.noodlemap.backup
 import dev.marulabs.noodlemap.db.currentMigrationVersion
 import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
+import dev.marulabs.noodlemap.db.sqliteSidecars
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
@@ -75,9 +76,8 @@ internal fun withRestoredSnapshot(archive: Path, ledger: Path, directory: Path, 
         prepareSnapshot(archive, ledger, candidate)
         block(candidate)
     } finally {
-        for (suffix in sidecarSuffixes + "") {
-            Files.deleteIfExists(staging.resolve("snapshot.db$suffix"))
-        }
+        candidate.sqliteSidecars().forEach { Files.deleteIfExists(it) }
+        Files.deleteIfExists(candidate)
         Files.delete(staging)
     }
 }
@@ -93,12 +93,8 @@ internal fun restoreStoppedDatabase(archive: Path, ledger: Path, target: Path) {
     }
 }
 
-private val sidecarSuffixes = listOf("-wal", "-shm", "-journal")
-
-private fun Path.sidecars() = sidecarSuffixes.map { resolveSibling("$fileName$it") }
-
 private fun Path.currentFiles(): List<Path> =
-    (listOf(this) + sidecars().filterNot { Files.notExists(it, NOFOLLOW_LINKS) }).onEach {
+    (listOf(this) + sqliteSidecars().filterNot { Files.notExists(it, NOFOLLOW_LINKS) }).onEach {
         check(Files.isRegularFile(it, NOFOLLOW_LINKS)) { "Expected regular SQLite files" }
     }
 

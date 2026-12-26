@@ -81,6 +81,25 @@ class BackupTest {
     }
 
     @Test
+    fun `a new snapshot cannot inherit a WAL or journal from an older copy`() = withTestDb { t ->
+        t.seedUser("before@example.com")
+        BackupService(t.dataSource, t.config.backup).use { backups ->
+            runBlocking { backups.run() } shouldBe true
+            val before = Files.readAllBytes(t.snapshot)
+            t.seedUser("after@example.com")
+            for (suffix in listOf("-wal", "-shm", "-journal")) {
+                val sidecar = Files.writeString(Path.of("${t.snapshot}$suffix"), "previous")
+                shouldThrow<IllegalStateException> { runBlocking { backups.run() } }
+                Files.readAllBytes(t.snapshot).contentEquals(before) shouldBe true
+                Files.readString(sidecar) shouldBe "previous"
+                Files.delete(sidecar)
+            }
+            runBlocking { backups.run() } shouldBe true
+            t.snapshot.userEmails() shouldBe listOf("after@example.com", "before@example.com")
+        }
+    }
+
+    @Test
     fun `a failed VACUUM preserves the last good snapshot and leaves no partial files`() = withTestDb { t ->
         val directory = Files.createDirectory(t.snapshot.resolveSibling("user's backups"))
         val snapshot = directory.resolve("last.db")

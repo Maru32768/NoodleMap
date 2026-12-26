@@ -5,6 +5,7 @@ import aws.smithy.kotlin.runtime.content.ByteStream
 import aws.smithy.kotlin.runtime.content.asByteStream
 import dev.marulabs.noodlemap.Config
 import dev.marulabs.noodlemap.common.r2Client
+import dev.marulabs.noodlemap.db.checkNoSidecars
 import dev.marulabs.noodlemap.errors.DomainException
 import java.io.Closeable
 import java.nio.file.Files
@@ -80,6 +81,7 @@ class BackupService(
                 }
             }
             currentCoroutineContext().ensureActive()
+            checkNoSidecars(snapshot)
             Files.move(pending, snapshot, ATOMIC_MOVE, REPLACE_EXISTING)
         } finally {
             Files.deleteIfExists(pending)
