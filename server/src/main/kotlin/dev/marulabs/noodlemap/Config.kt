@@ -93,7 +93,8 @@ data class Config(
             }
 
             val snapshotPath = env("BACKUP_PATH")?.takeIf { it.isNotBlank() } ?: "$dbPath.bak"
-            checkBackupPath(dbPath, snapshotPath)
+            val seedPath = env("DB_SEED_PATH")?.trim()?.takeIf { it.isNotEmpty() }
+            checkDatabasePaths(dbPath, snapshotPath, seedPath)
 
             val publicBaseUrl = env("PUBLIC_BASE_URL")?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
                 ?.also { httpUrl("PUBLIC_BASE_URL", it) }
@@ -138,20 +139,26 @@ data class Config(
                 ogR2 = ogR2,
                 mealRecordImagesR2 = mealRecordImagesR2,
                 mealRecordDraftImagesR2 = mealRecordDraftImagesR2,
-                dbSeedPath = env("DB_SEED_PATH")?.trim()?.takeIf { it.isNotEmpty() },
+                dbSeedPath = seedPath,
             )
         }
 
         private fun required(env: (String) -> String?, key: String): String =
             env(key)?.takeIf { it.isNotBlank() } ?: error("$key is missing")
 
-        private fun checkBackupPath(dbPath: String, snapshotPath: String) {
-            val snapshot = Path.of(snapshotPath).toFile().canonicalFile.toPath()
-            val database = Path.of(dbPath).toFile().canonicalFile.toPath()
-            for (suffix in listOf("", "-wal", "-shm", "-journal")) {
-                val live = Path.of("$database$suffix")
-                if (snapshot == live || (Files.exists(snapshot) && Files.exists(live) && Files.isSameFile(snapshot, live))) {
-                    error("BACKUP_PATH must be separate from DB_PATH and its SQLite sidecars")
+        private fun checkDatabasePaths(dbPath: String, snapshotPath: String, seedPath: String?) {
+            fun canonical(path: String) = Path.of(path).toFile().canonicalFile.toPath()
+            fun same(a: Path, b: Path) =
+                a == b || (Files.exists(a) && Files.exists(b) && Files.isSameFile(a, b))
+
+            val snapshot = canonical(snapshotPath)
+            val database = canonical(dbPath)
+            val live = listOf("", "-wal", "-shm", "-journal").map { Path.of("$database$it") }
+            check(live.none { same(snapshot, it) }) { "BACKUP_PATH must be separate from DB_PATH and its SQLite sidecars" }
+            if (seedPath != null) {
+                val seed = canonical(seedPath)
+                check(!same(seed, snapshot) && live.none { same(seed, it) }) {
+                    "DB_SEED_PATH must be separate from DB_PATH, its SQLite sidecars and BACKUP_PATH"
                 }
             }
         }

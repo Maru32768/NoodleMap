@@ -164,6 +164,28 @@ class ConfigTest {
     }
 
     @Test
+    fun `the seed cannot be a write target for SQLite or a backup`(@TempDir dir: Path) {
+        val seed = dir.resolve("default.db")
+        val database = dir.resolve("live.db")
+        val settings = arrayOf("DB_PATH" to database.toString(), "DB_SEED_PATH" to seed.toString())
+        for (suffix in listOf("", "-wal", "-shm", "-journal", ".bak")) {
+            shouldThrow<IllegalStateException> {
+                load(*settings, "DB_SEED_PATH" to "$database$suffix")
+            }.message shouldContain "DB_SEED_PATH"
+        }
+        Files.writeString(seed, "template")
+        val alias = Files.createLink(dir.resolve("alias.db"), seed)
+        for (key in listOf("DB_PATH", "BACKUP_PATH")) {
+            for (path in listOf(dir.resolve("sub/../default.db"), alias)) {
+                shouldThrow<IllegalStateException> { load(*settings, key to path.toString()) }
+                    .message shouldContain "DB_SEED_PATH"
+            }
+        }
+        load(*settings).dbSeedPath shouldBe seed.toString()
+        Files.readString(seed) shouldBe "template"
+    }
+
+    @Test
     fun `backup bucket must not share either public image bucket`() {
         for (prefix in listOf("OG_R2_", "MEAL_RECORD_IMAGES_R2_")) {
             shouldThrow<IllegalStateException> {
