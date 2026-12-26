@@ -76,10 +76,10 @@ internal fun Connection.checkRestorableSchema() {
 internal fun Connection.checkStoredUuids() {
     createStatement().use { st ->
         for ((table, column) in expected.uuidColumns) {
-            st.executeQuery("SELECT $column FROM $table WHERE $column IS NOT NULL").use { rows ->
+            st.executeQuery("SELECT $column, typeof($column) FROM $table WHERE $column IS NOT NULL").use { rows ->
                 while (rows.next()) {
                     val id = rows.getString(1)
-                    check(normalizedUuid(id) == id) { "Noncanonical UUID in $table.$column" }
+                    check(rows.getString(2) == "text" && normalizedUuid(id) == id) { "Noncanonical UUID in $table.$column" }
                 }
             }
         }

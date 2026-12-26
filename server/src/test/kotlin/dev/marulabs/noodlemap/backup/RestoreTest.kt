@@ -314,6 +314,33 @@ class RestoreTest {
     }
 
     @Test
+    fun `a blob that decodes to a valid UUID must not evade a recorded deletion`() {
+        Files.writeString(ledger, """[{"type":"account","userId":"$target","deletedAt":"2026-01-01T00:00:00Z"}]""")
+        val insert = "INSERT INTO users(id,email) VALUES (CAST('$target' AS BLOB),'user@example.test')"
+        val original = dir.resolve("current.db")
+        val originals = stoppedFiles()
+        shouldThrow<IllegalStateException> {
+            restoreStoppedDatabase(archive(extra = listOf(insert)), ledger, original)
+        }.message shouldBe "Noncanonical UUID in users.id"
+
+        withRestoredSnapshot(archive(), ledger, dir) { staged ->
+            DriverManager.getConnection("jdbc:sqlite:$staged").use { db ->
+                db.createStatement().use { st ->
+                    st.executeUpdate(insert)
+                    st.executeQuery("SELECT id, id = '$target' COLLATE NOCASE FROM users").use { rows ->
+                        rows.next() shouldBe true
+                        rows.getString(1) shouldBe target
+                        rows.getBoolean(2) shouldBe false
+                    }
+                }
+            }
+            shouldThrow<IllegalStateException> { replaceStoppedDatabase(original, staged, ledger) }
+                .message shouldBe "Noncanonical UUID in users.id"
+        }
+        originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
+    }
+
+    @Test
     fun `incomplete archives and a missing deletion file never produce a replacement`() {
         val valid = archive()
         shouldThrow<java.nio.file.NoSuchFileException> { withRestoredSnapshot(valid, ledger, dir) { error("unexpected") } }
