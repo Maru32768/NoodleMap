@@ -22,8 +22,6 @@ import java.sql.Connection
 import java.sql.SQLException
 import java.time.Duration
 import java.time.Instant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPOutputStream
@@ -35,8 +33,6 @@ import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 
 private val log = LoggerFactory.getLogger("Backup")
-private val fileStamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC)
-private val datePrefix = DateTimeFormatter.ofPattern("yyyy/MM/dd").withZone(ZoneOffset.UTC)
 
 /** One admission guard for scheduled and manual snapshots, including their R2 upload. */
 class BackupService(
@@ -136,10 +132,7 @@ class BackupService(
             log.info("backup: R2 not configured, keeping local snapshot only")
             return published
         }
-        val key = buildString {
-            append(cfg.keyPrefix).append('/').append(datePrefix.format(started)).append('/')
-            append("noodle_map-").append(fileStamp.format(started)).append('-').append(UUID.randomUUID()).append(".db.gz")
-        }
+        val key = cfg.objectKey(started, UUID.randomUUID())
         withCompressedSnapshot(snapshot) { compressed ->
             r2Client(r2.connection).use { s3 ->
                 s3.putObject {

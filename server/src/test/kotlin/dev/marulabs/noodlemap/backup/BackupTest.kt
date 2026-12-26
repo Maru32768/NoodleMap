@@ -350,6 +350,7 @@ class BackupTest {
             val start = Instant.parse("2025-12-31T23:59:59.999Z")
             val connection = Config.R2ConnectionConfig("http://127.0.0.1:${server.address.port}", "test-key", "test-secret")
             val r2 = Config.BackupR2Config("snapshots", connection)
+            val longest = "記".repeat(313) + "🍜"
             for ((prefix, folder) in listOf(
                 null to "db-backup",
                 " / / " to "db-backup",
@@ -357,6 +358,7 @@ class BackupTest {
                 "a//b" to "a//b",
                 ".archive/%2E/..." to ".archive/%2E/...",
                 " /記録/件数 + 100%/ " to "記録/件数 + 100%",
+                longest to longest,
             )) {
                 val cfg = t.config.backup.copy(r2 = r2, prefix = prefix)
                 BackupService(t.dataSource, cfg) { start }.use { backups ->
@@ -372,6 +374,7 @@ class BackupTest {
                 val path = received.remove()
                 path shouldStartWith "/snapshots/$folder/2025/12/31/noodle_map-20251231-235959-"
                 path shouldEndWith ".db.gz"
+                if (folder == longest) path.removePrefix("/snapshots/").encodeToByteArray().size shouldBe 1024
             }
         } finally {
             server.stop(0)

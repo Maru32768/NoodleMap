@@ -281,6 +281,23 @@ class ConfigTest {
     }
 
     @Test
+    fun `the complete R2 key fits the byte limit including its dated name and UUID`() {
+        val bucket = "BACKUP_R2_BUCKET" to "backups"
+        val suffix = "/2026/12/31/noodle_map-20261231-235959-aaaaaaaa-1111-4222-8333-444455556666.db.gz"
+        for (unit in listOf("a", "é", "記", "🍜", "件 + 100%/記")) {
+            val size = 1024 - suffix.length
+            val bytes = unit.encodeToByteArray().size
+            val prefix = unit.repeat(size / bytes) + "x".repeat(size % bytes)
+            (prefix + suffix).encodeToByteArray().size shouldBe 1024
+            load(*sharedR2, bucket, "BACKUP_R2_PREFIX" to " /$prefix/// ").backup.keyPrefix shouldBe prefix
+            shouldThrow<IllegalStateException> {
+                load(*sharedR2, bucket, "BACKUP_R2_PREFIX" to "${prefix}x")
+            }.message shouldContain "BACKUP_R2_PREFIX"
+            load("BACKUP_R2_PREFIX" to "${prefix}x").backup.r2 shouldBe null
+        }
+    }
+
+    @Test
     fun `backup only requires its bucket and shared connection without any public URL`() {
         val cfg = load(*sharedR2, "BACKUP_R2_BUCKET" to " backups ", "BACKUP_PATH" to "/backups/snap.db", "BACKUP_R2_PREFIX" to "noodle/")
         cfg.backup shouldBe Config.BackupConfig(

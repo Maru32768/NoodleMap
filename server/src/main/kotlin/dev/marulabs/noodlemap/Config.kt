@@ -4,6 +4,10 @@ import dev.marulabs.noodlemap.db.sqliteSidecars
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.UUID
 import org.slf4j.LoggerFactory
 
 data class Config(
@@ -38,11 +42,20 @@ data class Config(
                 check(keyPrefix.split('/').none { it == "." || it == ".." } && keyPrefix.none { it.isISOControl() }) {
                     "BACKUP_R2_PREFIX must not contain dot segments or control characters"
                 }
+                check(objectKey(Instant.EPOCH, UUID(0, 0)).encodeToByteArray().size <= MAX_KEY_BYTES) {
+                    "BACKUP_R2_PREFIX makes the R2 object key exceed $MAX_KEY_BYTES bytes"
+                }
             }
         }
 
+        internal fun objectKey(started: Instant, id: UUID) =
+            "$keyPrefix/${datePrefix.format(started)}/noodle_map-${fileStamp.format(started)}-$id.db.gz"
+
         companion object {
             const val DEFAULT_PREFIX = "db-backup"
+            private const val MAX_KEY_BYTES = 1024
+            private val fileStamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC)
+            private val datePrefix = DateTimeFormatter.ofPattern("yyyy/MM/dd").withZone(ZoneOffset.UTC)
         }
     }
 
