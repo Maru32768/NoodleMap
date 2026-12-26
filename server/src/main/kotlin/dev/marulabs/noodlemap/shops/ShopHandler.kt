@@ -26,6 +26,10 @@ import dev.marulabs.noodlemap.generated.models.TagsResponse
 import dev.marulabs.noodlemap.generated.models.UpdateShopRequest
 import java.util.UUID
 
+// JavaScript trim also treats a byte order mark as whitespace when reading the catalog.
+internal fun validTagFields(label: String, slug: String, color: String): Boolean =
+    listOf(label, slug, color).all { value -> value.any { !it.isWhitespace() && it != '\uFEFF' } }
+
 class ShopHandler(
     private val db: NoodleMapDb,
     private val sessions: SessionService,
@@ -87,7 +91,7 @@ class ShopHandler(
                 if (!keep.add(parsed)) throw DomainException.InvalidRequest()
                 parsed
             }
-            if (t.label.isBlank() || t.slug.isBlank() || t.color.isBlank()) throw DomainException.InvalidTagCommand()
+            if (!validTagFields(t.label, t.slug, t.color)) throw DomainException.InvalidTagCommand()
             if (!seenSlugs.add(t.slug)) throw DomainException.DuplicateTagSlug()
             t to id
         }

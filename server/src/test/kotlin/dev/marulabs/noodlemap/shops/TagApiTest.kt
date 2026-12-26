@@ -78,7 +78,11 @@ class TagApiTest {
     fun `blank label, slug or color is rejected`() = testApp { t ->
         val admin = t.adminToken()
         val before = client.tags()
-        for (bad in listOf(input("ok", label = " "), input(" "), input("ok", color = ""))) {
+        val invalid = listOf(
+            input("ok", label = " "), input(" "), input("ok", color = ""),
+            input("ok", label = "\uFEFF"), input("\uFEFF　"), input("ok", color = " \uFEFF"),
+        )
+        for (bad in invalid) {
             val res = client.saveTags(admin, bad)
             res.status shouldBe HttpStatusCode.BadRequest
             res.body<ErrorBody>() shouldBe ErrorBody(ErrorType.INVALID_REQUEST, "invalid tag")
