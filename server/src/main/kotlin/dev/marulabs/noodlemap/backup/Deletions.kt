@@ -132,6 +132,18 @@ internal fun Connection.checkDeletionsAbsent(events: List<Deletion>) {
     }
 }
 
+// Before the first startup, pinLegacyAdmin can only bind an unambiguous email to a subject.
+private fun Connection.legacyAdminCandidates(): Set<String> = createStatement().use { st ->
+    st.executeQuery(
+        """
+        SELECT min(id) FROM users
+        WHERE NOT EXISTS (SELECT 1 FROM legacy_admin WHERE id = 1)
+        GROUP BY lower(email)
+        HAVING count(*) = 1 AND min(google_sub) IS NOT NULL AND trim(min(google_sub)) <> ''
+        """.trimIndent(),
+    ).use { rows -> buildSet { while (rows.next()) add(rows.getString(1)) } }
+}
+
 internal fun Connection.replayDeletions(events: List<Deletion>) {
     // A key's timestamp cannot tell which concurrent deletions the snapshot captured.
     val accounts = mutableSetOf<String>()
@@ -155,6 +167,7 @@ internal fun Connection.replayDeletions(events: List<Deletion>) {
     createStatement().use { it.execute("PRAGMA foreign_keys = ON") }
     autoCommit = false
     try {
+        val eligible = if (accounts.isEmpty()) null else legacyAdminCandidates()
         for (user in accounts) {
             val id = storedId("users", user) ?: continue
             change("DELETE FROM api_tokens WHERE user_id = ?", id)
@@ -164,6 +177,9 @@ internal fun Connection.replayDeletions(events: List<Deletion>) {
                 id,
             )
             check(change("DELETE FROM users WHERE id = ?", id) == 1)
+        }
+        if (eligible != null) {
+            check(eligible.containsAll(legacyAdminCandidates())) { "Deletion would change legacy administrator eligibility" }
         }
         for ((image, meal) in photos) {
             val id = storedId("meal_record_images", image) ?: continue

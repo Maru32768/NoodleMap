@@ -62,6 +62,46 @@ class RestoreTest {
         }
     }
 
+    @Test
+    fun `replaying an account deletion cannot turn an ambiguous legacy email into a new administrator`() {
+        val sibling = "dddddddd-1111-4222-8333-444455556666"
+        val owners = listOf(
+            "INSERT INTO users(id,email,google_sub) VALUES ('$target','Owner@example.test','subject-a')",
+            "INSERT INTO users(id,email,google_sub) VALUES ('$sibling','owner@example.test','subject-b')",
+        )
+        fun account(id: String) = """{"type":"account","userId":"$id","deletedAt":"2026-12-25T12:00:00Z"}"""
+        Files.writeString(ledger, "[${account(target)}]")
+        val originals = stoppedFiles()
+        val legacy = archive(version = 27, extra = owners)
+        val compressed = Files.readAllBytes(legacy)
+        for (backup in listOf(legacy, archive(extra = owners))) {
+            shouldThrow<IllegalStateException> { restoreStoppedDatabase(backup, ledger, dir.resolve("current.db")) }
+                .message shouldBe "Deletion would change legacy administrator eligibility"
+            for ((file, bytes) in originals) Files.readAllBytes(file).contentEquals(bytes) shouldBe true
+        }
+        Files.readAllBytes(legacy).contentEquals(compressed) shouldBe true
+
+        val pinned = archive(extra = owners + "INSERT INTO legacy_admin VALUES (1,'owner@example.test','subject-b')")
+        withRestoredSnapshot(pinned, ledger, dir) { candidate ->
+            DriverManager.getConnection("jdbc:sqlite:$candidate").use { db ->
+                db.createStatement().use { st ->
+                    st.executeQuery("SELECT google_sub FROM legacy_admin").use { it.getString(1) shouldBe "subject-b" }
+                    st.executeQuery("SELECT id FROM users").use {
+                        it.next() shouldBe true
+                        it.getString(1) shouldBe sibling
+                        it.next() shouldBe false
+                    }
+                }
+            }
+        }
+        Files.writeString(ledger, "[${account(target)},${account(sibling)}]")
+        withRestoredSnapshot(legacy, ledger, dir) { candidate ->
+            DriverManager.getConnection("jdbc:sqlite:$candidate").use { db ->
+                db.createStatement().use { st -> st.executeQuery("SELECT 1 FROM users").use { it.next() shouldBe false } }
+            }
+        }
+    }
+
     private fun stoppedFiles(root: Path = dir): Map<Path, ByteArray> = listOf("", "-wal", "-shm", "-journal").associate { suffix ->
         val bytes = "original$suffix".toByteArray()
         Files.write(root.resolve("current.db$suffix"), bytes) to bytes
