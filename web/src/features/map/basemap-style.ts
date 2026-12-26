@@ -103,7 +103,7 @@ export function createBasemapStyle(): StyleSpecification {
     };
   }
 
-  if (!import.meta.env.DEV) {
+  if (!import.meta.env.DEV || import.meta.env.MODE === "e2e") {
     return {
       version: 8,
       sources: {},

@@ -87,7 +87,8 @@ Each test also blocks every request to a host other than the web preview's
 `asGuest` fixture) throws an uncaught error or logs one that `AppErrorBoundary`
 caught.
 
-Set `E2E_WEB_DEV=1` to serve `web` with the Vite dev server instead. The dev build
+Set `E2E_WEB_DEV=1` to serve `web` with the Vite dev server in `e2e` mode.
+It keeps the offline basemap because the browser blocks external tiles. The dev build
 renders under React StrictMode, so it catches bugs the production build hides,
 such as effects that break when run twice on mount. It is for reproducing such
 bugs, not for CI: first loads are slow, Vite may reload the page when it
