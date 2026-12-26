@@ -68,6 +68,35 @@ class RestoreTest {
     }
 
     @Test
+    fun `a legacy draft photo must not silently disappear during a restore`() {
+        Files.writeString(ledger, "[]")
+        val draft = "INSERT INTO meal_records(id,status) VALUES ('$target','draft')"
+        val photo = "INSERT INTO meal_record_images(id,meal_record_id,storage_key,width,height,sort_order) " +
+            "VALUES ('aaaaaaaa-1111-4222-8333-444455556666','$target','original.jpg',1,1,0)"
+        val compressed = archive(version = 26, extra = listOf(draft, photo))
+        val archiveBytes = Files.readAllBytes(compressed)
+        val originals = stoppedFiles()
+        val error = shouldThrow<IllegalStateException> {
+            restoreStoppedDatabase(compressed, ledger, dir.resolve("current.db"))
+        }
+        error.message shouldBe "Legacy draft photos require separate recovery before migration"
+        originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
+        Files.readAllBytes(compressed).contentEquals(archiveBytes) shouldBe true
+
+        val published = "INSERT INTO meal_records(id,status) VALUES ('$target','published')"
+        val secondDraft = "INSERT INTO meal_records(id,status) VALUES ('$shop','draft')"
+        val valid = archive(version = 26, extra = listOf(published, photo, secondDraft))
+        withRestoredSnapshot(valid, ledger, dir) { staged ->
+            DriverManager.getConnection("jdbc:sqlite:$staged").use { db ->
+                db.createStatement().use { st ->
+                    st.executeQuery("SELECT id FROM meal_record_drafts").use { it.getString(1) shouldBe shop }
+                    st.executeQuery("SELECT meal_record_id FROM meal_record_images").use { it.getString(1) shouldBe target }
+                }
+            }
+        }
+    }
+
+    @Test
     fun `a failed atomic move puts every detached sidecar back`() {
         Files.writeString(ledger, "[]")
         FileSystems.newFileSystem(dir.resolve("other.zip"), mapOf("create" to "true")).use { other ->
