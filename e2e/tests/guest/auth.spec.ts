@@ -82,6 +82,51 @@ test("Google script failures offer a retry without losing the intended login des
   await expect(page).toHaveURL(path);
 });
 
+test("sign-in ignores invalid credentials and duplicate callbacks but accepts a deliberate retry", async ({ page }) => {
+  const attempts: unknown[] = [];
+  await page.route("https://accounts.google.com/gsi/client", (route) => route.fulfill({
+    contentType: "application/javascript",
+    body: `
+      window.google = { accounts: { id: {
+        initialize({ callback }) { this.signIn = callback; },
+        renderButton(parent) {
+          const button = document.createElement("button");
+          button.textContent = "Test sign-in";
+          button.onclick = () => {
+            this.signIn({ credential: "test-credential" });
+            this.signIn({ credential: "test-credential" });
+          };
+          parent.appendChild(button);
+        }
+      } } };
+    `,
+  }));
+  await page.route("**/api/v1/auth/google", (route) => {
+    attempts.push(route.request().postDataJSON());
+    return attempts.length === 1
+      ? route.fulfill({ status: 503, json: { message: "private-detail" } })
+      : route.fulfill({
+          json: { user: { id: "0f8e5d0c-1111-4222-8333-444455556666", email: "test@example.test", isAdmin: false } },
+        });
+  });
+  const path = "/privacy?from=login&from=account#profile";
+  const login = `/login?redirectTo=${encodeURIComponent(path)}`;
+  await page.goto(login);
+  const button = page.getByRole("button", { name: "Test sign-in" });
+  await expect(button).toBeVisible();
+  await page.evaluate(() => {
+    const id = (window as unknown as { google: { accounts: { id: { signIn: (data: unknown) => void } } } }).google.accounts.id;
+    for (const value of [null, {}, { credential: 3 }, { credential: "   " }]) id.signIn(value);
+  });
+  await button.click();
+  await expect(page.getByText("HTTP 503", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(login);
+  expect(attempts).toEqual([{ credential: "test-credential" }]);
+  await button.click();
+  await expect(page).toHaveURL(path);
+  expect(attempts).toEqual([{ credential: "test-credential" }, { credential: "test-credential" }]);
+});
+
 test("guest opening a saved login URL returns once the sign-in response updates the session", async ({ page }) => {
   await page.route("https://accounts.google.com/gsi/client", (route) => route.fulfill({
     contentType: "application/javascript",

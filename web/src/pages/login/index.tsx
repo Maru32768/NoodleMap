@@ -108,6 +108,7 @@ export default function LoginPage() {
     }
 
     let cancelled = false;
+    let submitting = false;
 
     loadGoogleIdentityScript()
       .then(() => {
@@ -123,15 +124,22 @@ export default function LoginPage() {
         identity.initialize({
           client_id: clientId,
           callback: (response) => {
-            if (cancelled || !response.credential) {
+            if (
+              cancelled ||
+              submitting ||
+              typeof response?.credential !== "string" ||
+              !response.credential.trim()
+            ) {
               return;
             }
 
+            submitting = true;
             loginWithGoogle(response.credential).then((result) => {
               if (result.ok || cancelled) {
                 return;
               }
 
+              submitting = false;
               toastApiError(result.error, {
                 fallbackTitle: "Googleログインに失敗しました",
               });
