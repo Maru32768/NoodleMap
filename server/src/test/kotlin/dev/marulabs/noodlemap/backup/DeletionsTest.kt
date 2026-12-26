@@ -92,6 +92,29 @@ class DeletionsTest {
     }
 
     @Test
+    fun `retries with reordered or repeated IDs keep the original deletion record`(@TempDir dir: Path) {
+        val ledger = Files.writeString(dir.resolve("private.json"), "[]")
+        val shops = listOf(shop, shop.replace("cccccccc", "dddddddd"))
+        val images = listOf(photo, photo.replace("bbbbbbbb", "eeeeeeee"))
+        val mealEvent = Deletion.Meal(instant, meal, images, shops)
+        val photoEvent = Deletion.Photo(instant, photo, meal, shops)
+        fun append(event: Deletion) = recordDeletion(ledger, Json.encodeToString(event))
+        append(mealEvent)
+        append(photoEvent)
+        val original = Files.readAllBytes(ledger)
+        fun variants(ids: List<String>) = listOf(ids, ids.reversed(), ids + ids.first().uppercase())
+        for (shopIds in variants(shops)) {
+            for (imageIds in variants(images)) {
+                append(mealEvent.copy(imageIds = imageIds, shopIds = shopIds))
+            }
+            append(photoEvent.copy(shopIds = shopIds))
+        }
+        Files.readAllBytes(ledger).contentEquals(original) shouldBe true
+        append(mealEvent.copy(deletedAt = "2026-12-25T09:00:00.000000001Z"))
+        readDeletions(ledger).size shouldBe 3
+    }
+
+    @Test
     fun `a second writer cannot replace the deletion file while it is in use`(@TempDir dir: Path) {
         val ledger = Files.writeString(dir.resolve("private.json"), "[]")
         val event = Json.encodeToString<Deletion>(Deletion.Account(instant, shop))

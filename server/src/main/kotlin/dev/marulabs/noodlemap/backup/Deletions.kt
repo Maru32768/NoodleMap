@@ -46,6 +46,8 @@ internal sealed interface Deletion {
 
 private fun uuid(value: String): String = requireNotNull(normalizedUuid(value)) { "Invalid deletion UUID" }
 
+private fun List<String>.normalizedIds() = map(::uuid).distinct().sorted()
+
 private fun Deletion.normalized(): Deletion {
     val time = try {
         OffsetDateTime.parse(deletedAt).toInstant().toString()
@@ -55,10 +57,10 @@ private fun Deletion.normalized(): Deletion {
     return when (this) {
         is Deletion.Account -> copy(deletedAt = time, userId = uuid(userId))
         is Deletion.Photo -> copy(
-            deletedAt = time, imageId = uuid(imageId), mealRecordId = uuid(mealRecordId), shopIds = shopIds.map(::uuid),
+            deletedAt = time, imageId = uuid(imageId), mealRecordId = uuid(mealRecordId), shopIds = shopIds.normalizedIds(),
         )
         is Deletion.Meal -> copy(
-            deletedAt = time, mealRecordId = uuid(mealRecordId), imageIds = imageIds.map(::uuid), shopIds = shopIds.map(::uuid),
+            deletedAt = time, mealRecordId = uuid(mealRecordId), imageIds = imageIds.normalizedIds(), shopIds = shopIds.normalizedIds(),
         )
     }
 }
