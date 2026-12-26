@@ -9,6 +9,8 @@ import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.sql.Connection
 import java.time.Duration
 import java.time.Instant
@@ -68,11 +70,19 @@ class BackupService(
     }
 
     private suspend fun writeSnapshot() {
-        val snapshot = Path.of(cfg.snapshotPath)
-        Files.deleteIfExists(snapshot)
-        val target = cfg.snapshotPath.replace("'", "''")
-        dataSource.connection.use { conn ->
-            conn.createStatement().use { it.execute("VACUUM INTO '$target'") }
+        val snapshot = Path.of(cfg.snapshotPath).toAbsolutePath()
+        val pending = Files.createTempFile(snapshot.parent, "snapshot-", ".tmp")
+        try {
+            dataSource.connection.use { conn ->
+                conn.prepareStatement("VACUUM INTO ?").use {
+                    it.setString(1, pending.toString())
+                    it.execute()
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            Files.move(pending, snapshot, ATOMIC_MOVE, REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(pending)
         }
         log.info("backup: snapshot written to {}", cfg.snapshotPath)
         currentCoroutineContext().ensureActive()

@@ -1,6 +1,8 @@
 package dev.marulabs.noodlemap.backup
 
 import com.sun.net.httpserver.HttpServer
+import com.zaxxer.hikari.HikariConfig
+import com.zaxxer.hikari.HikariDataSource
 import dev.marulabs.noodlemap.Config
 import dev.marulabs.noodlemap.TestDb
 import dev.marulabs.noodlemap.errors.DomainException
@@ -72,11 +74,38 @@ class BackupTest {
     }
 
     @Test
+    fun `a failed VACUUM preserves the last good snapshot and leaves no partial files`() = withTestDb { t ->
+        val directory = Files.createDirectory(t.snapshot.resolveSibling("user's backups"))
+        val snapshot = directory.resolve("last.db")
+        val cfg = t.config.backup.copy(snapshotPath = snapshot.toString())
+        t.seedUser("before@example.com")
+        BackupService(t.dataSource, cfg).use { runBlocking { it.run() } shouldBe true }
+        val before = Files.readAllBytes(snapshot)
+        t.seedUser("after@example.com")
+
+        HikariDataSource(HikariConfig().apply {
+            jdbcUrl = t.dataSource.jdbcUrl
+            connectionInitSql = "PRAGMA query_only = ON"
+            maximumPoolSize = 2
+        }).use { readOnly ->
+            BackupService(readOnly, cfg).use { backups ->
+                shouldThrow<java.sql.SQLException> { runBlocking { backups.run() } }
+                    .message shouldContain "readonly"
+            }
+        }
+        Files.list(directory).use { it.toList() } shouldBe listOf(snapshot)
+        Files.readAllBytes(snapshot).contentEquals(before) shouldBe true
+        snapshot.userEmails() shouldBe listOf("before@example.com")
+        BackupService(t.dataSource, cfg).use { runBlocking { it.run() } shouldBe true }
+        snapshot.userEmails() shouldBe listOf("after@example.com", "before@example.com")
+    }
+
+    @Test
     fun `a failed snapshot releases admission and remains eligible for the next scheduled run`() = withTestDb { t ->
         val missingDirectory = t.snapshot.resolveSibling("missing-directory")
         val cfg = t.config.backup.copy(snapshotPath = missingDirectory.resolve("snapshot.db").toString())
         BackupService(t.dataSource, cfg).use { backups ->
-            shouldThrow<java.sql.SQLException> { runBlocking { backups.run() } }
+            shouldThrow<java.nio.file.NoSuchFileException> { runBlocking { backups.run() } }
             Files.createDirectory(missingDirectory)
             runBlocking { backups.run() } shouldBe true
             Path.of(cfg.snapshotPath).userEmails() shouldBe emptyList()
