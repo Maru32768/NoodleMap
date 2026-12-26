@@ -97,6 +97,39 @@ class RestoreTest {
     }
 
     @Test
+    fun `matching a deletion ID in private drafts stops replay and the final swap without erasing it`() {
+        val db = dir.resolve("current.db")
+        val originals = stoppedFiles()
+        val draft = "INSERT INTO meal_record_drafts(id) VALUES ('$shop')"
+        val photo = "INSERT INTO meal_record_draft_images(id,draft_id,storage_key,width,height,sort_order) " +
+            "VALUES ('$target','$shop','private.jpg',1,1,0)"
+        val mealEvent = """[{"type":"meal_record","deletedAt":"2026-12-25T00:00:00Z","mealRecordId":"$target","imageIds":[],"shopIds":[]}]"""
+        Files.writeString(ledger, mealEvent)
+        val legacy = archive(version = 26, extra = listOf("INSERT INTO meal_records(id,status) VALUES ('$target','draft')"))
+        shouldThrow<IllegalStateException> { restoreStoppedDatabase(legacy, ledger, db) }
+            .message shouldBe "A deletion target remains in meal_record_drafts"
+
+        val other = "bbbbbbbb-1111-4222-8333-444455556666"
+        val events = listOf(
+            """[{"type":"photo","deletedAt":"2026-12-25T00:00:00Z","mealRecordId":"$other","imageId":"$target","shopIds":[]}]""",
+            """[{"type":"meal_record","deletedAt":"2026-12-25T00:00:00Z","mealRecordId":"$other","imageIds":["$target"],"shopIds":[]}]""",
+        )
+        val backup = archive(extra = listOf(draft, photo))
+        for (event in events) {
+            Files.writeString(ledger, event)
+            shouldThrow<IllegalStateException> { restoreStoppedDatabase(backup, ledger, db) }
+                .message shouldBe "A deletion target remains in meal_record_draft_images"
+            Files.writeString(ledger, "[]")
+            withRestoredSnapshot(backup, ledger, dir) { staged ->
+                Files.writeString(ledger, event)
+                shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }
+                    .message shouldBe "A deletion target remains in meal_record_draft_images"
+            }
+        }
+        originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
+    }
+
+    @Test
     fun `a failed atomic move puts every detached sidecar back`() {
         Files.writeString(ledger, "[]")
         FileSystems.newFileSystem(dir.resolve("other.zip"), mapOf("create" to "true")).use { other ->

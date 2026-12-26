@@ -115,13 +115,18 @@ internal fun Connection.checkDeletionsAbsent(events: List<Deletion>) {
     fun absent(table: String, id: String) {
         check(storedId(table, id) == null) { "A deletion target remains in $table" }
     }
+    fun absentPhoto(id: String) {
+        absent("meal_record_images", id)
+        absent("meal_record_draft_images", id)
+    }
     for (event in events) {
         when (event) {
             is Deletion.Account -> absent("users", event.userId)
-            is Deletion.Photo -> absent("meal_record_images", event.imageId)
+            is Deletion.Photo -> absentPhoto(event.imageId)
             is Deletion.Meal -> {
                 absent("meal_records", event.mealRecordId)
-                event.imageIds.forEach { absent("meal_record_images", it) }
+                absent("meal_record_drafts", event.mealRecordId)
+                event.imageIds.forEach(::absentPhoto)
             }
         }
     }
