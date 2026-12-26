@@ -21,6 +21,14 @@ private fun Connection.checkSnapshot() {
             check(it.next() && it.getLong(1) > 0) { "Missing migration history" }
         }
         statement.executeQuery("SELECT 1 FROM shops LIMIT 1").use { check(it.next()) { "No shops in snapshot" } }
+        statement.executeQuery(
+            """
+            SELECT 1 FROM shops
+            WHERE typeof(lat) NOT IN ('integer', 'real') OR lat NOT BETWEEN -90 AND 90
+               OR typeof(lng) NOT IN ('integer', 'real') OR lng NOT BETWEEN -180 AND 180
+            LIMIT 1
+            """.trimIndent(),
+        ).use { check(!it.next()) { "Invalid shop coordinates in snapshot" } }
         statement.executeQuery("PRAGMA foreign_key_check").use { check(!it.next()) { "Foreign key check failed" } }
     }
 }

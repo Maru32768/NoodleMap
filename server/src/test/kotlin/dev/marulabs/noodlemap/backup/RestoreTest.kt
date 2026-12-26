@@ -130,6 +130,28 @@ class RestoreTest {
     }
 
     @Test
+    fun `unusable map coordinates block both replay and the final swap even when SQLite accepts them`() {
+        val db = dir.resolve("current.db")
+        val originals = stoppedFiles()
+        Files.writeString(ledger, "[]")
+        val valid = archive(extra = listOf("UPDATE shops SET lat = -90, lng = 180"))
+        for (value in listOf("lat = 90.0001", "lng = -181", "lat = 1e999", "lng = 'unknown'")) {
+            val update = "UPDATE shops SET $value"
+            val damaged = archive(extra = listOf(update))
+            shouldThrow<IllegalStateException> { restoreStoppedDatabase(damaged, ledger, db) }
+                .message shouldBe "Invalid shop coordinates in snapshot"
+            withRestoredSnapshot(valid, ledger, dir) { staged ->
+                DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
+                    conn.createStatement().use { it.executeUpdate(update) }
+                }
+                shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }
+                    .message shouldBe "Invalid shop coordinates in snapshot"
+            }
+            originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
+        }
+    }
+
+    @Test
     fun `a failed atomic move puts every detached sidecar back`() {
         Files.writeString(ledger, "[]")
         FileSystems.newFileSystem(dir.resolve("other.zip"), mapOf("create" to "true")).use { other ->
