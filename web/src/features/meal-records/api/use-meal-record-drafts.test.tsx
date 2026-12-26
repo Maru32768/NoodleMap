@@ -1,0 +1,172 @@
+import { CurrentUserProvider } from "@/features/auth/use-current-user.ts";
+import {
+  type MealRecordDraft,
+  useMealRecordDraftMutations,
+  useMealRecordDrafts,
+} from "@/features/meal-records/api/use-meal-record-drafts.ts";
+import { makeShop } from "@/test/fixtures.ts";
+import {
+  renderHookWithProviders,
+  renderWithProviders,
+} from "@/test/render.tsx";
+import { server } from "@/test/server.ts";
+import { apiErrorCode, isApiError } from "@/utils/request.ts";
+import { screen } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+
+const drafts = "/api/v1/auth/meal-record-drafts";
+const { id, name } = makeShop({
+  id: "00000000-0000-4000-8000-0000000000a1",
+  name: "山海軒",
+});
+const shop = { id, name };
+const draft: MealRecordDraft = {
+  id: "00000000-0000-4000-8000-0000000000d1",
+  shops: [shop],
+  rateShopIds: [shop.id],
+  rate: 80,
+  menuItems: [],
+  images: [],
+  privateNote: "あとで公開",
+};
+
+function Drafts() {
+  const { data, error, isLoading } = useMealRecordDrafts();
+  if (isLoading) {
+    return null;
+  }
+  return (
+    <output aria-label="下書き一覧">
+      {isApiError(error) ? apiErrorCode(error) : data?.length}
+    </output>
+  );
+}
+
+describe("useMealRecordDrafts", () => {
+  it.each([
+    [200, { drafts: [] }, "0"],
+    [200, { drafts: [draft] }, "1"],
+    [206, { drafts: [draft] }, "HTTP 206 · INVALID_RESPONSE"],
+    [200, {}, "HTTP 200 · INVALID_RESPONSE"],
+    [200, { drafts: [null] }, "HTTP 200 · INVALID_RESPONSE"],
+    [200, { drafts: [draft, draft] }, "HTTP 200 · INVALID_RESPONSE"],
+    ...[
+      { rateShopIds: undefined },
+      { rate: undefined },
+      { rateShopIds: [shop.id, shop.id] },
+      { rateShopIds: ["00000000-0000-4000-8000-0000000000a2"] },
+      { venueName: {} },
+      { privateNote: [] },
+      { images: [null] },
+      { menuItems: null },
+    ].map(
+      (bad) =>
+        [
+          200,
+          { drafts: [{ ...draft, ...bad }] },
+          "HTTP 200 · INVALID_RESPONSE",
+        ] as const,
+    ),
+  ] as const)(
+    "accepts only a complete draft catalog (%#)",
+    async (status, body, expected) => {
+      server.use(http.get(drafts, () => HttpResponse.json(body, { status })));
+      renderWithProviders(
+        <CurrentUserProvider
+          value={{ type: "admin", id: "admin", email: "admin@example.test" }}
+        >
+          <Drafts />
+        </CurrentUserProvider>,
+      );
+      expect(
+        (await screen.findByRole("status", { name: "下書き一覧" })).textContent,
+      ).toBe(expected);
+    },
+  );
+
+  it("does not confirm an incomplete save, different draft or partial publication", async () => {
+    const path = `${drafts}/${draft.id}`;
+    const { result } = renderHookWithProviders(useMealRecordDraftMutations);
+    const input = { shopIds: [shop.id] };
+    server.use(
+      http.post(drafts, () => HttpResponse.json({})),
+      http.put(path, () =>
+        HttpResponse.json({
+          ...draft,
+          id: "00000000-0000-4000-8000-0000000000d2",
+        }),
+      ),
+      http.post(`${path}/publish`, () =>
+        HttpResponse.json(draft, { status: 206 }),
+      ),
+    );
+    for (const outcome of [
+      await result.current.createDraft(input),
+      await result.current.updateDraft(draft.id, input),
+      await result.current.publishDraft(draft.id),
+    ]) {
+      expect(outcome).toMatchObject({
+        ok: false,
+        error: { invalidResponse: true },
+      });
+    }
+  });
+
+  it("does not confirm a publication with a draft ID or no shop or venue", async () => {
+    const { result } = renderHookWithProviders(useMealRecordDraftMutations);
+    for (const body of [
+      draft,
+      { ...draft, id: crypto.randomUUID(), shops: [] },
+    ]) {
+      server.use(
+        http.post(`${drafts}/${draft.id}/publish`, () =>
+          HttpResponse.json(body),
+        ),
+      );
+      expect(await result.current.publishDraft(draft.id)).toMatchObject({
+        ok: false,
+        error: { invalidResponse: true },
+      });
+    }
+    const published = {
+      id: crypto.randomUUID(),
+      venue: { id: crypto.randomUUID(), name: "祭り" },
+      shops: [],
+      images: [],
+      menuItems: [],
+    };
+    server.use(
+      http.post(`${drafts}/${draft.id}/publish`, () =>
+        HttpResponse.json(published),
+      ),
+    );
+    expect(await result.current.publishDraft(draft.id)).toMatchObject({
+      ok: true,
+      data: published,
+    });
+  });
+
+  it("allows a draft without a shop and a publication with a newly assigned ID", async () => {
+    const path = `${drafts}/${draft.id}`;
+    const empty = { ...draft, shops: [], rateShopIds: [], rate: undefined };
+    const published = { ...draft, id: "00000000-0000-4000-8000-0000000000c1" };
+    const { result } = renderHookWithProviders(useMealRecordDraftMutations);
+    server.use(
+      http.post(drafts, () => HttpResponse.json(empty)),
+      http.put(path, () => HttpResponse.json(draft)),
+      http.post(`${path}/publish`, () => HttpResponse.json(published)),
+    );
+    expect(await result.current.createDraft({ shopIds: [] })).toMatchObject({
+      ok: true,
+      data: { id: draft.id },
+    });
+    expect(
+      await result.current.updateDraft(draft.id, { shopIds: [shop.id] }),
+    ).toMatchObject({ ok: true, data: draft });
+    expect(await result.current.publishDraft(draft.id)).toMatchObject({
+      ok: true,
+      data: published,
+    });
+  });
+});

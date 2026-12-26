@@ -95,6 +95,32 @@ export function validMealList(
   return distinct(records, validMeal);
 }
 
+type MealRecordDraft = components["schemas"]["MealRecordDraft"];
+
+export function validDraft(
+  draft: MealRecordDraft | undefined,
+): draft is MealRecordDraft {
+  if (
+    !draft ||
+    !validMeal(draft) ||
+    !optionalString(draft.venueName) ||
+    !Array.isArray(draft.rateShopIds)
+  ) {
+    return false;
+  }
+  const shops = new Set(draft.shops.map(({ id }) => id));
+  return (
+    (draft.rate !== undefined || draft.rateShopIds.length === 0) &&
+    draft.rateShopIds.every((id) => shops.delete(id))
+  );
+}
+
+export function validDraftList(
+  drafts: MealRecordDraft[] | undefined,
+): drafts is MealRecordDraft[] {
+  return distinct(drafts, validDraft);
+}
+
 export function validVenueHistory(
   data: components["schemas"]["VenueMealRecordsResponse"] | undefined,
   venueId: string,

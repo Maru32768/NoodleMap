@@ -1,5 +1,10 @@
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import {
+  validDraft,
+  validDraftList,
+  validMeal,
+} from "@/features/meal-records/api/meal-response.ts";
+import {
   type MealRecordImage,
   type UpdateMealRecordImageErrorBody,
   type UploadMealRecordImageOutcome,
@@ -79,7 +84,7 @@ export function useMealRecordDrafts(enabled = true) {
     () =>
       withApiError(MEAL_RECORD_DRAFTS_PATH, async () => {
         const res = await apiClient.GET(MEAL_RECORD_DRAFTS_PATH);
-        if (res.error || !res.response.ok) {
+        if (res.response.status !== 200 || !validDraftList(res.data?.drafts)) {
           throwApiError(MEAL_RECORD_DRAFTS_PATH, res.response, res.error);
         }
         return res.data.drafts;
@@ -100,7 +105,7 @@ export function useMealRecordDraftMutations() {
         const res = await apiClient.POST("/api/v1/auth/meal-record-drafts", {
           body: input,
         });
-        if (res.error || !res.response.ok) {
+        if (res.response.status !== 200 || !validDraft(res.data)) {
           return apiError(
             "/api/v1/auth/meal-record-drafts",
             res.response,
@@ -130,7 +135,11 @@ export function useMealRecordDraftMutations() {
             body: input,
           },
         );
-        if (res.error || !res.response.ok) {
+        if (
+          res.response.status !== 200 ||
+          !validDraft(res.data) ||
+          res.data.id.toLowerCase() !== draftId.toLowerCase()
+        ) {
           return apiError(
             "/api/v1/auth/meal-record-drafts/{draftId}",
             res.response,
@@ -183,7 +192,12 @@ export function useMealRecordDraftMutations() {
           "/api/v1/auth/meal-record-drafts/{draftId}/publish",
           { params: { path: { draftId } } },
         );
-        if (res.error || !res.response.ok) {
+        if (
+          res.response.status !== 200 ||
+          !validMeal(res.data) ||
+          res.data.id === draftId.toLowerCase() ||
+          (!res.data.shops.length && !res.data.venue)
+        ) {
           return apiError(
             "/api/v1/auth/meal-record-drafts/{draftId}/publish",
             res.response,
