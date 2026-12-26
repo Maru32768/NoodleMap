@@ -10,6 +10,7 @@ import {
   resolveTagIds,
   validateDate,
 } from './shop-fields.mjs';
+import { indexById } from './shop-catalog.mjs';
 import { planShopPatch, toUpdateShopRequest } from './shop-patch-plan.mjs';
 
 export { linkDedupeKey, normalizeLinks, normalizeNameKana, resolveTagIds, validateDate } from './shop-fields.mjs';
@@ -54,7 +55,7 @@ export function buildPatchShopPayload(currentShop, patch, allTags) {
 
 export async function patchShop(api, patch) {
   const [shops, allTags] = await Promise.all([api.listShops(), api.listTags()]);
-  const current = shops.find((s) => s.id === patch.shopId);
+  const current = indexById(shops, 'shop').get(patch.shopId.toLowerCase());
   if (!current) throw new Error(`Shop not found: ${patch.shopId}`);
   const { payload, changes } = buildPatchShopPayload(current, patch, allTags);
   if (changes.length === 0) return { shopId: current.id, updated: false, changes: [] };

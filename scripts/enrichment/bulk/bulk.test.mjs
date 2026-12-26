@@ -173,6 +173,45 @@ test('preview and writing both reject an incomplete production read before repla
   }
 });
 
+test('a mixed-case shop ID resolves identically for preview, write and post-write verification', async () => {
+  let current = shop(A);
+  const catalog = () => ({ shops: [current], tags: [] });
+  const patch = { shopId: A.toUpperCase(), openedAt: '2020-01-01' };
+  assert.equal(previewPatches(catalog(), [patch])[0].error, null);
+  const result = await writePatches({
+    listShops: async () => [current],
+    listTags: async () => [],
+    updateShop: async (id, { openedAt }) => {
+      assert.equal(id, A);
+      current = shop(A, { openedAt });
+    },
+  }, [patch], async () => catalog());
+  assert.deepEqual(result, { failed: [], changedElsewhere: [], mismatched: [], changed: { openedAt: 1 } });
+});
+
+test('post-write verification detects disappeared and new shops while ignoring ID casing', async () => {
+  const before = { shops: [shop(A), shop(B)], tags: [] };
+  const after = { shops: [shop(C), shop(B.toUpperCase())], tags: [] };
+  const reads = [before, after];
+  const result = await writePatches({}, [], async () => reads.shift());
+  assert.deepEqual(result.changedElsewhere.sort(), [A, C]);
+});
+
+test('duplicate IDs cannot select different shops in the preview and in the actual PUT', async () => {
+  const patch = { shopId: A, openedAt: '2020-01-01' };
+  for (const otherId of [A, A.toUpperCase()]) {
+    const catalog = { shops: [shop(A), shop(otherId, { name: 'other' })], tags: [] };
+    assert.throws(() => previewPatches(catalog, [patch]), /duplicate shop id/i);
+    let writes = 0;
+    await assert.rejects(patchShop({
+      listShops: async () => catalog.shops,
+      listTags: async () => [],
+      updateShop: async () => { writes++; },
+    }, patch), /duplicate shop id/i);
+    assert.equal(writes, 0);
+  }
+});
+
 test('a preview refuses to replace a value without allowOverwrite', () => {
   const catalog = { shops: [shop(A)], tags: [] };
   assert.match(previewPatches(catalog, [{ shopId: A, name: '新' }])[0].error, /allowOverwrite/);

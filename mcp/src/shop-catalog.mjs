@@ -1,5 +1,16 @@
 const nonblank = (text) => typeof text === 'string' && text.trim().length > 0;
 
+export function indexById(rows, kind) {
+  const byId = new Map();
+  for (const row of rows) {
+    if (!nonblank(row?.id)) throw new Error(`Invalid ${kind} ID in catalog`);
+    const id = row.id.toLowerCase();
+    if (byId.has(id)) throw new Error(`Duplicate ${kind} ID in catalog`);
+    byId.set(id, row);
+  }
+  return byId;
+}
+
 export function hasCoordinates(row) {
   return Number.isFinite(row?.lat) && Math.abs(row.lat) <= 90 &&
     Number.isFinite(row.lng) && Math.abs(row.lng) <= 180;

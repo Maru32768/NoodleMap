@@ -1,4 +1,5 @@
 import { canonicalLinkUrl, LINK_TYPES } from '../../.claude/skills/shop-research/scripts/validate-results.mjs';
+import { indexById } from './shop-catalog.mjs';
 
 const MAX_LINKS = 10;
 const NAME_MAX = 100;
@@ -185,7 +186,8 @@ export function normalizeBusinessHours(raw) {
 
 export function resolveTagIds({ tagSlugs = [], tagIds = [] }, allTags, shopCategory) {
   const bySlug = new Map(allTags.map((t) => [t.slug, t]));
-  const byId = new Map(allTags.map((t) => [t.id, t]));
+  const byId = indexById(allTags, 'tag');
+  if (bySlug.size !== allTags.length) throw new Error('Duplicate tag slug in catalog');
   const resolved = [];
   const seen = new Set();
   const addTag = (tag, label) => {
@@ -193,12 +195,13 @@ export function resolveTagIds({ tagSlugs = [], tagIds = [] }, allTags, shopCateg
     if (tag.category && tag.category !== shopCategory) {
       throw new Error(`Tag ${tag.slug} belongs to ${tag.category}, not ${shopCategory}`);
     }
-    if (!seen.has(tag.id)) {
-      seen.add(tag.id);
-      resolved.push(tag.id);
+    const id = tag.id.toLowerCase();
+    if (!seen.has(id)) {
+      seen.add(id);
+      resolved.push(id);
     }
   };
   for (const slug of tagSlugs) addTag(bySlug.get(slug), slug);
-  for (const id of tagIds) addTag(byId.get(id), id);
+  for (const id of tagIds) addTag(byId.get(id.toLowerCase()), id);
   return resolved;
 }

@@ -1,4 +1,5 @@
 import { createApiClient } from '../../../mcp/src/client.mjs';
+import { indexById } from '../../../mcp/src/shop-catalog.mjs';
 import { patchShop } from '../../../mcp/src/shop-patch.mjs';
 import { planShopPatch } from '../../../mcp/src/shop-patch-plan.mjs';
 import { fetchCatalog } from '../export-batch.mjs';
@@ -10,9 +11,9 @@ export function apiFromEnv() {
 
 /** What each patch would change in the given catalog, without writing. */
 export function previewPatches({ shops, tags }, patches, options) {
-  const byId = new Map(shops.map((shop) => [shop.id, shop]));
+  const byId = indexById(shops, 'shop');
   return patches.map((patch) => {
-    const shop = byId.get(patch.shopId);
+    const shop = byId.get(patch.shopId.toLowerCase());
     if (!shop) return { patch, name: null, changes: [], error: 'the shop is not in production any more' };
     try {
       return { patch, name: shop.name, changes: planShopPatch(shop, patch, tags, options).changes, error: null };
@@ -27,7 +28,9 @@ export function previewPatches({ shops, tags }, patches, options) {
  * arrive, and a shop without a patch should be as it was.
  */
 export async function writePatches(api, patches, readCatalog = () => fetchCatalog(PRODUCTION_ORIGIN)) {
-  const before = new Map((await readCatalog()).shops.map((shop) => [shop.id, JSON.stringify(shop)]));
+  const snapshot = (shops) => new Map([...indexById(shops, 'shop')].map(([id, shop]) =>
+    [id, JSON.stringify({ ...shop, id })]));
+  const before = snapshot((await readCatalog()).shops);
   const failed = [];
   const changed = {};
   for (const patch of patches) {
@@ -39,14 +42,16 @@ export async function writePatches(api, patches, readCatalog = () => fetchCatalo
   }
   const after = await readCatalog();
   const failedIds = new Set(failed.map((f) => f.shopId));
-  const patchedIds = new Set(patches.map((patch) => patch.shopId));
+  const patchedIds = new Set(patches.map((patch) => patch.shopId.toLowerCase()));
+  const current = snapshot(after.shops);
+  const allIds = new Set([...before.keys(), ...current.keys()]);
   return {
     changed,
     failed,
     mismatched: previewPatches(after, patches)
       .filter((p) => !failedIds.has(p.patch.shopId) && (p.error || p.changes.length))
       .map(({ patch, changes, error }) => ({ shopId: patch.shopId, error, changes })),
-    changedElsewhere: after.shops.filter((s) => !patchedIds.has(s.id) && before.get(s.id) !== JSON.stringify(s)).map((s) => s.id),
+    changedElsewhere: [...allIds].filter((id) => !patchedIds.has(id) && before.get(id) !== current.get(id)),
   };
 }
 

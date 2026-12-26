@@ -241,6 +241,21 @@ test('only closedAt, temporaryClosure and businessHours can replace existing sca
   });
 });
 
+test('case variants of the same tag resolve only once when appending or replacing tags', () => {
+  const tag = { ...tags[0], id: 'aa11bb22-1111-4222-8333-444455556666' };
+  const current = { ...baseShop, tags: [{ ...tag, id: tag.id.toUpperCase() }] };
+  const added = buildAddShopPayload({
+    name: '麺', lat: 35, lng: 139, address: '東京都', category: 'ramen',
+    tagIds: [tag.id.toUpperCase(), tag.id], tagSlugs: [tag.slug],
+  }, [tag]);
+  assert.deepEqual(added.tagIds, [tag.id]);
+  for (const patch of [{ addTagSlugs: [tag.slug] }, { replaceTagSlugs: [tag.slug] }]) {
+    const { changes, payload } = buildPatchShopPayload(current, patch, [tag]);
+    assert.deepEqual(changes, []);
+    assert.deepEqual(payload.tagIds, [tag.id]);
+  }
+});
+
 test('buildAddShopPayload validates category tags and date ordering', () => {
   assert.throws(
     () =>

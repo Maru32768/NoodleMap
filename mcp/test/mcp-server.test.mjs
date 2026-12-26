@@ -66,6 +66,9 @@ test('MCP server exposes shop-only tools, patches closedAt and businessHours, an
     const geocodeData = JSON.parse(geocodeRes.content[0].text);
     assert.equal(geocodeData.candidates[0].lat, 35.6975);
 
+    const byId = await client.callTool({ name: 'get_shop', arguments: { shopId: SHOP_ID.toUpperCase() } });
+    assert.equal(byId.isError, undefined);
+    assert.equal(JSON.parse(byId.content[0].text).id, SHOP_ID);
     const searchRes = await client.callTool({ name: 'search_shops', arguments: { query: '蒼翔' } });
     const searchData = JSON.parse(searchRes.content[0].text);
     assert.equal(searchData.totalMatched, 1);
@@ -179,7 +182,7 @@ test('concurrent patch_shop calls on the same shop are serialized so neither upd
       client.callTool({ name: 'patch_shop', arguments: { shopId: SHOP_ID, closedAt: '2025-12-31' } }),
       client.callTool({
         name: 'patch_shop',
-        arguments: { shopId: SHOP_ID, addLinks: [{ type: 'twitter', url: 'https://x.com/patapataramen' }] },
+        arguments: { shopId: SHOP_ID.toUpperCase(), addLinks: [{ type: 'twitter', url: 'https://x.com/patapataramen' }] },
       }),
     ]);
     assert.equal(r1.isError, undefined);

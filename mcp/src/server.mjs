@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { indexById } from './shop-catalog.mjs';
 import { buildAddShopPayload, patchShop, filterShops } from './shop-patch.mjs';
 
 const shopLinkSchema = z.object({
@@ -105,7 +106,7 @@ export function createNoodleMapMcpServer(api) {
     ({ shopId }) =>
       wrap(async () => {
         const shops = await api.listShops();
-        const shop = shops.find((s) => s.id === shopId);
+        const shop = indexById(shops, 'shop').get(shopId.toLowerCase());
         if (!shop) throw new Error(`Shop not found: ${shopId}`);
         return shop;
       }),
@@ -206,7 +207,7 @@ export function createNoodleMapMcpServer(api) {
     },
     (args) =>
       wrap(() =>
-        serializeByShop(args.shopId, () => patchShop(api, args)),
+        serializeByShop(args.shopId.toLowerCase(), () => patchShop(api, args)),
       ),
   );
 

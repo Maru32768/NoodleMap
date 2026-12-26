@@ -1,4 +1,4 @@
-import { hasShopFields } from './shop-catalog.mjs';
+import { hasShopFields, indexById } from './shop-catalog.mjs';
 import {
   mergeLinks,
   normalizeAddress,
@@ -64,7 +64,7 @@ export function planShopPatch(currentShop, patch, allTags, { inspectReplacements
   update('publicNote', nullable(normalizePublicNote));
 
   const tags = currentShop.tags;
-  const tagIds = tags.map((t) => t.id);
+  const tagIds = [...indexById(tags, 'tag').keys()];
   values.tagIds = tagIds;
   if (patch.addTagSlugs !== undefined && patch.replaceTagSlugs !== undefined) {
     throw new Error('Specify either addTagSlugs or replaceTagSlugs, not both');
@@ -73,7 +73,7 @@ export function planShopPatch(currentShop, patch, allTags, { inspectReplacements
     const added = resolveTagIds({ tagSlugs: patch.addTagSlugs }, allTags, category);
     const merged = [...new Set([...tagIds, ...added])];
     if (merged.length !== tagIds.length) {
-      const after = merged.map((id) => allTags.find((t) => t.id === id)?.slug ?? id);
+      const after = merged.map((id) => allTags.find((t) => t.id.toLowerCase() === id)?.slug ?? id);
       changes.push({ field: 'tags', before: tags.map((t) => t.slug), after });
       values.tagIds = merged;
     }
