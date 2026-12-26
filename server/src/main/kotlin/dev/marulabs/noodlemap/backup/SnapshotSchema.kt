@@ -89,8 +89,16 @@ private fun Connection.checkStoredDrafts() {
     createStatement().use { st ->
         st.executeQuery("SELECT shop_ids, rate_shop_ids, menu_items, rate FROM meal_record_drafts").use { rows ->
             while (rows.next()) {
+                fun draftText(index: Int): String {
+                    val value = rows.getObject(index)
+                    // SQLite can return a BLOB as text or silently substitute damaged UTF-8.
+                    check(value is String && rows.getBytes(index).contentEquals(value.encodeToByteArray())) {
+                        "Invalid stored draft data"
+                    }
+                    return value
+                }
                 val rate = rows.getDouble(4).takeUnless { rows.wasNull() }
-                decodeStoredDraft(rows.getString(1), rows.getString(2), rows.getString(3), rate)
+                decodeStoredDraft(draftText(1), draftText(2), draftText(3), rate)
             }
         }
     }

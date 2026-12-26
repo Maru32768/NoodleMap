@@ -211,6 +211,10 @@ class RestoreTest {
             """menu_items = '[{"name":"麺","isLimited":false,"price":10000001}]'""",
             """menu_items = '[{"name":"  ","isLimited":true}]'""",
             """rate = NULL""",
+            "shop_ids = CAST(shop_ids AS BLOB)",
+            "rate_shop_ids = CAST(rate_shop_ids AS BLOB)",
+            "menu_items = CAST(menu_items AS BLOB)",
+            """menu_items = CAST('[{"name":"' || X'FF' || '","isLimited":false}]' AS TEXT)""",
         )) {
             val update = "UPDATE meal_record_drafts SET $set"
             val broken = archive(extra = listOf(draft, update))
