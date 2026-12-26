@@ -374,9 +374,12 @@ test("guest can retry a failed or malformed shop list without losing the shared 
   stage = "ready";
   await retry.click();
   await expect(alert).toHaveCount(0);
-  await expect(sidebar.getByText(shop.name, { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: shop.name, exact: true })).toBeVisible();
   await expect(page.locator("#root").getByRole("button", { name: "閉じる", exact: true })).toBeVisible();
   await expect(page).toHaveURL(link);
+
+  await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(shop.name);
+  await expect(sidebar.getByText(shop.name, { exact: true })).toBeVisible();
 });
 
 test("guest drops an unknown shop id from the URL", async ({ page }) => {
