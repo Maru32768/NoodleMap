@@ -4,6 +4,7 @@
 const DEFAULT_TAGS =
   'title, meta[name="description"], meta[property^="og:"], meta[name^="twitter:"], link[rel="canonical"]';
 const META_TIMEOUT_MS = 2000;
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 export default {
   async fetch(request, env) {
@@ -23,20 +24,15 @@ function targetMetaPath(request) {
   const url = new URL(request.url);
   if (url.pathname === "/search") {
     const shop = url.searchParams.get("shop");
-    return shop ? `/api/v1/og/shops/${encodeURIComponent(shop)}` : null;
+    return shop && UUID.test(shop) ? `/api/v1/og/shops/${shop.toLowerCase()}` : null;
   }
   const mealMatch = /^\/meal-records\/([^/]+)$/.exec(url.pathname);
-  if (mealMatch) {
-    return `/api/v1/og/meal-records/${encodeURIComponent(decodeURIComponentSafe(mealMatch[1]))}`;
-  }
-  return null;
-}
-
-function decodeURIComponentSafe(raw) {
+  if (!mealMatch) return null;
   try {
-    return decodeURIComponent(raw);
+    const id = decodeURIComponent(mealMatch[1]);
+    return UUID.test(id) ? `/api/v1/og/meal-records/${id.toLowerCase()}` : null;
   } catch {
-    return raw;
+    return null;
   }
 }
 
