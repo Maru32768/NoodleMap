@@ -1,9 +1,9 @@
 package dev.marulabs.noodlemap.auth
 
 import io.ktor.http.Cookie
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.server.application.ApplicationCall
-import io.ktor.server.request.header
 import io.ktor.server.request.userAgent
 import dev.marulabs.noodlemap.Config
 import dev.marulabs.noodlemap.common.SessionTime
@@ -20,6 +20,12 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import org.slf4j.LoggerFactory
+
+// Some HTTP engines expose separate values while others combine the header before dispatch.
+internal fun Headers.shopEditorAuthorization(): String? {
+    val values = getAll(HttpHeaders.Authorization) ?: return null
+    return values.singleOrNull() ?: throw DomainException.AuthenticationRequired()
+}
 
 /**
  * Opaque-token session handling.
@@ -118,7 +124,7 @@ class SessionService(
      * or a browser session cookie. A malformed or invalid Authorization header never falls back to a cookie.
      */
     fun requireShopEditorUser(call: ApplicationCall): User {
-        val authHeader = call.request.header(HttpHeaders.Authorization)
+        val authHeader = call.request.headers.shopEditorAuthorization()
         if (authHeader != null) {
             return authenticateApiToken(authHeader) ?: throw DomainException.AuthenticationRequired()
         }

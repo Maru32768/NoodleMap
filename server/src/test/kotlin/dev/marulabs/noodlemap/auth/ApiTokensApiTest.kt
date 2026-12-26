@@ -5,6 +5,7 @@ import dev.marulabs.noodlemap.addShopRequest
 import dev.marulabs.noodlemap.body
 import dev.marulabs.noodlemap.common.SessionTime
 import dev.marulabs.noodlemap.encode
+import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.errors.ErrorBody
 import dev.marulabs.noodlemap.errors.ErrorType
 import dev.marulabs.noodlemap.generated.models.ApiTokensResponse
@@ -21,6 +22,7 @@ import dev.marulabs.noodlemap.json
 import dev.marulabs.noodlemap.session
 import dev.marulabs.noodlemap.testApp
 import dev.marulabs.noodlemap.toUpdate
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -37,6 +39,7 @@ import io.ktor.client.request.put
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import java.net.InetSocketAddress
 import java.time.Duration
 import java.time.Instant
@@ -206,6 +209,37 @@ class ApiTokensApiTest {
             }
         }
         client.get("/api/v1/shops").body<ShopsResponse>().shops.size shouldBe 0
+    }
+
+    @Test
+    fun `uncombined authorization headers cannot silently select the first value`() {
+        val bearer = "Bearer example"
+        headersOf().shopEditorAuthorization().shouldBeNull()
+        headersOf(HttpHeaders.Authorization, bearer).shopEditorAuthorization() shouldBe bearer
+        for (other in listOf(bearer, "Bearer another", "Basic invalid", "")) {
+            val values = headersOf(HttpHeaders.Authorization, listOf(bearer, other))
+            shouldThrow<DomainException.AuthenticationRequired> { values.shopEditorAuthorization() }
+        }
+    }
+
+    @Test
+    fun `multiple authorization values never select an editor or update last use`() = testApp { t ->
+        val admin = t.adminToken()
+        val first = "Bearer ${client.createToken(admin).token}"
+        val second = "Bearer ${client.createToken(admin).token}"
+        for (values in listOf(listOf(first, second), listOf(first, first), listOf(first, "Basic invalid"), listOf("Basic invalid", first))) {
+            val response = client.post("/api/v1/auth/shops") {
+                session(admin)
+                values.forEach { header(HttpHeaders.Authorization, it) }
+                json(encode(addShopRequest()))
+            }
+            response.status shouldBe HttpStatusCode.Unauthorized
+            response.body<ErrorBody>().type shouldBe ErrorType.AUTHENTICATION_REQUIRED
+        }
+        client.get("/api/v1/shops").body<ShopsResponse>().shops.size shouldBe 0
+        val listed = client.get("/api/v1/auth/api-tokens") { session(admin) }.body<ApiTokensResponse>().apiTokens
+        listed.size shouldBe 2
+        listed.forEach { it.lastUsedAt.shouldBeNull() }
     }
 
     @Test
