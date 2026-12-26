@@ -101,6 +101,17 @@ test("IDs are decoded once, normalized to lowercase, and use the first search pa
   assert.deepEqual(backendCalls, [`/api/v1/og/shops/${ID}`, `/api/v1/og/meal-records/${ID}`]);
 });
 
+test("trailing slashes on shared links resolve to the canonical shop and meal", async () => {
+  for (const tail of ["/", "//"]) {
+    assert.ok((await get(`/search${tail}?shop=${ID.toUpperCase()}`)).includes(META));
+    assert.ok((await get(`/meal-records/${ID}${tail}?from=shop`)).includes(MEAL_META));
+    assert.equal(await get(`/search${tail}extra?shop=${ID}`), PAGE);
+    assert.equal(await get(`/meal-records/${ID}%2F${tail}`), PAGE);
+  }
+  const pair = [`/api/v1/og/shops/${ID}`, `/api/v1/og/meal-records/${ID}`];
+  assert.deepEqual(backendCalls, [...pair, ...pair]);
+});
+
 test("HEAD and POST keep origin validators and never ask for shop metadata", async () => {
   for (const method of ["HEAD", "POST"]) {
     const res = await mf.dispatchFetch(`https://noodle.example${SEARCH}`, { method });

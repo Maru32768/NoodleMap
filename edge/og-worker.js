@@ -22,11 +22,11 @@ export default {
 };
 
 function targetMetaPath(url) {
-  if (url.pathname === "/search") {
+  if (/^\/search\/*$/.test(url.pathname)) {
     const shop = url.searchParams.get("shop");
     return shop && UUID.test(shop) ? `/api/v1/og/shops/${shop.toLowerCase()}` : null;
   }
-  const mealMatch = /^\/meal-records\/([^/]+)$/.exec(url.pathname);
+  const mealMatch = /^\/meal-records\/([^/]+)\/*$/.exec(url.pathname);
   if (!mealMatch) return null;
   try {
     const id = decodeURIComponent(mealMatch[1]);
