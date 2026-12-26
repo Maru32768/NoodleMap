@@ -9,7 +9,7 @@ import { Box, chakra } from "@chakra-ui/react";
 import type { ReactNode } from "react";
 import type { IconType } from "react-icons";
 import { LuBookOpen, LuMap, LuUser } from "react-icons/lu";
-import { Link, type LinkProps, useLocation } from "react-router";
+import { Link, type LinkProps, useMatch } from "react-router";
 
 const ChakraLink = chakra(Link);
 
@@ -67,7 +67,9 @@ function FooterTab({
  * Fixed above everything but dialogs; pages leave `--nm-footer-h` free at the bottom.
  */
 export function MobileFooter() {
-  const { pathname } = useLocation();
+  const onSearch = !!useMatch(SEARCH_PATH);
+  const onMealRecords = !!useMatch(MEAL_RECORDS_PATH);
+  const onAccount = !!useMatch(ACCOUNT_PATH);
   const currentUser = useCurrentUser();
   const returnToSearch = useReturnToSearch();
   const backToMap = useBackToMapTarget();
@@ -94,7 +96,7 @@ export function MobileFooter() {
         to={backToMap.to}
         state={backToMap.state}
         icon={LuMap}
-        active={pathname === SEARCH_PATH}
+        active={onSearch}
       >
         地図
       </FooterTab>
@@ -102,7 +104,7 @@ export function MobileFooter() {
         to={mealRecordsTarget}
         state={{ returnToSearch }}
         icon={LuBookOpen}
-        active={pathname === MEAL_RECORDS_PATH}
+        active={onMealRecords}
       >
         食べた記録
       </FooterTab>
@@ -111,7 +113,7 @@ export function MobileFooter() {
           to={ACCOUNT_PATH}
           state={{ returnToSearch }}
           icon={LuUser}
-          active={pathname === ACCOUNT_PATH}
+          active={onAccount}
         >
           マイページ
         </FooterTab>

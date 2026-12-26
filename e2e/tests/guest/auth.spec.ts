@@ -1,5 +1,15 @@
 import { expect, test } from "../../support/fixtures.ts";
 
+test("guest login route aliases keep the map footer off the sign-in page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  for (const alias of ["/LOGIN/", "/%6cogin/"]) {
+    const signIn = page.waitForRequest("https://accounts.google.com/gsi/client");
+    await page.goto(alias);
+    await signIn;
+    await expect(page.getByRole("navigation", { name: "メインメニュー" })).toHaveCount(0);
+  }
+});
+
 test("guest opening /admin is sent to the Google login page", async ({ page }) => {
   // The fixture blocks the request, so the button never renders, but the
   // attempt proves the login page mounted with a client id.

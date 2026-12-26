@@ -638,6 +638,23 @@ test("a failed login status refresh hides the account until a successful retry",
   await expect(page).toHaveURL(`${BASE_URL}/login?redirectTo=${encodeURIComponent(destination)}`);
 });
 
+test("account route aliases keep the admin PWA and public footer separate", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  const footer = page.getByRole("navigation", { name: "メインメニュー" });
+  const sessions = page.getByRole("list", { name: "ログイン中の端末" });
+  const manifest = page.locator('link[rel="manifest"]');
+  for (const alias of ["/ADMIN/ACCOUNT/", "/%61dmin/account/"]) {
+    await page.goto(alias);
+    await expect(sessions).toBeVisible();
+    await expect(footer).toHaveCount(0);
+    await expect(manifest).toHaveAttribute("href", /\/admin-manifest\.webmanifest$/);
+  }
+  await page.goto("/ACCOUNT/");
+  await expect(sessions).toBeVisible();
+  await expect(footer.locator('[aria-current="page"]')).toHaveText("マイページ");
+  await expect(manifest).toHaveAttribute("href", /\/manifest\.webmanifest$/);
+});
+
 test("signed-in admin returns to a validated login destination including query and fragment", async ({ page }) => {
   const path = "/admin/account?view=devices&view=tokens#active";
   await page.goto(`/login?redirectTo=${encodeURIComponent(path)}`);

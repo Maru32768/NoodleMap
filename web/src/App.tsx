@@ -19,7 +19,14 @@ import {
 } from "@/utils/path.ts";
 import { AbsoluteCenter, Box } from "@chakra-ui/react";
 import React, { Suspense, useEffect, useState } from "react";
-import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
+import {
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+  useLocation,
+  useMatch,
+} from "react-router";
 
 function App() {
   const { currentUser: authUser, isLoading, error: authError } = useAuth();
@@ -27,6 +34,8 @@ function App() {
   // These public pages can hold unsaved private notes while an administrator is editing.
   const editorOwner = currentUser.type === "admin" ? currentUser.id : undefined;
   const location = useLocation();
+  const isAdminPath = !!useMatch(`${ADMIN_PATH}/*`);
+  const isLoginPath = !!useMatch(LOGIN_PATH);
   // Rebuilding the map is slow, so the search page stays mounted (hidden)
   // while the user is on a page the footer or a record links to.
   const onSearch = location.pathname === SEARCH_PATH;
@@ -38,7 +47,6 @@ function App() {
     onSearch || (searchMounted && keepsSearchAlive(location.pathname));
 
   useEffect(() => {
-    const isAdminPath = location.pathname.startsWith(ADMIN_PATH);
     const manifestHref = isAdminPath
       ? "/admin-manifest.webmanifest"
       : "/manifest.webmanifest";
@@ -64,7 +72,7 @@ function App() {
     }
 
     touchIconLink.href = touchIconHref;
-  }, [location.pathname]);
+  }, [isAdminPath]);
 
   return (
     <CurrentUserProvider value={currentUser}>
@@ -187,8 +195,7 @@ function App() {
           <Route path="*" element={<Navigate to={SEARCH_PATH} replace />} />
         </Route>
       </Routes>
-      {!location.pathname.startsWith(ADMIN_PATH) &&
-        location.pathname !== LOGIN_PATH && <MobileFooter />}
+      {!isAdminPath && !isLoginPath && <MobileFooter />}
       </MealRecordsNavigationProvider>
     </CurrentUserProvider>
   );
