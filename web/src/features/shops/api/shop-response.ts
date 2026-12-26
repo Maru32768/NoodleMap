@@ -21,12 +21,38 @@ export function validTags(tags: Tag[] | undefined): tags is Tag[] {
           tag.category === "ramen" ||
           tag.category === "udon") &&
         typeof tag.label === "string" &&
+        tag.label.trim() !== "" &&
         typeof tag.slug === "string" &&
+        tag.slug.trim() !== "" &&
         typeof tag.color === "string" &&
+        tag.color.trim() !== "" &&
         Number.isInteger(tag.sortOrder),
     ) &&
-    hasDistinctIds(tags)
+    hasDistinctIds(tags) &&
+    new Set(tags.map((tag) => tag.slug)).size === tags.length
   );
+}
+
+export function confirmsTagSet(
+  saved: Tag[] | undefined,
+  requested: components["schemas"]["TagInput"][],
+): saved is Tag[] {
+  if (!validTags(saved) || saved.length !== requested.length) {
+    return false;
+  }
+  // A partial list would remove unrelated tags at the next full replacement.
+  const bySlug = new Map(requested.map((tag) => [tag.slug, tag]));
+  return saved.every((tag) => {
+    const input = bySlug.get(tag.slug);
+    return (
+      input !== undefined &&
+      (input.id === undefined || input.id.toLowerCase() === tag.id) &&
+      input.category === tag.category &&
+      input.label === tag.label &&
+      input.color === tag.color &&
+      input.sortOrder === tag.sortOrder
+    );
+  });
 }
 
 function optionalText(value: unknown) {

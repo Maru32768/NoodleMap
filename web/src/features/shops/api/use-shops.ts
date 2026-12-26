@@ -1,4 +1,5 @@
 import {
+  confirmsTagSet,
   validShop,
   validShops,
   validTags,
@@ -381,7 +382,10 @@ export function useTags(config?: SWRConfiguration<Tag[]>) {
             return apiError("/api/v1/auth/tags", res.response, res.error);
           }
 
-          if (res.response.status !== 200 || !validTags(res.data?.tags)) {
+          if (
+            res.response.status !== 200 ||
+            !confirmsTagSet(res.data?.tags, tags)
+          ) {
             return apiError("/api/v1/auth/tags", res.response, undefined);
           }
           mutate(res.data.tags, false);

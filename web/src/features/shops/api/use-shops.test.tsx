@@ -539,6 +539,76 @@ describe("useTags", () => {
     expect(result.current.tags).toBeUndefined();
   });
 
+  it.each([
+    [makeTag(), makeTag()],
+    [makeTag({ label: " " })],
+    [makeTag({ slug: "" })],
+    [makeTag({ color: "" })],
+  ])(
+    "rejects duplicate slugs and unusable tag fields (%#)",
+    async (...tags) => {
+      const cached = makeTag();
+      server.use(
+        http.get("/api/v1/tags", () => HttpResponse.json({ tags: [cached] })),
+      );
+      const { result } = renderHookWithProviders(() => useTags());
+      await waitFor(() => expect(result.current.tags).toEqual([cached]));
+      server.use(http.get("/api/v1/tags", () => HttpResponse.json({ tags })));
+      await act(async () => {
+        await result.current.mutate();
+      });
+      expect(
+        await screen.findByText("タグ一覧を読み込めませんでした"),
+      ).toBeInTheDocument();
+      expect(result.current.tags).toEqual([cached]);
+    },
+  );
+
+  it("confirms the full tag set by slug and ID, allowing a new ID and server order", async () => {
+    const cached = makeTag();
+    const updated = { ...cached, slug: "new-slug" };
+    const added = makeTag({ slug: "shio", label: "塩" });
+    const submitted = [updated, { ...added, id: undefined }];
+    server.use(
+      http.get("/api/v1/tags", () => HttpResponse.json({ tags: [cached] })),
+    );
+    const { result } = renderHookWithProviders(() => useTags());
+    await waitFor(() => expect(result.current.tags).toEqual([cached]));
+    for (const tags of [
+      [],
+      [updated],
+      [cached, added],
+      [
+        { ...updated, id: added.id },
+        { ...added, id: cached.id },
+      ],
+      [{ ...updated, label: "stale" }, added],
+      [updated, { ...added, sortOrder: added.sortOrder + 1 }],
+    ]) {
+      server.use(
+        http.put("/api/v1/auth/tags", () => HttpResponse.json({ tags })),
+      );
+      await act(async () => {
+        expect(await result.current.saveTags(submitted)).toMatchObject({
+          ok: false,
+          error: { status: 200 },
+        });
+      });
+      expect(result.current.tags).toEqual([cached]);
+    }
+    const saved = [added, updated];
+    server.use(
+      http.put("/api/v1/auth/tags", () => HttpResponse.json({ tags: saved })),
+    );
+    await act(async () => {
+      expect(await result.current.saveTags(submitted)).toEqual({
+        ok: true,
+        data: saved,
+      });
+    });
+    expect(result.current.tags).toEqual(saved);
+  });
+
   it("keeps the cached tags if the saved list is unreadable", async () => {
     const tag = makeTag();
     server.use(
