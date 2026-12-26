@@ -68,13 +68,23 @@ const failed = (message: string, unconfirmed = false): Stop => ({
   unconfirmed,
 });
 
-function stopOf(error: ApiError, signal: AbortSignal): Stop | typeof REENTER {
-  if (error.status === 0) {
-    return signal.aborted ? { kind: "stopped" } : REENTER;
+function stopOf(
+  error: ApiError,
+  signal: AbortSignal,
+  {
+    retryNetwork,
+    unconfirmed,
+  }: { retryNetwork: boolean; unconfirmed: boolean },
+): Stop | typeof REENTER {
+  if (signal.aborted) {
+    return { kind: "stopped" };
+  }
+  if (error.status === 0 && !error.invalidResponse && retryNetwork) {
+    return REENTER;
   }
   return error.status === 401
     ? { kind: "unauthorized" }
-    : failed(apiErrorText(error));
+    : failed(apiErrorText(error), unconfirmed);
 }
 
 /**
@@ -151,10 +161,13 @@ function confirmedTarget(input: MealRecordInput, record: MealRecord) {
   );
 }
 
-function writeFailure(error: ApiError, signal: AbortSignal) {
+function writeFailure(error: ApiError, signal: AbortSignal, canRetry: boolean) {
   return error.invalidResponse
     ? failed(apiErrorText(error), true)
-    : stopOf(error, signal);
+    : stopOf(error, signal, {
+        retryNetwork: canRetry,
+        unconfirmed: error.status === 0,
+      });
 }
 
 async function runEntry(
@@ -166,12 +179,17 @@ async function runEntry(
   // shortcut: two tabs running at once can both see no meal record between the GET and the POST and create two, upgrade with a server idempotency key.
   // The first write this run sends decides how the entry counts, whatever a re-read finds later.
   let counted: Counted | undefined;
-  for (let reads = 0; reads <= MAX_REENTRIES; reads++) {
+  let unconfirmedWrite = false;
+  for (let reads = 0; ; reads++) {
+    const canRetry = reads < MAX_REENTRIES;
     let mealRecords: MealRecord[];
     try {
       mealRecords = await fetchTargetMealRecords(entry.target);
     } catch (error) {
-      const stop = stopOf(error as ApiError, signal);
+      const stop = stopOf(error as ApiError, signal, {
+        retryNetwork: canRetry,
+        unconfirmed: unconfirmedWrite,
+      });
       if (stop === REENTER) {
         continue;
       }
@@ -208,8 +226,9 @@ async function runEntry(
         };
         const result = await postMealRecord(input);
         if (!result.ok) {
-          const stop = writeFailure(result.error, signal);
+          const stop = writeFailure(result.error, signal, canRetry);
           if (stop === REENTER) {
+            unconfirmedWrite = true;
             continue;
           }
           return stop;
@@ -237,10 +256,13 @@ async function runEntry(
         if (!result.ok) {
           // not_found: the dateless meal record was deleted meanwhile, so the next look creates one.
           const stop =
-            result.error.status === 404 && result.error.type === "not_found"
+            canRetry &&
+            result.error.status === 404 &&
+            result.error.type === "not_found"
               ? REENTER
-              : writeFailure(result.error, signal);
+              : writeFailure(result.error, signal, canRetry);
           if (stop === REENTER) {
+            unconfirmedWrite = result.error.status === 0;
             continue;
           }
           return stop;
@@ -267,7 +289,6 @@ async function runEntry(
     );
     return end === "uploaded" ? { kind: counted } : end;
   }
-  return failed(MEAL_RECORD_IMAGE_UPLOAD_UNCONFIRMED_MESSAGE, true);
 }
 
 const prepare = (photo: Photo) =>

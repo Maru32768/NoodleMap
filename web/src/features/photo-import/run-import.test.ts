@@ -713,6 +713,106 @@ describe("runImport", () => {
     expect(fake.log).toEqual(["image 2", "image 3"]);
   });
 
+  it.each([
+    {
+      response: () => HttpResponse.text("broken-private-json"),
+      code: "INVALID_RESPONSE",
+      reads: 1,
+    },
+    { response: () => HttpResponse.error(), code: "NETWORK_ERROR", reads: 3 },
+  ])(
+    "reports $code on history reads without claiming an upload was attempted",
+    async ({ response, code, reads }) => {
+      const fake = fakeMealRecordServer();
+      let requests = 0;
+      server.use(
+        http.get(`/api/v1/shops/${SHOP_A}/meal-records`, () => {
+          requests++;
+          return response();
+        }),
+      );
+
+      const outcome = await run(plan(entry(SHOP_A, "2023-04-01", 1)));
+      expect(requests).toBe(reads);
+      expect(fake.log).toEqual([]);
+      expect(outcome.progress.failures).toMatchObject([
+        { unconfirmed: false, message: expect.stringContaining(code) },
+      ]);
+      expect(outcome.progress.failures[0].message).not.toContain(
+        "broken-private-json",
+      );
+    },
+  );
+
+  it("keeps a lost write unconfirmed if the follow-up read also fails", async () => {
+    let writes = 0;
+    server.use(
+      http.get(`/api/v1/shops/${SHOP_A}/meal-records`, () =>
+        writes
+          ? HttpResponse.json({}, { status: 503 })
+          : HttpResponse.json({ mealRecords: [] }),
+      ),
+      http.post("/api/v1/auth/meal-records", () => {
+        writes++;
+        return HttpResponse.error();
+      }),
+    );
+    const outcome = await run(plan(entry(SHOP_A, "2023-04-01", 1)));
+    expect(writes).toBe(1);
+    expect(outcome.progress.failures).toMatchObject([
+      { unconfirmed: true, message: expect.stringContaining("HTTP 503") },
+    ]);
+  });
+
+  it("does not mark a definite deletion as an unconfirmed write", async () => {
+    const original = mealRecordWithImages(undefined);
+    let deleted = false;
+    server.use(
+      http.get(`/api/v1/shops/${SHOP_A}/meal-records`, () =>
+        deleted
+          ? HttpResponse.json({}, { status: 503 })
+          : HttpResponse.json({ mealRecords: [original] }),
+      ),
+      http.put(`/api/v1/auth/meal-records/${original.id}`, () => {
+        deleted = true;
+        return HttpResponse.json({ type: "not_found" }, { status: 404 });
+      }),
+    );
+    const outcome = await run(plan(entry(SHOP_A, "2023-04-01", 1)));
+    expect(deleted).toBe(true);
+    expect(outcome.progress.failures).toMatchObject([
+      { unconfirmed: false, message: expect.stringContaining("HTTP 503") },
+    ]);
+  });
+
+  it.each(["lost", "deleted"] as const)(
+    "reports the last failed record write (%s) after exhausting re-reads",
+    async (result) => {
+      const original = mealRecordWithImages(undefined);
+      const fake = fakeMealRecordServer({ [SHOP_A]: [original] });
+      let attempts = 0;
+      server.use(
+        http.put(`/api/v1/auth/meal-records/${original.id}`, () => {
+          attempts++;
+          return result === "lost"
+            ? HttpResponse.error()
+            : HttpResponse.json({ type: "not_found" }, { status: 404 });
+        }),
+      );
+      const outcome = await run(plan(entry(SHOP_A, "2023-04-01", 1)));
+      expect(attempts).toBe(3);
+      expect(fake.log).toEqual([]);
+      expect(outcome.progress.failures).toMatchObject([
+        {
+          unconfirmed: result === "lost",
+          message: expect.stringContaining(
+            result === "lost" ? "NETWORK_ERROR" : "HTTP 404",
+          ),
+        },
+      ]);
+    },
+  );
+
   it("stops without creating a record if aborted during the history GET", async () => {
     const fake = fakeMealRecordServer();
     const controller = new AbortController();
