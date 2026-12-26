@@ -51,8 +51,13 @@ function rewritePage(page, meta) {
     .on("head", { element: (e) => e.append(meta, { html: true }) })
     .transform(page);
   const response = new Response(tagged.body, tagged);
-  response.headers.delete("etag");
-  response.headers.delete("last-modified");
+  // The embedded API response is no-store, even if the static shell was cached.
+  response.headers.set("cache-control", "no-store");
+  for (const name of [
+    "age", "expires", "cdn-cache-control", "cloudflare-cdn-cache-control",
+    "etag", "last-modified", "accept-ranges", "content-length",
+    "content-digest", "repr-digest", "content-md5", "digest",
+  ]) response.headers.delete(name);
   return response;
 }
 

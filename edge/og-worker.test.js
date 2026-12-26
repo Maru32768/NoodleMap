@@ -14,12 +14,14 @@ const SEARCH = `/search?shop=${ID}`;
 let originStatus;
 let originType;
 let originPage;
+let originHeaders;
 let backend;
 let backendCalls;
 beforeEach(() => {
   originStatus = 200;
   originType = "text/html";
   originPage = PAGE;
+  originHeaders = {};
   backend = (url) => new Response(url.pathname.includes("/meal-records/") ? MEAL_META : META, {
     headers: { "content-type": "text/html; charset=utf-8" },
   });
@@ -40,7 +42,7 @@ const mf = new Miniflare({
       }
       return new Response(request.method === "HEAD" ? null : originPage, {
         status: originStatus,
-        headers: { "content-type": originType, etag: '"abc"', "last-modified": LAST_MODIFIED },
+        headers: { "content-type": originType, ...originHeaders, etag: '"abc"', "last-modified": LAST_MODIFIED },
       });
     }
     backendCalls.push(url.pathname + url.search);
@@ -256,6 +258,33 @@ test("a metadata body that stalls after the headers also leaves the page intact"
   } finally {
     clearTimeout(timer);
   }
+});
+
+test("a rewritten page cannot reuse the static file's digests or cache lifetime", async () => {
+  const obsolete = {
+    "content-digest": "index",
+    "repr-digest": "index",
+    "content-md5": "index",
+    digest: "index",
+    "accept-ranges": "bytes",
+    age: "900",
+    expires: LAST_MODIFIED,
+    "cdn-cache-control": "max-age=3600",
+    "cloudflare-cdn-cache-control": "max-age=3600",
+  };
+  const csp = "frame-ancestors 'none'";
+  originHeaders = { ...obsolete, "cache-control": "public, max-age=3600, immutable", "content-security-policy": csp };
+  const url = `https://noodle.example${SEARCH}`;
+  const rewritten = await mf.dispatchFetch(url);
+  assert.ok((await rewritten.text()).includes(META));
+  assert.equal(rewritten.headers.get("content-security-policy"), csp);
+  for (const key of Object.keys(obsolete)) assert.equal(rewritten.headers.get(key), null, key);
+  assert.equal(rewritten.headers.get("cache-control"), "no-store");
+
+  backend = () => new Response(null, { status: 404 });
+  const fallback = await mf.dispatchFetch(url);
+  assert.equal(await fallback.text(), PAGE);
+  for (const [key, value] of Object.entries(originHeaders)) assert.equal(fallback.headers.get(key), value, key);
 });
 
 test("a revalidation still gets the shop's tags, and the page carries no validator of index.html", async () => {
