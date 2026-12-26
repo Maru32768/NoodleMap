@@ -1070,6 +1070,41 @@ describe("ShopEditModal long-press copy", () => {
 });
 
 describe("ShopEditModal geocode", () => {
+  it.each([
+    [200, { candidates: [{ title: "規格外", lat: 95, lng: 0 }] }],
+    [200, { candidates: [{ title: " ", lat: 89, lng: 10 }] }],
+    [200, { candidates: [{ title: "先頭", lat: 0, lng: 0 }, null] }],
+    [200, { candidates: [{ title: "古い", lat: "0", lng: 135 }] }],
+    [200, { candidates: {} }],
+    [206, { candidates: [{ title: "部分", lat: 5, lng: 10 }] }],
+    [204, undefined],
+  ] as const)(
+    "keeps manual coordinates on invalid geocode %i %#",
+    async (status, body) => {
+      const { requests } = await renderEditor(
+        makeShop({ address: "東京都渋谷区", lat: 35.65, lng: 139.69 }),
+      );
+      server.use(
+        http.get("/api/v1/auth/geocode", () =>
+          body === undefined
+            ? new HttpResponse(null, { status })
+            : HttpResponse.json(body, { status }),
+        ),
+      );
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "住所から座標を取得" }),
+      );
+      expect(
+        await screen.findByText(`HTTP ${status} · INVALID_RESPONSE`),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^取得:/)).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "保存" }));
+      await waitFor(() => expect(requests).toHaveLength(1));
+      expect(requests[0]).toMatchObject({ lat: 35.65, lng: 139.69 });
+    },
+  );
+
   it("updates coordinates from GSI geocode and sends them on save", async () => {
     const { requests } = await renderEditor(
       makeShop({ address: "東京都渋谷区道玄坂1-1-1", lat: 35.65, lng: 139.69 }),

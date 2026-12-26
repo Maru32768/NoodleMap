@@ -30,6 +30,7 @@ import {
   apiError,
   apiOk,
   isApiNotFound,
+  responseList,
   throwApiError,
   withApiError,
   withApiResult,
@@ -100,26 +101,6 @@ export type SaveTagsErrorBody = ApiErrorBodyFor<"/api/v1/auth/tags", "put">;
 // Exported so other mutations (e.g. meal records) can revalidate the shop list.
 export const SHOPS_KEY = ["/api/v1/shops"];
 
-type CatalogLists = components["schemas"]["ShopsResponse"] &
-  components["schemas"]["TagsResponse"];
-
-// Response.json() replaces invalid UTF-8 with U+FFFD. An edit would send that text back to the server.
-function catalogList<K extends keyof CatalogLists>(
-  bytes: ArrayBuffer | undefined,
-  key: K,
-): CatalogLists[K] | undefined {
-  if (!bytes) {
-    return undefined;
-  }
-  try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    const body: Partial<CatalogLists> | null = JSON.parse(text);
-    return body?.[key];
-  } catch {
-    return undefined;
-  }
-}
-
 /** Production's shops as they are now. Throws `ApiError`. */
 export const fetchShops = () =>
   withApiError("/api/v1/shops", async () => {
@@ -132,7 +113,7 @@ export const fetchShops = () =>
       throwApiError("/api/v1/shops", res.response, res.error);
     }
 
-    const shops = catalogList(res.data, "shops");
+    const shops = responseList(res.data, "shops");
     if (res.response.status !== 200 || !validShops(shops)) {
       throwApiError("/api/v1/shops", res.response, undefined);
     }
@@ -148,7 +129,7 @@ export const fetchTags = () =>
       throwApiError("/api/v1/tags", res.response, res.error);
     }
 
-    const tags = catalogList(res.data, "tags");
+    const tags = responseList(res.data, "tags");
     if (res.response.status !== 200 || !validTags(tags)) {
       throwApiError("/api/v1/tags", res.response, undefined);
     }
