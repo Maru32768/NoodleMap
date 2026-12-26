@@ -165,6 +165,7 @@ class PlacesApiTest {
             200 to """{"unrelated":true}""",
             200 to """{"suggestions":[{"placePrediction":{"placeId":" ","text":{"text":"麺"}}}]}""",
             206 to """{"suggestions":[]}""",
+            200 to "{}".padEnd(1024 * 1024 + 1),
             400 to """{"error":{"status":"FAILED_PRECONDITION","message":"INVALID_ARGUMENT"}}""",
             400 to "INVALID_ARGUMENT",
         )) {

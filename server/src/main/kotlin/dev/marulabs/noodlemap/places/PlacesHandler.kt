@@ -6,13 +6,12 @@ import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthGooglePlacesAutocom
 import dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall
 import dev.marulabs.noodlemap.generated.models.PlaceSuggestion
 import dev.marulabs.noodlemap.generated.models.PlaceSuggestionsResponse
+import dev.marulabs.noodlemap.http.sendLookup
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.time.Duration
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.future.await
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -107,7 +106,7 @@ class PlacesHandler(
 
     private suspend fun send(request: HttpRequest.Builder): AutocompleteResponse {
         val res = try {
-            http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString()).await()
+            http.sendLookup(request.build())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

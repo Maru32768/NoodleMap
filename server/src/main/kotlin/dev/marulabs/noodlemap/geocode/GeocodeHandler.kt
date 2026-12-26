@@ -6,14 +6,13 @@ import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthGeocodeController
 import dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall
 import dev.marulabs.noodlemap.generated.models.GeocodeCandidate
 import dev.marulabs.noodlemap.generated.models.GeocodeResponse
+import dev.marulabs.noodlemap.http.sendLookup
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.time.Duration
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.future.await
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -61,7 +60,7 @@ class GeocodeHandler(
             .GET()
             .build()
         val res = try {
-            http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
+            http.sendLookup(request)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

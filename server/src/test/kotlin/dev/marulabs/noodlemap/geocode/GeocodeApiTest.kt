@@ -144,7 +144,10 @@ class GeocodeApiTest {
 
     @Test
     fun `GSI errors and invalid JSON become 502 geocode_failed`() {
-        for ((status, body) in listOf(500 to "err", 503 to "busy", 200 to "not json", 206 to "[]")) {
+        for ((status, body) in listOf(
+            500 to "err", 503 to "busy", 200 to "not json", 206 to "[]",
+            200 to "[]".padEnd(1024 * 1024 + 1),
+        )) {
             FakeGsi { status to body }.use { gsi ->
                 testApp(geocodeBaseUrl = gsi.url) { t ->
                     val res = client.get("/api/v1/auth/geocode?q=%E6%9D%B1%E4%BA%AC") { session(t.adminToken()) }
