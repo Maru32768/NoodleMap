@@ -74,8 +74,9 @@ class SessionService(
 
     /** Deletes one of the caller's sessions; another user's or an unknown id is 404. */
     fun revokeSession(call: ApplicationCall, id: String) {
-        val current = requireSession(call)
-        val sessionId = uuidOrNull(id) ?: throw DomainException.NotFound()
+        val sessionId = uuidOrNull(id)
+        val current = requireSession(call, revoking = sessionId)
+        if (sessionId == null) throw DomainException.NotFound()
         if (sessions.deleteSessionOfUser(id = sessionId, userId = current.user_id).value == 0L) {
             throw DomainException.NotFound()
         }
@@ -87,10 +88,10 @@ class SessionService(
         sessions.deleteOtherSessionsOfUser(userId = current.user_id, keepId = current.id)
     }
 
-    private fun requireSession(call: ApplicationCall) =
-        currentSession(call) ?: throw DomainException.AuthenticationRequired()
+    private fun requireSession(call: ApplicationCall, revoking: UUID? = null) =
+        currentSession(call, revoking) ?: throw DomainException.AuthenticationRequired()
 
-    private fun currentSession(call: ApplicationCall): FindValidSessionByTokenHash? {
+    private fun currentSession(call: ApplicationCall, revoking: UUID? = null): FindValidSessionByTokenHash? {
         val token = call.request.cookies[COOKIE] ?: return null
         val now = Instant.now()
         val session = sessions.findValidSessionByTokenHash(
@@ -105,7 +106,7 @@ class SessionService(
         // ago), avoiding a row-dirtying write on every authenticated request. Refresh the
         // cookie in lockstep so cookie and stored session share the same expiry.
         val staleBefore = now.plus(TTL).minus(REFRESH).truncatedTo(ChronoUnit.SECONDS)
-        if (expiresAt.isBefore(staleBefore)) {
+        if (session.id != revoking && expiresAt.isBefore(staleBefore)) {
             sessions.extendSession(expiresAt = SessionTime.format(now.plus(TTL)), id = session.id)
             setCookie(call, token, TTL)
         }

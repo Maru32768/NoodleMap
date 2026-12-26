@@ -125,6 +125,24 @@ class SessionsApiTest {
     }
 
     @Test
+    fun `revoking a stale current session only expires its cookie and keeps the other device signed in`() = testApp { t ->
+        val user = t.seedUser("owner@example.com")
+        val current = t.seedSession(user, expiresAt = Instant.now().plusSeconds(3600))
+        val other = t.seedSession(user)
+        val id = client.sessions(other).single { !it.current }.id
+
+        val res = client.revoke(current, id.uppercase())
+        res.status shouldBe HttpStatusCode.OK
+        val cookies = res.headers.getAll("Set-Cookie").orEmpty().map(::parseServerSetCookieHeader)
+            .filter { it.name == SessionService.COOKIE }
+        cookies.map { it.maxAge } shouldBe listOf(0)
+        cookies.single().value shouldBe ""
+        client.isLoggedIn(current) shouldBe false
+        client.isLoggedIn(other) shouldBe true
+        client.delete("/api/v1/auth/sessions/bad-id").status shouldBe HttpStatusCode.Unauthorized
+    }
+
+    @Test
     fun `revoking the current session logs out and clears the cookie`() = testApp { t ->
         val token = t.userToken()
         val id = client.sessions(token).single().id
