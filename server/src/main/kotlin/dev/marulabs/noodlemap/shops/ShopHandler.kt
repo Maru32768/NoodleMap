@@ -79,23 +79,29 @@ class ShopHandler(
         sessions.requireAdmin(call)
 
         val seenSlugs = HashSet<String>()
-        for (t in saveTagsRequest.tags) {
-            if (t.id != null && runCatching { UUID.fromString(t.id) }.isFailure) throw DomainException.InvalidRequest()
+        val keep = HashSet<UUID>()
+        val tags = saveTagsRequest.tags.map { t ->
+            val id = t.id?.let { raw ->
+                val parsed = runCatching { UUID.fromString(raw) }.getOrNull() ?: throw DomainException.InvalidRequest()
+                if (!raw.equals(parsed.toString(), ignoreCase = true) || !keep.add(parsed)) throw DomainException.InvalidRequest()
+                parsed
+            }
             if (t.label.isBlank() || t.slug.isBlank() || t.color.isBlank()) throw DomainException.InvalidTagCommand()
             if (!seenSlugs.add(t.slug)) throw DomainException.DuplicateTagSlug()
+            t to id
         }
 
-        val keep = saveTagsRequest.tags.mapNotNull { it.id?.let(UUID::fromString) }.toSet()
         db.transaction {
             // Acquire SQLite's write lock before inserts/updates to avoid SQLITE_BUSY_SNAPSHOT in a deferred WAL transaction.
             if (keep.isEmpty()) db.tagsQueries.deleteAllTags() else db.tagsQueries.deleteTagsNotIn(keep)
 
-            for (t in saveTagsRequest.tags) {
+            for ((t, id) in tags) {
                 val category = t.category?.value
-                if (t.id == null) {
+                if (id == null) {
                     db.tagsQueries.insertTag(UUID.randomUUID(), category, t.label, t.slug, t.color, t.sortOrder.toLong())
                 } else {
-                    db.tagsQueries.updateTag(category, t.label, t.slug, t.color, t.sortOrder.toLong(), UUID.fromString(t.id))
+                    val updated = db.tagsQueries.updateTag(category, t.label, t.slug, t.color, t.sortOrder.toLong(), id)
+                    if (updated.value == 0L) throw DomainException.InvalidRequest()
                 }
             }
         }

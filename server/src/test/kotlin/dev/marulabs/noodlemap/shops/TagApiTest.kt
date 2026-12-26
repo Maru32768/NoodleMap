@@ -98,6 +98,26 @@ class TagApiTest {
     }
 
     @Test
+    fun `unknown or repeated tag identities cannot remove existing tags or shop associations`() = testApp { t ->
+        val admin = t.adminToken()
+        client.postJson("/api/v1/auth/shops", encode(addShopRequest(tagIds = listOf(SHOYU, SHIO))), admin)
+            .status shouldBe HttpStatusCode.OK
+        val before = client.tags()
+        val linked = client.shops().single().tags
+        for (bad in listOf(
+            listOf(input("stale", id = "eeeeeeee-1111-4222-8333-444455556666")),
+            listOf(input("once", id = SHOYU), input("twice", id = SHOYU.uppercase())),
+            listOf(input("short", id = SHOYU.drop(1))),
+        )) {
+            val res = client.saveTags(admin, *bad.toTypedArray())
+            client.shops().single().tags shouldBe linked
+            client.tags() shouldBe before
+            res.status shouldBe HttpStatusCode.BadRequest
+            res.body<ErrorBody>().type shouldBe ErrorType.INVALID_REQUEST
+        }
+    }
+
+    @Test
     fun `deleting a tag removes it from shops`() = testApp { t ->
         val admin = t.adminToken()
         client.postJson("/api/v1/auth/shops", encode(addShopRequest(tagIds = listOf(SHOYU, SHIO))), admin)
