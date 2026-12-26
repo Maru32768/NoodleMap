@@ -26,6 +26,7 @@ import {
   apiError,
   apiOk,
   isApiNotFound,
+  responseList,
   throwApiError,
   withApiError,
   withApiResult,
@@ -89,11 +90,14 @@ export function useMealRecordDrafts(enabled = true) {
     shouldFetch ? ([MEAL_RECORD_DRAFTS_PATH, user.id] as const) : null,
     () =>
       withApiError(MEAL_RECORD_DRAFTS_PATH, async () => {
-        const res = await apiClient.GET(MEAL_RECORD_DRAFTS_PATH);
-        if (res.response.status !== 200 || !validDraftList(res.data?.drafts)) {
+        const res = await apiClient.GET(MEAL_RECORD_DRAFTS_PATH, {
+          parseAs: "arrayBuffer",
+        });
+        const drafts = responseList(res.data, "drafts");
+        if (res.response.status !== 200 || !validDraftList(drafts)) {
           throwApiError(MEAL_RECORD_DRAFTS_PATH, res.response, res.error);
         }
-        return res.data.drafts;
+        return drafts;
       }),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );

@@ -9,20 +9,46 @@ import {
   mealRecordsCacheScope,
   visibleMealRecord,
 } from "@/features/meal-records/api/use-meal-records.ts";
-import { apiClient, throwApiError, withApiError } from "@/utils/request.ts";
+import type { components } from "@/generated/api.ts";
+import {
+  apiClient,
+  responseJson,
+  responseList,
+  throwApiError,
+  withApiError,
+} from "@/utils/request.ts";
 import { useId } from "react";
 import useSWR from "swr";
 
-export function useVenues() {
-  return useSWR([VENUES_PATH], () =>
-    withApiError(VENUES_PATH, async () => {
-      const res = await apiClient.GET("/api/v1/venues");
-      if (res.response.status !== 200 || !validVenues(res.data?.venues)) {
-        throwApiError(VENUES_PATH, res.response, res.error);
-      }
-      return res.data.venues;
-    }),
+async function fetchVenues() {
+  const res = await apiClient.GET(VENUES_PATH, { parseAs: "arrayBuffer" });
+  const venues = responseList(res.data, "venues");
+  if (res.response.status !== 200 || !validVenues(venues)) {
+    throwApiError(VENUES_PATH, res.response, res.error);
+  }
+  return venues;
+}
+
+async function fetchVenueHistory(venueId: string, expectedName?: string) {
+  const res = await apiClient.GET(VENUE_MEAL_RECORDS_PATH, {
+    params: { path: { venueId } },
+    parseAs: "arrayBuffer",
+  });
+  const data = responseJson<components["schemas"]["VenueMealRecordsResponse"]>(
+    res.data,
   );
+  if (
+    res.response.status !== 200 ||
+    !validVenueHistory(data, venueId) ||
+    (expectedName !== undefined && data.venue.name !== expectedName)
+  ) {
+    throwApiError(VENUE_MEAL_RECORDS_PATH, res.response, res.error);
+  }
+  return data;
+}
+
+export function useVenues() {
+  return useSWR([VENUES_PATH], () => withApiError(VENUES_PATH, fetchVenues));
 }
 
 export function useVenueMealRecords(venueId: string) {
@@ -35,21 +61,10 @@ export function useVenueMealRecords(venueId: string) {
       : ([VENUE_MEAL_RECORDS_PATH, venueId, scope] as const),
     () =>
       withApiError(VENUE_MEAL_RECORDS_PATH, async () => {
-        const res = await apiClient.GET(
-          "/api/v1/venues/{venueId}/meal-records",
-          {
-            params: { path: { venueId } },
-          },
-        );
-        if (
-          res.response.status !== 200 ||
-          !validVenueHistory(res.data, venueId)
-        ) {
-          throwApiError(VENUE_MEAL_RECORDS_PATH, res.response, res.error);
-        }
+        const data = await fetchVenueHistory(venueId);
         return {
-          ...res.data,
-          mealRecords: res.data.mealRecords.map((record) =>
+          ...data,
+          mealRecords: data.mealRecords.map((record) =>
             visibleMealRecord(record, user),
           ),
         };
@@ -64,27 +79,11 @@ export function useVenueMealRecords(venueId: string) {
  */
 export function fetchVenueMealRecordsByName(venueName: string) {
   return withApiError(VENUE_MEAL_RECORDS_PATH, async () => {
-    const venuesRes = await apiClient.GET("/api/v1/venues");
-    if (
-      venuesRes.response.status !== 200 ||
-      !validVenues(venuesRes.data?.venues)
-    ) {
-      throwApiError(VENUES_PATH, venuesRes.response, venuesRes.error);
-    }
-    const venue = venuesRes.data.venues.find((v) => v.name === venueName);
+    const venues = await fetchVenues();
+    const venue = venues.find((v) => v.name === venueName);
     if (!venue) {
       return [];
     }
-    const res = await apiClient.GET("/api/v1/venues/{venueId}/meal-records", {
-      params: { path: { venueId: venue.id } },
-    });
-    if (
-      res.response.status !== 200 ||
-      !validVenueHistory(res.data, venue.id) ||
-      res.data.venue.name !== venueName
-    ) {
-      throwApiError(VENUE_MEAL_RECORDS_PATH, res.response, res.error);
-    }
-    return res.data.mealRecords;
+    return (await fetchVenueHistory(venue.id, venueName)).mealRecords;
   });
 }

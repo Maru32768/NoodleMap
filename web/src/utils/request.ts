@@ -64,23 +64,29 @@ type ApiErrorType<TBody> = TBody extends { type: infer TType }
 type ListResponses = Schema["ShopsResponse"] &
   Schema["TagsResponse"] &
   Schema["GeocodeResponse"] &
-  Schema["PlaceSuggestionsResponse"];
+  Schema["PlaceSuggestionsResponse"] &
+  Schema["MealRecordsResponse"] &
+  Schema["MealRecordDraftsResponse"] &
+  Schema["VenuesResponse"];
 
 // Response.json() replaces invalid UTF-8 with U+FFFD. An edit would send that text back to the server.
-export function responseList<K extends keyof ListResponses>(
-  bytes: ArrayBuffer | undefined,
-  key: K,
-): ListResponses[K] | undefined {
+export function responseJson<T>(bytes: ArrayBuffer | undefined): T | undefined {
   if (!bytes) {
     return undefined;
   }
   try {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    const body: Partial<ListResponses> | null = JSON.parse(text);
-    return body?.[key];
+    return JSON.parse(text);
   } catch {
     return undefined;
   }
+}
+
+export function responseList<K extends keyof ListResponses>(
+  bytes: ArrayBuffer | undefined,
+  key: K,
+): ListResponses[K] | undefined {
+  return responseJson<Partial<ListResponses>>(bytes)?.[key];
 }
 
 export const apiClient = createClient<paths>({

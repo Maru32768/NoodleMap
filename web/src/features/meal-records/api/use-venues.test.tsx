@@ -4,6 +4,7 @@ import {
   GUEST_USER,
   PENDING_GUEST_USER,
 } from "@/features/auth/use-current-user.ts";
+import { useMealRecordDrafts } from "@/features/meal-records/api/use-meal-record-drafts.ts";
 import { useMealRecordImageMutations } from "@/features/meal-records/api/use-meal-record-images.ts";
 import {
   MealRecord,
@@ -14,6 +15,7 @@ import {
   useMealRecords,
 } from "@/features/meal-records/api/use-meal-records.ts";
 import {
+  fetchVenueMealRecordsByName,
   useVenueMealRecords,
   useVenues,
 } from "@/features/meal-records/api/use-venues.ts";
@@ -22,7 +24,7 @@ import { useShops } from "@/features/shops/api/use-shops.ts";
 import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
-import { toApiError } from "@/utils/request.ts";
+import { apiErrorCode, isApiError, toApiError } from "@/utils/request.ts";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -47,6 +49,91 @@ function History() {
 }
 
 describe("venue history cache", () => {
+  it("keeps invalid UTF-8 out of editable histories, venue matching and draft notes", async () => {
+    const shop = { id: crypto.randomUUID(), name: "麺屋" };
+    const record = {
+      id: recordId,
+      shops: [shop],
+      menuItems: [],
+      images: [],
+      venue,
+      privateNote: "自分用@メモ",
+    };
+    function damaged(value: unknown) {
+      const bytes = new TextEncoder().encode(JSON.stringify(value));
+      const index = bytes.indexOf(0x40);
+      expect(index).toBeGreaterThan(0);
+      bytes[index] = 0xff;
+      return new HttpResponse(bytes, {
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    server.use(
+      http.get("/api/v1/meal-records", () =>
+        damaged({ mealRecords: [record] }),
+      ),
+      http.get("/api/v1/meal-records/:id", () => damaged(record)),
+      http.get("/api/v1/shops/:id/meal-records", () =>
+        damaged({ mealRecords: [record] }),
+      ),
+      http.get("/api/v1/venues", () =>
+        damaged({ venues: [{ ...venue, name: "会場@" }] }),
+      ),
+      http.get("/api/v1/venues/:id/meal-records", () =>
+        damaged({ venue, mealRecords: [record] }),
+      ),
+      http.get("/api/v1/auth/meal-record-drafts", () =>
+        damaged({ drafts: [{ ...record, rateShopIds: [] }] }),
+      ),
+    );
+
+    function Histories() {
+      const shopRecords = useMealRecords(shop.id);
+      const states = [
+        useAllMealRecords(),
+        useMealRecord(record.id),
+        { data: shopRecords.mealRecords, error: shopRecords.error },
+        useVenues(),
+        useVenueMealRecords(venue.id),
+        useMealRecordDrafts(),
+      ];
+      return (
+        <output>
+          {states
+            .map(({ data, error }) =>
+              data
+                ? "loaded"
+                : isApiError(error)
+                  ? apiErrorCode(error)
+                  : "pending",
+            )
+            .join("|")}
+        </output>
+      );
+    }
+
+    renderWithProviders(
+      <CurrentUserProvider value={admin}>
+        <Histories />
+      </CurrentUserProvider>,
+    );
+    const output = screen.getByRole("status");
+    await waitFor(() => expect(output).not.toHaveTextContent("pending"));
+    expect(output.textContent?.split("|")).toEqual(
+      Array(6).fill("HTTP 200 · INVALID_RESPONSE"),
+    );
+    await expect(fetchVenueMealRecordsByName("会場")).rejects.toMatchObject({
+      status: 200,
+      invalidResponse: true,
+    });
+    server.use(
+      http.get("/api/v1/venues", () => HttpResponse.json({ venues: [venue] })),
+    );
+    await expect(fetchVenueMealRecordsByName(venue.name)).rejects.toMatchObject(
+      { status: 200, invalidResponse: true },
+    );
+  });
+
   it.each(["missing", "other", "renamed"] as const)(
     "rejects the entire history if a venue reference is %s",
     async (kind) => {

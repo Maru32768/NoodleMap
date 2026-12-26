@@ -15,6 +15,8 @@ import {
   apiError,
   apiOk,
   isApiNotFound,
+  responseJson,
+  responseList,
   throwApiError,
   withApiError,
   withApiResult,
@@ -106,16 +108,14 @@ export function useAllMealRecords() {
     scope === null ? null : ([ALL_MEAL_RECORDS_PATH, scope] as const),
     () =>
       withApiError(ALL_MEAL_RECORDS_PATH, async () => {
-        const res = await apiClient.GET(ALL_MEAL_RECORDS_PATH);
-        if (
-          res.response.status !== 200 ||
-          !validMealList(res.data?.mealRecords)
-        ) {
+        const res = await apiClient.GET(ALL_MEAL_RECORDS_PATH, {
+          parseAs: "arrayBuffer",
+        });
+        const records = responseList(res.data, "mealRecords");
+        if (res.response.status !== 200 || !validMealList(records)) {
           throwApiError(ALL_MEAL_RECORDS_PATH, res.response, res.error);
         }
-        return res.data.mealRecords.map((record) =>
-          visibleMealRecord(record, user),
-        );
+        return records.map((record) => visibleMealRecord(record, user));
       }),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
@@ -134,15 +134,17 @@ export function useMealRecord(mealRecordId: string | undefined) {
       withApiError(SINGLE_MEAL_RECORD_PATH, async () => {
         const res = await apiClient.GET(SINGLE_MEAL_RECORD_PATH, {
           params: { path: { mealRecordId: id } },
+          parseAs: "arrayBuffer",
         });
+        const record = responseJson<MealRecord>(res.data);
         if (
           res.response.status !== 200 ||
-          !validMeal(res.data) ||
-          res.data.id.toLowerCase() !== id.toLowerCase()
+          !validMeal(record) ||
+          record.id.toLowerCase() !== id.toLowerCase()
         ) {
           throwApiError(SINGLE_MEAL_RECORD_PATH, res.response, res.error);
         }
-        return visibleMealRecord(res.data, user);
+        return visibleMealRecord(record, user);
       }),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
@@ -153,18 +155,20 @@ export function fetchMealRecords(shopId: string): Promise<MealRecord[]> {
   return withApiError("/api/v1/shops/{id}/meal-records", async () => {
     const res = await apiClient.GET("/api/v1/shops/{id}/meal-records", {
       params: { path: { id: shopId } },
+      parseAs: "arrayBuffer",
     });
+    const records = responseList(res.data, "mealRecords");
     if (
       res.response.status !== 200 ||
-      !validMealList(res.data?.mealRecords) ||
-      res.data.mealRecords.some(
+      !validMealList(records) ||
+      records.some(
         (record) =>
           !record.shops.some((shop) => shop.id === shopId.toLowerCase()),
       )
     ) {
       throwApiError("/api/v1/shops/{id}/meal-records", res.response, res.error);
     }
-    return res.data.mealRecords;
+    return records;
   });
 }
 
