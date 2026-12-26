@@ -112,7 +112,7 @@ class RestoreTest {
         Files.writeString(ledger, "[]")
         val draft = "INSERT INTO meal_records(id,status) VALUES ('$target','draft')"
         val photo = "INSERT INTO meal_record_images(id,meal_record_id,storage_key,width,height,sort_order) " +
-            "VALUES ('aaaaaaaa-1111-4222-8333-444455556666','$target','original.jpg',1,1,0)"
+            "VALUES ('aaaaaaaa-1111-4222-8333-444455556666','$target','meal-records/$target/aaaaaaaa-1111-4222-8333-444455556666.jpg',1,1,0)"
         val compressed = archive(version = 26, extra = listOf(draft, photo))
         val archiveBytes = Files.readAllBytes(compressed)
         val originals = stoppedFiles()
@@ -143,7 +143,7 @@ class RestoreTest {
         val originals = stoppedFiles()
         val draft = "INSERT INTO meal_record_drafts(id) VALUES ('$shop')"
         val photo = "INSERT INTO meal_record_draft_images(id,draft_id,storage_key,width,height,sort_order) " +
-            "VALUES ('$target','$shop','private.jpg',1,1,0)"
+            "VALUES ('$target','$shop','drafts/$shop/$target.jpg',1,1,0)"
         val mealEvent = """[{"type":"meal_record","deletedAt":"2026-12-25T00:00:00Z","mealRecordId":"$target","imageIds":[],"shopIds":[]}]"""
         Files.writeString(ledger, mealEvent)
         val legacy = archive(version = 26, extra = listOf("INSERT INTO meal_records(id,status) VALUES ('$target','draft')"))
@@ -278,6 +278,49 @@ class RestoreTest {
                 st.executeQuery("SELECT id FROM meal_record_drafts").use { it.getString(1) shouldBe shop }
             }
         }
+    }
+
+    @Test
+    fun `an image cannot reuse another record's object key or carry unusable dimensions`() {
+        Files.writeString(ledger, "[]")
+        val db = dir.resolve("current.db")
+        val originals = stoppedFiles()
+        val publicKey = "meal-records/$target/$shop"
+        val privateKey = "drafts/$shop/$target"
+        val images = listOf(
+            "INSERT INTO meal_records(id) VALUES ('$target')",
+            "INSERT INTO meal_record_shops VALUES ('$target','$shop',0)",
+            "INSERT INTO meal_record_drafts(id) VALUES ('$shop')",
+            "INSERT INTO meal_record_images(id,meal_record_id,storage_key,width,height,sort_order) " +
+                "VALUES ('$shop','$target','$publicKey.jpg',2048,1,0)",
+            "INSERT INTO meal_record_draft_images(id,draft_id,storage_key,thumb_storage_key,width,height,sort_order) " +
+                "VALUES ('$target','$shop','$privateKey.jpg','$privateKey-thumb.jpg',120,80,0)",
+        )
+        val valid = archive(extra = images)
+        for (update in listOf(
+            "UPDATE meal_record_images SET storage_key = 'meal-records/$target/$target.jpg'",
+            "UPDATE meal_record_images SET thumb_storage_key = 'meal-records/$shop/$shop-thumb.jpg'",
+            "UPDATE meal_record_draft_images SET storage_key = '$publicKey.jpg'",
+            "UPDATE meal_record_draft_images SET thumb_storage_key = '$privateKey.jpg'",
+            "UPDATE meal_record_images SET storage_key = cast(storage_key AS BLOB)",
+            "UPDATE meal_record_draft_images SET thumb_storage_key = cast(thumb_storage_key AS BLOB)",
+            "UPDATE meal_record_images SET width = 2049",
+            "UPDATE meal_record_draft_images SET height = 2147483648",
+            "UPDATE meal_record_images SET height = 2.5",
+        )) {
+            val broken = archive(extra = images + update)
+            shouldThrow<IllegalStateException> { restoreStoppedDatabase(broken, ledger, db) }
+                .message shouldBe "Invalid stored image data"
+            withRestoredSnapshot(valid, ledger, dir) { staged ->
+                DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
+                    conn.createStatement().use { it.executeUpdate(update) }
+                }
+                shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }
+                    .message shouldBe "Invalid stored image data"
+            }
+            originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
+        }
+        restoreStoppedDatabase(valid, ledger, db)
     }
 
     @Test

@@ -4,9 +4,15 @@ import dev.marulabs.noodlemap.common.normalizedUuid
 import dev.marulabs.noodlemap.db.currentMigrationVersion
 import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
+import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGE_MAX_EDGE
 import dev.marulabs.noodlemap.mealrecords.decodeStoredDraft
+import dev.marulabs.noodlemap.mealrecords.draftImageKey
+import dev.marulabs.noodlemap.mealrecords.draftImageThumbKey
+import dev.marulabs.noodlemap.mealrecords.mealRecordImageKey
+import dev.marulabs.noodlemap.mealrecords.mealRecordImageThumbKey
 import java.sql.Connection
 import java.sql.DriverManager
+import java.util.UUID
 
 private data class Schema(
     val version: Long,
@@ -123,6 +129,37 @@ internal fun Connection.checkStoredData() {
                     val id = rows.getString(1)
                     check(rows.getString(2) == "text" && normalizedUuid(id) == id) { "Noncanonical UUID in $table.$column" }
                 }
+            }
+        }
+    }
+    checkImageData("meal_record_images", "meal_record_id", ::mealRecordImageKey, ::mealRecordImageThumbKey)
+    checkImageData("meal_record_draft_images", "draft_id", ::draftImageKey, ::draftImageThumbKey)
+}
+
+private fun Connection.checkImageData(
+    table: String,
+    parentColumn: String,
+    originalKey: (UUID, UUID) -> String,
+    thumbKey: (UUID, UUID) -> String,
+) {
+    createStatement().use { st ->
+        st.executeQuery(
+            """
+            SELECT $parentColumn, id, storage_key, thumb_storage_key,
+                   typeof(width) = 'integer' AND width BETWEEN 1 AND $MEAL_RECORD_IMAGE_MAX_EDGE
+                   AND typeof(height) = 'integer' AND height BETWEEN 1 AND $MEAL_RECORD_IMAGE_MAX_EDGE AS valid_size
+            FROM $table
+            """.trimIndent(),
+        ).use { rows ->
+            while (rows.next()) {
+                val parent = UUID.fromString(rows.getString(1))
+                val id = UUID.fromString(rows.getString(2))
+                val thumb = rows.getObject(4)
+                check(
+                    rows.getObject(3) == originalKey(parent, id) &&
+                        (thumb == null || thumb == thumbKey(parent, id)) &&
+                        rows.getBoolean("valid_size"),
+                ) { "Invalid stored image data" }
             }
         }
     }
