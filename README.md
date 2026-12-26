@@ -103,8 +103,9 @@ Regeneration updates only the template. It does not change an existing local dat
 
 `DB_SEED_PATH` enables the same first-start copy for other server launch methods.
 The server checks a temporary copy for SQLite integrity and foreign key violations
-before installing it. If the template or the missing destination has a WAL, SHM,
-or rollback journal file, inspect the database and its sidecars together before retrying.
+before installing it. If the template has a WAL, SHM, or rollback journal file,
+inspect the database and its sidecars together before retrying. The server also
+stops if it finds sidecars next to a missing or empty database, even without a seed.
 Gradle `run` supplies the template path by default; set `DB_SEED_PATH` to an empty
 string to start a new empty local database instead. Packaged servers and E2E tests
 do not seed unless explicitly configured.

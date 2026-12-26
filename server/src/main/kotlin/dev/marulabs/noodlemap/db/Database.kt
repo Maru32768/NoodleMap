@@ -50,13 +50,17 @@ fun buildDataSource(dbPath: String, seedPath: String? = null): HikariDataSource 
 }
 
 internal fun prepareDatabaseFile(target: Path, seed: Path?) {
-    if (Files.exists(target, NOFOLLOW_LINKS)) return
+    if (Files.exists(target, NOFOLLOW_LINKS)) {
+        if (Files.isRegularFile(target) && Files.size(target) == 0L) checkNoSidecars(target)
+        return
+    }
     target.toAbsolutePath().parent?.let { Files.createDirectories(it) }
+    // Opening a fresh SQLite database can remove an older generation's sidecars.
+    checkNoSidecars(target)
     if (seed == null) return
     val template = seed.toRealPath()
     check(Files.isRegularFile(template) && Files.size(template) > 0) { "Expected a nonempty SQLite seed file" }
     checkNoSidecars(template)
-    checkNoSidecars(target)
 
     // A failed copy left at the destination would count as an existing database on the next startup.
     val staging = Files.createTempDirectory(target.toAbsolutePath().parent, ".seed-")

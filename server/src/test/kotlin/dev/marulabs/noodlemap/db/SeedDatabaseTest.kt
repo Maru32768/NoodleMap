@@ -90,6 +90,25 @@ class SeedDatabaseTest {
     }
 
     @Test
+    fun `creating a fresh database never discards sidecars of an empty or missing main file`() {
+        for (empty in listOf(false, true)) {
+            for (suffix in listOf("-wal", "-shm", "-journal")) {
+                val target = directory.resolve("app-$empty$suffix.db")
+                if (empty) Files.createFile(target)
+                val sidecar = Files.writeString(Path.of("$target$suffix"), "previous".repeat(64))
+                for (template in listOf(null, seed)) {
+                    shouldThrow<IllegalStateException> {
+                        buildDataSource(target.toString(), template?.toString()).use { buildDatabase(it) }
+                    }.message shouldBe "Expected a standalone database without SQLite sidecars"
+                    Files.exists(target) shouldBe empty
+                    if (empty) Files.size(target) shouldBe 0L
+                    Files.readString(sidecar) shouldBe "previous".repeat(64)
+                }
+            }
+        }
+    }
+
+    @Test
     fun `a copied database still accepts pending migrations`() {
         val target = directory.resolve("older.db")
         buildDataSource(target.toString(), seed.toString()).use { source ->
