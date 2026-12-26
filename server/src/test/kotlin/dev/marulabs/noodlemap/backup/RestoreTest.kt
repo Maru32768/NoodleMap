@@ -291,6 +291,43 @@ class RestoreTest {
     }
 
     @Test
+    fun `a restored database must still accept application inserts that rely on defaults`() {
+        val db = dir.resolve("current.db")
+        val originals = stoppedFiles()
+        Files.writeString(ledger, "[]")
+        val backup = archive()
+        for (changes in listOf(
+            listOf("ALTER TABLE users DROP COLUMN created_at", "ALTER TABLE users ADD COLUMN created_at DATETIME NOT NULL"),
+            listOf("ALTER TABLE users ADD COLUMN unexpected TEXT NOT NULL"),
+            listOf("ALTER TABLE users ADD COLUMN unexpected TEXT NOT NULL DEFAULT (null)"),
+            listOf("CREATE UNIQUE INDEX unexpected_unique ON shops(name)"),
+        )) {
+            val changed = archive(extra = changes)
+            shouldThrow<IllegalStateException> { restoreStoppedDatabase(changed, ledger, db) }
+            withRestoredSnapshot(backup, ledger, dir) { staged ->
+                DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
+                    conn.createStatement().use { st -> changes.forEach { st.execute(it) } }
+                }
+                shouldThrow<IllegalStateException> { replaceStoppedDatabase(db, staged, ledger) }
+            }
+            originals.forEach { (path, bytes) -> Files.readAllBytes(path).contentEquals(bytes) shouldBe true }
+        }
+
+        val extraLookup = archive(extra = listOf(
+            "CREATE INDEX local_lookup ON shops(name)",
+            "ALTER TABLE users ADD COLUMN extra TEXT NOT NULL DEFAULT 'null'",
+            "ALTER TABLE users ADD COLUMN derived TEXT GENERATED ALWAYS AS (lower(email)) NOT NULL",
+        ))
+        withRestoredSnapshot(extraLookup, ledger, dir) { staged ->
+            DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
+                conn.createStatement().use { st ->
+                    st.executeUpdate("INSERT INTO users(id,email) VALUES ('$target','user@example.test')") shouldBe 1
+                }
+            }
+        }
+    }
+
+    @Test
     fun `an index must retain its uniqueness and exact keys at restore and at the final swap`() {
         val originals = stoppedFiles()
         val target = dir.resolve("current.db")

@@ -24,8 +24,8 @@ private fun Connection.shape(): Set<List<String>> = createStatement().use { st -
           FROM sqlite_schema t, pragma_index_list(t.name) i, pragma_index_xinfo(i.name) k
           WHERE t.type = 'table' AND k."key" = 1 AND t.name NOT LIKE 'sqlite_%'
         UNION ALL
-        SELECT 'column', t.name, c.name, c.type, c."notnull", c.pk, ''
-          FROM sqlite_schema t, pragma_table_info(t.name) c
+        SELECT 'column', t.name, c.name, c.type, c."notnull", c.pk || ':' || c.hidden, coalesce(c.dflt_value, 'NULL')
+          FROM sqlite_schema t, pragma_table_xinfo(t.name) c
           WHERE t.type = 'table' AND t.name NOT LIKE 'sqlite_%' AND t.name <> 'goose_db_version'
         UNION ALL
         SELECT 'foreign key', t.name, f."from", f."table", f."to", f.on_update, f.on_delete
@@ -67,7 +67,19 @@ internal fun Connection.checkRestorableSchema() {
     val actual = shape()
     val missing = expected.objects - actual
     check(missing.isEmpty()) { "Missing or changed schema object: ${missing.first().take(3).distinct().joinToString(" ")}" }
-    check((actual - expected.objects).none { it.first() == "trigger" }) { "Unexpected trigger in snapshot" }
+    val tables = expected.objects.filter { it.first() == "table" }.mapTo(mutableSetOf()) { it[1] }
+    for (entry in actual - expected.objects) {
+        check(entry.first() != "trigger") { "Unexpected trigger in snapshot" }
+        if (entry[1] !in tables) continue
+        // An extra required column or unique index can make the next ordinary write fail.
+        when (entry.first()) {
+            "column" -> {
+                val required = entry[4] == "1" && entry[5].endsWith(":0") && entry[6].equals("NULL", ignoreCase = true)
+                check(!required) { "Unexpected required column in snapshot" }
+            }
+            "index key" -> check(!entry[3].startsWith("1:")) { "Unexpected unique index in snapshot" }
+        }
+    }
 }
 
 internal fun Connection.checkStoredUuids() {
