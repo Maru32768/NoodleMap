@@ -208,6 +208,49 @@ test("the admin editor keeps unsaved changes only for the same signed-in adminis
   await expect(reopened.getByRole("textbox", { name: "URL" })).toHaveCount(0);
 });
 
+test("search closes the shop editor when its administrator changes or loses access", async ({ page, api }) => {
+  const shop = await api.createShop({ name: `${uid()} 管理者を切り替える店` });
+  const destination = `/search?shop=${shop.id}&from=list#memo`;
+  const a = { id: "00000000-0000-4000-8000-00000000000a", email: ADMIN_EMAIL, isAdmin: true };
+  const b = { ...a, id: "00000000-0000-4000-8000-00000000000b", email: "other@example.test" };
+  let user: typeof a | undefined = a;
+  await page.route("**/api/v1/auth/me", (route) =>
+    user ? route.fulfill({ json: user }) : route.fulfill({ status: 401 }),
+  );
+  const refresh = async (next: typeof user) => {
+    user = next;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  };
+  await page.goto(destination);
+  const edit = page.locator("#root").getByRole("button", { name: "編集" }).filter({ visible: true });
+  const dialog = page.getByRole("dialog").filter({ hasText: shop.name });
+  const unfinished = dialog.getByRole("textbox", { name: "URL" });
+  const open = async () => {
+    await edit.click();
+    await expect(dialog).toBeVisible();
+    await expect(unfinished).toHaveCount(0);
+    await dialog.getByRole("button", { name: "＋ リンクを追加" }).click();
+    await unfinished.fill("https://example.test/unsaved");
+  };
+
+  await open();
+  await refresh(b);
+  await expect(dialog).toHaveCount(0);
+  await open();
+  await refresh({ ...b, isAdmin: false });
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toHaveCount(0);
+  await refresh(b);
+  await expect(edit).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await open();
+  await refresh(undefined);
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toHaveCount(0);
+  await expect(page).toHaveURL(BASE_URL + destination);
+  expect((await api.getShop(shop.id)).links ?? []).toEqual([]);
+});
+
 test("admin opens the editor from the mobile sheet without lifting it", async ({ page, api }) => {
   const shop = await api.createShop({ name: `${uid()} スマホで編集する店` });
 

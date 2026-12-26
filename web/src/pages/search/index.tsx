@@ -9,6 +9,7 @@ import {
   DrawerRoot,
   DrawerTitle,
 } from "@/components/ui/drawer.tsx";
+import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { FlyToLocationButton } from "@/features/map/fly-to-location-button.tsx";
 import type {
   LocationTrackingMode,
@@ -347,7 +348,14 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const deferredQuery = useDeferredValue(query);
   const deferredFilters = useDeferredValue(filters);
 
-  const [editId, setEditId] = useState<string | null>(null);
+  const currentUser = useCurrentUser();
+  const adminId = currentUser.type === "admin" ? currentUser.id : null;
+  const [edit, setEdit] = useState<{ id: string; owner: string } | null>(null);
+  // The map stays mounted across account changes. Discard the former editor's inputs.
+  if (edit && edit.owner !== adminId) {
+    setEdit(null);
+  }
+  const editId = edit?.id;
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [mapBounds, setMapBounds] = useState<MapBounds | null>(null);
@@ -491,12 +499,17 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     [shops, editId],
   );
 
-  const handleEditOpen = useCallback((id: string) => {
-    setEditId(id);
-  }, []);
+  const handleEditOpen = useCallback(
+    (id: string) => {
+      if (adminId) {
+        setEdit({ id, owner: adminId });
+      }
+    },
+    [adminId],
+  );
 
   const handleEditClose = useCallback(() => {
-    setEditId(null);
+    setEdit(null);
   }, []);
 
   const handleMobileFiltersOpen = useCallback(() => {
