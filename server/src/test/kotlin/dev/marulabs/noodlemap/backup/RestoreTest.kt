@@ -165,6 +165,54 @@ class RestoreTest {
     }
 
     @Test
+    fun `an index must retain its uniqueness and exact keys at restore and at the final swap`() {
+        val originals = stoppedFiles()
+        val target = dir.resolve("current.db")
+        Files.writeString(ledger, "[]")
+        val backup = archive()
+        val drop = "DROP INDEX users_google_sub_unique"
+        for (definition in listOf(
+            "CREATE INDEX users_google_sub_unique ON users(google_sub)",
+            "CREATE UNIQUE INDEX users_google_sub_unique ON users(email)",
+            "CREATE UNIQUE INDEX users_google_sub_unique ON users(google_sub, email)",
+            "CREATE UNIQUE INDEX users_google_sub_unique ON users(google_sub COLLATE NOCASE)",
+            "CREATE UNIQUE INDEX users_google_sub_unique ON users(google_sub) WHERE google_sub IS NULL",
+        )) {
+            val damaged = archive(extra = listOf(drop, definition))
+            shouldThrow<IllegalStateException> { restoreStoppedDatabase(damaged, ledger, target) }
+                .message shouldBe "Missing or changed schema object: index key users users_google_sub_unique"
+            withRestoredSnapshot(backup, ledger, dir) { staged ->
+                DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
+                    conn.createStatement().use { st ->
+                        st.execute(drop)
+                        st.execute(definition)
+                    }
+                }
+                shouldThrow<IllegalStateException> { replaceStoppedDatabase(target, staged, ledger) }
+                    .message shouldBe "Missing or changed schema object: index key users users_google_sub_unique"
+            }
+            for ((file, bytes) in originals) Files.readAllBytes(file).contentEquals(bytes) shouldBe true
+        }
+    }
+
+    @Test
+    fun `restore refuses different trigger bodies and additional triggers before replay`() {
+        val original = Files.writeString(dir.resolve("db"), "stopped")
+        Files.writeString(ledger, "[]")
+        for (extra in listOf(
+            listOf(
+                "DROP TRIGGER update_shops_modtime",
+                "CREATE TRIGGER update_shops_modtime AFTER UPDATE ON shops BEGIN SELECT 1; END",
+            ),
+            listOf("CREATE TRIGGER unexpected AFTER DELETE ON users BEGIN SELECT 1; END"),
+        )) {
+            val damaged = archive(extra = extra)
+            shouldThrow<IllegalStateException> { restoreStoppedDatabase(damaged, ledger, original) }
+            Files.readString(original) shouldBe "stopped"
+        }
+    }
+
+    @Test
     fun `replay removes a case variant of its target but never installs unusable surviving UUIDs`() {
         Files.writeString(ledger, """[{"type":"account","userId":"$target","deletedAt":"2026-01-01T00:00:00Z"}]""")
         val account = "INSERT INTO users(id,email) VALUES ('${target.uppercase()}','test@example.com')"
