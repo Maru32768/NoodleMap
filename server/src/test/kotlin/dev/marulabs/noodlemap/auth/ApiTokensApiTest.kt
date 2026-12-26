@@ -11,6 +11,8 @@ import dev.marulabs.noodlemap.generated.models.ApiTokensResponse
 import dev.marulabs.noodlemap.generated.models.CreateApiTokenRequest
 import dev.marulabs.noodlemap.generated.models.CreateApiTokenResponse
 import dev.marulabs.noodlemap.generated.models.GeocodeResponse
+import dev.marulabs.noodlemap.generated.models.MealRecord
+import dev.marulabs.noodlemap.generated.models.MealRecordInput
 import dev.marulabs.noodlemap.generated.models.PlaceSuggestionsResponse
 import dev.marulabs.noodlemap.generated.models.SetShopRateRequest
 import dev.marulabs.noodlemap.generated.models.Shop
@@ -22,13 +24,17 @@ import dev.marulabs.noodlemap.toUpdate
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.string.shouldStartWith
 import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.put
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import java.net.InetSocketAddress
@@ -178,6 +184,74 @@ class ApiTokensApiTest {
             header(HttpHeaders.Authorization, bearer)
             json("""{"shopIds":["${added.id}"]}""")
         }.status shouldBe HttpStatusCode.Unauthorized
+    }
+
+    @Test
+    fun `all editor routes reject invalid authorization even with an admin cookie`() = testApp { t ->
+        val admin = t.adminToken()
+        for (invalid in listOf("Basic invalid", "Bearer nm_invalid", "Bearer missing extra")) {
+            fun HttpRequestBuilder.credentials() {
+                session(admin)
+                header(HttpHeaders.Authorization, invalid)
+            }
+            val responses = listOf(
+                client.post("/api/v1/auth/shops") { credentials(); json(encode(addShopRequest())) },
+                client.put("/api/v1/auth/shops/${UUID.randomUUID()}") { credentials(); json(encode(addShopRequest().toUpdate())) },
+                client.get("/api/v1/auth/geocode?q=%20") { credentials() },
+                client.get("/api/v1/auth/google-places/autocomplete?q=%20&sessionToken=test") { credentials() },
+            )
+            for (res in responses) {
+                res.status shouldBe HttpStatusCode.Unauthorized
+                res.body<ErrorBody>().type shouldBe ErrorType.AUTHENTICATION_REQUIRED
+            }
+        }
+        client.get("/api/v1/shops").body<ShopsResponse>().shops.size shouldBe 0
+    }
+
+    @Test
+    fun `a shop token cannot elevate a user cookie or read private notes on any public route`() = testApp { t ->
+        val admin = t.adminToken()
+        val user = t.userToken()
+        val bearer = "Bearer ${client.createToken(admin).token}"
+        val shop = client.post("/api/v1/auth/shops") { session(admin); json(encode(addShopRequest())) }.body<Shop>()
+        val meal = client.post("/api/v1/auth/meal-records") {
+            session(admin)
+            json(encode(MealRecordInput(
+                shopIds = listOf(shop.id), venueName = "test", publicNote = "public-text", privateNote = "secret-text",
+            )))
+        }.body<MealRecord>()
+        val paths = listOf(
+            "/api/v1/meal-records",
+            "/api/v1/meal-records/${meal.id}",
+            "/api/v1/shops/${shop.id}/meal-records",
+            "/api/v1/venues/${checkNotNull(meal.venue).id}/meal-records",
+        )
+        for (path in paths) {
+            val privileged = client.get(path) { session(admin) }
+            privileged.headers[HttpHeaders.CacheControl] shouldBe "no-store"
+            privileged.bodyAsText() shouldContain "secret-text"
+            for (cookie in listOf(null, user)) {
+                val res = client.get(path) {
+                    cookie?.let { session(it) }
+                    header(HttpHeaders.Authorization, bearer)
+                }
+                res.status shouldBe HttpStatusCode.OK
+                val text = res.bodyAsText()
+                text shouldContain "public-text"
+                text shouldNotContain "privateNote"
+                text shouldNotContain "secret-text"
+            }
+        }
+
+        fun HttpRequestBuilder.mixed() {
+            session(user)
+            header(HttpHeaders.Authorization, bearer)
+        }
+        client.post("/api/v1/auth/admin/backups") { mixed(); json("{}") }.status shouldBe HttpStatusCode.Forbidden
+        client.get("/api/v1/auth/meal-record-drafts") { mixed() }.status shouldBe HttpStatusCode.Forbidden
+        client.delete("/api/v1/auth/meal-records/${meal.id}") { mixed() }.status shouldBe HttpStatusCode.Forbidden
+        client.delete("/api/v1/auth/shops/${shop.id}") { mixed() }.status shouldBe HttpStatusCode.Forbidden
+        client.get("/api/v1/meal-records/${meal.id}") { session(admin) }.body<MealRecord>() shouldBe meal
     }
 
     @Test
