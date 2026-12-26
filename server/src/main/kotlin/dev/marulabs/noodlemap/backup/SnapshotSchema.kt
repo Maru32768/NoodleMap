@@ -87,9 +87,10 @@ internal fun Connection.checkRestorableSchema() {
 
 private fun Connection.checkStoredDrafts() {
     createStatement().use { st ->
-        st.executeQuery("SELECT shop_ids, rate_shop_ids, menu_items FROM meal_record_drafts").use { rows ->
+        st.executeQuery("SELECT shop_ids, rate_shop_ids, menu_items, rate FROM meal_record_drafts").use { rows ->
             while (rows.next()) {
-                decodeStoredDraft(rows.getString(1), rows.getString(2), rows.getString(3))
+                val rate = rows.getDouble(4).takeUnless { rows.wasNull() }
+                decodeStoredDraft(rows.getString(1), rows.getString(2), rows.getString(3), rate)
             }
         }
     }

@@ -54,6 +54,8 @@ class MealRecordDraftApiTest {
         val base = "/api/v1/auth/meal-record-drafts"
         for ((shops, rates, menu) in listOf(
             Triple("[]", "[]", """[{"name":"private-input"}]"""),
+            Triple("[]", "[]", """[{"name":"private-input","isLimited":false,"price":-1}]"""),
+            Triple("[]", "[]", """[{"name":"  ","isLimited":true}]"""),
             Triple("""["bad-id"]""", "[]", "[]"),
             Triple("[]", "{}", "[]"),
             Triple("[]", """["${UUID.randomUUID()}"]""", "[]"),

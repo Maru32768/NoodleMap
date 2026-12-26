@@ -208,6 +208,9 @@ class RestoreTest {
             """rate_shop_ids = '{}'""",
             """menu_items = '[{"name":"private-input"}]'""",
             """menu_items = 'not-json'""",
+            """menu_items = '[{"name":"麺","isLimited":false,"price":10000001}]'""",
+            """menu_items = '[{"name":"  ","isLimited":true}]'""",
+            """rate = NULL""",
         )) {
             val update = "UPDATE meal_record_drafts SET $set"
             val broken = archive(extra = listOf(draft, update))

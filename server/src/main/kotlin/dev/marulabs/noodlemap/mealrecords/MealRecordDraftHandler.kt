@@ -172,7 +172,7 @@ class MealRecordDraftHandler(
         val draft = db.mealRecordDraftsQueries.findDraft(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
         val storedImages = db.mealRecordDraftImagesQueries.findDraftImagesByDraftIds(listOf(id)).executeAsList()
 
-        val (shopIds, rateShopIds, menuItems) = decodeStoredDraft(draft.shop_ids, draft.rate_shop_ids, draft.menu_items)
+        val (shopIds, rateShopIds, menuItems) = decodeStoredDraft(draft.shop_ids, draft.rate_shop_ids, draft.menu_items, draft.rate)
         val validated = normalizeMealRecord(
             MealRecordInput(
                 shopIds = shopIds.map(UUID::toString),
@@ -431,7 +431,7 @@ class MealRecordDraftHandler(
             .groupBy(keySelector = { it.draft_id }, valueTransform = { it.toApi(draftImages) })
         val shopNameById = db.shopsQueries.findAllShops().executeAsList().associate { it.id to it.name }
         return rows.map { row ->
-            val (shopIds, rawRateShopIds, items) = decodeStoredDraft(row.shop_ids, row.rate_shop_ids, row.menu_items)
+            val (shopIds, rawRateShopIds, items) = decodeStoredDraft(row.shop_ids, row.rate_shop_ids, row.menu_items, row.rate)
             val resolvedShops = shopIds.mapNotNull { sid -> shopNameById[sid]?.let { MealRecordShop(sid.toString(), it) } }
             val resolvedShopIdSet = resolvedShops.mapTo(HashSet()) { it.id }
             val rateShopIds = rawRateShopIds.map(UUID::toString).filter { it in resolvedShopIdSet }

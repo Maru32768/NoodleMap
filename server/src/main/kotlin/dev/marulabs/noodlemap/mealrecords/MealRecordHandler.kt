@@ -57,6 +57,29 @@ internal data class MealRecordFields(
 /** The mealRecord's price: the sum of its menu item prices, or null when no item has one. */
 internal fun totalPrice(items: List<MenuItem>): Int? = items.mapNotNull { it.price }.takeIf { it.isNotEmpty() }?.sum()
 
+internal fun normalizeMenuItems(rawMenuItems: List<MenuItemInput>?, errors: MutableList<FieldError>): List<MenuItem> {
+    val menuItems = rawMenuItems.orEmpty()
+    if (menuItems.size > MENU_ITEMS_MAX) {
+        errors += FieldError("menuItems", FieldErrorType.OUT_OF_RANGE, "at most $MENU_ITEMS_MAX menu items")
+    }
+    // Each item problem is reported on menuItems, the message naming the item.
+    return menuItems.mapIndexed { i, item ->
+        val name = item.name.trim()
+        when {
+            name.isEmpty() -> errors += FieldError("menuItems", FieldErrorType.REQUIRED, "menuItems[$i].name")
+            // A NUL would also cut the name short for SQLite's length() in the CHECK.
+            name.any { it.isISOControl() } ->
+                errors += FieldError("menuItems", FieldErrorType.INVALID_FORMAT, "menuItems[$i].name")
+            name.codePointCount(0, name.length) > MENU_NAME_MAX_LENGTH ->
+                errors += FieldError("menuItems", FieldErrorType.TOO_LONG, "menuItems[$i].name")
+        }
+        if (item.price != null && item.price !in 0..PRICE_MAX) {
+            errors += FieldError("menuItems", FieldErrorType.OUT_OF_RANGE, "menuItems[$i].price")
+        }
+        MenuItem(name = name, isLimited = item.isLimited == true, price = item.price)
+    }
+}
+
 private fun validateRecordFields(
     rawShopIds: List<String>,
     rawEatenOn: String?,
@@ -89,26 +112,7 @@ private fun validateRecordFields(
             else -> date.toString()
         }
     }
-    val menuItems = rawMenuItems.orEmpty()
-    if (menuItems.size > MENU_ITEMS_MAX) {
-        errors += FieldError("menuItems", FieldErrorType.OUT_OF_RANGE, "at most $MENU_ITEMS_MAX menu items")
-    }
-    // Each item problem is reported on menuItems, the message naming the item.
-    val items = menuItems.mapIndexed { i, item ->
-        val name = item.name.trim()
-        when {
-            name.isEmpty() -> errors += FieldError("menuItems", FieldErrorType.REQUIRED, "menuItems[$i].name")
-            // A NUL would also cut the name short for SQLite's length() in the CHECK.
-            name.any { it.isISOControl() } ->
-                errors += FieldError("menuItems", FieldErrorType.INVALID_FORMAT, "menuItems[$i].name")
-            name.codePointCount(0, name.length) > MENU_NAME_MAX_LENGTH ->
-                errors += FieldError("menuItems", FieldErrorType.TOO_LONG, "menuItems[$i].name")
-        }
-        if (item.price != null && item.price !in 0..PRICE_MAX) {
-            errors += FieldError("menuItems", FieldErrorType.OUT_OF_RANGE, "menuItems[$i].price")
-        }
-        MenuItem(name = name, isLimited = item.isLimited == true, price = item.price)
-    }
+    val items = normalizeMenuItems(rawMenuItems, errors)
     if (rawRate != null && rawRate !in 0.0..100.0) errors += FieldError("rate", FieldErrorType.OUT_OF_RANGE)
     val rateShopIds = rawRateShopIds.orEmpty().mapNotNull(::uuidOrNull)
     if (rateShopIds.size != rawRateShopIds.orEmpty().size || !shopIds.containsAll(rateShopIds)) {
