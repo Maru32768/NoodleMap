@@ -321,6 +321,105 @@ describe("AccountPage", () => {
     expect(back).toHaveAttribute("href", `${ADMIN_PATH}/`);
   });
 
+  it.each(
+    [
+      [null],
+      [session(CURRENT_ID, true), session(OTHER_ID, true)],
+      [session(CURRENT_ID, true), session(CURRENT_ID, false)],
+      [{ ...session(CURRENT_ID, true), userAgent: {} }],
+      [{ ...session(CURRENT_ID, true), lastUsedAt: "2026-02-30T00:00:00Z" }],
+      [{ ...session(CURRENT_ID, true), current: "false" }],
+    ].map((sessions) => ({ sessions })),
+  )("rejects an unreadable or ambiguous device list (%#)", async (body) => {
+    server.use(
+      http.get("/api/v1/auth/sessions", () => HttpResponse.json(body)),
+    );
+    renderWithProviders(
+      <CurrentUserProvider value={user}>
+        <MemoryRouter>
+          <AccountPage />
+        </MemoryRouter>
+      </CurrentUserProvider>,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "ログイン中の端末を読み込めませんでした",
+    );
+    expect(screen.queryByRole("list", { name: "ログイン中の端末" })).toBeNull();
+  });
+
+  const token = {
+    id: OTHER_ID,
+    name: "test",
+    tokenPrefix: "nm_example",
+    createdAt: "2026-10-01T00:00:00Z",
+    expiresAt: "2026-10-02T00:00:00Z",
+  };
+  it.each([
+    { status: 206, apiTokens: [] },
+    { status: 200, apiTokens: [null] },
+    { status: 200, apiTokens: [token, token] },
+    { status: 200, apiTokens: [{ ...token, tokenPrefix: " " }] },
+    { status: 200, apiTokens: [{ ...token, lastUsedAt: "invalid" }] },
+    { status: 200, apiTokens: [{ ...token, expiresAt: token.createdAt }] },
+  ])(
+    "rejects a broken API token list and disables issuance (%#)",
+    async ({ status, apiTokens }) => {
+      server.use(
+        http.get("/api/v1/auth/api-tokens", () =>
+          HttpResponse.json({ apiTokens }, { status }),
+        ),
+      );
+      renderWithProviders(
+        <CurrentUserProvider value={{ ...user, type: "admin" }}>
+          <MemoryRouter>
+            <AccountPage />
+          </MemoryRouter>
+        </CurrentUserProvider>,
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "一時APIトークンを読み込めませんでした",
+      );
+      expect(
+        screen.getByRole("button", { name: "発行(24時間有効)" }),
+      ).toBeDisabled();
+    },
+  );
+
+  it("keeps a mismatched token response out of the clipboard and cache", async () => {
+    server.use(
+      http.get("/api/v1/auth/api-tokens", () =>
+        HttpResponse.json({ apiTokens: [] }),
+      ),
+      http.post("/api/v1/auth/api-tokens", () =>
+        HttpResponse.json({
+          token: "nm_unrelated_private",
+          apiToken: {
+            id: OTHER_ID,
+            name: "test",
+            tokenPrefix: "nm_example",
+            createdAt: "2026-10-01T00:00:00Z",
+            expiresAt: "2026-10-02T00:00:00Z",
+          },
+        }),
+      ),
+    );
+    renderWithProviders(
+      <CurrentUserProvider value={{ ...user, type: "admin" }}>
+        <MemoryRouter>
+          <AccountPage />
+        </MemoryRouter>
+      </CurrentUserProvider>,
+    );
+    await screen.findByText("有効な一時APIトークンはありません");
+    await userEvent.click(
+      screen.getByRole("button", { name: "発行(24時間有効)" }),
+    );
+    await screen.findByText("一時APIトークンを発行できませんでした");
+    expect(screen.queryByTestId("issued-api-token")).toBeNull();
+    expect(screen.queryByRole("button", { name: "コピー" })).toBeNull();
+    expect(screen.getByText("有効な一時APIトークンはありません")).toBeVisible();
+  });
+
   it("hides temporary API token controls for non-admin users", async () => {
     await renderAndFindLogoutButton(false);
     expect(
@@ -334,7 +433,7 @@ describe("AccountPage", () => {
       email: "admin@example.com",
       type: "admin",
     };
-    const tokenId = "00000000-0000-4000-8000-0000000000t1";
+    const tokenId = "00000000-0000-4000-8000-0000000000f1";
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },

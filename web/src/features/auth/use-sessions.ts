@@ -1,3 +1,4 @@
+import { validSessions } from "@/features/auth/account-response.ts";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import type { components } from "@/generated/api.ts";
 import { redirectToLogin } from "@/utils/path.ts";
@@ -62,6 +63,9 @@ export function useSessions() {
           throwApiError("/api/v1/auth/sessions", res.response, res.error);
         }
 
+        if (res.response.status !== 200 || !validSessions(res.data?.sessions)) {
+          throwApiError("/api/v1/auth/sessions", res.response, undefined);
+        }
         return res.data.sessions;
       });
     },

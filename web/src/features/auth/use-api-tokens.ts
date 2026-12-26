@@ -1,3 +1,7 @@
+import {
+  validIssuedToken,
+  validTokens,
+} from "@/features/auth/account-response.ts";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import type { components } from "@/generated/api.ts";
 import { redirectToLogin } from "@/utils/path.ts";
@@ -63,6 +67,9 @@ export function useApiTokens() {
         if (res.error || !res.response.ok) {
           throwApiError("/api/v1/auth/api-tokens", res.response, res.error);
         }
+        if (res.response.status !== 200 || !validTokens(res.data?.apiTokens)) {
+          throwApiError("/api/v1/auth/api-tokens", res.response, undefined);
+        }
         return res.data.apiTokens;
       }),
     {
@@ -98,7 +105,8 @@ export function useApiTokens() {
           const res = await apiClient.POST("/api/v1/auth/api-tokens", {
             body: trimmed ? { name: trimmed } : {},
           });
-          if (!res.response.ok || !res.data) {
+          const issued = res.data;
+          if (res.response.status !== 200 || !validIssuedToken(issued)) {
             if (res.response.status === 401) {
               redirectToLogin();
             }
@@ -110,11 +118,10 @@ export function useApiTokens() {
           }
 
           await mutate(
-            (current) =>
-              current ? [res.data.apiToken, ...current] : undefined,
+            (current) => (current ? [issued.apiToken, ...current] : undefined),
             { revalidate: true },
           );
-          return apiOk(res.data);
+          return apiOk(issued);
         },
       ),
     [mutate],
