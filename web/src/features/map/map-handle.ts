@@ -8,15 +8,23 @@ export interface MapBounds {
   west: number;
 }
 
+export function unwrappedEast({ west, east }: MapBounds): number {
+  return east < west ? east + 360 : east;
+}
+
 export function isInBounds(
   point: { lat: number; lng: number },
   bounds: MapBounds,
 ): boolean {
+  const east = unwrappedEast(bounds);
+  // Compare the nearest world copy directly so rounding cannot exclude a pin on the edge.
+  const center = (bounds.west + east) / 2;
+  const lng = point.lng + 360 * Math.round((center - point.lng) / 360);
   return (
     point.lat >= bounds.south &&
     point.lat <= bounds.north &&
-    point.lng >= bounds.west &&
-    point.lng <= bounds.east
+    lng >= bounds.west &&
+    lng <= east
   );
 }
 

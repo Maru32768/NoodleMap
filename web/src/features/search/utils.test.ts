@@ -519,6 +519,48 @@ describe("sortShopsByDistance", () => {
 describe("isInBounds", () => {
   const bounds = { north: 35.7, south: 35.68, east: 139.72, west: 139.69 };
 
+  it("includes visible copies of a longitude across the antimeridian", () => {
+    for (const shift of [-720, -360, 0, 360, 720]) {
+      for (const { west, east } of [
+        { west: 170, east: 190 },
+        { west: -190, east: -170 },
+        { west: 170, east: -170 },
+      ]) {
+        const view = { ...bounds, west: west + shift, east: east + shift };
+        for (const lng of [170, 175, 180, -180, -175, -170]) {
+          expect(isInBounds({ lat: bounds.north, lng }, view)).toBe(true);
+          expect(isInBounds({ lat: bounds.south - 1, lng }, view)).toBe(false);
+        }
+        for (const lng of [169.99, -169.99, 0, Number.POSITIVE_INFINITY]) {
+          expect(isInBounds({ lat: bounds.south, lng }, view)).toBe(false);
+        }
+      }
+      const world = { ...bounds, west: shift, east: shift + 360 };
+      for (const lng of [-180, -0.1, 0, 179.99, 180]) {
+        expect(isInBounds({ lat: bounds.south, lng }, world)).toBe(true);
+      }
+    }
+  });
+
+  it("includes fractional longitudes exactly on either edge of a repeated map", () => {
+    for (const lng of [-179.93, -179.3, 0.123456, 139.6917, 179.01]) {
+      for (const offset of [-720, -360, 0, 360, 720]) {
+        const edge = lng + offset;
+        const point = { lat: bounds.north, lng };
+        for (const [west, east] of [
+          [edge, edge + 7],
+          [edge - 7, edge],
+          [edge + 1e-7, edge + 7],
+          [edge - 7, edge - 1e-7],
+        ]) {
+          expect(isInBounds(point, { ...bounds, west, east })).toBe(
+            edge >= west && edge <= east,
+          );
+        }
+      }
+    }
+  });
+
   it("checks whether a coordinate lies within the inclusive map bounds", () => {
     expect(isInBounds({ lat: 35.69, lng: 139.7 }, bounds)).toBe(true);
     expect(isInBounds({ lat: 35.7, lng: 139.72 }, bounds)).toBe(true);

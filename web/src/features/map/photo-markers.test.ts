@@ -10,6 +10,24 @@ import {
 describe("selectVisiblePhotoShops", () => {
   const bounds = { north: 35.7, south: 35.68, east: 139.71, west: 139.69 };
 
+  it("keeps padded photo pins on both sides of the antimeridian", () => {
+    const shops = [-168, 168, 0].map((lng) =>
+      makeShop({
+        lng,
+        lat: 35.69,
+        favorite: true,
+        coverPhotoUrl: "https://img.example/fav.jpg",
+      }),
+    );
+    for (const east of [190, -170]) {
+      const view = { ...bounds, west: 170, east };
+      const visible = selectVisiblePhotoShops(shops, null, view);
+      expect(visible.map(({ lng }) => lng).sort((a, b) => a - b)).toEqual([
+        -168, 168,
+      ]);
+    }
+  });
+
   it("includes favorite shops with photos and the selected shop, excluding closed or photo-less shops", () => {
     const fav = makeShop({
       id: "fav",

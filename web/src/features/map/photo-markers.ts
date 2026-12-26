@@ -1,6 +1,7 @@
 import {
   isInBounds,
   readMapBounds,
+  unwrappedEast,
   type MapBounds,
 } from "@/features/map/map-handle.ts";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
@@ -11,11 +12,12 @@ const VIEWPORT_PADDING_RATIO = 0.15;
 
 function expandBounds(bounds: MapBounds, ratio: number): MapBounds {
   const latPad = Math.max(0.002, (bounds.north - bounds.south) * ratio);
-  const lngPad = Math.max(0.002, (bounds.east - bounds.west) * ratio);
+  const east = unwrappedEast(bounds);
+  const lngPad = Math.max(0.002, (east - bounds.west) * ratio);
   return {
     north: bounds.north + latPad,
     south: bounds.south - latPad,
-    east: bounds.east + lngPad,
+    east: east + lngPad,
     west: bounds.west - lngPad,
   };
 }

@@ -294,6 +294,28 @@ test("guest opens a shared search URL with trailing slashes and preserves other 
   await expect(page).toHaveURL(`/search${query}${hash}`);
 });
 
+test("guest sees shops on both sides of the antimeridian in the current map area", async ({ page, api }) => {
+  const east = await api.createShop({ name: `${uid()} 東経`, lat: 0, lng: 179.99 });
+  const west = await api.createShop({ name: `${uid()} 西経`, lat: 0, lng: -179.99 });
+  const distant = await api.createShop({ name: `${uid()} 範囲外`, lat: 0, lng: 150 });
+  await page.goto("/search");
+  const sidebar = page.getByRole("complementary");
+  const toggle = sidebar.getByRole("button", { name: "この地図の範囲内" });
+  await expect(toggle).toBeVisible();
+  await exposeMap(page);
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  for (const center of [179.99, -179.99]) {
+    await page.evaluate((lng) => {
+      const map = (window as unknown as Record<string, any>).__testMap;
+      map.jumpTo({ center: [lng, 0], zoom: 10 });
+    }, center);
+    await nextFrames(page, 3);
+    await expect(sidebar.getByText(east.name, { exact: true })).toBeVisible();
+    await expect(sidebar.getByText(west.name, { exact: true })).toBeVisible();
+    await expect(sidebar.getByText(distant.name, { exact: true })).toHaveCount(0);
+  }
+});
+
 test("guest drops an unknown shop id from the URL", async ({ page }) => {
   await page.goto("/search?shop=00000000-0000-4000-8000-000000000000");
   await expect(page).toHaveURL(/\/search$/);
