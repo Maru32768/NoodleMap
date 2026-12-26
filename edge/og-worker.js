@@ -91,8 +91,10 @@ function validFragment(html, origin, path) {
 }
 
 function isHtml(response) {
-  const type = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
-  return response.status === 200 && type === "text/html";
+  const [type, ...params] = (response.headers.get("content-type") ?? "").split(";");
+  return response.status === 200 && type.trim().toLowerCase() === "text/html" &&
+    params.every((param) => !/^\s*charset\s*=/i.test(param) ||
+      /^\s*charset\s*=\s*(?:utf-?8|"utf-?8")\s*$/i.test(param));
 }
 
 async function readFragment(response) {

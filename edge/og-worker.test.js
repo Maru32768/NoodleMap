@@ -156,6 +156,21 @@ test("only complete HTML pages can be rewritten, and body titles are preserved",
   assert.ok(html.includes("<svg><title>map marker</title></svg>"));
 });
 
+test("metadata and the page must agree on UTF-8 before they are combined", async () => {
+  const utf8 = 'Text/Html; Charset = "UTF-8"';
+  const reply = (type) => () => new Response(META, { headers: { "content-type": type } });
+  for (const type of ["text/html;charset=shift_jis", "text/html; charset=utf-8; charset=iso-8859-1"]) {
+    originType = type;
+    backend = reply(utf8);
+    assert.equal(await get(SEARCH), PAGE);
+    originType = utf8;
+    backend = reply(type);
+    assert.equal(await get(SEARCH), PAGE);
+  }
+  backend = reply("text/html; charset=utf8");
+  assert.ok((await get(SEARCH)).includes(META));
+});
+
 test("unexpected metadata status, encoding, markup or URLs leave the original response untouched", async () => {
   const html = (text, status = 200) =>
     new Response(text, { status, headers: { "content-type": "text/html; charset=UTF-8" } });
