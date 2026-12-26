@@ -445,6 +445,54 @@ test("admin adds a new meal record with an image in one save", async ({ page, ap
   await expect.poll(async () => (await api.getShop(shop.id)).coverPhotoUrl).toBe(record.images[0].url);
 });
 
+for (const scope of ["all", "venue"] as const) {
+  test(`unsaved private notes stay with one administrator on the ${scope} records page`, async ({ page }) => {
+    let user = { id: "00000000-0000-4000-8000-00000000000a", email: "a@example.test", isAdmin: true };
+    await page.route("**/api/v1/auth/me", (route) => route.fulfill({ json: user }));
+    const refresh = async () => {
+      const response = page.waitForResponse("**/api/v1/auth/me");
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await response;
+    };
+    const created = await page.request.post("/api/v1/auth/meal-records", {
+      data: { shopIds: [], venueName: `${uid()} 催事` },
+    });
+    expect(created.ok()).toBe(true);
+    const venue = (await created.json()).venue as { id: string };
+    const path = scope === "all" ? "/meal-records?q=example&map=0#list" : `/venues/${venue.id}`;
+    await page.goto(path);
+    const originalUrl = page.url();
+    const manage = page.getByRole("button", { name: "記録を管理" });
+    const add = page.getByRole("button", { name: "食べた記録を追加", exact: true });
+    const control = scope === "venue" ? manage : add;
+    const privateNote = page.getByRole("textbox", { name: "メモ（自分用）" });
+    const open = async () => {
+      if (scope === "venue") await manage.click();
+      await add.click();
+      await expect(privateNote).toHaveValue("");
+    };
+
+    await open();
+    await privateNote.fill("未保存のメモ");
+    await refresh();
+    await expect(privateNote).toHaveValue("未保存のメモ");
+    user = { ...user, id: "00000000-0000-4000-8000-00000000000b", email: "b@example.test" };
+    await refresh();
+    await expect(privateNote).toHaveCount(0);
+    await expect(control).toBeEnabled();
+    await open();
+    user = { ...user, isAdmin: false };
+    await refresh();
+    await expect(control).toHaveCount(0);
+    await expect(privateNote).toHaveCount(0);
+    user = { ...user, isAdmin: true };
+    await refresh();
+    await expect(control).toBeEnabled();
+    await expect(privateNote).toHaveCount(0);
+    await expect(page).toHaveURL(originalUrl);
+  });
+}
+
 test("the record form's action row stays in view wherever the form scrolls", async ({ page, api }) => {
   await page.setViewportSize({ width: 390, height: 600 });
   const id = uid();

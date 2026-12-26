@@ -24,6 +24,8 @@ import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 function App() {
   const { currentUser: authUser, isLoading, error: authError } = useAuth();
   const currentUser = toCurrentUser(authUser, authError, isLoading);
+  // These public pages can hold unsaved private notes while an administrator is editing.
+  const editorOwner = currentUser.type === "admin" ? currentUser.id : undefined;
   const location = useLocation();
   // Rebuilding the map is slow, so the search page stays mounted (hidden)
   // while the user is on a page the footer or a record links to.
@@ -113,8 +115,14 @@ function App() {
             </Suspense>
           }
         >
-          <Route path="/venues/:venueId" element={<LazyVenuePage />} />
-          <Route path={MEAL_RECORDS_PATH} element={<LazyMealRecordsPage />} />
+          <Route
+            path="/venues/:venueId"
+            element={<LazyVenuePage key={editorOwner} />}
+          />
+          <Route
+            path={MEAL_RECORDS_PATH}
+            element={<LazyMealRecordsPage key={editorOwner} />}
+          />
           <Route
             path={`${MEAL_RECORDS_PATH}/:mealRecordId`}
             element={<LazyMealRecordDetailPage />}
