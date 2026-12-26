@@ -1,5 +1,6 @@
 import csv
 from contextlib import closing
+import math
 import os
 from pathlib import Path
 import sqlite3
@@ -17,6 +18,13 @@ def rows(filename):
         yield from csv.DictReader(source)
 
 
+def coordinate(value, field, limit):
+    number = float(value)
+    if not -limit <= number <= limit:
+        raise ValueError(f"Invalid {field} coordinate")
+    return number
+
+
 def import_seed(connection):
     connection.execute("PRAGMA foreign_keys = ON")
     with connection:
@@ -31,8 +39,9 @@ def import_seed(connection):
                         closed_at, category, created_at, updated_at)
                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
-                        str(UUID(row["ID"])), row["NAME"], float(row["LAT"]),
-                        float(row["LNG"]), row["ADDRESS"],
+                        str(UUID(row["ID"])), row["NAME"],
+                        coordinate(row["LAT"], "LAT", 90),
+                        coordinate(row["LNG"], "LNG", 180), row["ADDRESS"],
                         row["GOOGLE_PLACE_ID"].strip() or None,
                         SEED_TIMESTAMP if closed == "TRUE" else None, category,
                         SEED_TIMESTAMP, SEED_TIMESTAMP,
@@ -40,6 +49,8 @@ def import_seed(connection):
                 )
         for row in rows("eaten_shops.csv"):
             rate = float(row["rate"])
+            if not math.isfinite(rate):
+                raise ValueError("Invalid seed rate")
             connection.execute(
                 """INSERT INTO meal_records
                    (id, eaten_on, rate, created_at, updated_at)
