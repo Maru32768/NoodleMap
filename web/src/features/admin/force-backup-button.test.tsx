@@ -40,6 +40,28 @@ describe("ForceBackupButton", () => {
     expect(called).toBe(false);
   });
 
+  it.each([200, 202, 206])(
+    "keeps the dialog open until a completed snapshot is confirmed (HTTP %s)",
+    async (status) => {
+      server.use(
+        http.post(BACKUP_ENDPOINT, () =>
+          HttpResponse.json({ type: "internal_error" }, { status }),
+        ),
+      );
+
+      const dialog = await openConfirmDialog();
+      await userEvent.click(within(dialog).getByRole("button", { name: "実行" }));
+
+      expect(
+        await screen.findByText(`HTTP ${status} · INVALID_RESPONSE`),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(
+        screen.queryByText("DBバックアップを実行しました"),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it("posts with application/json Content-Type and toasts on 204 success", async () => {
     let contentType: string | null = null;
     server.use(
