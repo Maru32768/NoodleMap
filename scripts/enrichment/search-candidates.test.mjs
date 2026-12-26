@@ -176,6 +176,49 @@ test('the search sends the key in its header only, and fails on an error answer 
   assert.ok(calls.every((call) => !call.url.href.includes('secret')));
 });
 
+test('an incomplete search answer never marks the shop complete', async () => {
+  for (const body of [
+    {}, null, { web: {} }, { web: { results: {} } }, { web: { results: [null] } },
+    { web: { results: [{}] } }, { web: { results: [{ url: 123 }] } },
+    { web: { results: [{ url: 'not a URL' }] } },
+    { web: { results: [{ url: 'file:///tmp/example' }] } },
+    { web: { results: [{ url: 'https://user@example.test/' }] } },
+    { web: { results: [] }, query: { more_results_available: 'false' } },
+  ]) {
+    const pending = { ...shop };
+    const saves = [];
+    const search = braveSearch('test-key', async () => Response.json(body));
+    await assert.rejects(
+      addCandidates({ shops: [pending] }, search, () => saves.push(true), async () => {}),
+      /invalid.*response/i,
+    );
+    assert.equal(pending.candidates, undefined);
+    assert.deepEqual(saves, []);
+  }
+});
+
+test('the first page is not cached if the next one is incomplete or unreadable', async () => {
+  for (const reply of [
+    () => Response.json({}),
+    () => new Response('secret-key'),
+    () => { throw new Error('secret-key'); },
+    () => Response.json({ web: { results: [] } }, { status: 206 }),
+  ]) {
+    const pending = { ...shop };
+    const redirects = [];
+    const search = braveSearch('secret-key', async (url, init) => {
+      redirects.push(init.redirect);
+      return url.searchParams.get('offset') === '0'
+        ? Response.json({ web: { results: [{ url: 'https://x.com/men_sonan' }] }, query: { more_results_available: true } })
+        : reply();
+    });
+    await assert.rejects(addCandidates({ shops: [pending] }, search, () => assert.fail('unexpected save'), async () => {}),
+      (err) => /Brave Search/.test(err.message) && !err.message.includes('secret-key'));
+    assert.deepEqual(redirects, ['error', 'error']);
+    assert.equal(pending.candidates, undefined);
+  }
+});
+
 test('a failed search keeps the shops saved before it', async () => {
   const batch = { shops: [{ ...shop }, { ...shop, id: 's2', name: 'FAIL' }] };
   const saves = [];

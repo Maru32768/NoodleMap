@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { canonicalLinkUrl, onAnyDomain, parseBatch } from '../../.claude/skills/shop-research/scripts/validate-results.mjs';
+import { providerJson } from './provider-json.mjs';
 
 const ENDPOINT = 'https://api.search.brave.com/res/v1/web/search';
 const PER_PAGE = 20;
@@ -102,10 +103,17 @@ export function braveSearch(key, fetchImpl = fetch) {
       ui_lang: 'ja-JP',
     });
     // No retry: calls are already a second apart, and a rerun continues from the last saved shop.
-    const response = await fetchImpl(url, { headers: { Accept: 'application/json', 'X-Subscription-Token': key } });
-    if (!response.ok) throw new Error(`Brave Search answered ${response.status} for page ${page} of a query`);
-    const body = await response.json();
-    return { urls: (body.web?.results ?? []).map((result) => result.url), more: body.query?.more_results_available === true };
+    const body = await providerJson(fetchImpl, url, { Accept: 'application/json', 'X-Subscription-Token': key }, 'Brave Search');
+    const results = body?.web?.results;
+    const more = body?.query?.more_results_available;
+    if (!Array.isArray(results) || (more !== undefined && typeof more !== 'boolean') ||
+      !results.every((item) => {
+        const url = typeof item?.url === 'string' && URL.parse(item.url);
+        return url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
+      })) {
+      throw new Error('Brave Search returned an invalid results response');
+    }
+    return { urls: results.map((result) => result.url), more: more === true };
   };
 }
 
