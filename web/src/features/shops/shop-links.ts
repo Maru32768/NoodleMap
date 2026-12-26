@@ -60,6 +60,16 @@ export function isHttpUrl(url: string): boolean {
   return parseHttpUrl(url) !== null;
 }
 
+// A string such as "https:photo.jpg" parses on its own but resolves as a relative URL in an image element.
+export function isApiImageUrl(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^https?:\/\/[^/]/i.test(value) &&
+    !/[\\\s]/u.test(value) &&
+    isHttpUrl(value)
+  );
+}
+
 export function inferShopLinkType(url: string): ShopLinkType {
   const host = parseHttpUrl(url)?.hostname.toLowerCase();
   if (!host) {

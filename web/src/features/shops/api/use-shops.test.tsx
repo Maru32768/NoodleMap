@@ -34,6 +34,40 @@ const addCommand = {
 };
 
 describe("useShops", () => {
+  it("keeps the shop and its usable photo when either cover URL is broken", async () => {
+    const good = "https://img.example.test/cover.jpg";
+    const invalid = [
+      "",
+      "/missing.jpg",
+      "https:relative.jpg",
+      "file:///tmp/image",
+      "https://user@img.example.test/a.jpg",
+      "https://img.example.test:0/a.jpg",
+      "https://img.example.test\\a.jpg",
+    ];
+    const shops = invalid.flatMap((bad) =>
+      [
+        [good, bad],
+        [bad, good],
+        [bad, bad],
+      ].map(([coverPhotoUrl, coverThumbUrl]) => ({
+        ...apiShop({ id: crypto.randomUUID() }),
+        coverPhotoUrl,
+        coverThumbUrl,
+      })),
+    );
+    server.use(http.get("/api/v1/shops", () => HttpResponse.json({ shops })));
+    const { result } = renderHookWithProviders(() => useShops());
+    await waitFor(() =>
+      expect(result.current.shops).toHaveLength(shops.length),
+    );
+    result.current.shops!.forEach((shop, index) => {
+      expect(shop.id).toBe(shops[index].id);
+      expect(shop.coverPhotoUrl).toBe(index % 3 === 0 ? good : undefined);
+      expect(shop.coverThumbUrl).toBe(index % 3 === 1 ? good : undefined);
+    });
+  });
+
   it("loads shops and derives their status from the API dates", async () => {
     server.use(
       http.get("/api/v1/shops", () =>

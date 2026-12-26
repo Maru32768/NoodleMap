@@ -4,6 +4,7 @@ import {
   validShops,
   validTags,
 } from "@/features/shops/api/shop-response.ts";
+import { isApiImageUrl } from "@/features/shops/shop-links.ts";
 import type {
   ShopClosureStatus,
   ShopEatenStatus,
@@ -59,6 +60,12 @@ export type Shop = ApiShop & {
 export function decorateShop(shop: ApiShop, now: Dayjs = dayjs()): Shop {
   const datedShop = {
     ...shop,
+    coverPhotoUrl: isApiImageUrl(shop.coverPhotoUrl)
+      ? shop.coverPhotoUrl
+      : undefined,
+    coverThumbUrl: isApiImageUrl(shop.coverThumbUrl)
+      ? shop.coverThumbUrl
+      : undefined,
     openedAtDate: parseShopDate(shop.openedAt),
     closedAtDate: parseShopDate(shop.closedAt),
   };

@@ -1,4 +1,4 @@
-import { isHttpUrl } from "@/features/shops/shop-links.ts";
+import { isApiImageUrl } from "@/features/shops/shop-links.ts";
 import type { components } from "@/generated/api.ts";
 import { isApiUuid } from "@/utils/api-uuid.ts";
 import { MENU_ITEM_PRICE_MAX } from "@/utils/toast.ts";
@@ -120,10 +120,8 @@ export function validMealImage(
     hasId(value) &&
     validDimension(value.width) &&
     validDimension(value.height) &&
-    typeof value.url === "string" &&
-    isHttpUrl(value.url) &&
-    (value.thumbUrl === undefined ||
-      (typeof value.thumbUrl === "string" && isHttpUrl(value.thumbUrl))) &&
+    isApiImageUrl(value.url) &&
+    (value.thumbUrl === undefined || isApiImageUrl(value.thumbUrl)) &&
     optionalString(value.caption)
   );
 }

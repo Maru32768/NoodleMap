@@ -59,6 +59,8 @@ describe.each([
     { status: 200, body: { ...savedImage, width: 2049 } },
     { status: 200, body: { ...savedImage, height: 2049 } },
     { status: 200, body: { ...savedImage, url: "file:///tmp/image" } },
+    { status: 200, body: { ...savedImage, url: "https:relative.jpg" } },
+    { status: 200, body: { ...savedImage, thumbUrl: "https:relative.jpg" } },
     { status: 200, body: { ...savedImage, thumbUrl: null } },
     { status: 200, body: { ...savedImage, caption: {} } },
     { status: 202, body: savedImage },
