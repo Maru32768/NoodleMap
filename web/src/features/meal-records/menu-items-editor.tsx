@@ -8,6 +8,7 @@ import {
   type MenuSuggestion,
 } from "@/features/meal-records/menu-suggestions.ts";
 import type { FieldErrorType } from "@/features/shops/shop-field-errors.ts";
+import { exceedsTextLimit } from "@/utils/text-limit.ts";
 import {
   MENU_ITEM_NAME_MAX_LENGTH,
   MENU_ITEM_PRICE_MAX,
@@ -78,6 +79,8 @@ export function validateMenuItems(
     const rowErrors: MenuItemErrors = {};
     if (row.name.trim() === "") {
       rowErrors.name = "required";
+    } else if (exceedsTextLimit(row.name, MENU_ITEM_NAME_MAX_LENGTH)) {
+      rowErrors.name = "too_long";
     }
     const price = priceError(row.price, bad);
     if (price) {
@@ -327,7 +330,6 @@ export function MenuItemsEditor({
                   {...mealRecordInputProps}
                   aria-label="メニュー名"
                   placeholder="メニュー名"
-                  maxLength={MENU_ITEM_NAME_MAX_LENGTH}
                   value={row.name}
                   onFocus={() => {
                     setActiveRowId(row.rowId);

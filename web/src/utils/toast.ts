@@ -223,11 +223,11 @@ export const MEAL_RECORDS_REFRESH_FAILED_MESSAGE =
   "食べた記録を更新できませんでした。表示は前回の内容です";
 
 // Mirrors @maxLength on MealRecordInput in typespec/main.tsp.
-const MEAL_RECORD_TEXT_MAX_LENGTH: Partial<Record<MealRecordField, number>> = {
+export const MEAL_RECORD_TEXT_MAX_LENGTH = {
   venueName: 100,
   publicNote: 2000,
   privateNote: 2000,
-};
+} satisfies Partial<Record<MealRecordField, number>>;
 
 const MEAL_RECORD_FORMAT_MESSAGE: Partial<Record<MealRecordField, string>> = {
   eatenOn: "日付の形式が正しくありません",
@@ -252,7 +252,9 @@ export function mealRecordFieldErrorMessage(
     case "out_of_range":
       return MEAL_RECORD_RANGE_MESSAGE[field] ?? "範囲外の値です";
     case "too_long": {
-      const max = MEAL_RECORD_TEXT_MAX_LENGTH[field];
+      const limits: Partial<Record<MealRecordField, number>> =
+        MEAL_RECORD_TEXT_MAX_LENGTH;
+      const max = limits[field];
       return max ? `${max}文字以内で入力してください` : "長すぎます";
     }
     case "duplicate":

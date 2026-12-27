@@ -685,6 +685,48 @@ for (const [endpoint, action] of [
   ["meal-records", "食べた記録を保存"],
   ["meal-record-drafts", "下書き保存"],
 ] as const) {
+  test(`supplementary characters survive ${endpoint} text limits`, async ({ page }) => {
+    const path = `/api/v1/auth/${endpoint}`;
+    const read = endpoint === "meal-records" ? "/api/v1/meal-records" : path;
+    const posts: string[] = [];
+    page.on("request", (req) => {
+      if (req.method() === "POST" && req.url().endsWith(path)) posts.push(req.url());
+    });
+    await page.goto("/meal-records");
+    await page.getByRole("button", { name: "食べた記録を追加", exact: true }).click();
+    const form = page.getByRole("group", { name: "食べた記録を追加", exact: true });
+    const save = form.getByRole("button", { name: action, exact: true });
+    const venueName = `${uid()} 麺`.padEnd(99, "場") + "🍜";
+    const menuName = "麺".repeat(199) + "🍜";
+    const publicNote = "🍜".repeat(2000);
+    const privateNote = "記".repeat(1999) + "𠮷";
+    const fields = [
+      [form.getByRole("combobox", { name: "催事・出店先" }), venueName, 100],
+      [form.getByRole("textbox", { name: "メニュー名" }), menuName, 200],
+      [form.getByRole("textbox", { name: "メモ（公開）" }), publicNote, 2000],
+      [form.getByRole("textbox", { name: "メモ（自分用）" }), privateNote, 2000],
+    ] as const;
+    for (const [field, value] of fields) {
+      await field.fill(value + "余");
+      await expect(field).toHaveValue(value + "余");
+    }
+    await save.click();
+    for (const [field, , max] of fields) {
+      await expect(field).toHaveAccessibleDescription(new RegExp(`${max}文字以内`));
+    }
+    expect(posts).toHaveLength(0);
+
+    for (const [field, value] of fields) await field.fill(` ${value}　`);
+    const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith(path));
+    await save.click();
+    const { id } = await (await created).json();
+    await expect(form).toHaveCount(0);
+    expect(posts).toHaveLength(1);
+    const stored = await (await page.request.get(`${read}/${id}`)).json();
+    expect(stored).toMatchObject({ menuItems: [{ name: menuName }], publicNote, privateNote });
+    expect(endpoint === "meal-records" ? stored.venue.name : stored.venueName).toBe(venueName);
+  });
+
   test(`an interrupted ${endpoint} save resumes photos on the same record`, async ({ page, api }) => {
     const shop = await api.createShop({ name: `${uid()} 保存を再開する店` });
     const note = `${uid()} 保存中のメモ`;

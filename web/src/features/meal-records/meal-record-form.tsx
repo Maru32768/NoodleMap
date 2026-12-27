@@ -50,10 +50,12 @@ import {
   ApiMutationResult,
   invalidRequestFieldErrors,
 } from "@/utils/request.ts";
+import { exceedsTextLimit } from "@/utils/text-limit.ts";
 import {
   MEAL_RECORD_IMAGES_PARTLY_SAVED_TITLE,
   MEAL_RECORD_INPUT_INVALID_DESCRIPTION,
   MEAL_RECORD_SAVE_FAILED_TITLE,
+  MEAL_RECORD_TEXT_MAX_LENGTH,
   mealRecordFieldErrorMessage,
   menuItemsServerErrorMessage,
   toastApiError,
@@ -185,6 +187,11 @@ function validate(
   requireShopOrVenue: boolean,
 ): ShopFieldErrors<MealRecordField> {
   const errors: ShopFieldErrors<MealRecordField> = {};
+  for (const field of ["venueName", "publicNote", "privateNote"] as const) {
+    if (exceedsTextLimit(draft[field], MEAL_RECORD_TEXT_MAX_LENGTH[field])) {
+      errors[field] = "too_long";
+    }
+  }
   // A published record without shops is reachable only from its venue; drafts may omit both.
   if (
     requireShopOrVenue &&
@@ -822,7 +829,6 @@ export function MealRecordForm({
               {...inputProps}
               aria-label="メモ（公開）"
               rows={3}
-              maxLength={2000}
               value={draft.publicNote}
               onChange={(e) => set("publicNote", e.target.value)}
             />
@@ -837,7 +843,6 @@ export function MealRecordForm({
               {...inputProps}
               aria-label="メモ（自分用）"
               rows={3}
-              maxLength={2000}
               value={draft.privateNote}
               onChange={(e) => set("privateNote", e.target.value)}
             />

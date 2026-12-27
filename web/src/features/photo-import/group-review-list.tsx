@@ -1,3 +1,4 @@
+import { FormField } from "@/components/form-field.tsx";
 import { LoadableButton } from "@/components/loadable-button.tsx";
 import { ModalDialog } from "@/components/modal-dialog.tsx";
 import { SegmentedPicker } from "@/components/segmented-picker.tsx";
@@ -23,7 +24,12 @@ import type {
 import { useThumbnail } from "@/features/photo-import/use-thumbnail-url.ts";
 import { createQueryMatcher } from "@/features/search/utils.ts";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
-import { MEAL_RECORD_IMAGES_MAX } from "@/utils/toast.ts";
+import { exceedsTextLimit } from "@/utils/text-limit.ts";
+import {
+  MEAL_RECORD_IMAGES_MAX,
+  MEAL_RECORD_TEXT_MAX_LENGTH,
+  mealRecordFieldErrorMessage,
+} from "@/utils/toast.ts";
 import { Box, Image, Input } from "@chakra-ui/react";
 import { omit } from "es-toolkit";
 import { ComponentProps, useState } from "react";
@@ -597,27 +603,36 @@ function VenueNameInput({
 }) {
   const [name, setName] = useState(initial);
   const venues = useVenues();
+  const tooLong = exceedsTextLimit(name, MEAL_RECORD_TEXT_MAX_LENGTH.venueName);
   return (
     <Box display="grid" gap="6px" maxW="460px">
       <Box display="flex" alignItems="flex-start" gap="6px">
         <Box flex="1" minW="0">
-          <VenueInput
-            autoFocus
-            placeholder="例: 日本ご当地ラーメン総選挙"
-            value={name}
-            onChange={setName}
-            venues={venues.data}
-            inputStyleProps={{
-              size: "sm",
-              bg: "nm.bg",
-            }}
-          />
+          <FormField
+            error={
+              tooLong
+                ? mealRecordFieldErrorMessage("venueName", "too_long")
+                : undefined
+            }
+          >
+            <VenueInput
+              autoFocus
+              placeholder="例: 日本ご当地ラーメン総選挙"
+              value={name}
+              onChange={setName}
+              venues={venues.data}
+              inputStyleProps={{
+                size: "sm",
+                bg: "nm.bg",
+              }}
+            />
+          </FormField>
         </Box>
         <LoadableButton
           {...smallButton}
           minH="34px"
           flexShrink={0}
-          disabled={name.trim() === ""}
+          disabled={tooLong || name.trim() === ""}
           onClick={() => onPick(name)}
         >
           この出店先にする

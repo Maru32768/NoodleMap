@@ -347,6 +347,36 @@ describe("PhotoImportModal", () => {
     expect(fake.log).toEqual(["create 2023-04-01", "image 1"]);
   });
 
+  it("keeps a pasted venue intact and requires a correction above 100 code points", async () => {
+    const user = userEvent.setup();
+    fakeMealRecordServer();
+    renderModal();
+    await selectPhotos(user);
+    await user.click(screen.getByRole("radio", { name: "スキップ (1)" }));
+    const far = within(screen.getByRole("group", { name: /2023-04-03/ }));
+    await user.click(
+      far.getByRole("button", { name: "店舗なし（催事・出店先）" }),
+    );
+    const venue = far.getByRole("combobox", { name: "催事・出店先" });
+    const pick = far.getByRole("button", { name: "この出店先にする" });
+    const name = "場".repeat(99) + "🍜";
+    await user.click(venue);
+    await user.paste(name + "余");
+    expect(venue).toHaveValue(name + "余");
+    expect(venue).toHaveAccessibleDescription("100文字以内で入力してください");
+    expect(pick).toBeDisabled();
+    await user.clear(venue);
+    await user.paste(` ${name} `);
+    expect(pick).toBeEnabled();
+    await user.click(pick);
+    await user.click(
+      await screen.findByRole("radio", { name: /取り込み予定 \(2\)/ }),
+    );
+    expect(screen.getByRole("group", { name: /2023-04-03/ })).toHaveTextContent(
+      `店舗なし · ${name}`,
+    );
+  });
+
   it("imports a photo far from every shop as a meal record without a shop at the venue the admin names", async () => {
     const user = userEvent.setup();
     const fake = fakeMealRecordServer();

@@ -241,7 +241,6 @@ export function VenueInput({
           aria-activedescendant={activeOptionId}
           autoComplete="off"
           autoFocus={autoFocus}
-          maxLength={100}
           readOnly={readOnly}
           disabled={disabled}
           placeholder={placeholder}
