@@ -158,18 +158,22 @@ function requireKeys(value, required, optional = []) {
   for (const key of required) if (!Object.hasOwn(value, key)) reject('missing_key');
 }
 
-function parseText(raw, max) {
+function exceedsCodePointLimit(text, max) {
+  return text.length > max && (text.length > max * 2 || [...text].length > max);
+}
+
+function parseText(raw, max, { codePoints = false } = {}) {
   if (typeof raw !== 'string') reject('not_a_string');
   const text = raw.normalize('NFC').trim();
   if (!text) reject('empty_text');
-  if (text.length > max) reject('text_too_long');
+  if (codePoints ? exceedsCodePointLimit(text, max) : text.length > max) reject('text_too_long');
   // Cf holds the bidi overrides and zero-width characters that make a value read differently than it compares.
   if (/[\p{Cc}\p{Cf}]/u.test(text)) reject('forbidden_character');
   return text;
 }
 
-function parseProse(raw, max) {
-  const text = parseText(raw, max);
+function parseProse(raw, max, options) {
+  const text = parseText(raw, max, options);
   if (/https?:|www\./i.test(text)) reject('url_in_text');
   return text;
 }
@@ -193,7 +197,7 @@ const onDomain = (host, domain) => host === domain || host.endsWith(`.${domain}`
 export const onAnyDomain = (host, domains) => domains.some((domain) => onDomain(host, domain));
 
 function parseUrl(raw) {
-  if (typeof raw !== 'string' || raw.length > URL_MAX) reject('invalid_url');
+  if (typeof raw !== 'string' || exceedsCodePointLimit(raw, URL_MAX)) reject('invalid_url');
   if (/[\p{Cc}\p{Cf}\s]/u.test(raw)) reject('invalid_url');
   let url;
   try {
@@ -296,7 +300,7 @@ export function canonicalLinkUrl(type, raw) {
 function parseLink(raw) {
   requireKeys(raw, ['type', 'url'], ['label']);
   if (!LINK_TYPES.includes(raw.type)) reject('unknown_link_type');
-  const label = raw.label === undefined || raw.label === null ? null : parseProse(raw.label, LABEL_MAX);
+  const label = raw.label === undefined || raw.label === null ? null : parseProse(raw.label, LABEL_MAX, { codePoints: true });
   return { type: raw.type, url: canonicalizeLink(raw.type, raw.url), label };
 }
 

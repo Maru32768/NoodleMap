@@ -1,4 +1,5 @@
 import type { components } from "@/generated/api.ts";
+import { exceedsTextLimit } from "@/utils/text-limit.ts";
 
 export type ShopLink = components["schemas"]["ShopLink"];
 export type ShopLinkInput = components["schemas"]["ShopLinkInput"];
@@ -159,13 +160,13 @@ export function findShopLinkProblem(
       continue;
     }
     const url = link.url.trim();
-    if (url.length > SHOP_LINK_URL_MAX_LENGTH) {
+    if (exceedsTextLimit(url, SHOP_LINK_URL_MAX_LENGTH)) {
       return { kind: "url_too_long", row };
     }
     if (!isHttpUrl(url)) {
       return { kind: "invalid_url", row };
     }
-    if ((link.label?.trim().length ?? 0) > SHOP_LINK_LABEL_MAX_LENGTH) {
+    if (exceedsTextLimit(link.label ?? "", SHOP_LINK_LABEL_MAX_LENGTH)) {
       return { kind: "label_too_long", row };
     }
   }

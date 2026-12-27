@@ -1,5 +1,5 @@
 import { canonicalLinkUrl, LINK_TYPES } from '../../.claude/skills/shop-research/scripts/validate-results.mjs';
-import { indexById, LINK_LABEL_MAX, MAX_LINKS } from './shop-catalog.mjs';
+import { exceedsCodePointLimit, indexById, LINK_LABEL_MAX, MAX_LINKS } from './shop-catalog.mjs';
 
 const NAME_MAX = 100;
 const KANA_MAX = 100;
@@ -14,7 +14,7 @@ function cleanText(raw, field, max, { allowNewlines = false, codePoints = false 
   if (typeof raw !== 'string') throw new Error(`${field} must be a string`);
   const text = raw.normalize('NFC').trim();
   if (!text) throw new Error(`${field} must not be blank`);
-  if (text.length > max && (!codePoints || text.length > max * 2 || [...text].length > max)) {
+  if (codePoints ? exceedsCodePointLimit(text, max) : text.length > max) {
     throw new Error(`${field} exceeds ${max} characters`);
   }
   const check = allowNewlines ? text.replace(/\r?\n/g, '') : text;
@@ -80,7 +80,7 @@ export function normalizeLinks(links) {
     seen.add(key);
     const label = item.label === undefined || item.label === null || item.label.trim() === ''
       ? undefined
-      : cleanText(item.label, 'link.label', LINK_LABEL_MAX);
+      : cleanText(item.label, 'link.label', LINK_LABEL_MAX, { codePoints: true });
     out.push(label === undefined ? { type: item.type, url } : { type: item.type, label, url });
   }
   if (out.length > MAX_LINKS) throw new Error(`At most ${MAX_LINKS} links are allowed`);

@@ -53,6 +53,20 @@ class ShopLimitsTest {
     }
 
     @Test
+    fun `shop link labels and URLs use the code point limits in the API`() {
+        val prefix = "https://a.example/"
+        val label = "🍜".repeat(limits.linkLabelMaxLength)
+        val url = prefix + "𠮷".repeat(limits.linkUrlMaxLength - prefix.length)
+        val link = ShopLinkInput(ShopLinkType.OFFICIAL, label = label, url = url)
+        CreateShopCommand(addShopRequest().copy(links = listOf(link))).links shouldBe listOf(link)
+        for (invalid in listOf(link.copy(url = url + "麺"), link.copy(label = label + "麺"))) {
+            shouldThrow<DomainException.InvalidRequestWithFields> {
+                CreateShopCommand(addShopRequest().copy(links = listOf(invalid)))
+            }
+        }
+    }
+
+    @Test
     fun `server validation enforces every shared shop limit boundary`() {
         val base = addShopRequest()
         CreateShopCommand(base.copy(nameKana = "あ".repeat(limits.nameKanaMaxLength))).nameKana?.length shouldBe limits.nameKanaMaxLength

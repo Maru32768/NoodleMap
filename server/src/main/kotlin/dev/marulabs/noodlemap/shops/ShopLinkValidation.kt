@@ -56,10 +56,14 @@ internal fun normalizeLinks(links: List<ShopLinkInput>): List<ShopLinkInput> {
     if (links.size > SHOP_LINKS_MAX) invalid("too many links", FieldErrorType.OUT_OF_RANGE)
     return links.map { link ->
         val url = link.url.trim()
-        if (url.length > SHOP_LINK_URL_MAX_LENGTH) invalid("link url too long", FieldErrorType.TOO_LONG)
+        if (url.codePointCount(0, url.length) > SHOP_LINK_URL_MAX_LENGTH) {
+            invalid("link url too long", FieldErrorType.TOO_LONG)
+        }
         if (!isHttpUrl(url)) invalid("invalid link url", FieldErrorType.INVALID_FORMAT)
         val label = link.label?.trim()?.takeIf { it.isNotEmpty() }
-        if (label != null && label.length > SHOP_LINK_LABEL_MAX_LENGTH) invalid("link label too long", FieldErrorType.TOO_LONG)
+        if (label != null && label.codePointCount(0, label.length) > SHOP_LINK_LABEL_MAX_LENGTH) {
+            invalid("link label too long", FieldErrorType.TOO_LONG)
+        }
         link.copy(url = url, label = label)
     }
 }

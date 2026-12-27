@@ -8,6 +8,7 @@ import {
 import { WISH_LEVELS } from "@/features/shops/status.ts";
 import type { components } from "@/generated/api.ts";
 import { isApiUuid } from "@/utils/api-uuid.ts";
+import { exceedsCodePointLimit } from "@/utils/text-limit.ts";
 
 type Shop = components["schemas"]["Shop"];
 type Tag = components["schemas"]["Tag"];
@@ -145,10 +146,13 @@ export function validShop(
             typeof link?.type === "string" &&
             link.type.trim().length > 0 &&
             typeof link.url === "string" &&
-            link.url.length <= SHOP_LINK_URL_MAX_LENGTH &&
+            !exceedsCodePointLimit(link.url, SHOP_LINK_URL_MAX_LENGTH) &&
             (link.label == null ||
               (typeof link.label === "string" &&
-                link.label.length <= SHOP_LINK_LABEL_MAX_LENGTH)),
+                !exceedsCodePointLimit(
+                  link.label,
+                  SHOP_LINK_LABEL_MAX_LENGTH,
+                ))),
         ) &&
         (preserveLinks || canReplaceShopLinks(shop.links))))
   );

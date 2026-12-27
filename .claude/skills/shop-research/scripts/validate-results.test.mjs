@@ -191,6 +191,16 @@ test('an unsupported link type has no canonical form', () => {
   }
 });
 
+test('shop link labels use the API limit in code points', () => {
+  const result = (label) => runProposal(
+    { field: 'link', value: { type: 'official', url: 'https://shop.example/menu', label }, evidence: [officialEvidence] },
+    { 'link.official': 'found' },
+  );
+  const atLimit = '🍜'.repeat(100);
+  assert.equal(proposals(result(atLimit))[0].proposedValue.label, atLimit);
+  assert.deepEqual(reasons(result(atLimit + '麺')), ['text_too_long']);
+});
+
 test('links come out in their canonical form', () => {
   const cases = [
     ['tabelog', 'https://s.tabelog.com/en/tokyo/A1319/A131905/13245678/?lid=x', 'https://tabelog.com/tokyo/A1319/A131905/13245678/'],

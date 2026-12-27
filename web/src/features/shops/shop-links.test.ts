@@ -153,6 +153,20 @@ describe("displayableShopLinks", () => {
 describe("findShopLinkProblem", () => {
   const ok = { type: "other", url: "https://a.example/" } as const;
 
+  it("counts supplementary characters once in a link URL and label", () => {
+    const url = ok.url + "𠮷".repeat(2048 - ok.url.length);
+    const label = "🍜".repeat(100);
+    expect(findShopLinkProblem([{ ...ok, url, label }])).toBeNull();
+    expect(findShopLinkProblem([{ ...ok, url: url + "麺", label }])).toEqual({
+      kind: "url_too_long",
+      row: 1,
+    });
+    expect(findShopLinkProblem([{ ...ok, url, label: label + "麺" }])).toEqual({
+      kind: "label_too_long",
+      row: 1,
+    });
+  });
+
   it("accepts valid rows and ignores rows without URL and label", () => {
     expect(
       findShopLinkProblem([ok, { type: "twitter", url: " " }, ok]),

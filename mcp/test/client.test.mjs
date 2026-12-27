@@ -75,6 +75,18 @@ test('reads and write confirmations enforce int32 bounds and valid weeks of the 
   }
 });
 
+test('stored links can use the full Unicode length of the API fields', async () => {
+  const prefix = 'https://shop.example/';
+  const url = prefix + '𠮷'.repeat(2048 - prefix.length);
+  const label = '🍜'.repeat(100);
+  const link = { type: 'official', url, label };
+  const api = (value) => clientWith(() => Response.json({ shops: [{ ...shop, links: [value] }] }));
+  assert.deepEqual((await api(link).listShops())[0].links, [link]);
+  for (const longer of [{ ...link, url: url + '麺' }, { ...link, label: label + '麺' }]) {
+    await assert.rejects(api(longer).listShops(), /invalid shop response/);
+  }
+});
+
 test('catalog links must be usable before they can confirm a write or enter a later patch', async () => {
   const link = { type: 'official', label: '麺'.repeat(100), url: 'https://らーめん.jp:8443/昼 の 献立#先頭' };
   const row = { ...shop, links: Array.from({ length: 10 }, (_, i) => ({ ...link, url: link.url + i })) };

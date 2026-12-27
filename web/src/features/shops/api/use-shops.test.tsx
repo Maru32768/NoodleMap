@@ -349,6 +349,24 @@ describe("useShops", () => {
     },
   );
 
+  it("accepts a shop link at both Unicode limits on reads and updates", async () => {
+    const prefix = "https://a.example/";
+    const links = [
+      {
+        type: "official" as const,
+        url: prefix + "𠮷".repeat(2048 - prefix.length),
+        label: "🍜".repeat(100),
+      },
+    ];
+    const shop = apiShop({ links });
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [shop] })),
+      http.put(`/api/v1/auth/shops/${shop.id}`, () => HttpResponse.json(shop)),
+    );
+    expect((await fetchShops())[0].links).toEqual(links);
+    expect((await putShop(shop.id, { ...addCommand, links })).ok).toBe(true);
+  });
+
   it("loads a full list of links at the server's length limits", async () => {
     const links = Array.from({ length: 10 }, (_, index) => ({
       type: "official" as const,

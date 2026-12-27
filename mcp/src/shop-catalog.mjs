@@ -8,6 +8,10 @@ export const LINK_TYPES = ['official', 'twitter', 'instagram', 'facebook', 'tabe
 export const LINK_URL_MAX = 2048;
 export const LINK_LABEL_MAX = 100;
 
+export function exceedsCodePointLimit(text, max) {
+  return text.length > max && (text.length > max * 2 || [...text].length > max);
+}
+
 export function indexById(rows, kind) {
   const byId = new Map();
   for (const row of rows) {
@@ -66,8 +70,8 @@ export function hasCoordinates(row) {
 
 // Stored links may use custom ports and Japanese paths that the research importer would rewrite or reject.
 function validStoredLink(link) {
-  if (!LINK_TYPES.includes(link?.type) || !nonblank(link.url) || link.url.length > LINK_URL_MAX ||
-    (link.label != null && (typeof link.label !== 'string' || link.label.length > LINK_LABEL_MAX))) return false;
+  if (!LINK_TYPES.includes(link?.type) || !nonblank(link.url) || exceedsCodePointLimit(link.url, LINK_URL_MAX) ||
+    (link.label != null && (typeof link.label !== 'string' || exceedsCodePointLimit(link.label, LINK_LABEL_MAX)))) return false;
   const authority = /^https?:\/\/([^/?#@%\\]+)(?:[/?#]|$)/i.exec(link.url)?.[1];
   if (!authority || /\p{Cc}/u.test(link.url)) return false;
   const url = URL.parse(link.url);

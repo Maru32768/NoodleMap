@@ -400,6 +400,9 @@ test('shop-fields enforces every boundary from server/src/test/resources/shop-li
   assert.equal(normalizeLinks(manyLinks(limits.linksMax)).length, limits.linksMax);
   assert.throws(() => normalizeLinks(manyLinks(limits.linksMax + 1)), /At most/);
 
+  const label = '🍜'.repeat(limits.linkLabelMaxLength);
+  assert.equal(normalizeLinks([{ type: 'official', url: okUrl, label }])[0].label, label);
+  assert.throws(() => normalizeLinks([{ type: 'official', url: okUrl, label: label + '麺' }]), /exceeds/);
   const maxUrl = okUrl + 'a'.repeat(limits.linkUrlMaxLength - okUrl.length);
   assert.equal(normalizeLinks([{ type: 'official', url: maxUrl }])[0].url.length, limits.linkUrlMaxLength);
   assert.throws(() => normalizeLinks([{ type: 'official', url: `${maxUrl}a` }]), /Invalid URL/);
