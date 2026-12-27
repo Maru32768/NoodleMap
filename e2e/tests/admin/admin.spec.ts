@@ -122,6 +122,29 @@ test("the public shop note keeps 2000 supplementary characters after a correctio
   expect((await api.getShop(shop.id)).publicNote).toBe(value);
 });
 
+test("a tag edit keeps optional shop fields saved elsewhere while the dialog was open", async ({ page, api }) => {
+  const id = uid();
+  const tag = await api.addTag({ label: `${id}-tag`, slug: `${id}-tag`, category: "ramen" });
+  const shop = await api.createShop({ name: `${id} 同時編集の店` });
+  const dialog = await openEditModal(page, shop.name, id);
+  const changes = {
+    nameKana: "どうじへんしゅうのみせ",
+    googlePlaceId: `other-place-${id}`,
+    publicNote: "更新後の公開メモ",
+    temporaryClosure: { startsOn: "2026-05-01", reopensOn: "2026-06-01" },
+  };
+  await api.updateShop(shop, changes);
+  expect(await api.getShop(shop.id)).toMatchObject(changes);
+
+  await dialog.getByRole("button", { name: tag.label }).click();
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(await api.getShop(shop.id)).toMatchObject({
+    ...changes,
+    tags: [expect.objectContaining({ id: tag.id })],
+  });
+});
+
 test("an interrupted shop save leaves the rating pending until a fresh confirmation", async ({ page, api }) => {
   const id = uid();
   const shop = await api.createShop({ name: `${id} お気に入り度の保存`, eaten: true, rate: 51 });

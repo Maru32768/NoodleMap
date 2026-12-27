@@ -163,35 +163,47 @@ const shopDraftAsSaved = ({ links, ...rest }: ShopEditState) => ({
 
 function toUpdateCommand(
   draft: ShopEditDraft,
-  initialWishLevel: WishLevel | "",
-  initialBusinessHours: ShopEditDraft["businessHours"],
+  initial: ShopEditState,
 ): UpdateShopCommand {
   return {
     name: draft.name,
-    nameKana: draft.nameKana ?? "",
+    // Omitting untouched fields preserves concurrent edits. openedAt and
+    // closedAt are exceptions because omitting either clears the date.
+    nameKana:
+      draft.nameKana === initial.nameKana ? undefined : (draft.nameKana ?? ""),
     lat: draft.lat,
     lng: draft.lng,
     address: draft.address,
     openedAt: draft.openedAt,
     closedAt: draft.closedAt,
-    // Always sent: without startsOn it clears the stored 臨時休業.
-    temporaryClosure: {
-      startsOn: draft.closureStartsOn,
-      reopensOn: draft.closureReopensOn,
-    },
+    // An object without startsOn clears the stored 臨時休業.
+    temporaryClosure:
+      draft.closureStartsOn === initial.closureStartsOn &&
+      draft.closureReopensOn === initial.closureReopensOn
+        ? undefined
+        : {
+            startsOn: draft.closureStartsOn,
+            reopensOn: draft.closureReopensOn,
+          },
     // Omitted when untouched, so hours this build could not read are kept; without kind it clears them.
     businessHours:
-      draft.businessHours === initialBusinessHours
+      draft.businessHours === initial.businessHours
         ? undefined
         : (draft.businessHours ?? {}),
     // Blank clears the stored Place ID.
-    googlePlaceId: draft.googlePlaceId.trim(),
+    googlePlaceId:
+      draft.googlePlaceId === initial.googlePlaceId
+        ? undefined
+        : draft.googlePlaceId.trim(),
     category: draft.category,
     // Omitted when unchanged so the stored value is kept; "" clears it.
     wishLevel:
-      draft.wishLevel === initialWishLevel ? undefined : draft.wishLevel,
+      draft.wishLevel === initial.wishLevel ? undefined : draft.wishLevel,
     // Blank clears the stored 公開メモ.
-    publicNote: draft.publicNote.trim(),
+    publicNote:
+      draft.publicNote === initial.publicNote
+        ? undefined
+        : draft.publicNote.trim(),
     tagIds: draft.tagIds,
     links: draft.links,
   };
@@ -301,7 +313,10 @@ export function ShopEditModal({
       revealFirstError();
       return;
     }
-    if (exceedsTextLimit(draft.publicNote, SHOP_PUBLIC_NOTE_MAX_LENGTH)) {
+    if (
+      draft.publicNote !== initialDraft.publicNote &&
+      exceedsTextLimit(draft.publicNote, SHOP_PUBLIC_NOTE_MAX_LENGTH)
+    ) {
       showErrors([{ field: "publicNote", type: "too_long" }]);
       return;
     }
@@ -344,11 +359,7 @@ export function ShopEditModal({
     try {
       const result = await updateShop(
         shop.id,
-        toUpdateCommand(
-          sanitizedDraft,
-          initialDraft.wishLevel,
-          initialDraft.businessHours,
-        ),
+        toUpdateCommand(sanitizedDraft, initialDraft),
       );
       if (!result.ok) {
         if (isApiNotFound(result.error)) {

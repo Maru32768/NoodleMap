@@ -438,6 +438,38 @@ describe("ShopEditModal links", () => {
     expect(screen.queryByText(/^リンクの内容を確認してください/)).toBeNull();
   });
 
+  it("keeps optional fields out of unrelated updates but always sends stored lifecycle dates", async () => {
+    const { requests } = await renderEditor(
+      makeShop({
+        nameKana: "めんや",
+        googlePlaceId: "place-1",
+        publicNote: "味噌",
+        openedAt: "2024-05-01",
+        closedAt: "2026-06-01",
+        temporaryClosure: { startsOn: "2025-01-01", reopensOn: "2025-02-01" },
+      }),
+    );
+    await userEvent.type(screen.getByDisplayValue("めんや"), "さん");
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]).toMatchObject({
+      nameKana: "めんやさん",
+      openedAt: "2024-05-01",
+      closedAt: "2026-06-01",
+    });
+    expect(requests[0]).not.toHaveProperty("publicNote");
+    expect(requests[0]).not.toHaveProperty("googlePlaceId");
+    expect(requests[0]).not.toHaveProperty("temporaryClosure");
+  });
+
+  it("sends a blank reading only when explicitly cleared", async () => {
+    const { requests } = await renderEditor(makeShop({ nameKana: "めんや" }));
+    await userEvent.clear(screen.getByDisplayValue("めんや"));
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].nameKana).toBe("");
+  });
+
   it("trims the Google Place ID it sends", async () => {
     const { requests } = await renderEditor(
       makeShop({ googlePlaceId: "place-1" }),
@@ -460,10 +492,9 @@ describe("ShopEditModal links", () => {
 
     expect(await screen.findByText("保存しました")).toBeInTheDocument();
     expect(onClose).toHaveBeenCalled();
-    expect(requests[0]).toMatchObject({
-      name: "手入力の店",
-      googlePlaceId: "",
-    });
+    expect(requests[0].name).toBe("手入力の店");
+    expect(requests[0]).not.toHaveProperty("googlePlaceId");
+    expect(requests[0]).not.toHaveProperty("nameKana");
   });
 
   it("sends a blank Google Place ID to clear an existing one", async () => {
@@ -478,7 +509,7 @@ describe("ShopEditModal links", () => {
     expect(requests[0].googlePlaceId).toBe("");
   });
 
-  it("sends the stored 臨時休業 back on save", async () => {
+  it("keeps the stored 臨時休業 by omitting it when unchanged", async () => {
     const { requests } = await renderEditor(
       makeShop({
         temporaryClosure: { startsOn: "2026-11-10", reopensOn: "2026-11-20" },
@@ -487,10 +518,7 @@ describe("ShopEditModal links", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(requests).toHaveLength(1));
-    expect(requests[0].temporaryClosure).toEqual({
-      startsOn: "2026-11-10",
-      reopensOn: "2026-11-20",
-    });
+    expect(requests[0]).not.toHaveProperty("temporaryClosure");
   });
 
   it("sends a 再開日 left without a 開始日, so the server refuses it instead of clearing the closure", async () => {
