@@ -1,5 +1,6 @@
 import { toaster } from "@/components/ui/toaster.tsx";
 import { matchesWishLevels } from "@/features/search/utils.ts";
+import { readableShops } from "@/features/shops/api/shop-response.ts";
 import {
   fetchShops,
   fetchTags,
@@ -41,6 +42,33 @@ const addCommand = {
   category: "udon" as const,
   tagIds: [],
 };
+
+it("keeps only unique readable shops in input order for every short catalog", () => {
+  const first = apiShop({ name: "一軒目" });
+  const second = apiShop({ id: "00000000-0000-4000-8000-0000000000b2" });
+  const renamed = { ...first, name: "別の店名" };
+  const wrongCase = { ...first, id: first.id.toUpperCase() };
+  const damaged = { ...second, lng: 181 };
+  const valid: ApiShop[] = [first, second, renamed];
+
+  function check(rows: ApiShop[]) {
+    const expected = rows.filter(
+      (row) =>
+        valid.includes(row) &&
+        rows.filter((other) => other.id.toLowerCase() === row.id).length === 1,
+    );
+    const readable = readableShops(rows);
+    expect(readable).toEqual(expected);
+    expect(readableShops(readable)).toEqual(expected);
+    if (rows.length < 4) {
+      for (const next of [...valid, wrongCase, damaged]) {
+        check([...rows, next]);
+      }
+    }
+  }
+
+  check([]);
+});
 
 describe("catalog response encoding", () => {
   it.each([0x80, 0xc0, 0xff])(
