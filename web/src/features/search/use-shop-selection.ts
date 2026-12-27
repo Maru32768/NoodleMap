@@ -21,6 +21,7 @@ import {
 export function useShopSelection({
   active,
   shops,
+  partial = false,
   mapReady,
   mapRef,
   zoom,
@@ -28,6 +29,7 @@ export function useShopSelection({
 }: {
   active: boolean;
   shops: Shop[] | undefined;
+  partial?: boolean;
   mapReady: boolean;
   mapRef: RefObject<Pick<MapHandle, "panTo"> | null>;
   zoom: number;
@@ -86,7 +88,8 @@ export function useShopSelection({
     const decision = decideSelectionCamera(camera.current, {
       active,
       selectedId,
-      shopsLoaded: !!shops,
+      // A missing row only invalidates a shared link after a complete read.
+      shopsLoaded: !!shops && (!partial || !!selectedShop),
       selectedShop,
       mapReady,
       locationKey: location.key,
@@ -103,6 +106,7 @@ export function useShopSelection({
   }, [
     active,
     shops,
+    partial,
     selectedId,
     selectedShop,
     mapReady,

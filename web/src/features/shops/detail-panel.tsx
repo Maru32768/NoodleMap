@@ -92,7 +92,7 @@ function isSwipeStart(event: MouseEvent<HTMLElement>): boolean {
 
 export interface DetailPanelProps {
   shop: Shop;
-  onAdminEdit: (id: string) => void;
+  onAdminEdit?: (id: string) => void;
   onClose: () => void;
 }
 
@@ -502,7 +502,7 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
           mapsUrl={mapsUrl}
           mapsLabel="Google Maps"
           onAdminClick={
-            currentUser.type === "admin"
+            currentUser.type === "admin" && onAdminEdit
               ? () => onAdminEdit(shop.id)
               : undefined
           }

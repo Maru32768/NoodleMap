@@ -1122,7 +1122,7 @@ export const Sidebar = memo(function Sidebar({
         display="flex"
         flexDirection="column"
       >
-        <ShopsLoadState>
+        <ShopsLoadState allowPartial>
           {sortedShops.length === 0 ? (
             <Box
               textAlign="center"

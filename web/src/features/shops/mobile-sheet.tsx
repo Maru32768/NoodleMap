@@ -58,7 +58,7 @@ export interface MobileSheetProps {
   onClearOpenAt?: () => void;
   inViewport?: boolean;
   onInViewportChange?: (value: boolean) => void;
-  onAdminEdit: (id: string) => void;
+  onAdminEdit?: (id: string) => void;
   onSelect: (id: string) => void;
   onClose: () => void;
   /** Map viewport wrapper containing leaf controls that ride above the sheet. */
@@ -397,7 +397,7 @@ export const MobileSheet = memo(function MobileSheet({
                     >
                       <LuShare2 aria-hidden="true" />
                     </LoadableButton>
-                    {currentUser.type === "admin" && (
+                    {currentUser.type === "admin" && onAdminEdit && (
                       <Button
                         {...headerButtonProps}
                         variant="ghost"
@@ -551,7 +551,7 @@ export const MobileSheet = memo(function MobileSheet({
               flexDirection="column"
               pb="var(--nm-footer-h)"
             >
-              <ShopsLoadState>
+              <ShopsLoadState allowPartial>
                 <Box
                   px="0.875rem"
                   pb="0.625rem"

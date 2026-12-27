@@ -1,4 +1,5 @@
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
+import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
 import { screen } from "@testing-library/react";
@@ -45,6 +46,36 @@ describe("ShopsLoadState", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("INVALID_RESPONSE");
     expect(alert).not.toHaveTextContent(/NETWORK_ERROR|private-detail/);
+  });
+
+  it("discloses partial results on the map while the admin list stays unavailable", async () => {
+    const shop = makeShop({});
+    let ready = false;
+    server.use(
+      http.get("/api/v1/shops", () =>
+        HttpResponse.json({ shops: ready ? [shop] : [shop, null] }),
+      ),
+    );
+    renderWithProviders(
+      <>
+        <ShopsLoadState allowPartial>
+          <span>地図の一覧</span>
+        </ShopsLoadState>
+        <ShopsLoadState>
+          <span>管理画面の一覧</span>
+        </ShopsLoadState>
+      </>,
+    );
+    expect(await screen.findByText("地図の一覧")).toBeInTheDocument();
+    expect(screen.queryByText("管理画面の一覧")).toBeNull();
+    const alerts = screen.getAllByRole("alert");
+    expect(alerts[0]).toHaveTextContent("一部の店舗を読み込めませんでした");
+    expect(alerts[0]).toHaveTextContent("HTTP 200 · INVALID_RESPONSE");
+    expect(alerts[1]).toHaveTextContent("店舗一覧を読み込めませんでした");
+    ready = true;
+    await userEvent.click(screen.getAllByRole("button", { name: "再試行" })[0]);
+    expect(await screen.findByText("管理画面の一覧")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows the load error inline and re-fetches on retry", async () => {

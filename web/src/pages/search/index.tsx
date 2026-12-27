@@ -335,7 +335,8 @@ function formatMapCoordinate(n: number) {
 /** `active` is false while the page stays mounted, hidden, behind another page. */
 export default function SearchPage({ active = true }: { active?: boolean }) {
   const isPc = useIsPc();
-  const { shops } = useShops();
+  const { shops: catalog, partialShops } = useShops();
+  const shops = catalog ?? partialShops;
   const { tags } = useTags();
   const {
     filters,
@@ -462,6 +463,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     useShopSelection({
       active,
       shops,
+      partial: !!partialShops,
       mapReady,
       mapRef,
       zoom: mapView.zoom,
@@ -500,8 +502,8 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   }, [active, isPc]);
 
   const editShop = useMemo(
-    () => shops?.find((r) => r.id === editId) ?? undefined,
-    [shops, editId],
+    () => catalog?.find((r) => r.id === editId),
+    [catalog, editId],
   );
 
   const handleEditOpen = useCallback(
@@ -585,7 +587,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           <LazyBoundary>
             <LazyDetailPanel
               shop={selectedShop}
-              onAdminEdit={handleEditOpen}
+              onAdminEdit={catalog ? handleEditOpen : undefined}
               onClose={clear}
             />
           </LazyBoundary>
@@ -603,7 +605,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             onClearOpenAt={handleClearOpenAt}
             inViewport={inViewport}
             onInViewportChange={handleInViewportChange}
-            onAdminEdit={handleEditOpen}
+            onAdminEdit={catalog ? handleEditOpen : undefined}
             onSelect={select}
             onClose={clear}
             mapControlsHostRef={mapControlsHostRef}

@@ -154,12 +154,24 @@ export function validShop(
   );
 }
 
-export function validShops(shops: Shop[] | undefined): shops is Shop[] {
-  return (
-    Array.isArray(shops) &&
-    shops.every((shop) =>
-      validShop(shop, { preserveLinks: true, preserveWishLevel: true }),
-    ) &&
-    hasDistinctIds(shops)
+export function readableShops(shops: Shop[]) {
+  // A share URL selects by ID regardless of case. A malformed duplicate
+  // makes even the readable copy ambiguous.
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const shop of shops) {
+    if (typeof shop?.id !== "string") {
+      continue;
+    }
+    const id = shop.id.toLowerCase();
+    if (seen.has(id)) {
+      duplicates.add(id);
+    }
+    seen.add(id);
+  }
+  return shops.filter(
+    (shop) =>
+      validShop(shop, { preserveLinks: true, preserveWishLevel: true }) &&
+      !duplicates.has(shop.id),
   );
 }

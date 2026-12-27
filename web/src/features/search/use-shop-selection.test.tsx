@@ -36,12 +36,14 @@ function setup(search = "?q=ramen", state: unknown = null, ready = true) {
     active?: boolean;
     mapReady?: boolean;
     loaded?: boolean;
+    partial?: boolean;
     zoom?: number;
   };
   function useHarness({
     active = true,
     mapReady = ready,
     loaded = true,
+    partial = false,
     zoom = 11,
   }: Options) {
     const selection = useShopSelection({
@@ -49,6 +51,7 @@ function setup(search = "?q=ramen", state: unknown = null, ready = true) {
       mapReady,
       mapRef,
       shops: loaded ? shops : undefined,
+      partial,
       zoom,
       handleMapViewChange,
     });
@@ -78,6 +81,29 @@ function setup(search = "?q=ramen", state: unknown = null, ready = true) {
     update: (options: Options) => rerender(tree(options)),
   };
 }
+
+it("retains a missing selection during partial results but pans to readable rows", async () => {
+  const { current, panTo, update } = setup();
+  update({ partial: true });
+  const missing = "?shop=missing&from=share";
+  await act(async () => {
+    await current().navigate(`/search${missing}#memo`);
+  });
+  expect(current().location).toMatchObject({ search: missing, hash: "#memo" });
+  expect(panTo).not.toHaveBeenCalled();
+
+  await act(async () => current().select(shop.id));
+  expect(current().selectedShop).toBe(shop);
+  expect(panTo).toHaveBeenCalledOnce();
+  await act(async () => current().select("missing"));
+  expect(current().selectedId).toBe("missing");
+  update({ partial: false });
+  await waitFor(() => expect(current().selectedId).toBeNull());
+  expect(current().location).toMatchObject({
+    search: "?from=share",
+    hash: "#memo",
+  });
+});
 
 it("keeps callbacks stable across URL changes and always replaces the latest query", async () => {
   const { current, update } = setup();

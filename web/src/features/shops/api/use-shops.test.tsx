@@ -365,6 +365,76 @@ describe("useShops", () => {
     expect(result.current.shops?.[1].links).toBeUndefined();
   });
 
+  it("exposes only unambiguous map rows without confirming an incomplete list", async () => {
+    const original = apiShop({ name: "見分けられない店舗" });
+    const good = makeShop({ name: "表示できる店舗" });
+    const invalid = { ...makeShop(), category: "new-style" };
+    const second = makeShop({ name: "もう1件" });
+    let response: unknown[] = [
+      null,
+      original,
+      good,
+      invalid,
+      { ...original, id: original.id.toUpperCase(), lat: 91 },
+      second,
+    ];
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: response })),
+    );
+    await expect(fetchShops()).rejects.toMatchObject({
+      status: 200,
+      invalidResponse: true,
+    });
+    const { result } = renderHookWithProviders(() => {
+      const { error, shops, partialShops, mutate } = useShops({
+        shouldRetryOnError: false,
+      });
+      return { error, shops, partialShops, mutate };
+    });
+    await waitFor(() => expect(result.current.error?.status).toBe(200));
+    expect(result.current.shops).toBeUndefined();
+    expect(result.current.partialShops?.map((row) => row.id)).toEqual([
+      good.id,
+      second.id,
+    ]);
+
+    response = [original, good, second];
+    await act(async () => {
+      await result.current.mutate();
+    });
+    expect(result.current.shops?.map((row) => row.id)).toEqual([
+      original.id,
+      good.id,
+      second.id,
+    ]);
+    expect(result.current.partialShops).toBeUndefined();
+
+    response = [good, null];
+    await act(async () => {
+      await result.current.mutate();
+    });
+    expect(result.current.error?.invalidResponse).toBe(true);
+    expect(result.current.shops).toHaveLength(3);
+    expect(result.current.partialShops).toBeUndefined();
+  });
+
+  it.each([206, 500])(
+    "never offers a partial map from a %i response",
+    async (status) => {
+      server.use(
+        http.get("/api/v1/shops", () =>
+          HttpResponse.json({ shops: [makeShop(), null] }, { status }),
+        ),
+      );
+      const { result } = renderHookWithProviders(() =>
+        useShops({ shouldRetryOnError: false }),
+      );
+      await waitFor(() => expect(result.current.error?.status).toBe(status));
+      expect(result.current.shops).toBeUndefined();
+      expect(result.current.partialShops).toBeUndefined();
+    },
+  );
+
   it("retains the full list after a partial HTTP response", async () => {
     server.use(
       http.get("/api/v1/shops", () =>

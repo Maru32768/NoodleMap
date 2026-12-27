@@ -7,8 +7,14 @@ import { ReactNode } from "react";
 
 // Renders `children` once the shop list has loaded; until then shows a spinner,
 // or a retryable error when the fetch failed. Shares the SWR cache with the page.
-export function ShopsLoadState({ children }: { children?: ReactNode }) {
-  const { shops, error, isValidating, mutate } = useShops();
+export function ShopsLoadState({
+  children,
+  allowPartial = false,
+}: {
+  children?: ReactNode;
+  allowPartial?: boolean;
+}) {
+  const { shops, partialShops, error, isValidating, mutate } = useShops();
 
   if (shops) {
     return children;
@@ -16,7 +22,8 @@ export function ShopsLoadState({ children }: { children?: ReactNode }) {
 
   // Error wins over loading so SWR's automatic retries don't flicker the alert.
   if (error) {
-    return (
+    const partial = allowPartial && !!partialShops;
+    const alert = (
       <Box
         role="alert"
         aria-busy={isValidating}
@@ -24,13 +31,15 @@ export function ShopsLoadState({ children }: { children?: ReactNode }) {
         flexWrap="wrap"
         alignItems="center"
         justifyContent="center"
-        gap="0.75rem"
-        px="1.25rem"
-        py="1rem"
+        gap={partial ? "0.5rem" : "0.75rem"}
+        px={partial ? "0.5rem" : "1.25rem"}
+        py={partial ? "0.25rem" : "1rem"}
         color="nm.inkMuted"
         fontSize="0.8125rem"
       >
-        店舗一覧を読み込めませんでした
+        {partial
+          ? "一部の店舗を読み込めませんでした"
+          : "店舗一覧を読み込めませんでした"}
         <ApiErrorCode error={error} />
         <LoadableButton
           size="sm"
@@ -41,6 +50,12 @@ export function ShopsLoadState({ children }: { children?: ReactNode }) {
           再試行
         </LoadableButton>
       </Box>
+    );
+    return (
+      <>
+        {alert}
+        {partial && children}
+      </>
     );
   }
 

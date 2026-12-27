@@ -1,7 +1,7 @@
 import {
   confirmsTagSet,
+  readableShops,
   validShop,
-  validShops,
   validTags,
 } from "@/features/shops/api/shop-response.ts";
 import { isApiImageUrl } from "@/features/shops/shop-links.ts";
@@ -34,6 +34,7 @@ import {
   responseJson,
   responseList,
   throwApiError,
+  toApiError,
   withApiError,
   withApiResult,
 } from "@/utils/request.ts";
@@ -121,12 +122,19 @@ export const fetchShops = () =>
       throwApiError("/api/v1/shops", res.response, res.error);
     }
 
-    const shops = responseList(res.data, "shops");
-    if (res.response.status !== 200 || !validShops(shops)) {
+    const rows = responseList(res.data, "shops");
+    if (res.response.status !== 200 || !Array.isArray(rows)) {
       throwApiError("/api/v1/shops", res.response, undefined);
     }
     const now = dayjs();
-    return shops.map((shop) => decorateShop(shop, now));
+    const shops = readableShops(rows).map((shop) => decorateShop(shop, now));
+    if (shops.length !== rows.length) {
+      // Editors and batch jobs need the entire catalog. Keep the map's
+      // fallback on the error so it never replaces a complete SWR result.
+      const error = toApiError("/api/v1/shops", res.response, undefined);
+      throw shops.length ? Object.assign(error, { partialShops: shops }) : error;
+    }
+    return shops;
   });
 
 /** Production's tags as they are now. Throws `ApiError`. */
@@ -179,12 +187,15 @@ export const putShop = (id: string, command: UpdateShopCommand) =>
 // Kept outside hooks so React Compiler compiles useShops/useTags while preserving
 // SWR's lazy property access tracking on resp.data / resp.isValidating / resp.error.
 function createShopsReturn<TActions extends Record<string, unknown>>(
-  resp: SWRResponse<Shop[], ApiError>,
+  resp: SWRResponse<Shop[], ApiError & { partialShops?: Shop[] }>,
   actions: TActions,
 ) {
   return {
     get shops() {
       return resp.data;
+    },
+    get partialShops() {
+      return resp.data ? undefined : resp.error?.partialShops;
     },
     get isValidating() {
       return resp.isValidating;
