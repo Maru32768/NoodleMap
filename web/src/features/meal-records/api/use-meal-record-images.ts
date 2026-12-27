@@ -61,11 +61,10 @@ const MAX_RETRY_AFTER_MS = 30_000;
 /** How long a 503 asked to wait (Retry-After in seconds), bounded; 5 s when it did not say. */
 export function retryAfterMs(headers: Headers): number {
   const value = headers.get("Retry-After")?.trim();
-  const seconds = value ? Number(value) : NaN;
-  if (!Number.isFinite(seconds) || seconds < 0) {
+  if (!value || !/^\d+$/.test(value)) {
     return DEFAULT_RETRY_AFTER_MS;
   }
-  return Math.min(seconds * 1000, MAX_RETRY_AFTER_MS);
+  return Math.min(Number(value) * 1000, MAX_RETRY_AFTER_MS);
 }
 
 /** Waits `ms`; rejects as soon as `signal` aborts. */

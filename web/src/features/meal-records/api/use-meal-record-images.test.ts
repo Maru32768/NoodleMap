@@ -35,7 +35,16 @@ describe("retryAfterMs", () => {
     expect(retryAfterMs(headers("5"))).toBe(5000);
     expect(retryAfterMs(headers("0"))).toBe(0);
     expect(retryAfterMs(headers("120"))).toBe(30_000);
+    expect(retryAfterMs(headers(" 0002 "))).toBe(2_000);
+    expect(retryAfterMs(headers("9".repeat(350)))).toBe(30_000);
   });
+
+  it.each(["1e-300", "0x1", ".01", "+1", "-0", "0, 1", "2 seconds", ""])(
+    "falls back to the busy delay for %j",
+    (value) => {
+      expect(retryAfterMs(headers(value))).toBe(5_000);
+    },
+  );
 
   it("waits 5 seconds when the header is missing or not a number", () => {
     expect(retryAfterMs(headers())).toBe(5000);
