@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { interruptSessionRefresh, openEditModal } from "../../support/admin.ts";
+import { interruptBeforeResponse, interruptSessionRefresh, openEditModal } from "../../support/admin.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
 
 // A 320 x 240 JPEG of a few KB.
@@ -348,6 +348,30 @@ test("admin adds a meal record image by dropping the file onto the image area", 
   expect((await api.listMealRecords(shop.id))[0].images).toHaveLength(1);
 });
 
+test("an interrupted draft save leaves publication for a new confirmation", async ({ page, api }) => {
+  const shop = await api.createShop({ name: `${uid()} 公開を再開する店` });
+  const privateNote = `${uid()} 公開待ち`;
+  const path = "/api/v1/auth/meal-record-drafts";
+  const draft = await page.request.post(path, { data: { shopIds: [shop.id], privateNote } });
+  expect(draft.ok()).toBe(true);
+  const { id } = await draft.json();
+  await page.goto("/admin");
+  await page.getByRole("button", { name: /^今日/ }).click();
+  const row = page.getByText(privateNote, { exact: true }).locator("../..");
+  await row.getByRole("button", { name: "編集･公開" }).click();
+  const edit = page.getByRole("group", { name: "下書きを編集", exact: true });
+  const publish = edit.getByRole("button", { name: "公開する" });
+  await interruptBeforeResponse(page, `**${path}/${id}`, () => publish.click());
+  await expect(edit.getByRole("alert")).toContainText("処理を中断しました");
+  expect((await page.request.get(`${path}/${id}`)).status()).toBe(200);
+  expect(await api.listMealRecords(shop.id)).toEqual([]);
+
+  await publish.click();
+  await expect(page.getByText("下書きを公開しました")).toBeVisible();
+  expect((await page.request.get(`${path}/${id}`)).status()).toBe(404);
+  expect(await api.listMealRecords(shop.id)).toHaveLength(1);
+});
+
 test("an image in a private draft survives a reload and is published under a new record", async ({ page, api, asGuest }) => {
   const id = uid();
   const shop = await api.createShop({ name: `${id} 下書きの店` });
@@ -661,6 +685,38 @@ for (const [endpoint, action] of [
   ["meal-records", "食べた記録を保存"],
   ["meal-record-drafts", "下書き保存"],
 ] as const) {
+  test(`an interrupted ${endpoint} save resumes photos on the same record`, async ({ page, api }) => {
+    const shop = await api.createShop({ name: `${uid()} 保存を再開する店` });
+    const note = `${uid()} 保存中のメモ`;
+    const path = `/api/v1/auth/${endpoint}`;
+    const read = endpoint === "meal-records" ? "/api/v1/meal-records" : path;
+    await page.goto("/meal-records");
+    await page.getByRole("button", { name: "食べた記録を追加", exact: true }).click();
+    const form = page.getByRole("group", { name: "食べた記録を追加", exact: true });
+    await form.getByRole("combobox", { name: "提供した店舗" }).fill(shop.name);
+    await page.getByRole("option", { name: shop.name, exact: true }).click();
+    const memo = form.getByRole("textbox", { name: "メモ（自分用）" });
+    await memo.fill(note);
+    await form.getByLabel("追加する画像ファイル").setInputFiles(MEAL_RECORD_IMAGE);
+    const preview = form.getByRole("img", { name: "画像 1" });
+    await expect(preview).toHaveJSProperty("naturalWidth", 320);
+    const save = form.getByRole("button", { name: action, exact: true });
+    const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith(path));
+    await interruptBeforeResponse(page, `**${path}`, () => save.click());
+    const { id } = await (await created).json();
+    await expect(form.getByRole("alert")).toContainText("処理を中断しました");
+    await expect(memo).toHaveValue(note);
+    await expect(preview).toHaveJSProperty("naturalWidth", 320);
+    const load = async () => (await page.request.get(`${read}/${id}`)).json();
+    expect(await load()).toMatchObject({ privateNote: note, images: [] });
+
+    const retry = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith(`${path}/${id}`));
+    await save.click();
+    await retry;
+    await expect(form).toHaveCount(0);
+    expect((await load()).images).toHaveLength(1);
+  });
+
   test(`a mismatched ${endpoint} reply leaves the note and photo ready for a retry`, async ({ page, api }) => {
     const shop = await api.createShop({ name: `${uid()} 写真の保存先` });
     const note = `${uid()} 自分用のメモ`;

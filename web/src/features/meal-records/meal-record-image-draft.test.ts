@@ -1,0 +1,91 @@
+import {
+  type MealRecordImageMutations,
+  useMealRecordImageDraft,
+} from "@/features/meal-records/meal-record-image-draft.ts";
+import { renderHookWithProviders } from "@/test/render.tsx";
+import { apiOk } from "@/utils/request.ts";
+import { act } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+describe("interrupted image saves", () => {
+  it.each([0, 1, 2, 3, 4, 5])(
+    "resumes exactly once after %i confirmed writes",
+    async (cut) => {
+      const record = { id: crypto.randomUUID() };
+      const images = Array.from({ length: 4 }, (_, i) => ({
+        id: crypto.randomUUID(),
+        url: `https://images.example/${i}.jpg`,
+        width: 320,
+        height: 240,
+      }));
+      const [a, b, c, d] = images;
+      const { result } = renderHookWithProviders(() =>
+        useMealRecordImageDraft(images),
+      );
+      act(() => {
+        result.current.remove(a.id);
+        result.current.remove(b.id);
+        result.current.move(1, -1);
+        result.current.setCaption(c.id, "丼");
+        result.current.setCaption(d.id, "麺");
+      });
+      const expected = [
+        `delete ${a.id}`,
+        `delete ${b.id}`,
+        `caption ${d.id} 麺`,
+        `caption ${c.id} 丼`,
+        `order ${d.id} ${c.id}`,
+      ];
+      const writes: string[] = [];
+      const controller = new AbortController();
+      if (cut === 0) {
+        controller.abort();
+      }
+      const recordWrite = (op: string) => {
+        writes.push(op);
+        if (writes.length === cut) {
+          controller.abort();
+        }
+      };
+      const mutations: MealRecordImageMutations = {
+        deleteImage: async (id) => {
+          recordWrite(`delete ${id}`);
+          return apiOk(undefined);
+        },
+        updateCaption: async (id, caption) => {
+          recordWrite(`caption ${id} ${caption}`);
+          return apiOk({
+            ...images.find((image) => image.id === id)!,
+            caption,
+          });
+        },
+        reorderImages: async (id, ids) => {
+          expect(id).toBe(record.id);
+          recordWrite(`order ${ids.join(" ")}`);
+          return apiOk([
+            { ...d, caption: "麺" },
+            { ...c, caption: "丼" },
+          ]);
+        },
+        uploadImage: vi.fn(),
+        readImages: vi.fn(),
+        revalidate: vi.fn(),
+      };
+      const commit = (signal: AbortSignal) =>
+        result.current.commit(record, signal, mutations);
+
+      await act(async () => {
+        expect(await commit(controller.signal)).toBe(cut === expected.length);
+      });
+      expect(writes).toEqual(expected.slice(0, cut));
+      expect(result.current.changed).toBe(cut < expected.length);
+      await act(async () => {
+        expect(await commit(new AbortController().signal)).toBe(true);
+      });
+      expect(writes).toEqual(expected);
+      expect(result.current.changed).toBe(false);
+      expect(mutations.uploadImage).not.toHaveBeenCalled();
+      expect(mutations.readImages).not.toHaveBeenCalled();
+    },
+  );
+});

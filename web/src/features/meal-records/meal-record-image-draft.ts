@@ -241,6 +241,7 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
 
   const commit = async (
     mealRecord: SavedRecord,
+    signal: AbortSignal,
     mutationsOverride?: MealRecordImageMutations,
   ) => {
     const {
@@ -273,6 +274,9 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
     let deleteFailed = false;
     const listed = new Set(savedIdsOf(latest.current.items));
     for (const image of latest.current.baseline) {
+      if (signal.aborted) {
+        break;
+      }
       if (listed.has(image.id)) {
         continue;
       }
@@ -293,6 +297,9 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
     complete &&= !deleteFailed;
 
     for (const item of latest.current.items) {
+      if (signal.aborted) {
+        break;
+      }
       if (item.kind !== "new" || item.status === "preparing") {
         continue;
       }
@@ -308,7 +315,7 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
         item.error === MEAL_RECORD_IMAGE_DRAFT_UPLOAD_UNCONFIRMED_MESSAGE
           ? await readUpload()
           : [];
-      if (!storedSince) {
+      if (!storedSince || signal.aborted) {
         // Unreadable, so it stays unconfirmed for the next save rather than risk a second copy.
         complete = false;
         updateItem(item.key, () => item);
@@ -318,6 +325,7 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
         storedSince.length > 0
           ? undefined
           : await uploadImage(mealRecordId, item.prepared, {
+              signal,
               knownImageIds: new Set(
                 latest.current.baseline.map((image) => image.id),
               ),
@@ -329,7 +337,7 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
         ? storedSince[0]
         : outcome.kind === "saved"
           ? outcome.image
-          : unconfirmed
+          : unconfirmed && !signal.aborted
             ? (await readUpload())?.[0]
             : undefined;
       if (image) {
@@ -363,6 +371,9 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
     }
 
     for (const item of latest.current.items) {
+      if (signal.aborted) {
+        break;
+      }
       if (item.kind !== "saved") {
         continue;
       }
@@ -418,6 +429,7 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
     const { items, baseline } = latest.current;
     const imageIds = savedIdsOf(items);
     if (
+      !signal.aborted &&
       imageIds.length === items.length &&
       !deleteFailed &&
       !isEqual(
@@ -441,7 +453,7 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
     if (sent) {
       await revalidate();
     }
-    return complete;
+    return complete && (!signal.aborted || !isChanged(latest.current));
   };
 
   return {
