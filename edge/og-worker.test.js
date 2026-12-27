@@ -103,6 +103,25 @@ test("IDs are decoded once, normalized to lowercase, and use the first search pa
   assert.deepEqual(backendCalls, [`/api/v1/og/shops/${ID}`, `/api/v1/og/meal-records/${ID}`]);
 });
 
+test("both routes decode every UUID position once and preserve the original page for a broken ID", async () => {
+  const raw = ID.toUpperCase();
+  for (let i = 0; i < raw.length; i++) {
+    const at = (value) => raw.slice(0, i) + value + raw.slice(i + 1);
+    const encoded = "%" + raw.charCodeAt(i).toString(16);
+    const broken = at(raw[i] === "-" ? "0" : "g");
+    for (const [prefix, meta, kind] of [
+      ["/search?shop=", META, "shops"],
+      ["/meal-records/", MEAL_META, "meal-records"],
+    ]) {
+      const before = backendCalls.length;
+      assert.ok((await get(prefix + at(encoded))).includes(meta));
+      assert.equal(await get(prefix + broken), PAGE);
+      assert.equal(await get(prefix + at("%25" + encoded.slice(1))), PAGE);
+      assert.deepEqual(backendCalls.slice(before), [`/api/v1/og/${kind}/${ID}`]);
+    }
+  }
+});
+
 test("trailing slashes on shared links resolve to the canonical shop and meal", async () => {
   for (const tail of ["/", "//"]) {
     assert.ok((await get(`/search${tail}?shop=${ID.toUpperCase()}`)).includes(META));
