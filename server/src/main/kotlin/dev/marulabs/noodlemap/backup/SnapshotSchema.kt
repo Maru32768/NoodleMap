@@ -28,6 +28,7 @@ import dev.marulabs.noodlemap.mealrecords.trimmedMenuName
 import dev.marulabs.noodlemap.shops.BusinessHoursColumn
 import dev.marulabs.noodlemap.shops.PUBLIC_NOTE_MAX_LENGTH
 import dev.marulabs.noodlemap.shops.SHOP_LINKS_MAX
+import dev.marulabs.noodlemap.shops.hasCatalogText
 import dev.marulabs.noodlemap.shops.normalizeBusinessHours
 import dev.marulabs.noodlemap.shops.normalizeLinks
 import dev.marulabs.noodlemap.shops.normalizeTemporaryClosure
@@ -53,6 +54,7 @@ private class TextColumn(table: String, val name: String, private val uuid: Bool
                 value.isNotEmpty() && value == value.trim() &&
                     value.codePointCount(0, value.length) <= EVENT_NAME_MAX_LENGTH,
             ) { "Invalid stored venue name" }
+            "shops.name" -> check(hasCatalogText(value)) { "Invalid stored shop name" }
             "shops.public_note" ->
                 check(value.codePointCount(0, value.length) <= PUBLIC_NOTE_MAX_LENGTH) { "Invalid stored note" }
             "meal_records.public_note", "meal_records.private_note",

@@ -576,6 +576,15 @@ class RestoreTest {
     }
 
     @Test
+    fun `shop names must remain readable by catalog clients after restore`() {
+        val valid = listOf("UPDATE shops SET name = '  𠮷野 麺店　'")
+        val invalid = listOf("", "  ", "\n\t", "　", "\u00a0", "\uFEFF", " \uFEFF　\t").map {
+            "UPDATE shops SET name = '$it'"
+        }
+        checkRejectedAtBothStages(valid, invalid, "Invalid stored shop name")
+    }
+
+    @Test
     fun `shop links must load and remain editable as a complete list for each shop`() {
         val prefix = "https://a.example/"
         val urlAtLimit = prefix + "𠮷".repeat(2048 - prefix.length)
