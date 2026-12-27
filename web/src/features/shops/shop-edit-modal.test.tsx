@@ -198,6 +198,35 @@ describe("ShopEditModal save", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps an unsupported wish level when saving other fields", async () => {
+    const shop = makeShop({ eaten: false, wishLevel: "future" as never });
+    const { requests, onClose } = await renderEditor(shop);
+    expect(
+      screen.getByText("現在の気になる度を確認できないため変更できません"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "気になる度" })).toBeNull();
+    await userEvent.type(screen.getByLabelText("公開メモ"), "つけ麺");
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(requests[0]).toMatchObject({ publicNote: "つけ麺" });
+    expect(requests[0]).not.toHaveProperty("wishLevel");
+  });
+
+  it("holds a changed wish level when a refresh returns an unsupported value", async () => {
+    const shop = makeShop({ eaten: false, wishLevel: "low" });
+    const { requests, rerender } = await renderEditor(shop);
+    await userEvent.click(screen.getByRole("radio", { name: "絶対行きたい" }));
+    rerender(makeShop({ ...shop, wishLevel: "future" as never }));
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(
+      await screen.findByText(
+        "気になる度が更新されたため、店舗を開き直してください",
+      ),
+    ).toBeInTheDocument();
+    expect(requests).toHaveLength(0);
+    expect(screen.getByRole("radio", { name: "絶対行きたい" })).toBeChecked();
+  });
+
   it("shows a 気になる度 error on its group", async () => {
     await renderEditor(makeShop({ eaten: false }), {
       saveResponse: fieldErrorResponse([

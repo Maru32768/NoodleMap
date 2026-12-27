@@ -36,7 +36,7 @@ export function ShopClassificationFields({
   category: AddShopCommand["category"];
   tags: Tag[] | undefined;
   tagIds: string[];
-  wishLevel: WishLevel | "";
+  wishLevel: WishLevel | "" | undefined;
   setCategory: (category: AddShopCommand["category"]) => void;
   onTagsChange: (ids: string[]) => void;
   onWishLevelChange: (level: WishLevel | "") => void;
@@ -77,7 +77,13 @@ export function ShopClassificationFields({
         label={<FieldLabel>気になる度</FieldLabel>}
         error={errorOf("wishLevel")}
       >
-        <WishLevelSelect value={wishLevel} onChange={onWishLevelChange} />
+        {wishLevel === undefined ? (
+          <Box fontSize="sm" color="nm.inkMuted">
+            現在の気になる度を確認できないため変更できません
+          </Box>
+        ) : (
+          <WishLevelSelect value={wishLevel} onChange={onWishLevelChange} />
+        )}
       </FormField>
     </>
   );

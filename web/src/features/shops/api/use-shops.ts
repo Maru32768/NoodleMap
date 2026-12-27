@@ -21,6 +21,7 @@ import {
   shopLifecycleStatus,
   shopRecencyStatus,
   shopSystemTagSlugs,
+  WISH_LEVELS,
 } from "@/features/shops/status.ts";
 import type { components } from "@/generated/api.ts";
 import {
@@ -44,6 +45,8 @@ import useSWR, { SWRConfiguration, SWRResponse, useSWRConfig } from "swr";
 type ApiShop = components["schemas"]["Shop"];
 
 export type Shop = ApiShop & {
+  // Unset means 行きたい in filters. A newer server's level need not mean that.
+  readonly unknownWishLevel?: boolean;
   // Opened/closed dates parsed once at fetch time into local-midnight dayjs
   // values (null when absent or unparseable), so status derivation never
   // reparses the same strings on every render. See decorateShop below.
@@ -60,8 +63,12 @@ export type Shop = ApiShop & {
 // Attaches the cached parsed dates and status tags. Run wherever a raw API
 // shop enters the SWR cache.
 export function decorateShop(shop: ApiShop, now: Dayjs = dayjs()): Shop {
+  const unknownWishLevel =
+    shop.wishLevel !== undefined && !WISH_LEVELS.includes(shop.wishLevel);
   const datedShop = {
     ...shop,
+    wishLevel: unknownWishLevel ? undefined : shop.wishLevel,
+    unknownWishLevel,
     coverPhotoUrl: isApiImageUrl(shop.coverPhotoUrl)
       ? shop.coverPhotoUrl
       : undefined,
@@ -157,7 +164,10 @@ export const putShop = (id: string, command: UpdateShopCommand) =>
       }
       const updated = responseJson<ApiShop>(res.data);
       if (
-        !validShop(updated, { preserveLinks: command.links === undefined }) ||
+        !validShop(updated, {
+          preserveLinks: command.links === undefined,
+          preserveWishLevel: command.wishLevel === undefined,
+        }) ||
         updated.id !== id
       ) {
         return apiError("/api/v1/auth/shops/{id}", res.response, undefined);

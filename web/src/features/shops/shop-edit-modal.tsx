@@ -212,6 +212,7 @@ export function ShopEditModal({
   onDeleted,
 }: ShopEditModalProps) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const [wishLevelUnavailable] = useState(shop.unknownWishLevel);
   const [linksUnavailable] = useState(() => !canReplaceShopLinks(shop.links));
   const [initialDraft, setInitialDraft] = useState<ShopEditState>(() => ({
     id: shop.id,
@@ -297,6 +298,12 @@ export function ShopEditModal({
     if (invalidRate) {
       setRateError(mealRecordFieldErrorMessage("rate", invalidRate));
       revealFirstError();
+      return;
+    }
+    if (draft.wishLevel !== initialDraft.wishLevel && shop.unknownWishLevel) {
+      toastError({
+        title: "気になる度が更新されたため、店舗を開き直してください",
+      });
       return;
     }
     const links = validateShopLinksOrToast(draft.links);
@@ -533,7 +540,7 @@ export function ShopEditModal({
                   category={draft.category}
                   tags={tags}
                   tagIds={draft.tagIds}
-                  wishLevel={draft.wishLevel}
+                  wishLevel={wishLevelUnavailable ? undefined : draft.wishLevel}
                   setCategory={setCategory}
                   onTagsChange={(ids) => set("tagIds", ids)}
                   onWishLevelChange={(v) => set("wishLevel", v)}

@@ -1,4 +1,5 @@
 import { toaster } from "@/components/ui/toaster.tsx";
+import { matchesWishLevels } from "@/features/search/utils.ts";
 import {
   fetchShops,
   fetchTags,
@@ -7,6 +8,7 @@ import {
   useShops,
   useTags,
 } from "@/features/shops/api/use-shops.ts";
+import { shopStatusLabel } from "@/features/shops/status.ts";
 import type { components } from "@/generated/api.ts";
 import { makeShop, makeTag } from "@/test/fixtures.ts";
 import { renderHookWithProviders } from "@/test/render.tsx";
@@ -217,7 +219,9 @@ describe("useShops", () => {
       ],
     },
     { shops: [{ ...apiShop({}), rate: 101 }] },
-    { shops: [{ ...apiShop({}), wishLevel: "unknown" }] },
+    { shops: [{ ...apiShop({}), wishLevel: " " }] },
+    { shops: [{ ...apiShop({}), wishLevel: false }] },
+    { shops: [{ ...apiShop({}), wishLevel: null }] },
     { shops: [{ ...apiShop({}), representativeMealRecordId: "not-an-id" }] },
     { shops: [{ ...apiShop({}), favorite: "false" }] },
     { shops: [{ ...apiShop({}), eaten: 0 }] },
@@ -274,6 +278,39 @@ describe("useShops", () => {
         ok: false,
         error: { status: 200 },
       });
+      const { result } = renderHookWithProviders(() => useShops());
+      await waitFor(() => expect(result.current.shops).toHaveLength(2));
+      expect(await result.current.addShop(addCommand)).toMatchObject({
+        ok: false,
+        error: { status: 200 },
+      });
+      expect(result.current.shops).toHaveLength(2);
+    },
+  );
+
+  it.each(["unknown", "constructor"])(
+    "keeps an unknown wish level %s distinct from an unset one",
+    async (wishLevel) => {
+      const shop = { ...apiShop({}), wishLevel };
+      const unset = makeShop({ eaten: false });
+      server.use(
+        http.get("/api/v1/shops", () =>
+          HttpResponse.json({ shops: [shop, unset] }),
+        ),
+        http.put("/api/v1/auth/shops/:id", () => HttpResponse.json(shop)),
+        http.post("/api/v1/auth/shops", () => HttpResponse.json(shop)),
+      );
+
+      const [future, regular] = await fetchShops();
+      expect(future.id).toBe(shop.id);
+      expect(shopStatusLabel(future)).toBe("気になる");
+      expect(matchesWishLevels(future, [])).toBe(true);
+      expect(matchesWishLevels(future, ["low", "medium", "high"])).toBe(false);
+      expect(matchesWishLevels(regular, ["medium"])).toBe(true);
+
+      expect((await putShop(shop.id, addCommand)).ok).toBe(true);
+      const save = await putShop(shop.id, { ...addCommand, wishLevel: "low" });
+      expect(save).toMatchObject({ ok: false, error: { status: 200 } });
       const { result } = renderHookWithProviders(() => useShops());
       await waitFor(() => expect(result.current.shops).toHaveLength(2));
       expect(await result.current.addShop(addCommand)).toMatchObject({

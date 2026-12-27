@@ -97,7 +97,7 @@ function validBusinessHours(hours: Shop["businessHours"]) {
 
 export function validShop(
   shop: Shop | undefined,
-  { preserveLinks = false } = {},
+  { preserveLinks = false, preserveWishLevel = false } = {},
 ): shop is Shop {
   return (
     isApiUuid(shop?.id) &&
@@ -114,7 +114,11 @@ export function validShop(
     typeof shop.favorite === "boolean" &&
     (shop.rate === undefined ||
       (Number.isFinite(shop.rate) && shop.rate >= 0 && shop.rate <= 100)) &&
-    (shop.wishLevel === undefined || WISH_LEVELS.includes(shop.wishLevel)) &&
+    (shop.wishLevel === undefined ||
+      WISH_LEVELS.includes(shop.wishLevel) ||
+      (preserveWishLevel &&
+        typeof shop.wishLevel === "string" &&
+        shop.wishLevel.trim() !== "")) &&
     (shop.representativeMealRecordId === undefined ||
       isApiUuid(shop.representativeMealRecordId)) &&
     isInt32(shop.mealRecordCount) &&
@@ -153,7 +157,9 @@ export function validShop(
 export function validShops(shops: Shop[] | undefined): shops is Shop[] {
   return (
     Array.isArray(shops) &&
-    shops.every((shop) => validShop(shop, { preserveLinks: true })) &&
+    shops.every((shop) =>
+      validShop(shop, { preserveLinks: true, preserveWishLevel: true }),
+    ) &&
     hasDistinctIds(shops)
   );
 }

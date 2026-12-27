@@ -48,13 +48,13 @@ export type SearchFilters = FilterToggles & {
  * 気になる度 counts as the middle level, 行きたい.
  */
 export function matchesWishLevels(
-  shop: Pick<Shop, "eatenStatus" | "wishLevel">,
+  shop: Pick<Shop, "eatenStatus" | "wishLevel" | "unknownWishLevel">,
   levels: readonly WishLevel[],
 ): boolean {
   if (levels.length === 0 || shop.eatenStatus === "eaten") {
     return true;
   }
-  return levels.includes(shop.wishLevel ?? "medium");
+  return !shop.unknownWishLevel && levels.includes(shop.wishLevel ?? "medium");
 }
 
 /** Flips one level, keeping the result in {@link WISH_LEVELS} order. */
