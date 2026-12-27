@@ -1,5 +1,9 @@
 import type { components } from "@/generated/api.ts";
-import { isApiUuid } from "@/utils/api-uuid.ts";
+import {
+  hasDistinctIds,
+  isApiUuid,
+  optionalString,
+} from "@/utils/api-values.ts";
 
 type AuthSession = components["schemas"]["AuthSession"];
 type ApiToken = components["schemas"]["ApiToken"];
@@ -19,10 +23,6 @@ function instant(value: string) {
   );
 }
 
-function distinct(rows: { id: string }[]) {
-  return new Set(rows.map((row) => row.id)).size === rows.length;
-}
-
 export function validSessions(
   sessions: AuthSession[] | undefined,
 ): sessions is AuthSession[] {
@@ -32,12 +32,11 @@ export function validSessions(
       (session) =>
         isApiUuid(session?.id) &&
         typeof session.current === "boolean" &&
-        (session.userAgent === undefined ||
-          typeof session.userAgent === "string") &&
+        optionalString(session.userAgent) &&
         instant(session.createdAt) &&
         instant(session.lastUsedAt),
     ) &&
-    distinct(sessions) &&
+    hasDistinctIds(sessions) &&
     sessions.filter((session) => session.current).length <= 1
   );
 }
@@ -60,7 +59,9 @@ function validToken(token: ApiToken | undefined): token is ApiToken {
 export function validTokens(
   tokens: ApiToken[] | undefined,
 ): tokens is ApiToken[] {
-  return Array.isArray(tokens) && tokens.every(validToken) && distinct(tokens);
+  return (
+    Array.isArray(tokens) && tokens.every(validToken) && hasDistinctIds(tokens)
+  );
 }
 
 export function validIssuedToken(

@@ -1,6 +1,10 @@
 import { isApiImageUrl } from "@/features/shops/shop-links.ts";
 import type { components } from "@/generated/api.ts";
-import { isApiUuid } from "@/utils/api-uuid.ts";
+import {
+  hasDistinctIds,
+  isApiUuid,
+  optionalString,
+} from "@/utils/api-values.ts";
 import { MENU_ITEM_PRICE_MAX } from "@/utils/toast.ts";
 
 type MealImage = components["schemas"]["MealRecordImage"];
@@ -13,10 +17,6 @@ function validDimension(px: number) {
   return Number.isInteger(px) && px >= 1 && px <= 2048;
 }
 
-function optionalString(value: unknown) {
-  return value === undefined || typeof value === "string";
-}
-
 type MealRecord = components["schemas"]["MealRecord"];
 type Venue = components["schemas"]["Venue"];
 type MenuItem = components["schemas"]["MenuItem"];
@@ -25,11 +25,7 @@ function distinct<T extends { id: string }>(
   rows: T[] | undefined,
   valid: (row: T) => boolean,
 ): rows is T[] {
-  return (
-    Array.isArray(rows) &&
-    rows.every(valid) &&
-    new Set(rows.map(({ id }) => id.toLowerCase())).size === rows.length
-  );
+  return Array.isArray(rows) && rows.every(valid) && hasDistinctIds(rows);
 }
 
 function validName(row: Venue) {

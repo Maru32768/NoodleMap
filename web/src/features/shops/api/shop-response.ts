@@ -7,7 +7,11 @@ import {
 } from "@/features/shops/shop-links.ts";
 import { WISH_LEVELS } from "@/features/shops/status.ts";
 import type { components } from "@/generated/api.ts";
-import { isApiUuid } from "@/utils/api-uuid.ts";
+import {
+  hasDistinctIds,
+  isApiUuid,
+  optionalString,
+} from "@/utils/api-values.ts";
 import { exceedsCodePointLimit } from "@/utils/text-limit.ts";
 
 type Shop = components["schemas"]["Shop"];
@@ -17,10 +21,6 @@ function isInt32(value: number) {
   return (
     Number.isInteger(value) && value >= -2_147_483_648 && value <= 2_147_483_647
   );
-}
-
-function hasDistinctIds(rows: readonly { id: string }[]) {
-  return new Set(rows.map((row) => row.id)).size === rows.length;
 }
 
 export function validTags(tags: Tag[] | undefined): tags is Tag[] {
@@ -67,16 +67,12 @@ export function confirmsTagSet(
   });
 }
 
-function optionalText(value: unknown) {
-  return value === undefined || typeof value === "string";
-}
-
 function validBusinessHours(hours: Shop["businessHours"]) {
   return (
     hours === undefined ||
     ((hours?.kind === "weekly" || hours?.kind === "irregular") &&
-      optionalText(hours.note) &&
-      optionalText(hours.checkedOn) &&
+      optionalString(hours.note) &&
+      optionalString(hours.checkedOn) &&
       Array.isArray(hours.days) &&
       hours.days.every(
         (day) =>
@@ -104,13 +100,13 @@ export function validShop(
     isApiUuid(shop?.id) &&
     typeof shop.name === "string" &&
     typeof shop.address === "string" &&
-    optionalText(shop.nameKana) &&
-    optionalText(shop.googlePlaceId) &&
-    optionalText(shop.publicNote) &&
-    optionalText(shop.openedAt) &&
-    optionalText(shop.closedAt) &&
-    optionalText(shop.coverPhotoUrl) &&
-    optionalText(shop.coverThumbUrl) &&
+    optionalString(shop.nameKana) &&
+    optionalString(shop.googlePlaceId) &&
+    optionalString(shop.publicNote) &&
+    optionalString(shop.openedAt) &&
+    optionalString(shop.closedAt) &&
+    optionalString(shop.coverPhotoUrl) &&
+    optionalString(shop.coverThumbUrl) &&
     typeof shop.eaten === "boolean" &&
     typeof shop.favorite === "boolean" &&
     (shop.rate === undefined ||
@@ -126,7 +122,7 @@ export function validShop(
     shop.mealRecordCount >= 0 &&
     (shop.temporaryClosure === undefined ||
       (typeof shop.temporaryClosure?.startsOn === "string" &&
-        optionalText(shop.temporaryClosure.reopensOn))) &&
+        optionalString(shop.temporaryClosure.reopensOn))) &&
     (shop.nearestStation === undefined ||
       (typeof shop.nearestStation?.name === "string" &&
         isInt32(shop.nearestStation.distanceMeters) &&
