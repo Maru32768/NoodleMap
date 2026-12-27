@@ -68,9 +68,15 @@ export function hasCoordinates(row) {
 function validStoredLink(link) {
   if (!LINK_TYPES.includes(link?.type) || !nonblank(link.url) || link.url.length > LINK_URL_MAX ||
     (link.label != null && (typeof link.label !== 'string' || link.label.length > LINK_LABEL_MAX))) return false;
-  if (!/^https?:\/\/[^/?#@\\]+(?:[/?#]|$)/i.test(link.url) || /\p{Cc}/u.test(link.url)) return false;
+  const authority = /^https?:\/\/([^/?#@%\\]+)(?:[/?#]|$)/i.exec(link.url)?.[1];
+  if (!authority || /\p{Cc}/u.test(link.url)) return false;
   const url = URL.parse(link.url);
-  return url !== null && url.hostname !== '' && url.port !== '0';
+  if (!url || !url.hostname || url.port === '0') return false;
+  // URL expands short and octal IPv4 addresses that ShopLinkValidation rejects.
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(url.hostname)) {
+    return authority.split(':')[0].normalize('NFKC').replaceAll('。', '.').replace(/\.$/, '') === url.hostname;
+  }
+  return true;
 }
 
 // A PUT carries current tags and may merge links. Missing fields cannot be treated as empty collections.

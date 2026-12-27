@@ -81,9 +81,14 @@ test('catalog links must be usable before they can confirm a write or enter a la
   const api = (value) => clientWith(() => Response.json(value));
   assert.deepEqual(await api({ shops: [row] }).listShops(), [row]);
   assert.deepEqual(await api(row).addShop({}), row);
+  for (const url of ['https://192.0.2.9.:8443/%41', 'https://１９２。０。２。９/']) {
+    const numeric = { ...shop, links: [{ ...link, url }] };
+    assert.deepEqual(await api({ shops: [numeric] }).listShops(), [numeric]);
+  }
   for (const links of [
     [...row.links, link], [{ ...link, type: 'unknown' }], [{ ...link, label: link.label + '麺' }],
     ...['broken', 'https:menu', 'http://192.0.2.09/', 'https://shop.example:0/',
+      'https://a%41.example/', 'https://192.0.2.011/', 'https://192.00.2.1./', 'https://1.2.3/', 'https://0xc0.0.2.1/',
       'https://shop.example/' + 'a'.repeat(2048), 'ftp://shop.example/'].map((url) => [{ ...link, url }]),
   ]) {
     const invalid = { ...shop, links };
