@@ -278,6 +278,53 @@ for (const moment of ["drag", "slide"] as const) {
   });
 }
 
+test("partial meal histories show public notes and recover without losing the share URL", async ({ page, api }) => {
+  const id = uid();
+  const shop = await api.createShop({ name: `${id} 記録を読む店` });
+  const record = await api.addMealRecord({
+    shopIds: [shop.id],
+    venueName: `${id} 物産展`,
+    publicNote: `${id} 味噌`,
+    privateNote: `${id} 次回の予算`,
+  });
+  const venue = record.venue!;
+  expect(record.privateNote).toBe(`${id} 次回の予算`);
+  const refreshed = { ...record, publicNote: `${id} 白味噌` };
+  const suffix = "via=one&via=two#album";
+  for (const [path, endpoint, list] of [
+    [`/meal-records?${suffix}`, "/api/v1/meal-records", true],
+    [`/venues/${venue.id}?${suffix}`, `/api/v1/venues/${venue.id}/meal-records`, true],
+    [`/search?shop=${shop.id}&${suffix}`, `/api/v1/shops/${shop.id}/meal-records`, false],
+  ] as const) {
+    let ready = false;
+    await page.route(`**${endpoint}`, (route) =>
+      route.fulfill({ json: { venue, mealRecords: ready ? [refreshed] : [record, null] } }),
+    );
+    await page.goto(path);
+    const alert = page.getByRole("alert").filter({ hasText: "一部の食べた記録を読み込めませんでした" });
+    await expect(alert).toContainText("HTTP 200 · INVALID_RESPONSE");
+    const expectPublicOnly = async (note: string) => {
+      if (list) {
+        await page.getByTitle(shop.name, { exact: true }).click();
+        await expect(page.getByRole("dialog")).toContainText(note);
+      } else {
+        await expect(page.getByText(note, { exact: true })).toBeVisible();
+      }
+      await expect(page.getByText(record.privateNote!, { exact: true })).toHaveCount(0);
+      if (list) {
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toBeHidden();
+      }
+    };
+    await expectPublicOnly(record.publicNote!);
+    ready = true;
+    await alert.getByRole("button", { name: "再試行" }).click();
+    await expect(alert).toHaveCount(0);
+    await expectPublicOnly(refreshed.publicNote);
+    await expect(page).toHaveURL(path);
+  }
+});
+
 for (const path of ["/MEAL-RECORDS/", "/meal-records"]) {
   test(`guest keeps a meal search and fragment through the map tab from ${path}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 });
