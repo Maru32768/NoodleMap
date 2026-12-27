@@ -4,6 +4,7 @@ import {
   type AuthenticatedUser,
   type CurrentUser,
   CurrentUserProvider,
+  EditorPausedProvider,
   RegisterEditorProvider,
 } from "@/features/auth/use-current-user.ts";
 import { Dialog, Portal } from "@chakra-ui/react";
@@ -67,7 +68,9 @@ export function EditorSessionProvider({
       <SWRConfig value={{ isPaused: () => !!error }}>
         <RegisterEditorProvider value={register}>
           <CurrentUserProvider value={error && editor ? editor.owner : user}>
-            {children}
+            <EditorPausedProvider value={!!error}>
+              {children}
+            </EditorPausedProvider>
           </CurrentUserProvider>
         </RegisterEditorProvider>
       </SWRConfig>

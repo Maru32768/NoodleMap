@@ -23,6 +23,26 @@ export async function interruptSessionRefresh(page: Page) {
   };
 }
 
+export async function interruptBeforeResponse(page: Page, url: string, begin: () => Promise<void>) {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  // Keep a route installed until the retry finishes. Removing the last page
+  // route can release the pending response when the auth stub is removed.
+  await page.route(url, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  try {
+    await Promise.all([page.waitForRequest(url), begin()]);
+    const resume = await interruptSessionRefresh(page);
+    await resume();
+  } finally {
+    release();
+  }
+}
+
 export async function openAdmin(page: Page) {
   await page.goto("/admin");
   await expect(page.getByText("ADMIN", { exact: true })).toBeVisible();

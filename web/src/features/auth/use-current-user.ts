@@ -1,6 +1,12 @@
 import type { User } from "@/features/auth/use-auth.ts";
 import type { ApiError } from "@/utils/request.ts";
-import { createContext, useContext, useLayoutEffect } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+} from "react";
 
 export type UserType = "guest" | "admin" | "normal";
 
@@ -60,4 +66,25 @@ export function useAdminEditor(active: boolean) {
       return register?.(user);
     }
   }, [active, register, user]);
+}
+
+const editorPausedContext = createContext(false);
+export const EditorPausedProvider = editorPausedContext.Provider;
+
+// A queued write must stay cancelled even if the same user is confirmed
+// before the read or upload ahead of it completes.
+export function useStartEditorTask() {
+  const paused = useContext(editorPausedContext);
+  const task = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => task.current?.abort(), [paused]);
+
+  return useCallback(() => {
+    task.current?.abort();
+    const controller = new AbortController();
+    if (paused) {
+      controller.abort();
+    }
+    task.current = controller;
+    return controller;
+  }, [paused]);
 }
