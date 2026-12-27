@@ -7,6 +7,7 @@ import dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall
 import dev.marulabs.noodlemap.generated.models.GeocodeCandidate
 import dev.marulabs.noodlemap.generated.models.GeocodeResponse
 import dev.marulabs.noodlemap.http.sendLookup
+import dev.marulabs.noodlemap.http.trimLookupText
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
@@ -28,7 +29,7 @@ class GeocodeHandler(
 
     override suspend fun geocodeAddress(q: String, call: TypedApplicationCall<GeocodeResponse>) {
         sessions.requireShopEditor(call)
-        val trimmed = q.trim()
+        val trimmed = q.trimLookupText()
         if (trimmed.length > MAX_QUERY_LENGTH) {
             throw DomainException.InvalidRequest("query too long")
         }
@@ -82,7 +83,7 @@ class GeocodeHandler(
             // GeoJSON coordinates are [longitude, latitude].
             val lng = coords[0]
             val lat = coords[1]
-            val title = feature.properties?.title?.trim().orEmpty()
+            val title = feature.properties?.title?.trimLookupText().orEmpty()
             if (title.isEmpty() || !lat.isFinite() || !lng.isFinite() || lat !in -90.0..90.0 || lng !in -180.0..180.0) {
                 return@mapNotNull null
             }
@@ -113,7 +114,7 @@ class GeocodeHandler(
          * Keeps the raw cleaned address first so exact lot/house-number matches win when available.
          */
         fun buildQueryCandidates(raw: String): List<String> {
-            val cleaned = raw.trim().removePrefix("日本、").replace(LEADING_POSTAL_CODE, "").trim()
+            val cleaned = raw.trimLookupText().removePrefix("日本、").replace(LEADING_POSTAL_CODE, "").trimLookupText()
             if (cleaned.isEmpty()) return emptyList()
 
             val result = LinkedHashSet<String>()

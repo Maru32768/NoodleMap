@@ -53,9 +53,12 @@ class GeocodeApiTest {
     @Test
     fun `blank query returns empty candidates without calling GSI`() = FakeGsi { 500 to "" }.use { gsi ->
         testApp(geocodeBaseUrl = gsi.url) { t ->
-            val res = client.get("/api/v1/auth/geocode?q=%20") { session(t.adminToken()) }
-            res.status shouldBe HttpStatusCode.OK
-            res.body<GeocodeResponse>().candidates shouldBe emptyList()
+            val admin = t.adminToken()
+            for (q in listOf("%20", "%20%EF%BB%BF%E3%80%80")) {
+                val res = client.get("/api/v1/auth/geocode?q=$q") { session(admin) }
+                res.status shouldBe HttpStatusCode.OK
+                res.body<GeocodeResponse>().candidates shouldBe emptyList()
+            }
             gsi.queries shouldBe emptyList()
         }
     }
@@ -90,6 +93,23 @@ class GeocodeApiTest {
                 GeocodeCandidate(title = "東京都千代田区丸の内一丁目", lat = 35.681236, lng = 139.767125),
             )
             gsi.queries shouldBe listOf("東京都千代田区丸の内1")
+        }
+    }
+
+    @Test
+    fun `a blank address cannot displace a readable geocode candidate`() = FakeGsi {
+        200 to """
+        [
+          {"geometry":{"coordinates":[139.7,35.6]},"properties":{"title":" \ufeff　"}},
+          {"geometry":{"coordinates":[139.8,35.7]},"properties":{"title":"\ufeff 東京 駅　"}}
+        ]
+        """
+    }.use { gsi ->
+        testApp(geocodeBaseUrl = gsi.url) { t ->
+            val res = client.get("/api/v1/auth/geocode?q=%EF%BB%BFtokyo%20") { session(t.adminToken()) }
+            res.status shouldBe HttpStatusCode.OK
+            res.body<GeocodeResponse>().candidates shouldBe listOf(GeocodeCandidate(title = "東京 駅", lat = 35.7, lng = 139.8))
+            gsi.queries shouldBe listOf("tokyo")
         }
     }
 
