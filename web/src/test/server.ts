@@ -12,7 +12,8 @@ export function damagedJson(value: unknown) {
     throw new Error("Include @ in the string to damage");
   }
   bytes[index] = 0xff;
-  return new HttpResponse(bytes, {
+  // Without Content-Length, Node 24 can terminate a mocked multipart upload before the client reads these bytes.
+  return HttpResponse.arrayBuffer(bytes.buffer, {
     headers: { "Content-Type": "application/json" },
   });
 }

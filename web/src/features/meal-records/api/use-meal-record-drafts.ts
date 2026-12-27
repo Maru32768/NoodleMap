@@ -74,13 +74,15 @@ async function readDraftImages({ id }: { id: string }) {
   const res = await apiClient
     .GET("/api/v1/auth/meal-record-drafts/{draftId}", {
       params: { path: { draftId: id } },
+      parseAs: "arrayBuffer",
       signal,
     })
     .catch(() => undefined);
+  const record = responseJson<MealRecordDraft>(res?.data);
   return res?.response.status === 200 &&
-    validDraft(res.data) &&
-    res.data.id.toLowerCase() === id.toLowerCase()
-    ? res.data.images
+    validDraft(record) &&
+    record.id === id.toLowerCase()
+    ? record.images
     : undefined;
 }
 
@@ -253,11 +255,13 @@ export function useMealRecordDraftImageMutations() {
             {
               params: { path: { imageId } },
               body: { caption: caption.trim() || undefined },
+              parseAs: "arrayBuffer",
             },
           );
+          const image = responseJson<MealRecordImage>(res.data);
           if (
             res.response.status !== 200 ||
-            !confirmsCaption(res.data, imageId, caption)
+            !confirmsCaption(image, imageId, caption)
           ) {
             return apiError(
               "/api/v1/auth/meal-record-draft-images/{imageId}",
@@ -265,7 +269,7 @@ export function useMealRecordDraftImageMutations() {
               res.error,
             );
           }
-          return apiOk(res.data);
+          return apiOk(image);
         },
       ),
     [],
@@ -278,19 +282,21 @@ export function useMealRecordDraftImageMutations() {
         async () => {
           const res = await apiClient.PUT(
             "/api/v1/auth/meal-record-drafts/{draftId}/images/order",
-            { params: { path: { draftId } }, body: { imageIds } },
+            {
+              params: { path: { draftId } },
+              body: { imageIds },
+              parseAs: "arrayBuffer",
+            },
           );
-          if (
-            res.response.status !== 200 ||
-            !confirmsOrder(res.data?.images, imageIds)
-          ) {
+          const images = responseList(res.data, "images");
+          if (res.response.status !== 200 || !confirmsOrder(images, imageIds)) {
             return apiError(
               "/api/v1/auth/meal-record-drafts/{draftId}/images/order",
               res.response,
               res.error,
             );
           }
-          return apiOk(res.data.images);
+          return apiOk(images);
         },
       ),
     [],

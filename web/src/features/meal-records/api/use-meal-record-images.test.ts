@@ -4,7 +4,7 @@ import {
   uploadMealRecordImage,
   uploadTimeoutMs,
 } from "@/features/meal-records/api/use-meal-record-images.ts";
-import { server } from "@/test/server.ts";
+import { damagedJson, server } from "@/test/server.ts";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
@@ -109,6 +109,24 @@ describe.each([
       expect(posts).toBe(1);
     },
   );
+
+  it("leaves a response with damaged image URL bytes unconfirmed and never resends it", async () => {
+    let posts = 0;
+    server.use(
+      http.post(path, () => {
+        posts++;
+        return damagedJson({
+          ...savedImage,
+          url: "https://img.example/a@.jpg",
+        });
+      }),
+    );
+    expect(await upload("rec-1", image)).toMatchObject({
+      kind: "uncertain",
+      error: { status: 200, invalidResponse: true },
+    });
+    expect(posts).toBe(1);
+  });
 
   it("does not confirm an upload that returns a pre-existing photo", async () => {
     server.use(http.post(path, () => HttpResponse.json(savedImage)));

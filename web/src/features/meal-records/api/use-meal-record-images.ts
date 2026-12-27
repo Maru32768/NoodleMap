@@ -17,6 +17,8 @@ import {
   apiError,
   apiOk,
   isUnconfirmedResponse,
+  responseJson,
+  responseList,
   withApiResult,
 } from "@/utils/request.ts";
 import { useCallback } from "react";
@@ -111,6 +113,7 @@ async function postImage(
     const request = {
       signal: controller.signal,
       body: form as unknown as UploadMealRecordImageRequest,
+      parseAs: "arrayBuffer" as const,
     };
     return "draftId" in target
       ? await apiClient.POST(DRAFT_UPLOAD, {
@@ -193,14 +196,15 @@ export async function uploadRecordImage(
         signal: options.signal,
         timeoutMs: effectiveTimeoutMs,
       });
+      const saved = responseJson<MealRecordImage>(res.data);
       if (
         res.response.status !== 200 ||
-        !validMealImage(res.data) ||
-        options.knownImageIds?.has(res.data.id)
+        !validMealImage(saved) ||
+        options.knownImageIds?.has(saved.id)
       ) {
         return apiError(path, res.response, res.error);
       }
-      return apiOk(res.data);
+      return apiOk(saved);
     });
     if (result.ok) {
       return { kind: "saved", image: result.data };
@@ -238,13 +242,15 @@ async function readMealRecordImages({ id }: Pick<MealRecord, "id">) {
   const res = await apiClient
     .GET("/api/v1/meal-records/{mealRecordId}", {
       params: { path: { mealRecordId: id } },
+      parseAs: "arrayBuffer",
       signal,
     })
     .catch(() => undefined);
+  const record = responseJson<MealRecord>(res?.data);
   return res?.response.status === 200 &&
-    validMeal(res.data) &&
-    res.data.id.toLowerCase() === id.toLowerCase()
-    ? res.data.images
+    validMeal(record) &&
+    record.id === id.toLowerCase()
+    ? record.images
     : undefined;
 }
 
@@ -267,11 +273,13 @@ export function useMealRecordImageMutations() {
             {
               params: { path: { imageId } },
               body: { caption: caption.trim() || undefined },
+              parseAs: "arrayBuffer",
             },
           );
+          const image = responseJson<MealRecordImage>(res.data);
           if (
             res.response.status !== 200 ||
-            !confirmsCaption(res.data, imageId, caption)
+            !confirmsCaption(image, imageId, caption)
           ) {
             return apiError(
               "/api/v1/auth/meal-record-images/{imageId}",
@@ -279,7 +287,7 @@ export function useMealRecordImageMutations() {
               res.error,
             );
           }
-          return apiOk(res.data);
+          return apiOk(image);
         },
       ),
     [],
@@ -293,19 +301,21 @@ export function useMealRecordImageMutations() {
         async () => {
           const res = await apiClient.PUT(
             "/api/v1/auth/meal-records/{mealRecordId}/images/order",
-            { params: { path: { mealRecordId } }, body: { imageIds } },
+            {
+              params: { path: { mealRecordId } },
+              body: { imageIds },
+              parseAs: "arrayBuffer",
+            },
           );
-          if (
-            res.response.status !== 200 ||
-            !confirmsOrder(res.data?.images, imageIds)
-          ) {
+          const images = responseList(res.data, "images");
+          if (res.response.status !== 200 || !confirmsOrder(images, imageIds)) {
             return apiError(
               "/api/v1/auth/meal-records/{mealRecordId}/images/order",
               res.response,
               res.error,
             );
           }
-          return apiOk(res.data.images);
+          return apiOk(images);
         },
       ),
     [],

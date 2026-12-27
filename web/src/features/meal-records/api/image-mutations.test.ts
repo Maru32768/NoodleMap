@@ -1,7 +1,7 @@
 import { useMealRecordDraftImageMutations } from "@/features/meal-records/api/use-meal-record-drafts.ts";
 import { useMealRecordImageMutations } from "@/features/meal-records/api/use-meal-record-images.ts";
 import { renderHookWithProviders } from "@/test/render.tsx";
-import { server } from "@/test/server.ts";
+import { damagedJson, server } from "@/test/server.ts";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
@@ -56,6 +56,36 @@ describe.each([
     expect(await result.current.readImages({ id })).toBeUndefined();
     server.use(http.get(read, () => HttpResponse.json(record)));
     expect(await result.current.readImages({ id })).toEqual(record.images);
+  });
+
+  it("rejects damaged UTF-8 when reconciling an upload or confirming image edits", async () => {
+    const { result } = renderHookWithProviders(useImages);
+    const damaged = {
+      ...first,
+      url: "https://img.example.test/麺@.jpg",
+      caption: "餃子",
+    };
+    const images = [second, damaged];
+    server.use(
+      http.get(read, () => damagedJson({ ...record, images })),
+      http.put(update, () => damagedJson(damaged)),
+      http.put(order, () => damagedJson({ images })),
+    );
+    expect(await result.current.readImages({ id })).toBeUndefined();
+    for (const response of [
+      await result.current.updateCaption(first.id, "餃子"),
+      await result.current.reorderImages(id, [second.id, first.id]),
+    ]) {
+      expect(response).toMatchObject({
+        ok: false,
+        error: { status: 200, invalidResponse: true },
+      });
+    }
+    const explicit = { ...first, caption: "麺\uFFFD" };
+    server.use(http.put(update, () => HttpResponse.json(explicit)));
+    expect(
+      await result.current.updateCaption(first.id, explicit.caption),
+    ).toEqual({ ok: true, data: explicit });
   });
 
   it("requires confirmation of the correct caption and image before updating the baseline", async () => {

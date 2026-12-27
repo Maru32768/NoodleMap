@@ -67,6 +67,7 @@ type ListResponses = Schema["ShopsResponse"] &
   Schema["PlaceSuggestionsResponse"] &
   Schema["MealRecordsResponse"] &
   Schema["MealRecordDraftsResponse"] &
+  Schema["MealRecordImagesResponse"] &
   Schema["VenuesResponse"];
 
 // Response.json() replaces invalid UTF-8 with U+FFFD. An edit would send that text back to the server.
