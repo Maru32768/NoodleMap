@@ -1,10 +1,11 @@
 import { MobileFooter } from "@/components/layout/mobile-footer.tsx";
 import { Loading } from "@/components/loading.tsx";
+import { EditorSessionProvider } from "@/features/auth/editor-session-provider.tsx";
 import { ProtectedRoute } from "@/features/auth/protected-route.tsx";
 import { useAuth } from "@/features/auth/use-auth.ts";
 import {
-  CurrentUserProvider,
   toCurrentUser,
+  useCurrentUser,
 } from "@/features/auth/use-current-user.ts";
 import { MealRecordsNavigationProvider } from "@/features/meal-records/record-navigation.tsx";
 import {
@@ -30,7 +31,15 @@ import {
 
 function App() {
   const { currentUser: authUser, isLoading, error: authError } = useAuth();
-  const currentUser = toCurrentUser(authUser, authError, isLoading);
+  return (
+    <EditorSessionProvider user={toCurrentUser(authUser, authError, isLoading)}>
+      <AppContent />
+    </EditorSessionProvider>
+  );
+}
+
+function AppContent() {
+  const currentUser = useCurrentUser();
   // These public pages can hold unsaved private notes while an administrator is editing.
   const editorOwner = currentUser.type === "admin" ? currentUser.id : undefined;
   const location = useLocation();
@@ -75,9 +84,8 @@ function App() {
   }, [isAdminPath]);
 
   return (
-    <CurrentUserProvider value={currentUser}>
-      <MealRecordsNavigationProvider>
-        {/* Before <Routes> so a page's title effect runs after the hidden map's. */}
+    <MealRecordsNavigationProvider>
+      {/* Before <Routes> so a page's title effect runs after the hidden map's. */}
       {showSearch && (
         <Box boxSize="full" display={onSearch ? undefined : "none"}>
           <Suspense
@@ -196,8 +204,7 @@ function App() {
         </Route>
       </Routes>
       {!isAdminPath && !isLoginPath && <MobileFooter />}
-      </MealRecordsNavigationProvider>
-    </CurrentUserProvider>
+    </MealRecordsNavigationProvider>
   );
 }
 

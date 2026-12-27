@@ -18,6 +18,7 @@ import {
 import { MobileShopList } from "@/features/admin/mobile-shop-list.tsx";
 import { TagManagementModal } from "@/features/admin/tag-management-modal.tsx";
 import { AccountLink } from "@/features/auth/account-link.tsx";
+import { useAdminEditor } from "@/features/auth/use-current-user.ts";
 import type { CategoryType } from "@/features/categories/categories.ts";
 import { AddMealRecordDialog } from "@/features/meal-records/add-meal-record-dialog.tsx";
 import {
@@ -176,6 +177,7 @@ const AdminSearchBox = memo(function AdminSearchBox({
 
 export default function AdminPage() {
   useDocumentTitle(undefined, `${SITE_TITLE} Admin`);
+  useAdminEditor(true);
   const isPc = useIsPc();
   const { shops, mutate: mutateShops } = useShops();
   const {

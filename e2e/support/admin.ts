@@ -1,5 +1,27 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { expect } from "./fixtures.ts";
+
+export async function interruptSessionRefresh(page: Page) {
+  const endpoint = "**/api/v1/auth/me";
+  const fail = (route: Route) =>
+    route.fulfill({ status: 503, json: { message: "private-detail" } });
+  await page.route(endpoint, fail);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("HTTP 503");
+  await expect(alert).not.toContainText("private-detail");
+  await page.keyboard.press("Escape");
+  await expect(alert).toBeVisible();
+  const retry = alert.getByRole("button", { name: "再試行" });
+  await expect(retry).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(retry).toBeFocused();
+  return async () => {
+    await page.unroute(endpoint, fail);
+    await retry.click();
+    await expect(alert).toBeHidden();
+  };
+}
 
 export async function openAdmin(page: Page) {
   await page.goto("/admin");

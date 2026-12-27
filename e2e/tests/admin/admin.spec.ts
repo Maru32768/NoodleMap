@@ -1,6 +1,6 @@
 import { existsSync, rmSync } from "node:fs";
-import type { Page } from "@playwright/test";
-import { openAdmin, openEditModal } from "../../support/admin.ts";
+import type { Page, Route } from "@playwright/test";
+import { interruptSessionRefresh, openAdmin, openEditModal } from "../../support/admin.ts";
 import { seedSession } from "../../support/db.ts";
 import { ADMIN_EMAIL, BASE_URL, DB_PATH, SESSION_COOKIE } from "../../support/env.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
@@ -199,7 +199,20 @@ test("the admin editor keeps unsaved changes only for the same signed-in adminis
   await refresh();
   await expect(field).toHaveValue("https://example.test/in-progress");
 
+  const resume = await interruptSessionRefresh(page);
+  await expect(field).toBeHidden();
+  await expect(page.getByText("ADMIN", { exact: true })).toBeHidden();
+  await resume();
+  await expect(field).toHaveValue("https://example.test/in-progress");
+  await field.fill("https://example.test/still-editable");
+
+  const switchAccount = await interruptSessionRefresh(page);
+  const failed = page.waitForResponse("**/api/v1/auth/me");
+  await page.getByRole("alert").getByRole("button", { name: "再試行" }).click();
+  expect((await failed).status()).toBe(503);
+  await expect(field).toBeHidden();
   userId = "00000000-0000-4000-8000-00000000000b";
+  await switchAccount();
   await refresh();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("ADMIN", { exact: true })).toBeVisible();
@@ -233,7 +246,22 @@ test("search closes the shop editor when its administrator changes or loses acce
     await unfinished.fill("https://example.test/unsaved");
   };
 
+  await expect(edit).toBeVisible();
+  const offline = (route: Route) => route.abort("failed");
+  await page.route("**/api/v1/auth/me", offline);
+  await refresh(a);
+  await expect(edit).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("complementary")).toBeVisible();
+  await page.unroute("**/api/v1/auth/me", offline);
+  await refresh(a);
   await open();
+  const resume = await interruptSessionRefresh(page);
+  await expect(unfinished).toBeHidden();
+  await expect(edit).toBeHidden();
+  await resume();
+  await expect(unfinished).toHaveValue("https://example.test/unsaved");
+  await expect(page).toHaveURL(BASE_URL + destination);
   await refresh(b);
   await expect(dialog).toHaveCount(0);
   await open();
@@ -244,6 +272,9 @@ test("search closes the shop editor when its administrator changes or loses acce
   await expect(edit).toBeVisible();
   await expect(dialog).toHaveCount(0);
   await open();
+  const signOut = await interruptSessionRefresh(page);
+  user = undefined;
+  await signOut();
   await refresh(undefined);
   await expect(dialog).toHaveCount(0);
   await expect(edit).toHaveCount(0);

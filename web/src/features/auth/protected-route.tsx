@@ -7,6 +7,7 @@ import {
   useCurrentUser,
 } from "@/features/auth/use-current-user.ts";
 import { loginPathFor, SEARCH_PATH } from "@/utils/path.ts";
+import type { ApiError } from "@/utils/request.ts";
 import { AbsoluteCenter, Box } from "@chakra-ui/react";
 import { Fragment, ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
@@ -20,7 +21,6 @@ interface Props {
 export function ProtectedRoute({ children, permissionPredicate }: Props) {
   const currentUser = useCurrentUser();
   const location = useLocation();
-  const { mutate } = useSWRConfig();
   if (currentUser.type === "guest" && currentUser.authPending) {
     return (
       <Box position="relative" height="100vh" width="100vw">
@@ -33,18 +33,7 @@ export function ProtectedRoute({ children, permissionPredicate }: Props) {
   if (currentUser.type === "guest" && currentUser.authError) {
     return (
       <AbsoluteCenter>
-        <Box role="alert" textAlign="center" color="nm.ink">
-          ログイン状態を確認できませんでした
-          <ApiErrorCode error={currentUser.authError} />
-          <LoadableButton
-            mt="12px"
-            variant="outline"
-            size="sm"
-            onClick={() => mutate(CURRENT_USER_KEY)}
-          >
-            再試行
-          </LoadableButton>
-        </Box>
+        <LoginStatusError error={currentUser.authError} />
       </AbsoluteCenter>
     );
   }
@@ -59,4 +48,22 @@ export function ProtectedRoute({ children, permissionPredicate }: Props) {
 
   // A valid session in another tab can now belong to a different user.
   return <Fragment key={currentUser.id}>{children}</Fragment>;
+}
+
+export function LoginStatusError({ error }: { error: ApiError }) {
+  const { mutate } = useSWRConfig();
+  return (
+    <Box role="alert" textAlign="center" color="nm.ink">
+      ログイン状態を確認できませんでした
+      <ApiErrorCode error={error} />
+      <LoadableButton
+        mt="12px"
+        variant="outline"
+        size="sm"
+        onClick={() => mutate(CURRENT_USER_KEY)}
+      >
+        再試行
+      </LoadableButton>
+    </Box>
+  );
 }

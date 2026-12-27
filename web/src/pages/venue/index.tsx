@@ -1,7 +1,10 @@
 import { LazyBoundary } from "@/components/chunk-error-boundary.tsx";
 import { ScrollPage } from "@/components/layout/scroll-page.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { useCurrentUser } from "@/features/auth/use-current-user.ts";
+import {
+  useAdminEditor,
+  useCurrentUser,
+} from "@/features/auth/use-current-user.ts";
 import { useVenueMealRecords } from "@/features/meal-records/api/use-venues.ts";
 import { MealRecordGrid } from "@/features/meal-records/meal-record-grid.tsx";
 import { MealRecordsLoadState } from "@/features/meal-records/meal-record-list.tsx";
@@ -26,6 +29,7 @@ export default function VenuePage() {
   const [managing, setManaging] = useState(false);
   // An open form leaves by its own キャンセル, so switching views never drops a draft or a save.
   const [formOpen, setFormOpen] = useState(false);
+  useAdminEditor(formOpen);
   const [busy, setBusy] = useState(false);
   return (
     <ScrollPage size="wide">

@@ -1,6 +1,6 @@
 import type { User } from "@/features/auth/use-auth.ts";
 import type { ApiError } from "@/utils/request.ts";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useLayoutEffect } from "react";
 
 export type UserType = "guest" | "admin" | "normal";
 
@@ -44,4 +44,20 @@ export const CurrentUserProvider = currentUserContext.Provider;
 
 export function useCurrentUser(): CurrentUser {
   return useContext(currentUserContext);
+}
+
+const registerEditorContext = createContext<
+  ((owner: AuthenticatedUser) => () => void) | undefined
+>(undefined);
+
+export const RegisterEditorProvider = registerEditorContext.Provider;
+
+export function useAdminEditor(active: boolean) {
+  const register = useContext(registerEditorContext);
+  const user = useCurrentUser();
+  useLayoutEffect(() => {
+    if (active && user.type === "admin") {
+      return register?.(user);
+    }
+  }, [active, register, user]);
 }

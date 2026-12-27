@@ -16,7 +16,10 @@ import {
   DrawerRoot,
   DrawerTitle,
 } from "@/components/ui/drawer.tsx";
-import { useCurrentUser } from "@/features/auth/use-current-user.ts";
+import {
+  useAdminEditor,
+  useCurrentUser,
+} from "@/features/auth/use-current-user.ts";
 import { CATEGORY_OPTIONS } from "@/features/categories/categories.ts";
 import { useAllMealRecords } from "@/features/meal-records/api/use-meal-records.ts";
 import {
@@ -99,6 +102,7 @@ export default function MealRecordsPage() {
   const { data, error, isValidating, mutate } = useAllMealRecords();
   const isAdmin = useCurrentUser().type === "admin";
   const [adding, setAdding] = useState(false);
+  useAdminEditor(adding);
   const [addDialogMounted, setAddDialogMounted] = useState(false);
   if (adding && !addDialogMounted) {
     setAddDialogMounted(true);

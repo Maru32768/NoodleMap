@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { openEditModal } from "../../support/admin.ts";
+import { interruptSessionRefresh, openEditModal } from "../../support/admin.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
 
 // A 320 x 240 JPEG of a few KB.
@@ -437,6 +437,10 @@ test("admin adds a new meal record with an image in one save", async ({ page, ap
   const form = dialog.getByRole("group", { name: "食べた記録を追加", exact: true });
   await form.getByLabel("追加する画像ファイル").setInputFiles(MEAL_RECORD_IMAGE);
   await expect(form.getByRole("img", { name: "画像 1" })).toHaveJSProperty("naturalWidth", 320);
+  const resume = await interruptSessionRefresh(page);
+  await expect(form).toBeHidden();
+  await resume();
+  await expect(form.getByRole("img", { name: "画像 1" })).toHaveJSProperty("naturalWidth", 320);
   expect(await api.listMealRecords(shop.id)).toEqual([]);
   await form.getByRole("button", { name: "食べた記録を保存" }).click();
 
@@ -477,12 +481,20 @@ for (const scope of ["all", "venue"] as const) {
     await privateNote.fill("未保存のメモ");
     await refresh();
     await expect(privateNote).toHaveValue("未保存のメモ");
+    const resume = await interruptSessionRefresh(page);
+    await expect(privateNote).toBeHidden();
+    await expect(control).toBeHidden();
+    await resume();
+    await expect(privateNote).toHaveValue("未保存のメモ");
+    await privateNote.fill("再開後のメモ");
     user = { ...user, id: "00000000-0000-4000-8000-00000000000b", email: "b@example.test" };
     await refresh();
     await expect(privateNote).toHaveCount(0);
     await expect(control).toBeEnabled();
     await open();
+    const loseAccess = await interruptSessionRefresh(page);
     user = { ...user, isAdmin: false };
+    await loseAccess();
     await refresh();
     await expect(control).toHaveCount(0);
     await expect(privateNote).toHaveCount(0);

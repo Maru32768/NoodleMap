@@ -9,7 +9,10 @@ import {
   DrawerRoot,
   DrawerTitle,
 } from "@/components/ui/drawer.tsx";
-import { useCurrentUser } from "@/features/auth/use-current-user.ts";
+import {
+  useAdminEditor,
+  useCurrentUser,
+} from "@/features/auth/use-current-user.ts";
 import { FlyToLocationButton } from "@/features/map/fly-to-location-button.tsx";
 import type {
   LocationTrackingMode,
@@ -357,6 +360,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     setEdit(null);
   }
   const editId = edit?.id;
+  useAdminEditor(active && !!editId);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [mapBounds, setMapBounds] = useState<MapBounds | null>(null);
