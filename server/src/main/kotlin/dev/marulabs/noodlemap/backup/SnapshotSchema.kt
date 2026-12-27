@@ -51,10 +51,36 @@ private data class Schema(
         }
 }
 
+// table_xinfo omits CHECK constraints, even ones that prevent an insert with all required fields.
+private val schemaToken = Regex("""--[^\n]*|/\*[\s\S]*?\*/|'[^']*'|"[^"]*"|`[^`]*`|\[[^\]]*]|[\w$]+|\S""")
+
+private fun checkExpressions(sql: String): String {
+    val tokens = schemaToken.findAll(sql).map { it.value }
+        .filterNot { it.startsWith("--") || it.startsWith("/*") }
+        .map { if (it.first().isLetter()) it.lowercase() else it }
+        .toList()
+    val expressions = mutableListOf<String>()
+    for ((i, token) in tokens.withIndex()) {
+        if (token != "check" || tokens.getOrNull(i + 1) != "(") continue
+        var depth = 0
+        for (j in i + 1 until tokens.size) {
+            when (tokens[j]) {
+                "(" -> depth++
+                ")" -> depth--
+            }
+            if (depth == 0) {
+                expressions += tokens.subList(i + 1, j + 1).joinToString(" ")
+                break
+            }
+        }
+    }
+    return expressions.sorted().joinToString("\n")
+}
+
 private fun Connection.shape(): Set<List<String>> = createStatement().use { st ->
     st.executeQuery(
         """
-        SELECT type, tbl_name, name, CASE WHEN type = 'trigger' THEN sql ELSE '' END, '', '', '' FROM sqlite_schema
+        SELECT type, tbl_name, name, CASE WHEN type IN ('table', 'trigger') THEN sql ELSE '' END, '', '', '' FROM sqlite_schema
           WHERE name NOT GLOB 'sqlite_*' AND type IN ('table', 'index', 'trigger')
         UNION ALL
         SELECT 'index key', t.name, i.name, i."unique" || ':' || i.partial,
@@ -76,6 +102,7 @@ private fun Connection.shape(): Set<List<String>> = createStatement().use { st -
             while (rows.next()) {
                 val entry = (1..7).map { rows.getString(it) }.toMutableList()
                 if (entry[0] == "trigger") entry[3] = entry[3].replace(whitespace, " ")
+                if (entry[0] == "table") entry[3] = checkExpressions(entry[3])
                 add(entry)
             }
         }

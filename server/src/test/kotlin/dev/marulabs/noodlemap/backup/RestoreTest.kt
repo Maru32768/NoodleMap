@@ -749,6 +749,12 @@ class RestoreTest {
             listOf("ALTER TABLE users DROP COLUMN created_at", "ALTER TABLE users ADD COLUMN created_at DATETIME NOT NULL"),
             listOf("ALTER TABLE users ADD COLUMN unexpected TEXT NOT NULL"),
             listOf("ALTER TABLE users ADD COLUMN unexpected TEXT NOT NULL DEFAULT (null)"),
+            listOf("ALTER TABLE users ADD COLUMN external_id TEXT CHECK (external_id IS NOT NULL)"),
+            listOf("ALTER TABLE users ADD COLUMN external_id TEXT cHeCk /* import */ (coalesce(trim(external_id), '') <> '')"),
+            listOf(
+                "ALTER TABLE meal_record_images DROP COLUMN width",
+                "ALTER TABLE meal_record_images ADD COLUMN width INTEGER NOT NULL CHECK (width > 100)",
+            ),
             listOf("CREATE UNIQUE INDEX unexpected_unique ON shops(name)"),
         )) {
             val changed = archive(extra = changes)
@@ -766,6 +772,9 @@ class RestoreTest {
             "CREATE INDEX local_lookup ON shops(name)",
             "ALTER TABLE users ADD COLUMN extra TEXT NOT NULL DEFAULT 'null'",
             "ALTER TABLE users ADD COLUMN derived TEXT GENERATED ALWAYS AS (lower(email)) NOT NULL",
+            "ALTER TABLE users ADD COLUMN hint TEXT DEFAULT 'CHECK (external_id IS NOT NULL)'",
+            "ALTER TABLE meal_record_images DROP COLUMN width",
+            "ALTER TABLE meal_record_images ADD COLUMN width INTEGER NOT NULL cHeCk /* imported */ (WIDTH /* px */ > 0)",
         ))
         withRestoredSnapshot(extraLookup, ledger, dir) { staged ->
             DriverManager.getConnection("jdbc:sqlite:$staged").use { conn ->
