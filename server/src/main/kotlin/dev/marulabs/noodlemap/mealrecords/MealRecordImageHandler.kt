@@ -43,7 +43,7 @@ import org.sqlite.SQLiteException
 /** Upload size limit, checked while the body streams in. */
 const val MEAL_RECORD_IMAGE_MAX_BYTES = 15L * 1024 * 1024
 const val MEAL_RECORD_IMAGES_PER_MEAL_RECORD_MAX = 10
-private const val CAPTION_MAX_LENGTH = 100
+internal const val CAPTION_MAX_LENGTH = 100
 
 /** Room for the multipart boundaries and part headers around the file in the request's Content-Length. */
 private const val MULTIPART_OVERHEAD_BYTES = 16L * 1024

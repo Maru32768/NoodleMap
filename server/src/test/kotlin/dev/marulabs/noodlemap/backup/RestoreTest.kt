@@ -414,6 +414,24 @@ class RestoreTest {
     }
 
     @Test
+    fun `caption lengths include all characters after an embedded NUL`() {
+        val longest = "🍜".repeat(100)
+        val valid = listOf(
+            "INSERT INTO meal_records(id) VALUES ('$target')",
+            "INSERT INTO meal_record_shops VALUES ('$target','$shop',0)",
+            "INSERT INTO meal_record_drafts(id) VALUES ('$shop')",
+            "INSERT INTO meal_record_images(id,meal_record_id,storage_key,width,height,sort_order,caption) " +
+                "VALUES ('$shop','$target','meal-records/$target/$shop.jpg',320,240,0,'$longest')",
+            "INSERT INTO meal_record_draft_images(id,draft_id,storage_key,width,height,sort_order,caption) " +
+                "VALUES ('$target','$shop','drafts/$shop/$target.jpg',320,240,0,'$longest')",
+        )
+        val invalid = listOf("meal_record_images", "meal_record_draft_images").map {
+            "UPDATE $it SET caption = char(0) || caption"
+        }
+        checkRejectedAtBothStages(valid, invalid, "Invalid stored image caption")
+    }
+
+    @Test
     fun `an image cannot reuse another record's object key or carry unusable dimensions`() {
         val publicKey = "meal-records/$target/$shop"
         val privateKey = "drafts/$shop/$target"

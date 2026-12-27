@@ -12,6 +12,7 @@ import dev.marulabs.noodlemap.generated.models.MenuItemInput
 import dev.marulabs.noodlemap.generated.models.ShopLinkInput
 import dev.marulabs.noodlemap.generated.models.ShopLinkType
 import dev.marulabs.noodlemap.generated.models.TemporaryClosureInput
+import dev.marulabs.noodlemap.mealrecords.CAPTION_MAX_LENGTH
 import dev.marulabs.noodlemap.mealrecords.EVENT_NAME_MAX_LENGTH
 import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGES_PER_MEAL_RECORD_MAX
 import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGE_MAX_EDGE
@@ -57,6 +58,9 @@ private class TextColumn(table: String, val name: String, private val uuid: Bool
             "meal_records.public_note", "meal_records.private_note",
             "meal_record_drafts.public_note", "meal_record_drafts.private_note" ->
                 check(value.codePointCount(0, value.length) <= NOTE_MAX_LENGTH) { "Invalid stored note" }
+            // SQLite's length() stops at NUL, but the caption editor and API count the entire string.
+            "meal_record_images.caption", "meal_record_draft_images.caption" ->
+                check(value.codePointCount(0, value.length) <= CAPTION_MAX_LENGTH) { "Invalid stored image caption" }
         }
     }
 }

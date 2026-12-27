@@ -51,7 +51,6 @@ import org.sqlite.SQLiteException
 
 private val DRAFT_ORDER = latestFirst<Meal_record_drafts>({ it.eaten_on }, { it.created_at }, { it.id })
 private val log = LoggerFactory.getLogger("MealRecordDrafts")
-private const val CAPTION_MAX_LENGTH = 100
 private const val MULTIPART_OVERHEAD_BYTES = 16L * 1024
 
 /** Plain routes for private draft image upload and admin-authenticated serving. */
