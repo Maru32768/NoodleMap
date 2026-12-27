@@ -219,6 +219,41 @@ test("escaped multilingual content survives arbitrary UTF-8 stream boundaries", 
   assert.ok((await get(SEARCH)).includes(expected));
 });
 
+test("previews obey the UTF-8 byte limit without changing the app shell or its icons", async () => {
+  originPage = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const encoded = Array.from(ID.toUpperCase(), (char) => "%" + char.charCodeAt(0).toString(16)).join("");
+  for (const [path, meta] of [
+    [`/search?name=麺&sh%6Fp=${encoded}&shop=ignored`, META],
+    [`/meal-records/${encoded}/?utm_content=🍜`, MEAL_META],
+  ]) {
+    for (const size of [65535, 65536, 65537]) {
+      const bytes = new TextEncoder().encode(meta + " ".repeat(size - Buffer.byteLength(meta)));
+      backend = () => new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.slice(0, -1));
+          controller.enqueue(bytes.slice(-1));
+          controller.close();
+        },
+      }), { headers: { "content-type": "text/html" } });
+      const res = await mf.dispatchFetch(`https://noodle.example${path}`);
+      const page = await res.text();
+      if (size > 65536) {
+        assert.equal(page, originPage);
+        assert.equal(res.headers.get("etag"), '"abc"');
+        continue;
+      }
+      assert.ok(page.includes(meta));
+      assert.equal(page.match(/<title>/g)?.length, 1);
+      assert.equal(page.match(/property="og:image"/g)?.length, 1);
+      assert.equal(page.match(/name="description"/g)?.length, 1);
+      assert.ok(page.includes('rel="apple-touch-icon"'));
+      assert.ok(page.includes('rel="manifest"'));
+      assert.equal(page.slice(page.indexOf("<body>")), originPage.slice(originPage.indexOf("<body>")));
+      assert.equal(res.headers.get("cache-control"), "no-store");
+    }
+  }
+});
+
 test("an unknown shop or a failing backend leaves the page as it is", async () => {
   for (const reply of [
     () => new Response("{}", { status: 404 }),
