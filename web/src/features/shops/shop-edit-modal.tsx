@@ -42,6 +42,7 @@ import {
   ShopLinkRow,
 } from "@/features/shops/shop-links-editor.tsx";
 import {
+  canReplaceShopLinks,
   savableShopLinks,
   SHOP_LINKS_UNAVAILABLE,
   ShopLinkInput,
@@ -211,7 +212,7 @@ export function ShopEditModal({
   onDeleted,
 }: ShopEditModalProps) {
   const [tab, setTab] = useState<Tab>(initialTab);
-  const [linksUnavailable] = useState(() => shop.links === undefined);
+  const [linksUnavailable] = useState(() => !canReplaceShopLinks(shop.links));
   const [initialDraft, setInitialDraft] = useState<ShopEditState>(() => ({
     id: shop.id,
     name: shop.name,
@@ -229,8 +230,8 @@ export function ShopEditModal({
     wishLevel: shop.wishLevel ?? "",
     publicNote: shop.publicNote ?? "",
     tagIds: shop.tags.map((tag) => tag.id),
-    // `links` is missing while an older server is still deployed.
-    links: (shop.links ?? []).map(newLinkRow),
+    // Older servers can omit `links`; newer ones can include types we cannot send back.
+    links: linksUnavailable ? [] : shop.links.map(newLinkRow),
   }));
   const [saving, setSaving] = useState(false);
   const startSave = useStartEditorTask();
@@ -303,7 +304,7 @@ export function ShopEditModal({
       return;
     }
     const linksChanged = !isEqual(links, savableShopLinks(initialDraft.links));
-    if (linksChanged && shop.links === undefined) {
+    if (linksChanged && !canReplaceShopLinks(shop.links)) {
       toastError({ title: SHOP_LINKS_UNAVAILABLE });
       return;
     }

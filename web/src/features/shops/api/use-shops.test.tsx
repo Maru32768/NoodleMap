@@ -2,6 +2,7 @@ import { toaster } from "@/components/ui/toaster.tsx";
 import {
   fetchShops,
   fetchTags,
+  putShop,
   Shop,
   useShops,
   useTags,
@@ -182,16 +183,13 @@ describe("useShops", () => {
     { shops: [{ ...apiShop({}), tags: [null] }] },
     { shops: [{ ...apiShop({}), links: [null] }] },
     ...[
-      [{ type: "other", url: "https:menu" }],
+      [{ type: "", url: "https://a.example/" }],
+      [{ type: 5, url: "https://a.example/" }],
+      [{ type: "other", url: null }],
       [{ type: "official", url: "https://a.example/" + "a".repeat(2031) }],
       [{ type: "other", url: "https://a.example/", label: "麺".repeat(101) }],
       Array(11).fill({ type: "other", url: "https://a.example/" }),
     ].map((links) => ({ shops: [{ ...apiShop({}), links }] })),
-    {
-      shops: [
-        { ...apiShop({}), links: [{ type: "other", url: "file:///tmp/menu" }] },
-      ],
-    },
     { shops: [{ ...apiShop({}), mealRecordCount: -1 }] },
     { shops: [apiShop({ mealRecordCount: 2_147_483_648 })] },
     ...[0, 6, 1.5, 2_147_483_648].map((week) => ({
@@ -247,6 +245,44 @@ describe("useShops", () => {
     expect(result.current.error?.status).toBe(200);
     expect(result.current.shops).toBeUndefined();
   });
+
+  it.each([
+    { type: "tiktok", url: "https://more.example/menu" },
+    { type: "other", url: "https:menu" },
+    { type: "other", url: "file:///tmp/menu" },
+  ])(
+    "keeps the catalog readable without confirming an unsupported link (%j)",
+    async (link) => {
+      const known = { type: "official", url: "https://shop.example/" };
+      const shop = { ...apiShop({}), links: [known, link] };
+      const other = makeShop({ name: "別の店" });
+      server.use(
+        http.get("/api/v1/shops", () =>
+          HttpResponse.json({ shops: [shop, other] }),
+        ),
+        http.put("/api/v1/auth/shops/:id", () => HttpResponse.json(shop)),
+        http.post("/api/v1/auth/shops", () => HttpResponse.json(shop)),
+      );
+
+      const shops = await fetchShops();
+      expect(shops.map((item) => item.id)).toEqual([shop.id, other.id]);
+      expect(shops[0].links).toEqual([known, link]);
+      expect((await putShop(shop.id, addCommand)).ok).toBe(true);
+      expect(
+        await putShop(shop.id, { ...addCommand, links: [] }),
+      ).toMatchObject({
+        ok: false,
+        error: { status: 200 },
+      });
+      const { result } = renderHookWithProviders(() => useShops());
+      await waitFor(() => expect(result.current.shops).toHaveLength(2));
+      expect(await result.current.addShop(addCommand)).toMatchObject({
+        ok: false,
+        error: { status: 200 },
+      });
+      expect(result.current.shops).toHaveLength(2);
+    },
+  );
 
   it("loads a full list of links at the server's length limits", async () => {
     const links = Array.from({ length: 10 }, (_, index) => ({

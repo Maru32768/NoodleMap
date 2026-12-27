@@ -621,9 +621,7 @@ describe("ShopEditModal links", () => {
         links: [{ type: "official", url: "https://shop.example/" }],
       }),
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "リンクを削除" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "リンクを削除" }));
     await userEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0].links).toEqual([]);
@@ -645,6 +643,27 @@ describe("ShopEditModal links", () => {
     ).toBeInTheDocument();
     expect(requests).toHaveLength(0);
     expect(url).toHaveValue("https://changed.example/");
+  });
+
+  it.each([
+    { type: "tiktok", url: "https://shop.example/new" },
+    { type: "other", url: "https:menu" },
+  ])("does not replace a partial set of editable links (%j)", async (link) => {
+    const { requests, onClose } = await renderEditor(
+      makeShop({
+        links: [
+          { type: "official", url: "https://shop.example/" },
+          { ...link, type: link.type as never },
+        ],
+      }),
+    );
+    expect(screen.queryByRole("textbox", { name: "URL" })).toBeNull();
+    expect(
+      screen.getByText("現在のリンクを確認できないため変更できません"),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(requests[0]).not.toHaveProperty("links");
   });
 
   it("omits links for a shop cached without them so saving keeps them", async () => {

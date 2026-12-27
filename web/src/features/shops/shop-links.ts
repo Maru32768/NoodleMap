@@ -104,14 +104,27 @@ export function withLinkUrl<T extends ShopLinkInput>(link: T, url: string): T {
   };
 }
 
+// A newer server may send a type this (possibly cached PWA) build doesn't know.
+export function displayLinkType(type: ShopLinkType): ShopLinkType {
+  return SHOP_LINK_TYPES.includes(type) ? type : "other";
+}
+
+export function canReplaceShopLinks(links: readonly ShopLink[] | undefined) {
+  return (
+    links !== undefined &&
+    links.every(
+      (link) => SHOP_LINK_TYPES.includes(link.type) && isHttpUrl(link.url),
+    )
+  );
+}
+
 export function shopLinkText(link: ShopLink): string {
   if (link.label) {
     return link.label;
   }
-  // A newer server may send a type this (possibly cached PWA) build doesn't know.
   return link.type === "official"
     ? "公式サイト"
-    : (SHOP_LINK_TYPE_LABEL[link.type] ?? SHOP_LINK_TYPE_LABEL.other);
+    : SHOP_LINK_TYPE_LABEL[displayLinkType(link.type)];
 }
 
 // `links` may be missing while an older server is still deployed; only

@@ -1,5 +1,6 @@
 import {
   displayableShopLinks,
+  displayLinkType,
   ShopLink,
   shopLinkText,
   ShopLinkType,
@@ -41,7 +42,7 @@ export function ShopLinkList({
       gap="0.5rem"
     >
       {shown.map((link, i) => {
-        const { icon: Icon, color } = LINK_ICON[link.type] ?? LINK_ICON.other;
+        const { icon: Icon, color } = LINK_ICON[displayLinkType(link.type)];
         return (
           <li key={i}>
             <Link

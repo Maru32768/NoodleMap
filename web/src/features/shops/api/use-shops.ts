@@ -156,7 +156,10 @@ export const putShop = (id: string, command: UpdateShopCommand) =>
         return apiOk(undefined);
       }
       const updated = responseJson<ApiShop>(res.data);
-      if (!validShop(updated) || updated.id !== id) {
+      if (
+        !validShop(updated, { preserveLinks: command.links === undefined }) ||
+        updated.id !== id
+      ) {
         return apiError("/api/v1/auth/shops/{id}", res.response, undefined);
       }
       return apiOk(updated);

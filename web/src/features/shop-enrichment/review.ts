@@ -1,6 +1,7 @@
 import type { Tag, UpdateShopCommand } from "@/features/shops/api/use-shops.ts";
 import type { BusinessHours } from "@/features/shops/business-hours.ts";
 import {
+  canReplaceShopLinks,
   isHttpUrl,
   SHOP_LINKS_UNAVAILABLE,
 } from "@/features/shops/shop-links.ts";
@@ -94,7 +95,7 @@ export function stateOf(
   switch (proposal.field) {
     case "link": {
       // Older servers omit links. Sending an array would replace even the links we never saw.
-      if (!shop.links) {
+      if (!canReplaceShopLinks(shop.links)) {
         return { kind: "unavailable", reason: "links_unavailable" };
       }
       const { type, url } = proposal.proposedValue;

@@ -1,8 +1,7 @@
 import { BUSINESS_DAYS } from "@/features/shops/business-hours.ts";
 import {
-  isHttpUrl,
+  canReplaceShopLinks,
   SHOP_LINK_LABEL_MAX_LENGTH,
-  SHOP_LINK_TYPES,
   SHOP_LINK_URL_MAX_LENGTH,
   SHOP_LINKS_MAX,
 } from "@/features/shops/shop-links.ts";
@@ -96,7 +95,10 @@ function validBusinessHours(hours: Shop["businessHours"]) {
   );
 }
 
-export function validShop(shop: Shop | undefined): shop is Shop {
+export function validShop(
+  shop: Shop | undefined,
+  { preserveLinks = false } = {},
+): shop is Shop {
   return (
     isApiUuid(shop?.id) &&
     typeof shop.name === "string" &&
@@ -136,19 +138,22 @@ export function validShop(shop: Shop | undefined): shop is Shop {
         shop.links.length <= SHOP_LINKS_MAX &&
         shop.links.every(
           (link) =>
-            SHOP_LINK_TYPES.includes(link?.type) &&
+            typeof link?.type === "string" &&
+            link.type.trim().length > 0 &&
             typeof link.url === "string" &&
             link.url.length <= SHOP_LINK_URL_MAX_LENGTH &&
-            isHttpUrl(link.url) &&
             (link.label == null ||
               (typeof link.label === "string" &&
                 link.label.length <= SHOP_LINK_LABEL_MAX_LENGTH)),
-        )))
+        ) &&
+        (preserveLinks || canReplaceShopLinks(shop.links))))
   );
 }
 
 export function validShops(shops: Shop[] | undefined): shops is Shop[] {
   return (
-    Array.isArray(shops) && shops.every(validShop) && hasDistinctIds(shops)
+    Array.isArray(shops) &&
+    shops.every((shop) => validShop(shop, { preserveLinks: true })) &&
+    hasDistinctIds(shops)
   );
 }

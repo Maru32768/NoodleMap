@@ -53,6 +53,23 @@ describe("stateOf", () => {
   const kind = (proposal: Proposal, target = shop) =>
     stateOf(proposal, target, tags).kind;
 
+  it("does not append a proposal to an uneditable set of links", () => {
+    for (const existing of [
+      { type: "other", url: "https:menu" },
+      { type: "tiktok", url: "https://more.example/" },
+    ]) {
+      const target = makeShop({
+        links: [{ ...existing, type: existing.type as never }],
+      });
+      expect(
+        stateOf(link("official", "https://shop.example/"), target, tags),
+      ).toEqual({
+        kind: "unavailable",
+        reason: "links_unavailable",
+      });
+    }
+  });
+
   it("is ready while production still holds what the research saw", () => {
     expect(kind(name("本番の店名", "新しい店名"))).toBe("ready");
     expect(kind(openedAt(null, "2020-01-01"))).toBe("ready");

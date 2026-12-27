@@ -165,6 +165,22 @@ describe("DetailPanel", () => {
     expect(links[0]).toHaveAttribute("rel", "noopener noreferrer");
   });
 
+  it("uses the generic label and icon even if a new type names an object property", () => {
+    renderPanel(
+      makeShop({
+        links: ["toString", "constructor", "__proto__"].map((type) => ({
+          type: type as never,
+          url: "https://shop.example/" + type,
+        })),
+      }),
+    );
+    const links = screen.getAllByRole("link", { ...hidden, name: "その他" });
+    expect(links).toHaveLength(3);
+    for (const link of links) {
+      expect(link.querySelector("svg")).toBeInTheDocument();
+    }
+  });
+
   it("shows the shop links above the address", () => {
     renderPanel(
       makeShop({
