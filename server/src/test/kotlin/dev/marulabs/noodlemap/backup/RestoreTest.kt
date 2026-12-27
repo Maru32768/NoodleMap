@@ -456,6 +456,62 @@ class RestoreTest {
     }
 
     @Test
+    fun `shop and menu positions must be unambiguous within each meal before and after migration`() {
+        val secondShop = "22222222-1111-4222-8333-444455556666"
+        val sibling = "bbbbbbbb-1111-4222-8333-444455556666"
+        val valid = listOf(
+            "INSERT INTO shops(id,name,lat,lng,address) VALUES ('$secondShop','店',35,139,'東京')",
+            "INSERT INTO meal_records(id) VALUES ('$target'),('$sibling')",
+            "INSERT INTO meal_record_shops VALUES ('$target','$shop',9),('$target','$secondShop',3),('$sibling','$shop',3)",
+            "INSERT INTO meal_record_menu_items(id,meal_record_id,name,sort_order) " +
+                "VALUES ('$shop','$target','麺',9),('$secondShop','$target','丼',3),('$sibling','$sibling','麺',3)",
+        )
+        val invalid = listOf("meal_record_shops", "meal_record_menu_items").flatMap { table ->
+            listOf("3", "1.5", "'last'").map { "UPDATE $table SET sort_order = $it WHERE sort_order = 9" }
+        }
+        checkRejectedAtBothStages(valid, invalid, "Invalid stored meal order")
+
+        val legacy = valid + "UPDATE meal_records SET status = 'draft' WHERE id = '$target'"
+        for (change in invalid) {
+            val broken = archive(version = 26, extra = legacy + change)
+            shouldThrow<IllegalStateException> { withRestoredSnapshot(broken, ledger, dir) {} }
+                .message shouldBe "Invalid stored meal order"
+        }
+        withRestoredSnapshot(archive(version = 26, extra = legacy), ledger, dir) { staged ->
+            DriverManager.getConnection("jdbc:sqlite:$staged").use { db ->
+                db.createStatement().use { st ->
+                    st.executeQuery(
+                        "SELECT shop_ids, json_extract(menu_items, '$[0].name'), json_extract(menu_items, '$[1].name') " +
+                            "FROM meal_record_drafts WHERE id = '$target'",
+                    ).use {
+                        it.next() shouldBe true
+                        it.getString(1) shouldBe """["$secondShop","$shop"]"""
+                        it.getString(2) shouldBe "丼"
+                        it.getString(3) shouldBe "麺"
+                    }
+                }
+            }
+        }
+
+        Files.writeString(
+            ledger,
+            """[{"type":"meal_record","deletedAt":"2026-12-25T00:00:00Z","mealRecordId":"$target","imageIds":[],"shopIds":[]}]""",
+        )
+        val deleted = archive(version = 26, extra = valid + invalid.first())
+        withRestoredSnapshot(deleted, ledger, dir) { staged ->
+            DriverManager.getConnection("jdbc:sqlite:$staged").use { db ->
+                db.createStatement().use { st ->
+                    st.executeQuery("SELECT id FROM meal_records").use {
+                        it.next() shouldBe true
+                        it.getString(1) shouldBe sibling
+                        it.next() shouldBe false
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun `tag fields must survive a catalog read and the next full replacement`() {
         val valid = listOf(
             "INSERT INTO tags(id,label,slug,color,sort_order) VALUES ('$target','🍜','restore-tag','#fff',-2147483648)",

@@ -159,6 +159,22 @@ private fun ResultSet.checkedText(index: Int, problem: String): String? {
 
 private fun ResultSet.storedText(index: Int, problem: String) = checkNotNull(checkedText(index, problem)) { problem }
 
+internal fun Connection.checkMealOrder(legacyDraftsOnly: Boolean = false) {
+    val filter = if (legacyDraftsOnly) "WHERE meal_record_id IN (SELECT id FROM meal_records WHERE status = 'draft')" else ""
+    createStatement().use { st ->
+        for (table in listOf("meal_record_shops", "meal_record_menu_items")) {
+            st.executeQuery(
+                """
+                SELECT 1 FROM $table $filter
+                GROUP BY meal_record_id, sort_order
+                HAVING typeof(sort_order) <> 'integer' OR count(*) > 1
+                LIMIT 1
+                """.trimIndent(),
+            ).use { check(!it.next()) { "Invalid stored meal order" } }
+        }
+    }
+}
+
 private fun Connection.checkStoredMenus() {
     val problem = "Invalid stored menu item"
     createStatement().use { st ->
@@ -201,6 +217,7 @@ private fun Connection.checkStoredDrafts() {
 internal fun Connection.checkStoredData() {
     checkStoredDrafts()
     checkStoredMenus()
+    checkMealOrder()
     createStatement().use { st ->
         st.executeQuery(
             """

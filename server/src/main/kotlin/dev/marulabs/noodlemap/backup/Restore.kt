@@ -36,11 +36,13 @@ private fun Connection.checkSnapshot(file: Path) {
 }
 
 // Migration 27 moves draft text but discards image rows without transferring the private objects.
-private fun Connection.checkLegacyDraftPhotos() {
+private fun Connection.checkLegacyDrafts() {
     createStatement().use { st ->
         st.executeQuery("SELECT 1 FROM pragma_table_info('meal_records') WHERE name = 'status'").use {
             if (!it.next()) return
         }
+        // Migration 27 turns the positions into array order, losing any evidence of ties.
+        checkMealOrder(legacyDraftsOnly = true)
         st.executeQuery(
             "SELECT 1 FROM meal_record_images i JOIN meal_records r ON r.id = i.meal_record_id WHERE r.status = 'draft' LIMIT 1",
         ).use {
@@ -57,7 +59,7 @@ private fun prepareSnapshot(archive: Path, ledger: Path, candidate: Path) {
     check(Files.size(candidate) > 0) { "Empty snapshot" }
     DriverManager.getConnection("jdbc:sqlite:$candidate").use { db ->
         db.checkSnapshot(candidate)
-        db.checkLegacyDraftPhotos()
+        db.checkLegacyDrafts()
         // Older snapshots may predate api_tokens, legacy_admin or the meal record table names.
         migrate(db, loadMigrations())
         db.checkRestorableSchema()
