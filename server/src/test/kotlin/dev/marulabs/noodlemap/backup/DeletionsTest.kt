@@ -269,6 +269,48 @@ class DeletionsTest {
     }
 
     @Test
+    fun `an existing meal at the same shop cannot claim a photo from another meal during replay`() = withTestDb { t ->
+        val user = t.seedUser("removed@example.com")
+        t.seedSession(user)
+        val otherMeal = UUID.randomUUID().toString()
+        val firstPhoto = UUID.randomUUID().toString()
+        val earlier = listOf(
+            Deletion.Account(instant, user.toString()),
+            Deletion.Photo(instant, firstPhoto, otherMeal, listOf(shop)),
+        )
+        t.dataSource.connection.use { db ->
+            db.createStatement().use { st ->
+                st.executeUpdate("INSERT INTO shops(id,name,lat,lng,address) VALUES ('$shop','shop',35,139,'Tokyo')")
+                for ((parent, image) in listOf(meal to photo, otherMeal to firstPhoto)) {
+                    st.executeUpdate("INSERT INTO meal_records(id) VALUES ('$parent')")
+                    st.executeUpdate("INSERT INTO meal_record_shops VALUES ('$parent','$shop',0)")
+                    st.executeUpdate(
+                        "INSERT INTO meal_record_images(id,meal_record_id,storage_key,width,height,sort_order) " +
+                            "VALUES ('$image','$parent','meal-records/$parent/$image.jpg',1,1,0)",
+                    )
+                }
+            }
+            for (wrong in listOf(
+                Deletion.Photo(instant, photo, otherMeal, listOf(shop)),
+                Deletion.Meal(instant, otherMeal, listOf(photo), listOf(shop)),
+            )) {
+                shouldThrow<IllegalStateException> { db.replayDeletions(earlier + wrong) }
+                    .message shouldBe "Photo does not belong to the recorded meal"
+                db.autoCommit shouldBe true
+                db.values("SELECT id FROM users") shouldBe listOf(user.toString())
+                db.values("SELECT user_id FROM sessions") shouldBe listOf(user.toString())
+                db.values("SELECT id FROM meal_records").toSet() shouldBe setOf(meal, otherMeal)
+                db.values("SELECT id || ':' || meal_record_id FROM meal_record_images").toSet() shouldBe
+                    setOf("$photo:$meal", "$firstPhoto:$otherMeal")
+            }
+            db.replayDeletions(earlier + Deletion.Photo(instant, photo, meal, listOf(shop)))
+            db.values("SELECT id FROM meal_record_images") shouldBe emptyList()
+            db.values("SELECT id FROM users") shouldBe emptyList()
+            db.values("SELECT id FROM meal_records").toSet() shouldBe setOf(meal, otherMeal)
+        }
+    }
+
+    @Test
     fun `a mismatched photo or ambiguous UUID rolls the entire replay back`() = withTestDb { t ->
         val user = t.seedUser("test@example.com")
         val account = Deletion.Account(instant, user.toString())

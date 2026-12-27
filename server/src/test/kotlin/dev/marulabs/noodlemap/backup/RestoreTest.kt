@@ -109,6 +109,53 @@ class RestoreTest {
     }
 
     @Test
+    fun `both restore commands check the photo owner even when both meals exist at the same shop`() {
+        val sibling = "dddddddd-1111-4222-8333-444455556666"
+        val photo = "eeeeeeee-1111-4222-8333-444455556666"
+        val backup = archive(extra = listOf(
+            "INSERT INTO meal_records(id) VALUES ('$target'),('$sibling')",
+            "INSERT INTO meal_record_shops VALUES ('$target','$shop',0),('$sibling','$shop',0)",
+            "INSERT INTO meal_record_images(id,meal_record_id,storage_key,width,height,sort_order) " +
+                "VALUES ('$photo','$target','meal-records/$target/$photo.jpg',320,240,0)",
+        ))
+        val original = Files.readAllBytes(backup)
+        val originals = stoppedFiles()
+        val db = dir.resolve("current.db")
+        val verify = arrayOf("verify", backup.toString(), ledger.toString())
+        val replace = arrayOf("replace-stopped", backup.toString(), ledger.toString(), db.toString())
+        fun entry(owner: String) = """
+            [{"type":"photo","deletedAt":"2026-10-01T00:00:00Z","imageId":"${photo.uppercase()}",
+              "mealRecordId":"${owner.uppercase()}","shopIds":["$shop"]}]
+        """.trimIndent()
+
+        Files.writeString(ledger, entry(sibling))
+        for (args in listOf(verify, replace)) {
+            shouldThrow<IllegalStateException> { main(args) }.message shouldBe "Photo does not belong to the recorded meal"
+            for ((file, bytes) in originals) Files.readAllBytes(file).contentEquals(bytes) shouldBe true
+            Files.readString(ledger) shouldBe entry(sibling)
+        }
+
+        Files.writeString(ledger, entry(target))
+        main(verify)
+        for ((file, bytes) in originals) Files.readAllBytes(file).contentEquals(bytes) shouldBe true
+        main(replace)
+        Files.readAllBytes(backup).contentEquals(original) shouldBe true
+        Files.readString(ledger) shouldBe entry(target)
+        DriverManager.getConnection("jdbc:sqlite:$db").use { conn ->
+            conn.createStatement().use { st ->
+                st.executeQuery("SELECT 1 FROM meal_record_images").use { it.next() shouldBe false }
+                st.executeQuery("SELECT meal_record_id FROM meal_record_shops WHERE shop_id = '$shop' ORDER BY 1").use {
+                    it.next() shouldBe true
+                    it.getString(1) shouldBe target
+                    it.next() shouldBe true
+                    it.getString(1) shouldBe sibling
+                    it.next() shouldBe false
+                }
+            }
+        }
+    }
+
+    @Test
     fun `a visit-era backup retains the correct photo keys after migration and deletion replay`() {
         val keep = "bbbbbbbb-1111-4222-8333-444455556666"
         val delete = "cccccccc-1111-4222-8333-444455556666"
