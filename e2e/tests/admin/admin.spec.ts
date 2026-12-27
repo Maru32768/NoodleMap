@@ -102,6 +102,26 @@ test("admin edits a shop's tags", async ({ page, api }) => {
   });
 });
 
+test("the public shop note keeps 2000 supplementary characters after a correction", async ({ page, api }) => {
+  const id = uid();
+  const shop = await api.createShop({ name: `${id} 長い公開メモの店` });
+  const dialog = await openEditModal(page, shop.name, id);
+  const save = dialog.getByRole("button", { name: "保存", exact: true });
+  const note = dialog.getByRole("textbox", { name: "公開メモ" });
+  const value = "🍜".repeat(2000);
+  await note.fill(value + "余");
+  await expect(note).toHaveValue(value + "余");
+  await save.click();
+  await expect(note).toHaveAccessibleDescription(/2000文字以内で入力してください/);
+  await expect(note).toBeFocused();
+  expect((await api.getShop(shop.id)).publicNote).toBeUndefined();
+
+  await note.fill(` ${value}　`);
+  await save.click();
+  await expect(dialog).toBeHidden();
+  expect((await api.getShop(shop.id)).publicNote).toBe(value);
+});
+
 test("an interrupted shop save leaves the rating pending until a fresh confirmation", async ({ page, api }) => {
   const id = uid();
   const shop = await api.createShop({ name: `${id} お気に入り度の保存`, eaten: true, rate: 51 });

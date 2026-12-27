@@ -50,6 +50,7 @@ import {
 import type { WishLevel } from "@/features/shops/status.ts";
 import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
 import { invalidRequestFieldErrors, isApiNotFound } from "@/utils/request.ts";
+import { exceedsTextLimit } from "@/utils/text-limit.ts";
 import {
   mealRecordFieldErrorMessage,
   SHOP_ALREADY_DELETED_TITLE,
@@ -298,6 +299,10 @@ export function ShopEditModal({
     if (invalidRate) {
       setRateError(mealRecordFieldErrorMessage("rate", invalidRate));
       revealFirstError();
+      return;
+    }
+    if (exceedsTextLimit(draft.publicNote, SHOP_PUBLIC_NOTE_MAX_LENGTH)) {
+      showErrors([{ field: "publicNote", type: "too_long" }]);
       return;
     }
     if (draft.wishLevel !== initialDraft.wishLevel && shop.unknownWishLevel) {
@@ -574,7 +579,6 @@ export function ShopEditModal({
                     {...mealRecordInputProps}
                     aria-label="公開メモ"
                     rows={3}
-                    maxLength={SHOP_PUBLIC_NOTE_MAX_LENGTH}
                     value={draft.publicNote}
                     onChange={(e) => set("publicNote", e.target.value)}
                   />

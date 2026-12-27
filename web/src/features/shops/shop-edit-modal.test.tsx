@@ -760,6 +760,28 @@ describe("ShopEditModal 気になる度", () => {
 describe("ShopEditModal 公開メモ", () => {
   const note = () => screen.getByRole("textbox", { name: "公開メモ" });
 
+  it("accepts 2000 code points without silently shortening a longer note", async () => {
+    const { requests } = await renderEditor(makeShop());
+    const user = userEvent.setup();
+    const save = screen.getByRole("button", { name: "保存" });
+    const value = "味".repeat(1999) + "🍜";
+    await user.click(note());
+    await user.paste(value + "余");
+    expect(note()).toHaveValue(value + "余");
+    await user.click(save);
+    await waitFor(() => expect(note()).toHaveFocus());
+    expect(note()).toHaveAccessibleDescription(
+      /2000文字以内で入力してください/,
+    );
+    expect(requests).toHaveLength(0);
+
+    await user.clear(note());
+    await user.paste(` ${value}\u3000`);
+    await user.click(save);
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].publicNote).toBe(value);
+  });
+
   it("sends the edited 公開メモ, trimmed", async () => {
     const { requests } = await renderEditor(
       makeShop({ publicNote: "味噌がおすすめ" }),
