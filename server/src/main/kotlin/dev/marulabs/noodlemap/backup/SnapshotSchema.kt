@@ -287,9 +287,16 @@ private fun Connection.checkStoredSchedules() {
 private fun Connection.checkStoredLinks() {
     val problem = "Invalid stored shop link"
     createStatement().use { st ->
-        st.executeQuery("SELECT type, label, url, count(*) OVER (PARTITION BY shop_id) FROM shop_links").use { rows ->
+        // ShopCatalog orders types first. Only links of the same type rely on the stored order.
+        st.executeQuery(
+            """
+            SELECT type, label, url, count(*) OVER (PARTITION BY shop_id),
+                   typeof(sort_order) = 'integer' AND count(*) OVER (PARTITION BY shop_id, type, sort_order) = 1
+            FROM shop_links
+            """.trimIndent(),
+        ).use { rows ->
             while (rows.next()) {
-                check(rows.getLong(4) <= SHOP_LINKS_MAX) { problem }
+                check(rows.getLong(4) <= SHOP_LINKS_MAX && rows.getBoolean(5)) { problem }
                 val type = checkNotNull(ShopLinkType.fromValue(rows.getString(1))) { problem }
                 val link = ShopLinkInput(type, rows.getString(2), rows.getString(3))
                 try {
