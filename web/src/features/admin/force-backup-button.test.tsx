@@ -62,6 +62,21 @@ describe("ForceBackupButton", () => {
     },
   );
 
+  it("shows the HTTP status when a backup response is an HTML page", async () => {
+    server.use(
+      http.post(BACKUP_ENDPOINT, () =>
+        HttpResponse.html("<p>interrupted</p>", { status: 200 }),
+      ),
+    );
+    const dialog = await openConfirmDialog();
+    await userEvent.click(within(dialog).getByRole("button", { name: "実行" }));
+    expect(
+      await screen.findByText("HTTP 200 · INVALID_RESPONSE"),
+    ).toBeInTheDocument();
+    expect(dialog).toBeInTheDocument();
+    expect(screen.queryByText(/interrupted/)).not.toBeInTheDocument();
+  });
+
   it("posts with application/json Content-Type and toasts on 204 success", async () => {
     let contentType: string | null = null;
     server.use(

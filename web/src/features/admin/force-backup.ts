@@ -22,6 +22,7 @@ export function forceBackup(): Promise<
         // The server requires application/json to force a CORS preflight, and
         // openapi-fetch omits Content-Type when there is no request body.
         headers: { "Content-Type": "application/json" },
+        parseAs: "arrayBuffer",
       });
       if (res.response.status !== 204) {
         return apiError(
