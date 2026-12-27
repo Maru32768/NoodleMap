@@ -80,6 +80,11 @@ const savedItemOf = (image: MealRecordImage): ImageDraftItem => ({
 const savedIdsOf = (items: readonly ImageDraftItem[]) =>
   items.flatMap((item) => (item.kind === "saved" ? [item.image.id] : []));
 
+function captionChanged(caption: string, saved = "") {
+  // The browser strips a leading byte order mark that may be present in a stored caption.
+  return caption !== saved && caption.trim() !== saved;
+}
+
 function isChanged({ items, baseline }: DraftState) {
   return (
     items.length !== baseline.length ||
@@ -87,7 +92,7 @@ function isChanged({ items, baseline }: DraftState) {
       (item, i) =>
         item.kind === "new" ||
         item.image.id !== baseline[i].id ||
-        item.caption.trim() !== (baseline[i].caption ?? ""),
+        captionChanged(item.caption, baseline[i].caption),
     )
   );
 }
@@ -383,14 +388,14 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
       if (item.kind !== "saved") {
         continue;
       }
-      const caption = item.caption.trim();
       const saved = latest.current.baseline.find(
         (image) => image.id === item.image.id,
       );
-      if (caption === (saved?.caption ?? "")) {
+      if (!captionChanged(item.caption, saved?.caption)) {
         continue;
       }
       sent = true;
+      const caption = item.caption.trim();
       const result = await updateCaption(item.image.id, caption);
       if (result.ok) {
         update((state) => ({

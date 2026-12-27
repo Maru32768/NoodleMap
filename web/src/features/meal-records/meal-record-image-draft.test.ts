@@ -8,6 +8,49 @@ import { act } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 describe("interrupted image saves", () => {
+  it("preserves the original caption until it is edited", async () => {
+    const image = {
+      id: crypto.randomUUID(),
+      url: "https://images.example/bowl.jpg",
+      width: 320,
+      height: 240,
+      caption: "\uFEFF味噌\uFEFF",
+    };
+    const record = { id: crypto.randomUUID() };
+    const { result } = renderHookWithProviders(() =>
+      useMealRecordImageDraft([image]),
+    );
+    const writes: string[] = [];
+    const mutations: MealRecordImageMutations = {
+      updateCaption: async (id, caption) => {
+        writes.push(caption);
+        return apiOk({ ...image, id, caption });
+      },
+      deleteImage: vi.fn(),
+      reorderImages: vi.fn(),
+      uploadImage: vi.fn(),
+      readImages: vi.fn(),
+      revalidate: vi.fn(),
+    };
+    const commit = () =>
+      result.current.commit(record, new AbortController().signal, mutations);
+
+    const initiallyChanged = result.current.changed;
+    await act(async () => {
+      expect(await commit()).toBe(true);
+    });
+    expect(writes).toEqual([]);
+    expect(initiallyChanged).toBe(false);
+    expect(mutations.revalidate).not.toHaveBeenCalled();
+    act(() => result.current.setCaption(image.id, "　味噌  "));
+    expect(result.current.changed).toBe(true);
+    await act(async () => {
+      expect(await commit()).toBe(true);
+    });
+    expect(writes).toEqual(["味噌"]);
+    expect(result.current.changed).toBe(false);
+  });
+
   it.each([0, 1, 2, 3, 4, 5])(
     "resumes exactly once after %i confirmed writes",
     async (cut) => {
