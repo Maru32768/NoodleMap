@@ -194,6 +194,29 @@ test("admin adds a shop link that guests see in the shop detail", async ({ page,
   });
 });
 
+test("a partial catalog stays read-only until the full list is available", async ({ page, api }) => {
+  const shop = await api.createShop({ name: `${uid()} 閲覧のみの店` });
+  let ready = false;
+  await page.route("**/api/v1/shops", (route) =>
+    route.fulfill({ json: { shops: ready ? [shop] : [shop, null] } }),
+  );
+  await openAdmin(page);
+  await expect(page.getByRole("alert").filter({ hasText: "店舗一覧を読み込めませんでした" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: shop.name })).toHaveCount(0);
+
+  const session = page.waitForResponse("**/api/v1/auth/me");
+  await page.goto(`/search?shop=${shop.id}`);
+  expect((await session).ok()).toBe(true);
+  const root = page.locator("#root");
+  await expect(root.getByRole("heading", { name: shop.name, exact: true })).toBeVisible();
+  const edit = root.getByRole("button", { name: "編集" }).filter({ visible: true });
+  await expect(edit).toHaveCount(0);
+  ready = true;
+  await page.getByRole("complementary").getByRole("button", { name: "再試行" }).click();
+  await edit.click();
+  await expect(page.getByRole("dialog").filter({ hasText: shop.name })).toBeVisible();
+});
+
 test("admin deletes a shop from the edit modal", async ({ page, api }) => {
   const id = uid();
   // A shop with meal records cannot be deleted, so this one has none.

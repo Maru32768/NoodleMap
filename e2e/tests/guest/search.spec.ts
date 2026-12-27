@@ -382,6 +382,29 @@ test("guest can retry a failed or malformed shop list without losing the shared 
   await expect(sidebar.getByText(shop.name, { exact: true })).toBeVisible();
 });
 
+test("a partial catalog keeps a shared shop URL until the damaged row recovers", async ({ page, api }) => {
+  const shop = await api.createShop({ name: `${uid()} 再取得で開く店` });
+  const other = await api.createShop({ name: `${uid()} 地図に残る店` });
+  let ready = false;
+  await page.route("**/api/v1/shops", (route) =>
+    route.fulfill({ json: { shops: [ready ? shop : { ...shop, lat: 91 }, other] } }),
+  );
+  const url = `/search?from=shared&shop=${shop.id}&lang=ja#memo`;
+  await page.goto(url);
+  const sidebar = page.getByRole("complementary");
+  const alert = sidebar.getByRole("alert");
+  await expect(alert).toContainText("一部の店舗を読み込めませんでした");
+  await expect(alert).toContainText("HTTP 200 · INVALID_RESPONSE");
+  await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(other.name);
+  await expect(sidebar.getByText(other.name, { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(url);
+  ready = true;
+  await alert.getByRole("button", { name: "再試行" }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: shop.name, exact: true })).toBeVisible();
+  await expect(page).toHaveURL(url);
+});
+
 test("guest drops an unknown shop id from the URL", async ({ page }) => {
   await page.goto("/search?shop=00000000-0000-4000-8000-000000000000");
   await expect(page).toHaveURL(/\/search$/);

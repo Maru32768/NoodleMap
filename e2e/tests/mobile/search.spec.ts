@@ -7,6 +7,23 @@ import {
 } from "../../support/map.ts";
 import { waitForSheetPeek } from "../../support/mobile-sheet.ts";
 
+test("a partial catalog still lets a guest open a valid shop from the sheet", async ({ page, api }) => {
+  const shop = await api.createShop({ name: `${uid()} 一覧から開く店` });
+  await page.route("**/api/v1/shops", (route) =>
+    route.fulfill({ json: { shops: [null, shop] } }),
+  );
+  await page.goto("/search?from=shared#menu");
+  const sheet = page.getByRole("region", { name: "店舗一覧" });
+  await expect(sheet.getByRole("alert")).toContainText("HTTP 200 · INVALID_RESPONSE");
+  await sheet.getByRole("button", { name: "パネルを広げる" }).click();
+  await page.getByPlaceholder("店名・読み・エリア・タグで検索...").filter({ visible: true }).fill(shop.name);
+  const row = sheet.getByText(shop.name, { exact: true });
+  await expect(row).toBeInViewport();
+  await row.click();
+  await expect(page.getByRole("region", { name: shop.name })).toBeVisible();
+  await expect(page).toHaveURL(`/search?from=shared&shop=${shop.id}#menu`);
+});
+
 test("guest searches, filters and opens a shop from the mobile sheet", async ({
   page,
   api,
