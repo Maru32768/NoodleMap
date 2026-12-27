@@ -139,6 +139,29 @@ test('confirming the same week, replacing an ended closure, and registering agai
   assert.deepEqual(patches, [{ shopId: A, businessHours: patch.businessHours, temporaryClosure: patch.temporaryClosure }]);
 });
 
+test('a replacement verified in API display order stays a no-op on the next run', async () => {
+  const x = { type: 'twitter', url: 'https://x.com/noodles' };
+  const review = { type: 'tabelog', url: 'https://tabelog.com/tokyo/A1319/A131905/13000001/' };
+  const patches = [{ shopId: A, replaceLinks: [review, x] }];
+  let current = shop(A);
+  let writes = 0;
+  const api = {
+    listShops: async () => [current],
+    listTags: async () => [],
+    updateShop: async (id, { links }) => {
+      writes++;
+      const ordered = links.toSorted((a, b) => Number(a.type === 'tabelog') - Number(b.type === 'tabelog'));
+      current = shop(id, { links: ordered });
+    },
+  };
+  const run = () => writePatches(api, patches, async () => ({ shops: [current], tags: [] }));
+  const ok = { failed: [], mismatched: [], changedElsewhere: [] };
+  assert.deepEqual(await run(), { ...ok, changed: { links: 1 } });
+  assert.deepEqual(current.links, [x, review]);
+  assert.deepEqual(await run(), { ...ok, changed: {} });
+  assert.equal(writes, 1);
+});
+
 test('writing reports patches that failed, did not arrive, or met another edit', async () => {
   const state = new Map([A, B, C].map((id) => [id, shop(id)]));
   const shops = () => [...state.values()];

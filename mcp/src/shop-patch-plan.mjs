@@ -1,4 +1,4 @@
-import { hasShopFields, indexById } from './shop-catalog.mjs';
+import { hasShopFields, indexById, LINK_TYPES } from './shop-catalog.mjs';
 import {
   mergeLinks,
   normalizeAddress,
@@ -14,6 +14,8 @@ import {
   validateDate,
 } from './shop-fields.mjs';
 
+// The API groups links by ShopLinkType and preserves input order only within a type.
+const byLinkType = (a, b) => LINK_TYPES.indexOf(a.type) - LINK_TYPES.indexOf(b.type);
 const DEFAULT_OVERWRITABLE = new Set(['closedAt', 'temporaryClosure', 'businessHours']);
 const nullable = (normalize) => (value, field) => value === null ? null : normalize(value, field);
 
@@ -95,9 +97,9 @@ export function planShopPatch(currentShop, patch, allTags, { inspectReplacements
     throw new Error('Specify either addLinks or replaceLinks, not both');
   }
   if (patch.addLinks !== undefined || patch.replaceLinks !== undefined) {
-    const before = currentShop.links.map(shopLinkToInput);
+    const before = currentShop.links.map(shopLinkToInput).sort(byLinkType);
     const replacing = patch.replaceLinks !== undefined;
-    const after = replacing ? normalizeLinks(patch.replaceLinks) : mergeLinks(before, patch.addLinks);
+    const after = (replacing ? normalizeLinks(patch.replaceLinks) : mergeLinks(before, patch.addLinks)).sort(byLinkType);
     const changed = replacing ? JSON.stringify(before) !== JSON.stringify(after) : before.length !== after.length;
     if (changed) {
       if (replacing && before.length > 0 && !allowOverwrite) {

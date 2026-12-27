@@ -59,6 +59,26 @@ test('normalizeLinks canonicalizes URLs, deduplicates SNS case-insensitively, an
   assert.throws(() => normalizeLinks([{ type: 'official', url: 'https://tabelog.com/tokyo/A1319/A131905/13000001/' }]), /Invalid URL/);
 });
 
+test('patch_shop compares links in display order while preserving order within a type', () => {
+  const first = { type: 'official', url: 'https://shop.example/z', label: '本店' };
+  const second = { type: 'official', url: 'https://shop.example/a' };
+  const x = { type: 'twitter', url: 'https://x.com/noodles' };
+  const review = { type: 'tabelog', url: 'https://tabelog.com/tokyo/A1319/A131905/13000001/' };
+  const current = { ...baseShop, links: [first, second, x, review] };
+  for (const replaceLinks of [[review, x, first, second], [first, review, second, x], current.links]) {
+    const result = buildPatchShopPayload(current, { replaceLinks }, tags);
+    assert.deepEqual(result.changes, []);
+    assert.equal(result.payload.links, undefined);
+  }
+  const reverse = { replaceLinks: [second, x, review, first] };
+  assert.throws(() => buildPatchShopPayload(current, reverse, tags), /allowOverwrite/);
+  const changed = buildPatchShopPayload(current, { ...reverse, allowOverwrite: true }, tags);
+  assert.deepEqual(changed.payload.links, [second, first, x, review]);
+  const added = buildPatchShopPayload({ ...baseShop, links: [first, review] }, { addLinks: [x, second] }, tags);
+  assert.deepEqual(added.changes, [{ field: 'links', before: [first, review], after: current.links }]);
+  assert.deepEqual(added.payload.links, current.links);
+});
+
 test('patch_shop distinguishes an existing non-default port from the default shop URL', () => {
   for (const [scheme, port] of [['https', 443], ['http', 80]]) {
     const link = { type: 'official', url: `${scheme}://shop.example/menu` };
