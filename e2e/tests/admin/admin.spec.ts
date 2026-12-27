@@ -102,6 +102,31 @@ test("admin edits a shop's tags", async ({ page, api }) => {
   });
 });
 
+test("correcting a blank shop name saves the shop only once", async ({ page, api }) => {
+  const id = uid();
+  const shop = await api.createShop({ name: `${id} 元の店名` });
+  const dialog = await openEditModal(page, shop.name, id);
+  const name = dialog.locator('label:has-text("店名") + input');
+  const save = dialog.getByRole("button", { name: "保存", exact: true });
+  let puts = 0;
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && new URL(request.url()).pathname === `/api/v1/auth/shops/${shop.id}`) puts++;
+  });
+  await name.fill("\uFEFF \u3000");
+  await save.click();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription("入力してください");
+  expect(puts).toBe(0);
+  expect((await api.getShop(shop.id)).name).toBe(shop.name);
+
+  const edited = `${id} 𠮷野 麺店`;
+  await name.fill(edited);
+  await save.click();
+  await expect(dialog).toBeHidden();
+  expect(puts).toBe(1);
+  expect((await api.getShop(shop.id)).name).toBe(edited);
+});
+
 test("the public shop note keeps 2000 supplementary characters after a correction", async ({ page, api }) => {
   const id = uid();
   const shop = await api.createShop({ name: `${id} 長い公開メモの店` });

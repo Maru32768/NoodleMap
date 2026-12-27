@@ -304,6 +304,10 @@ export function ShopEditModal({
   };
 
   const handleSave = async () => {
+    if (!draft.name.trim()) {
+      showErrors([{ field: "name", type: "required" }]);
+      return;
+    }
     const invalidRate = rateProblem(
       rateText,
       rateRef.current?.validity.badInput,

@@ -462,6 +462,26 @@ describe("ShopEditModal links", () => {
     expect(requests[0]).not.toHaveProperty("temporaryClosure");
   });
 
+  it("focuses a blank shop name without sending any edits until corrected", async () => {
+    const user = userEvent.setup();
+    const { requests } = await renderEditor(makeShop({ name: "麺屋" }));
+    const name = screen.getByDisplayValue("麺屋");
+    const save = screen.getByRole("button", { name: "保存" });
+    await user.clear(name);
+    await user.paste(" \uFEFF\u3000");
+    await user.click(save);
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(name).toHaveAccessibleDescription("入力してください");
+    expect(requests).toHaveLength(0);
+
+    await user.clear(name);
+    await user.type(name, "新しい店名");
+    expect(name).not.toHaveAttribute("aria-invalid");
+    await user.click(save);
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].name).toBe("新しい店名");
+  });
+
   it("sends a blank reading only when explicitly cleared", async () => {
     const { requests } = await renderEditor(makeShop({ nameKana: "めんや" }));
     await userEvent.clear(screen.getByDisplayValue("めんや"));
