@@ -139,7 +139,9 @@ export function useAuth() {
     return withApiResult<void, LogoutErrorBody>(
       "/api/v1/auth/logout",
       async () => {
-        const res = await apiClient.POST("/api/v1/auth/logout");
+        const res = await apiClient.POST("/api/v1/auth/logout", {
+          parseAs: "arrayBuffer",
+        });
         if (!isEmptyOk(res)) {
           return apiError("/api/v1/auth/logout", res.response, res.error);
         }

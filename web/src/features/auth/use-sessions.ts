@@ -103,6 +103,7 @@ export function useSessions() {
         "/api/v1/auth/sessions/{id}",
         async () => {
           const res = await apiClient.DELETE("/api/v1/auth/sessions/{id}", {
+            parseAs: "arrayBuffer",
             params: { path: { id } },
           });
           // A typed not_found means already revoked or expired, which is the goal
@@ -132,7 +133,12 @@ export function useSessions() {
     return withApiResult<void, RevokeOtherSessionsErrorBody>(
       "/api/v1/auth/sessions/revoke-others",
       async () => {
-        const res = await apiClient.POST("/api/v1/auth/sessions/revoke-others");
+        const res = await apiClient.POST(
+          "/api/v1/auth/sessions/revoke-others",
+          {
+            parseAs: "arrayBuffer",
+          },
+        );
         if (!isEmptyOk(res)) {
           if (res.response.status === 401) {
             redirectToLogin();

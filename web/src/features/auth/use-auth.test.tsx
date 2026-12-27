@@ -199,6 +199,31 @@ describe("useAuth", () => {
     expect(result.current.currentUser).toEqual(user);
   });
 
+  it("preserves HTTP status on a logout page and clears the user only after an empty 200", async () => {
+    let confirmed = false;
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json(user)),
+      http.post("/api/v1/auth/logout", () =>
+        confirmed ? new HttpResponse("") : HttpResponse.html("<p>wait</p>"),
+      ),
+    );
+    const { result } = renderAuth();
+    await waitFor(() => expect(result.current.currentUser).toEqual(user));
+    await act(async () => {
+      expect(await result.current.logout()).toMatchObject({
+        ok: false,
+        error: { status: 200, invalidResponse: true },
+      });
+    });
+    expect(result.current.currentUser).toEqual(user);
+
+    confirmed = true;
+    await act(async () => {
+      expect((await result.current.logout()).ok).toBe(true);
+    });
+    expect(result.current.currentUser).toBeUndefined();
+  });
+
   it("clears the current user on logout", async () => {
     server.use(
       http.get("/api/v1/auth/me", () => HttpResponse.json(user)),

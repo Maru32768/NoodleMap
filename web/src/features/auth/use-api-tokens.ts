@@ -139,6 +139,7 @@ export function useApiTokens() {
         "/api/v1/auth/api-tokens/{id}",
         async () => {
           const res = await apiClient.DELETE("/api/v1/auth/api-tokens/{id}", {
+            parseAs: "arrayBuffer",
             params: { path: { id } },
           });
           if (!isEmptyOk(res) && !isApiNotFound(res)) {

@@ -170,6 +170,66 @@ describe("AccountPage", () => {
     },
   );
 
+  it("preserves HTTP status for unreadable revocations and keeps each row", async () => {
+    const token = {
+      id: "00000000-0000-4000-8000-0000000000f2",
+      name: "発行済み",
+      tokenPrefix: "nm_example",
+      createdAt: "2026-10-01T00:00:00Z",
+      expiresAt: "2026-10-02T00:00:00Z",
+    };
+    server.use(
+      http.get("/api/v1/auth/api-tokens", () =>
+        HttpResponse.json({ apiTokens: [token] }),
+      ),
+      http.delete(`/api/v1/auth/sessions/${OTHER_ID}`, () =>
+        HttpResponse.html("<p>wait</p>", { status: 202 }),
+      ),
+      http.post(
+        "/api/v1/auth/sessions/revoke-others",
+        () => new HttpResponse('{"unfinished":', { status: 206 }),
+      ),
+      http.delete(`/api/v1/auth/api-tokens/${token.id}`, () =>
+        HttpResponse.html("<p>wait</p>", { status: 200 }),
+      ),
+    );
+    renderWithProviders(
+      <CurrentUserProvider value={{ ...user, type: "admin" }}>
+        <MemoryRouter>
+          <AccountPage />
+        </MemoryRouter>
+      </CurrentUserProvider>,
+    );
+    const sessions = await screen.findByRole("list", {
+      name: "ログイン中の端末",
+    });
+    const tokens = await screen.findByRole("list", {
+      name: "有効な一時APIトークン",
+    });
+    const other = within(sessions)
+      .getAllByRole("listitem")
+      .find((item) => !within(item).queryByText("この端末"))!;
+    await userEvent.click(
+      within(other).getByRole("button", { name: "ログアウト" }),
+    );
+    expect(
+      await screen.findByText("HTTP 202 · INVALID_RESPONSE"),
+    ).toBeVisible();
+    await userEvent.click(
+      screen.getByRole("button", { name: "この端末以外をすべてログアウト" }),
+    );
+    expect(
+      await screen.findByText("HTTP 206 · INVALID_RESPONSE"),
+    ).toBeVisible();
+    await userEvent.click(within(tokens).getByRole("button", { name: "失効" }));
+    expect(
+      await screen.findByText("HTTP 200 · INVALID_RESPONSE"),
+    ).toBeVisible();
+    expect(within(sessions).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(tokens).getAllByRole("listitem")).toHaveLength(1);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("reports a bodiless 404 as an error and keeps the row", async () => {
     server.use(
       http.delete(
