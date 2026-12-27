@@ -489,6 +489,31 @@ class RestoreTest {
     }
 
     @Test
+    fun `shop dates remain readable in legacy and current formats at both restore stages`() {
+        val legacy = "2024-02-29 00:00:00+09:00"
+        val valid = listOf(
+            "UPDATE shops SET opened_at = '$legacy', closed_at = '2025-01-01'",
+            "INSERT INTO shops(id,name,lat,lng,address,closed_at) VALUES ('$target','別店',35,139,'東京','2023-10-01 17:05:12')",
+        )
+        val changes = listOf(
+            "opened_at = '2023-02-29 00:00:00+09:00'",
+            "opened_at = '+10000-01-01'",
+            "closed_at = '2026-11'",
+            "closed_at = 20260328",
+            "closed_at = CAST('2025-01-01' AS BLOB)",
+        ).map { "UPDATE shops SET $it WHERE id = '$shop'" }
+        checkRejectedAtBothStages(valid, changes, "Invalid stored shop date")
+        DriverManager.getConnection("jdbc:sqlite:${dir.resolve("current.db")}").use { db ->
+            db.createStatement().use { st ->
+                st.executeQuery("SELECT opened_at, closed_at FROM shops WHERE id = '$shop'").use {
+                    it.getString(1) shouldBe legacy
+                    it.getString(2) shouldBe "2025-01-01"
+                }
+            }
+        }
+    }
+
+    @Test
     fun `restore checks business hours and closure dates without rewriting a valid schedule`() {
         val days = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun").joinToString(",") {
             """{"day":"$it","periods":[{"opensAt":"18:00","closesAt":"25:00"}],"closedWeeks":[1,5]}"""

@@ -1,5 +1,6 @@
 package dev.marulabs.noodlemap.backup
 
+import dev.marulabs.noodlemap.common.ShopDate
 import dev.marulabs.noodlemap.common.normalizedUuid
 import dev.marulabs.noodlemap.db.currentMigrationVersion
 import dev.marulabs.noodlemap.db.loadMigrations
@@ -207,11 +208,18 @@ private fun Connection.checkStoredSchedules() {
     createStatement().use { st ->
         st.executeQuery(
             """
-            SELECT business_hours, temporary_closure_starts_on, temporary_closure_reopens_on FROM shops
+            SELECT business_hours, temporary_closure_starts_on, temporary_closure_reopens_on, opened_at, closed_at
+            FROM shops
             WHERE business_hours IS NOT NULL OR temporary_closure_starts_on IS NOT NULL OR temporary_closure_reopens_on IS NOT NULL
+               OR opened_at IS NOT NULL OR closed_at IS NOT NULL
             """.trimIndent(),
         ).use { rows ->
             while (rows.next()) {
+                for (index in 4..5) {
+                    val stored = rows.checkedText(index, "Invalid stored shop date") ?: continue
+                    val date = ShopDate.decode(stored)
+                    check(date != null && ShopDate.encode(date) == date) { "Invalid stored shop date" }
+                }
                 val starts = rows.getString(2)
                 val reopens = rows.getString(3)
                 try {
