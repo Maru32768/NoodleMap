@@ -346,6 +346,21 @@ class RestoreTest {
     }
 
     @Test
+    fun `shop and meal notes must fit the API on the next save`() {
+        val longest = "🍜".repeat(2000)
+        val valid = listOf(
+            "UPDATE shops SET public_note = '$longest'",
+            "INSERT INTO meal_records(id,public_note,private_note) VALUES ('$target','$longest','$longest')",
+            "INSERT INTO meal_record_shops VALUES ('$target','$shop',0)",
+            "INSERT INTO meal_record_drafts(id,public_note,private_note) VALUES ('$shop','$longest','$longest')",
+        )
+        val invalid = listOf("meal_records", "meal_record_drafts").flatMap { table ->
+            listOf("public_note", "private_note").map { "UPDATE $table SET $it = $it || '麺'" }
+        } + "UPDATE shops SET public_note = public_note || '麺'"
+        checkRejectedAtBothStages(valid, invalid, "Invalid stored note")
+    }
+
+    @Test
     fun `venue names still identify the same venue on the next save`() {
         val longest = "🍜".repeat(100)
         val valid = listOf(

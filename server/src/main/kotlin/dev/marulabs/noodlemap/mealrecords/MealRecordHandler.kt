@@ -36,7 +36,7 @@ import org.sqlite.SQLiteException
 private const val MENU_NAME_MAX_LENGTH = 200
 internal const val MENU_ITEMS_MAX = 10
 internal const val EVENT_NAME_MAX_LENGTH = 100
-private const val NOTE_MAX_LENGTH = 2000
+internal const val NOTE_MAX_LENGTH = 2000
 private const val PRICE_MAX = 10_000_000
 
 private val MEAL_RECORD_ORDER = latestFirst<Meal_records>({ it.eaten_on }, { it.created_at }, { it.id })

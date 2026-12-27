@@ -13,7 +13,7 @@ import dev.marulabs.noodlemap.generated.models.WishLevel
 import java.time.LocalDate
 
 private const val NAME_KANA_MAX_LENGTH = 100
-private const val PUBLIC_NOTE_MAX_LENGTH = 2000
+internal const val PUBLIC_NOTE_MAX_LENGTH = 2000
 
 internal sealed interface FieldUpdate<out T> {
     data object Keep : FieldUpdate<Nothing>

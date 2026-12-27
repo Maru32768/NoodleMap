@@ -16,6 +16,7 @@ import dev.marulabs.noodlemap.mealrecords.EVENT_NAME_MAX_LENGTH
 import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGES_PER_MEAL_RECORD_MAX
 import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGE_MAX_EDGE
 import dev.marulabs.noodlemap.mealrecords.MENU_ITEMS_MAX
+import dev.marulabs.noodlemap.mealrecords.NOTE_MAX_LENGTH
 import dev.marulabs.noodlemap.mealrecords.decodeStoredDraft
 import dev.marulabs.noodlemap.mealrecords.draftImageKey
 import dev.marulabs.noodlemap.mealrecords.draftImageThumbKey
@@ -24,6 +25,7 @@ import dev.marulabs.noodlemap.mealrecords.mealRecordImageThumbKey
 import dev.marulabs.noodlemap.mealrecords.normalizeMenuItems
 import dev.marulabs.noodlemap.mealrecords.trimmedMenuName
 import dev.marulabs.noodlemap.shops.BusinessHoursColumn
+import dev.marulabs.noodlemap.shops.PUBLIC_NOTE_MAX_LENGTH
 import dev.marulabs.noodlemap.shops.SHOP_LINKS_MAX
 import dev.marulabs.noodlemap.shops.normalizeBusinessHours
 import dev.marulabs.noodlemap.shops.normalizeLinks
@@ -50,6 +52,11 @@ private class TextColumn(table: String, val name: String, private val uuid: Bool
                 value.isNotEmpty() && value == value.trim() &&
                     value.codePointCount(0, value.length) <= EVENT_NAME_MAX_LENGTH,
             ) { "Invalid stored venue name" }
+            "shops.public_note" ->
+                check(value.codePointCount(0, value.length) <= PUBLIC_NOTE_MAX_LENGTH) { "Invalid stored note" }
+            "meal_records.public_note", "meal_records.private_note",
+            "meal_record_drafts.public_note", "meal_record_drafts.private_note" ->
+                check(value.codePointCount(0, value.length) <= NOTE_MAX_LENGTH) { "Invalid stored note" }
         }
     }
 }
