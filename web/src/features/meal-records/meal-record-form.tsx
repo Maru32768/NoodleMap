@@ -53,7 +53,7 @@ import {
   ApiMutationResult,
   invalidRequestFieldErrors,
 } from "@/utils/request.ts";
-import { exceedsTextLimit } from "@/utils/text-limit.ts";
+import { exceedsMealTextLimit, trimMealText } from "@/utils/text-limit.ts";
 import {
   MEAL_RECORD_IMAGES_PARTLY_SAVED_TITLE,
   MEAL_RECORD_INPUT_INVALID_DESCRIPTION,
@@ -191,7 +191,9 @@ function validate(
 ): ShopFieldErrors<MealRecordField> {
   const errors: ShopFieldErrors<MealRecordField> = {};
   for (const field of ["venueName", "publicNote", "privateNote"] as const) {
-    if (exceedsTextLimit(draft[field], MEAL_RECORD_TEXT_MAX_LENGTH[field])) {
+    if (
+      exceedsMealTextLimit(draft[field], MEAL_RECORD_TEXT_MAX_LENGTH[field])
+    ) {
       errors[field] = "too_long";
     }
   }
@@ -199,7 +201,7 @@ function validate(
   if (
     requireShopOrVenue &&
     draft.shopIds.length === 0 &&
-    draft.venueName.trim() === ""
+    trimMealText(draft.venueName) === ""
   ) {
     errors.venueName = "required";
   }
@@ -226,7 +228,7 @@ function validate(
 // Only a truly empty field means not set; the server replaces every field, so
 // blanks are omitted. Run after `validate` found nothing.
 function toInput(draft: MealRecordDraft): MealRecordInput {
-  const text = (value: string) => value.trim() || undefined;
+  const text = (value: string) => trimMealText(value) || undefined;
   const number = (value: string) =>
     value.trim() === "" ? undefined : Number(value);
   const menuItems = toMenuItemInputs(draft.menuItems);

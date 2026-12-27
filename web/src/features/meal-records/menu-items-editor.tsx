@@ -8,7 +8,7 @@ import {
   type MenuSuggestion,
 } from "@/features/meal-records/menu-suggestions.ts";
 import type { FieldErrorType } from "@/features/shops/shop-field-errors.ts";
-import { exceedsTextLimit } from "@/utils/text-limit.ts";
+import { exceedsMealTextLimit, trimMealText } from "@/utils/text-limit.ts";
 import {
   MENU_ITEM_NAME_MAX_LENGTH,
   MENU_ITEM_PRICE_MAX,
@@ -39,7 +39,7 @@ export const newMenuItemRow = (item?: MenuItemInput): MenuItemRow => ({
 
 // 限定 alone is content too: it needs a name like a price does.
 const isBlankRow = (row: MenuItemRow, priceUnparsable: boolean) =>
-  row.name.trim() === "" &&
+  trimMealText(row.name) === "" &&
   row.price.trim() === "" &&
   !row.isLimited &&
   !priceUnparsable;
@@ -77,9 +77,9 @@ export function validateMenuItems(
       continue;
     }
     const rowErrors: MenuItemErrors = {};
-    if (row.name.trim() === "") {
+    if (trimMealText(row.name) === "") {
       rowErrors.name = "required";
-    } else if (exceedsTextLimit(row.name, MENU_ITEM_NAME_MAX_LENGTH)) {
+    } else if (exceedsMealTextLimit(row.name, MENU_ITEM_NAME_MAX_LENGTH)) {
       rowErrors.name = "too_long";
     }
     const price = priceError(row.price, bad);
@@ -100,7 +100,7 @@ export function toMenuItemInputs(
   return rows
     .filter((row) => !isBlankRow(row, false))
     .map((row) => ({
-      name: row.name.trim(),
+      name: trimMealText(row.name),
       isLimited: row.isLimited,
       price: row.price.trim() === "" ? undefined : Number(row.price),
     }));
@@ -205,13 +205,15 @@ export function MenuItemsEditor({
     filterRowId !== null
       ? rows.find((r) => r.rowId === filterRowId)
       : undefined;
-  const query = filterRow?.name.trim() ?? "";
+  const query = trimMealText(filterRow?.name ?? "");
   const filteredSuggestions = filterSuggestionsByQuery(
     suggestions,
     (s) => s.name,
     query,
   );
-  const addedNames = new Set(rows.map((r) => r.name.trim()).filter(Boolean));
+  const addedNames = new Set(
+    rows.map((r) => trimMealText(r.name)).filter(Boolean),
+  );
 
   const update = (i: number, row: MenuItemRow, field?: keyof MenuItemErrors) =>
     onChange(

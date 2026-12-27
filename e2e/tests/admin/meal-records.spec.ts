@@ -685,6 +685,25 @@ for (const [endpoint, action] of [
   ["meal-records", "食べた記録を保存"],
   ["meal-record-drafts", "下書き保存"],
 ] as const) {
+  test(`a ${endpoint} save with pasted venue separators is confirmed once`, async ({ page }) => {
+    const path = `/api/v1/auth/${endpoint}`;
+    const name = `${uid()} 麺まつり`;
+    const posts: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().endsWith(path)) posts.push(r.postDataJSON().venueName);
+    });
+    await page.goto("/meal-records");
+    await page.getByRole("button", { name: "食べた記録を追加", exact: true }).click();
+    const form = page.getByRole("group", { name: "食べた記録を追加", exact: true });
+    await form.getByRole("combobox", { name: "催事・出店先" }).fill(`\u001c　${name} \u001f`);
+    const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith(path));
+    await form.getByRole("button", { name: action, exact: true }).click();
+    const saved = await (await created).json();
+    expect(endpoint === "meal-records" ? saved.venue.name : saved.venueName).toBe(name);
+    await expect(form).toHaveCount(0);
+    expect(posts).toEqual([name]);
+  });
+
   test(`supplementary characters survive ${endpoint} text limits`, async ({ page }) => {
     const path = `/api/v1/auth/${endpoint}`;
     const read = endpoint === "meal-records" ? "/api/v1/meal-records" : path;
@@ -716,7 +735,7 @@ for (const [endpoint, action] of [
     }
     expect(posts).toHaveLength(0);
 
-    for (const [field, value] of fields) await field.fill(` ${value}　`);
+    for (const [field, value] of fields) await field.fill(` \u001d${value}\u001e　`);
     const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith(path));
     await save.click();
     const { id } = await (await created).json();

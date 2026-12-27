@@ -366,7 +366,10 @@ describe("PhotoImportModal", () => {
     expect(venue).toHaveAccessibleDescription("100文字以内で入力してください");
     expect(pick).toBeDisabled();
     await user.clear(venue);
-    await user.paste(` ${name} `);
+    await user.paste("\u001c \u001f");
+    expect(pick).toBeDisabled();
+    await user.clear(venue);
+    await user.paste(` \u001c${name}\u001f\u3000`);
     expect(pick).toBeEnabled();
     await user.click(pick);
     await user.click(

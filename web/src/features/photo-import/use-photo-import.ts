@@ -33,6 +33,7 @@ import {
 import type { Shop } from "@/features/shops/api/use-shops.ts";
 import { forEachConcurrently } from "@/utils/concurrency.ts";
 import { isApiError } from "@/utils/request.ts";
+import { trimMealText } from "@/utils/text-limit.ts";
 import { toastApiError, toastError } from "@/utils/toast.ts";
 import {
   useEffect,
@@ -356,7 +357,7 @@ export function usePhotoImport(shops: readonly Shop[]) {
     retryTargetHistory,
     /** Takes the group as a shop-less record at `venueName`. */
     chooseVenue: (groupId: number, venueName: string) =>
-      choose(groupId, { kind: "venue", venueName: venueName.trim() }),
+      choose(groupId, { kind: "venue", venueName: trimMealText(venueName) }),
     togglePhoto: (photoIndex: number) =>
       dispatch({ type: "togglePhoto", photoIndex }),
     /** Swaps a photo with the row's next (delta 1) or previous (-1) one, in its meal record's order. */

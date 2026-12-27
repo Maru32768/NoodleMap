@@ -178,6 +178,11 @@ describe("useMealRecordDrafts", () => {
       ok: true,
       data: { id: draft.id },
     });
+    const pasted = { ...input, venueName: "\u001d \uFEFF麺まつり　\u001e" };
+    expect(await result.current.updateDraft(draft.id, pasted)).toMatchObject({
+      ok: true,
+      data: { id: draft.id },
+    });
     const photo = {
       id: crypto.randomUUID(),
       url: "https://img.example/draft.jpg",

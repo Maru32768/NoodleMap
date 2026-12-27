@@ -88,6 +88,13 @@ describe("published meal confirmations", () => {
       ),
     );
     expect(await postMealRecord(target)).toEqual({ ok: true, data: record });
+    for (const separator of ["\u001c", "\u001d", "\u001e", "\u001f"]) {
+      const input = {
+        ...target,
+        venueName: `${separator} 祭り\u3000${separator}`,
+      };
+      expect(await postMealRecord(input)).toEqual({ ok: true, data: record });
+    }
     expect(await putMealRecord(record.id.toUpperCase(), target)).toEqual({
       ok: true,
       data: existing,

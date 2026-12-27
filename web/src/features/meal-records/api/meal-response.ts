@@ -5,6 +5,7 @@ import {
   isApiUuid,
   optionalString,
 } from "@/utils/api-values.ts";
+import { trimMealText } from "@/utils/text-limit.ts";
 import { MENU_ITEM_PRICE_MAX } from "@/utils/toast.ts";
 
 type MealImage = components["schemas"]["MealRecordImage"];
@@ -100,7 +101,7 @@ export function confirmsMealTarget(
     saved.shops.every(
       ({ id }, index) => id === input.shopIds[index]?.toLowerCase(),
     ) &&
-    venueName === (input.venueName?.trim() || undefined)
+    venueName === (trimMealText(input.venueName ?? "") || undefined)
   );
 }
 

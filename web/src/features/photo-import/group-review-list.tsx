@@ -24,7 +24,7 @@ import type {
 import { useThumbnail } from "@/features/photo-import/use-thumbnail-url.ts";
 import { createQueryMatcher } from "@/features/search/utils.ts";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
-import { exceedsTextLimit } from "@/utils/text-limit.ts";
+import { exceedsMealTextLimit, trimMealText } from "@/utils/text-limit.ts";
 import {
   MEAL_RECORD_IMAGES_MAX,
   MEAL_RECORD_TEXT_MAX_LENGTH,
@@ -603,7 +603,10 @@ function VenueNameInput({
 }) {
   const [name, setName] = useState(initial);
   const venues = useVenues();
-  const tooLong = exceedsTextLimit(name, MEAL_RECORD_TEXT_MAX_LENGTH.venueName);
+  const tooLong = exceedsMealTextLimit(
+    name,
+    MEAL_RECORD_TEXT_MAX_LENGTH.venueName,
+  );
   return (
     <Box display="grid" gap="6px" maxW="460px">
       <Box display="flex" alignItems="flex-start" gap="6px">
@@ -632,7 +635,7 @@ function VenueNameInput({
           {...smallButton}
           minH="34px"
           flexShrink={0}
-          disabled={tooLong || name.trim() === ""}
+          disabled={tooLong || trimMealText(name) === ""}
           onClick={() => onPick(name)}
         >
           この出店先にする
