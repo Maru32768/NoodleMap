@@ -451,7 +451,28 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
       sent = true;
       const result = await reorderImages(mealRecordId, imageIds);
       if (result.ok) {
-        update((state) => ({ ...state, baseline: result.data }));
+        const confirmed = new Map(
+          result.data.map((image) => [image.id, image]),
+        );
+        update((state) => ({
+          baseline: result.data,
+          // Another tab can change a caption before the reorder. Retry only our pending edits.
+          items: state.items.map((item) => {
+            if (item.kind !== "saved") {
+              return item;
+            }
+            const image = confirmed.get(item.image.id);
+            if (!image) {
+              return item;
+            }
+            const pending = captionChanged(item.caption, item.image.caption);
+            return {
+              ...item,
+              image,
+              caption: pending ? item.caption : (image.caption ?? ""),
+            };
+          }),
+        }));
       } else {
         complete = false;
         toastApiError(result.error, {

@@ -3,11 +3,65 @@ import {
   useMealRecordImageDraft,
 } from "@/features/meal-records/meal-record-image-draft.ts";
 import { renderHookWithProviders } from "@/test/render.tsx";
-import { apiOk } from "@/utils/request.ts";
+import { apiError, apiOk } from "@/utils/request.ts";
 import { act } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 describe("interrupted image saves", () => {
+  it("retries only the failed edit when reordering confirms another caption changed", async () => {
+    const record = { id: crypto.randomUUID() };
+    const [pending, untouched] = ["味噌", "塩"].map((caption, i) => ({
+      id: crypto.randomUUID(),
+      url: `https://images.example/${i}.jpg`,
+      width: 320,
+      height: 240,
+      caption,
+    }));
+    const { result } = renderHookWithProviders(() =>
+      useMealRecordImageDraft([pending, untouched]),
+    );
+    act(() => {
+      result.current.setCaption(pending.id, "醤油");
+      result.current.move(1, -1);
+    });
+    const writes: string[][] = [];
+    const confirmed = { ...untouched, caption: "別のタブで編集" };
+    const mutations: MealRecordImageMutations = {
+      updateCaption: async (id, caption) => {
+        writes.push([id, caption]);
+        return writes.length === 1
+          ? apiError("/caption", new Response(null, { status: 503 }), undefined)
+          : apiOk({ ...pending, id, caption });
+      },
+      reorderImages: vi.fn(async () => apiOk([confirmed, pending])),
+      deleteImage: vi.fn(),
+      uploadImage: vi.fn(),
+      readImages: vi.fn(),
+      revalidate: vi.fn(),
+    };
+    const commit = () =>
+      result.current.commit(record, new AbortController().signal, mutations);
+
+    await act(async () => {
+      expect(await commit()).toBe(false);
+    });
+    expect(result.current.changed).toBe(true);
+    const afterReorder = result.current.items.map((item) => item.caption);
+    await act(async () => {
+      expect(await commit()).toBe(true);
+    });
+    expect(mutations.reorderImages).toHaveBeenCalledExactlyOnceWith(record.id, [
+      untouched.id,
+      pending.id,
+    ]);
+    expect(writes).toEqual([
+      [pending.id, "醤油"],
+      [pending.id, "醤油"],
+    ]);
+    expect(afterReorder).toEqual([confirmed.caption, "醤油"]);
+    expect(result.current.changed).toBe(false);
+  });
+
   it("preserves the original caption until it is edited", async () => {
     const image = {
       id: crypto.randomUUID(),
