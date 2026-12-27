@@ -737,6 +737,61 @@ describe("ShopEnrichmentModal", () => {
     expect(puts[0].body).toMatchObject({ openedAt: "2021-02-03" });
   });
 
+  const tabelogLink = (shop: Shop) =>
+    proposalLine(shop, "link", {
+      field: "link",
+      proposedValue: {
+        type: "tabelog",
+        url: "https://tabelog.com/tokyo/A1319/A131905/13000000/",
+        label: null,
+      },
+    });
+
+  it("keeps link proposals unavailable when the server omitted the shop's links", async () => {
+    const shop = makeShop({ name: "店", links: undefined });
+    shops = [shop];
+    const user = await loadFile([
+      tabelogLink(shop),
+      proposalLine(shop, "date", {}),
+    ]);
+    expect(
+      await screen.findByText("現在のリンクを確認できないため変更できません"),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "表示中の一括可を選択" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "選択した 0 件を本番へ反映" }),
+    ).toBeDisabled();
+    await user.click(screen.getByLabelText("開店日を選択"));
+    await user.click(
+      screen.getByRole("button", { name: "選択した 1 件を本番へ反映" }),
+    );
+    await screen.findByText("反映が終わりました");
+    expect(puts).toHaveLength(1);
+    expect(puts[0].body).toMatchObject({ openedAt: "2020-06-28" });
+    expect(puts[0].body).not.toHaveProperty("links");
+  });
+
+  it("reports a link skipped when the fresh read omits the existing links", async () => {
+    const shop = makeShop({ name: "店" });
+    shops = [shop];
+    const user = await loadFile([tabelogLink(shop)]);
+    await user.click(
+      await screen.findByRole("button", { name: "表示中の一括可を選択" }),
+    );
+    shops = [makeShop({ ...shop, links: undefined })];
+    await user.click(
+      screen.getByRole("button", { name: "選択した 1 件を本番へ反映" }),
+    );
+    await screen.findByText("反映が終わりました");
+    expect(screen.getByText(/失敗 1 件/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "反映できなかった項目" }),
+    ).toHaveTextContent("店: 現在のリンクを確認できないため変更できません");
+    expect(puts).toHaveLength(0);
+  });
+
   it("adds a tag and a link beside the shop's existing ones", async () => {
     const shoyu = makeTag({ slug: "shoyu", label: "醤油" });
     const miso = makeTag({ slug: "miso", label: "味噌" });

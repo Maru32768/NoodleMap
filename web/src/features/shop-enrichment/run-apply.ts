@@ -8,7 +8,12 @@ import { ApiError, invalidRequestFieldErrors } from "@/utils/request.ts";
 import { apiErrorText, shopFieldErrorMessage } from "@/utils/toast.ts";
 import { groupBy } from "es-toolkit";
 import type { Proposal } from "./proposal-file.ts";
-import { currentValueOf, shopUpdateOf, stateOf } from "./review.ts";
+import {
+  currentValueOf,
+  shopUpdateOf,
+  stateOf,
+  UNAVAILABLE_REASON,
+} from "./review.ts";
 
 // The fields the PUT carries whose shopFieldErrorMessage does not say which item it is:
 // the proposable ones, and the stored values sent back with them.
@@ -52,8 +57,6 @@ export type ApplyOutcome = {
 
 const CHANGED_MEANWHILE =
   "確認中に本番の値が変わったので反映しませんでした。読み込み直して確認してください";
-const NO_SHOP = "本番に店舗がありません";
-const NO_TAG = "本番にタグがありません";
 
 /**
  * Applies the chosen proposals, one PUT per shop and one shop at a time. Each run starts from a fresh
@@ -116,7 +119,7 @@ export async function applyProposals(
         already += 1;
         appliedIds.push(proposal.id);
       } else if (state.kind === "unavailable") {
-        fail(state.reason === "shop_missing" ? NO_SHOP : NO_TAG);
+        fail(UNAVAILABLE_REASON[state.reason]);
       } else if (
         !shop ||
         JSON.stringify(currentValueOf(proposal, shop)) !==

@@ -7,6 +7,12 @@ import { isCalendarDate } from "./proposal-file.ts";
 
 type ApiShop = components["schemas"]["Shop"];
 
+export const UNAVAILABLE_REASON = {
+  shop_missing: "本番に店舗がありません",
+  tag_missing: "本番にタグがありません",
+  links_unavailable: "現在のリンクを確認できないため変更できません",
+} as const;
+
 /**
  * Where a proposal stands against production. Derived afresh every time, so loading the same file
  * again is safe and a run that stopped halfway continues by loading it again.
@@ -20,7 +26,7 @@ export type ProposalState =
   | { readonly kind: "conflict" }
   | {
       readonly kind: "unavailable";
-      readonly reason: "shop_missing" | "tag_missing";
+      readonly reason: keyof typeof UNAVAILABLE_REASON;
     };
 
 const sameClosure = (a: ClosureValue | null, b: ClosureValue | null): boolean =>
@@ -64,7 +70,7 @@ export function currentValueOf(
     case "business_hours":
       return shop.businessHours ?? null;
     case "link": {
-      const urls = shop.links
+      const urls = (shop.links ?? [])
         .filter((link) => link.type === proposal.proposedValue.type)
         .map((link) => link.url);
       return urls.length > 0 ? urls.join(" / ") : null;
@@ -84,6 +90,10 @@ export function stateOf(
   }
   switch (proposal.field) {
     case "link": {
+      // Older servers omit links. Sending an array would replace even the links we never saw.
+      if (!shop.links) {
+        return { kind: "unavailable", reason: "links_unavailable" };
+      }
       const { type, url } = proposal.proposedValue;
       const sameType = shop.links.filter((link) => link.type === type);
       if (sameType.some((link) => link.url === url.trim())) {

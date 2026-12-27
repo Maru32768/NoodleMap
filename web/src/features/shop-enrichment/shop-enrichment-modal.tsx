@@ -53,6 +53,7 @@ import {
   editProblem,
   ProposalState,
   stateOf,
+  UNAVAILABLE_REASON,
 } from "./review.ts";
 import { ApplyOutcome, ApplyProgress, applyProposals } from "./run-apply.ts";
 
@@ -1088,13 +1089,7 @@ function StateBadge({
         </Badge>
       );
     case "unavailable":
-      return (
-        <Badge tone="alert">
-          {state.reason === "shop_missing"
-            ? "本番に店舗がありません"
-            : "本番にタグがありません"}
-        </Badge>
-      );
+      return <Badge tone="alert">{UNAVAILABLE_REASON[state.reason]}</Badge>;
   }
 }
 
