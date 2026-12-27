@@ -10,6 +10,7 @@ import {
   apiOk,
   isApiNotFound,
   isEmptyOk,
+  responseList,
   throwApiError,
   withApiError,
   withApiResult,
@@ -58,15 +59,18 @@ export function useSessions() {
     key,
     () => {
       return withApiError("/api/v1/auth/sessions", async () => {
-        const res = await apiClient.GET("/api/v1/auth/sessions");
+        const res = await apiClient.GET("/api/v1/auth/sessions", {
+          parseAs: "arrayBuffer",
+        });
         if (res.error || !res.response.ok) {
           throwApiError("/api/v1/auth/sessions", res.response, res.error);
         }
 
-        if (res.response.status !== 200 || !validSessions(res.data?.sessions)) {
+        const sessions = responseList(res.data, "sessions");
+        if (res.response.status !== 200 || !validSessions(sessions)) {
           throwApiError("/api/v1/auth/sessions", res.response, undefined);
         }
-        return res.data.sessions;
+        return sessions;
       });
     },
     {

@@ -6,6 +6,7 @@ import {
   apiError,
   apiOk,
   isEmptyOk,
+  responseJson,
   throwApiError,
   withApiError,
   withApiResult,
@@ -55,15 +56,18 @@ export function useAuth() {
     CURRENT_USER_KEY,
     () => {
       return withApiError("/api/v1/auth/me", async () => {
-        const res = await apiClient.GET("/api/v1/auth/me");
+        const res = await apiClient.GET("/api/v1/auth/me", {
+          parseAs: "arrayBuffer",
+        });
         if (res.error || !res.response.ok) {
           throwApiError("/api/v1/auth/me", res.response, res.error);
         }
 
-        if (res.response.status !== 200 || !isUser(res.data)) {
+        const user = responseJson<User>(res.data);
+        if (res.response.status !== 200 || !isUser(user)) {
           throwApiError("/api/v1/auth/me", res.response, undefined);
         }
-        return res.data;
+        return user;
       }).catch((err: ApiError) => {
         if (err.status === 401) {
           return undefined;
@@ -111,16 +115,20 @@ export function useAuth() {
         async () => {
           const res = await apiClient.POST("/api/v1/auth/google", {
             body: { credential },
+            parseAs: "arrayBuffer",
           });
           if (res.error || !res.response.ok) {
             return apiError("/api/v1/auth/google", res.response, res.error);
           }
 
-          if (res.response.status !== 200 || !isUser(res.data?.user)) {
+          const user = responseJson<components["schemas"]["AuthResponse"]>(
+            res.data,
+          )?.user;
+          if (res.response.status !== 200 || !isUser(user)) {
             return apiError("/api/v1/auth/google", res.response, undefined);
           }
-          await mutate(res.data.user, false);
-          return apiOk(res.data.user);
+          await mutate(user, false);
+          return apiOk(user);
         },
       );
     },

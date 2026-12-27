@@ -1,6 +1,6 @@
 import { useAuth } from "@/features/auth/use-auth.ts";
 import { renderHookWithProviders } from "@/test/render.tsx";
-import { server } from "@/test/server.ts";
+import { damagedJson, server } from "@/test/server.ts";
 import { act, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -53,6 +53,29 @@ describe("useAuth", () => {
       const login = await result.current.loginWithGoogle("test-credential");
       expect(login.ok).toBe(false);
       expect(!login.ok && login.error.status).toBe(200);
+    });
+    expect(result.current.currentUser).toBeUndefined();
+  });
+
+  it("keeps a damaged email out of the current user after refresh and sign-in", async () => {
+    server.use(
+      http.get("/api/v1/auth/me", () => damagedJson(user)),
+      http.post("/api/v1/auth/google", () => damagedJson({ user })),
+    );
+    const { result } = renderAuth();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.error).toMatchObject({
+      status: 200,
+      invalidResponse: true,
+    });
+    expect(result.current.currentUser).toBeUndefined();
+    await act(async () => {
+      expect(
+        await result.current.loginWithGoogle("test-credential"),
+      ).toMatchObject({
+        ok: false,
+        error: { status: 200, invalidResponse: true },
+      });
     });
     expect(result.current.currentUser).toBeUndefined();
   });

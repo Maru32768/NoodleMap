@@ -7,7 +7,7 @@ import {
 import type { components } from "@/generated/api.ts";
 import AccountPage from "@/pages/account/index.tsx";
 import { renderWithProviders } from "@/test/render.tsx";
-import { server } from "@/test/server.ts";
+import { damagedJson, server } from "@/test/server.ts";
 import {
   ACCOUNT_PATH,
   ADMIN_ACCOUNT_PATH,
@@ -385,6 +385,66 @@ describe("AccountPage", () => {
       ).toBeDisabled();
     },
   );
+
+  it("reports damaged device and token names without showing the lists", async () => {
+    server.use(
+      http.get("/api/v1/auth/sessions", () =>
+        damagedJson({
+          sessions: [{ ...session(CURRENT_ID, true), userAgent: "Device @ 1" }],
+        }),
+      ),
+      http.get("/api/v1/auth/api-tokens", () =>
+        damagedJson({ apiTokens: [{ ...token, name: "端末@用" }] }),
+      ),
+    );
+    renderWithProviders(
+      <CurrentUserProvider value={{ ...user, type: "admin" }}>
+        <MemoryRouter>
+          <AccountPage />
+        </MemoryRouter>
+      </CurrentUserProvider>,
+    );
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+    for (const alert of screen.getAllByRole("alert")) {
+      expect(alert).toHaveTextContent("HTTP 200 · INVALID_RESPONSE");
+    }
+    expect(screen.queryByRole("list", { name: "ログイン中の端末" })).toBeNull();
+    expect(
+      screen.queryByRole("list", { name: "有効な一時APIトークン" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "発行(24時間有効)" }),
+    ).toBeDisabled();
+  });
+
+  it("keeps an unreadable issuance response out of the account view", async () => {
+    server.use(
+      http.get("/api/v1/auth/api-tokens", () =>
+        HttpResponse.json({ apiTokens: [] }),
+      ),
+      http.post("/api/v1/auth/api-tokens", () =>
+        damagedJson({
+          apiToken: { ...token, name: "端末@用" },
+          token: "nm_example_test",
+        }),
+      ),
+    );
+    renderWithProviders(
+      <CurrentUserProvider value={{ ...user, type: "admin" }}>
+        <MemoryRouter>
+          <AccountPage />
+        </MemoryRouter>
+      </CurrentUserProvider>,
+    );
+    await screen.findByText("有効な一時APIトークンはありません");
+    await userEvent.click(
+      screen.getByRole("button", { name: "発行(24時間有効)" }),
+    );
+    await screen.findByText("HTTP 200 · INVALID_RESPONSE");
+    expect(screen.queryByTestId("issued-api-token")).toBeNull();
+    expect(screen.queryByRole("button", { name: "コピー" })).toBeNull();
+    expect(screen.getByText("有効な一時APIトークンはありません")).toBeVisible();
+  });
 
   it("keeps a mismatched token response out of the clipboard and cache", async () => {
     server.use(

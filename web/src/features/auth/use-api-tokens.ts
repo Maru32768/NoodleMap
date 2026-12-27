@@ -13,6 +13,8 @@ import {
   apiOk,
   isApiNotFound,
   isEmptyOk,
+  responseJson,
+  responseList,
   throwApiError,
   withApiError,
   withApiResult,
@@ -63,14 +65,17 @@ export function useApiTokens() {
     key,
     () =>
       withApiError("/api/v1/auth/api-tokens", async () => {
-        const res = await apiClient.GET("/api/v1/auth/api-tokens");
+        const res = await apiClient.GET("/api/v1/auth/api-tokens", {
+          parseAs: "arrayBuffer",
+        });
         if (res.error || !res.response.ok) {
           throwApiError("/api/v1/auth/api-tokens", res.response, res.error);
         }
-        if (res.response.status !== 200 || !validTokens(res.data?.apiTokens)) {
+        const tokens = responseList(res.data, "apiTokens");
+        if (res.response.status !== 200 || !validTokens(tokens)) {
           throwApiError("/api/v1/auth/api-tokens", res.response, undefined);
         }
-        return res.data.apiTokens;
+        return tokens;
       }),
     {
       revalidateOnFocus: false,
@@ -104,8 +109,9 @@ export function useApiTokens() {
           const trimmed = name?.trim();
           const res = await apiClient.POST("/api/v1/auth/api-tokens", {
             body: trimmed ? { name: trimmed } : {},
+            parseAs: "arrayBuffer",
           });
-          const issued = res.data;
+          const issued = responseJson<CreateApiTokenResponse>(res.data);
           if (res.response.status !== 200 || !validIssuedToken(issued)) {
             if (res.response.status === 401) {
               redirectToLogin();
