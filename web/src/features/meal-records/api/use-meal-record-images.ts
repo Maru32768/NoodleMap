@@ -327,7 +327,7 @@ export function useMealRecordImageMutations() {
         async () => {
           const res = await apiClient.DELETE(
             "/api/v1/auth/meal-record-images/{imageId}",
-            { params: { path: { imageId } } },
+            { params: { path: { imageId } }, parseAs: "arrayBuffer" },
           );
           if (res.response.status !== 204) {
             return apiError(

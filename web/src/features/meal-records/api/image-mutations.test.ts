@@ -116,6 +116,28 @@ describe.each([
     });
   });
 
+  it("keeps the HTTP status until image deletion is confirmed", async () => {
+    const { result } = renderHookWithProviders(useImages);
+    for (const status of [200, 202, 206]) {
+      server.use(
+        http.delete(update, () =>
+          HttpResponse.html("<p>retry</p>", { status }),
+        ),
+      );
+      expect(await result.current.deleteImage(first.id)).toMatchObject({
+        ok: false,
+        error: { status, invalidResponse: true },
+      });
+    }
+    server.use(
+      http.delete(update, () => new HttpResponse(null, { status: 204 })),
+    );
+    expect(await result.current.deleteImage(first.id)).toEqual({
+      ok: true,
+      data: undefined,
+    });
+  });
+
   it("requires the confirmed order and every ID exactly once", async () => {
     const { result } = renderHookWithProviders(useImages);
     const save = () => result.current.reorderImages(id, [second.id, first.id]);

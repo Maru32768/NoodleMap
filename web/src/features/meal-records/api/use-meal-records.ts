@@ -368,6 +368,7 @@ export function useMealRecordMutations() {
           const res = await apiClient.DELETE(
             "/api/v1/auth/meal-records/{mealRecordId}",
             {
+              parseAs: "arrayBuffer",
               params: { path: { mealRecordId } },
             },
           );

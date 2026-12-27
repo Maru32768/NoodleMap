@@ -187,7 +187,7 @@ export function useMealRecordDraftMutations() {
         async () => {
           const res = await apiClient.DELETE(
             "/api/v1/auth/meal-record-drafts/{draftId}",
-            { params: { path: { draftId } } },
+            { params: { path: { draftId } }, parseAs: "arrayBuffer" },
           );
           if (res.response.status !== 204) {
             if (isApiNotFound(res)) {
@@ -309,7 +309,7 @@ export function useMealRecordDraftImageMutations() {
         async () => {
           const res = await apiClient.DELETE(
             "/api/v1/auth/meal-record-draft-images/{imageId}",
-            { params: { path: { imageId } } },
+            { params: { path: { imageId } }, parseAs: "arrayBuffer" },
           );
           if (res.response.status !== 204) {
             return apiError(

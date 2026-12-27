@@ -4,6 +4,7 @@ import {
   useMealRecordDraftMutations,
   useMealRecordDrafts,
 } from "@/features/meal-records/api/use-meal-record-drafts.ts";
+import { useMealRecordMutations } from "@/features/meal-records/api/use-meal-records.ts";
 import { makeShop } from "@/test/fixtures.ts";
 import {
   renderHookWithProviders,
@@ -84,6 +85,29 @@ describe("useMealRecordDrafts", () => {
       ).toBe(expected);
     },
   );
+
+  it("keeps the HTTP status until draft and meal deletion is confirmed", async () => {
+    const { result } = renderHookWithProviders(() => ({
+      ...useMealRecordDraftMutations(),
+      ...useMealRecordMutations(),
+    }));
+    const published = `/api/v1/auth/meal-records/${id}`;
+    const unpublished = `${drafts}/${draft.id}`;
+    const partial = () => new HttpResponse('{"unfinished":', { status: 206 });
+    server.use(
+      http.delete(published, partial),
+      http.delete(unpublished, partial),
+    );
+    for (const response of [
+      await result.current.deleteDraft(draft.id),
+      await result.current.deleteMealRecord(id),
+    ]) {
+      expect(response).toMatchObject({
+        ok: false,
+        error: { status: 206, invalidResponse: true },
+      });
+    }
+  });
 
   it("does not confirm an incomplete save, different draft or partial publication", async () => {
     const path = `${drafts}/${draft.id}`;
