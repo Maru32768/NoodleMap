@@ -24,7 +24,7 @@ import dev.marulabs.noodlemap.mealrecords.draftImageThumbKey
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageKey
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageThumbKey
 import dev.marulabs.noodlemap.mealrecords.normalizeMenuItems
-import dev.marulabs.noodlemap.mealrecords.trimmedMenuName
+import dev.marulabs.noodlemap.mealrecords.trimmedMealName
 import dev.marulabs.noodlemap.shops.BusinessHoursColumn
 import dev.marulabs.noodlemap.shops.PUBLIC_NOTE_MAX_LENGTH
 import dev.marulabs.noodlemap.shops.SHOP_LINKS_MAX
@@ -51,7 +51,7 @@ private class TextColumn(table: String, val name: String, private val uuid: Bool
         when (field) {
             // The writer looks up venues by the trimmed name. A change can attach a meal to a different venue.
             "venues.name", "meal_record_drafts.venue_name" -> check(
-                value.isNotEmpty() && value == value.trim() &&
+                value.isNotEmpty() && value == trimmedMealName(value) &&
                     value.codePointCount(0, value.length) <= EVENT_NAME_MAX_LENGTH,
             ) { "Invalid stored venue name" }
             "shops.name" -> check(hasCatalogText(value)) { "Invalid stored shop name" }
@@ -234,7 +234,7 @@ private fun Connection.checkStoredDrafts() {
                 }
                 val rate = rows.getDouble(4).takeUnless { rows.wasNull() }
                 val draft = decodeStoredDraft(draftText(1), draftText(2), draftText(3), rate)
-                check(draft.menuItems.all { it.name == trimmedMenuName(it.name) }) { "Invalid stored draft data" }
+                check(draft.menuItems.all { it.name == trimmedMealName(it.name) }) { "Invalid stored draft data" }
             }
         }
     }

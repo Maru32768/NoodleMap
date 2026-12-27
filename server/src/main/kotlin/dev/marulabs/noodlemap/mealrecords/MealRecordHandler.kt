@@ -57,8 +57,8 @@ internal data class MealRecordFields(
 /** The mealRecord's price: the sum of its menu item prices, or null when no item has one. */
 internal fun totalPrice(items: List<MenuItem>): Int? = items.mapNotNull { it.price }.takeIf { it.isNotEmpty() }?.sum()
 
-// The browser also trims a byte order mark when a menu is edited.
-internal fun trimmedMenuName(raw: String): String = raw.trim { it.isWhitespace() || it == '\uFEFF' }
+// The browser also trims a byte order mark when a menu or venue name is edited.
+internal fun trimmedMealName(raw: String): String = raw.trim { it.isWhitespace() || it == '\uFEFF' }
 
 internal fun normalizeMenuItems(rawMenuItems: List<MenuItemInput>?, errors: MutableList<FieldError>): List<MenuItem> {
     val menuItems = rawMenuItems.orEmpty()
@@ -67,7 +67,7 @@ internal fun normalizeMenuItems(rawMenuItems: List<MenuItemInput>?, errors: Muta
     }
     // Each item problem is reported on menuItems, the message naming the item.
     return menuItems.mapIndexed { i, item ->
-        val name = trimmedMenuName(item.name)
+        val name = trimmedMealName(item.name)
         when {
             name.isEmpty() -> errors += FieldError("menuItems", FieldErrorType.REQUIRED, "menuItems[$i].name")
             // A NUL would also cut the name short for SQLite's length() in the CHECK.
@@ -100,8 +100,8 @@ private fun validateRecordFields(
     if (shopIds.size != rawShopIds.size || shopIds.distinct().size != shopIds.size) {
         errors += FieldError("shopIds", FieldErrorType.INVALID_FORMAT)
     }
-    fun text(field: String, raw: String?, max: Int): String? {
-        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    fun text(field: String, trimmed: String?, max: Int): String? {
+        val value = trimmed?.takeIf { it.isNotEmpty() } ?: return null
         // Counted in code points, as OpenAPI maxLength counts characters.
         if (value.codePointCount(0, value.length) > max) errors += FieldError(field, FieldErrorType.TOO_LONG)
         return value
@@ -127,9 +127,9 @@ private fun validateRecordFields(
         menuItems = items,
         rate = rawRate,
         rateShopIds = if (rawRate == null) emptyList() else rateShopIds.distinct(),
-        venueName = text("venueName", rawVenueName, EVENT_NAME_MAX_LENGTH),
-        publicNote = text("publicNote", rawPublicNote, NOTE_MAX_LENGTH),
-        privateNote = text("privateNote", rawPrivateNote, NOTE_MAX_LENGTH),
+        venueName = text("venueName", rawVenueName?.let(::trimmedMealName), EVENT_NAME_MAX_LENGTH),
+        publicNote = text("publicNote", rawPublicNote?.trim(), NOTE_MAX_LENGTH),
+        privateNote = text("privateNote", rawPrivateNote?.trim(), NOTE_MAX_LENGTH),
     )
     // A published record with no shop is reachable only from its venue.
     if (requireShopOrVenue && rawShopIds.isEmpty() && fields.venueName == null) {

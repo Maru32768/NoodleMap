@@ -95,6 +95,30 @@ class SharedRecordsApiTest {
     }
 
     @Test
+    fun `draft and published venue names trim edge byte order marks but keep internal ones`() = testApp { t ->
+        val admin = t.adminToken()
+        suspend fun publish(name: String) = client.postJson(
+            "/api/v1/auth/meal-records", encode(MealRecordInput(shopIds = emptyList(), venueName = name)), admin,
+        )
+        suspend fun draft(name: String) = client.postJson(
+            "/api/v1/auth/meal-record-drafts", encode(MealRecordDraftInput(shopIds = emptyList(), venueName = name)), admin,
+        ).body<MealRecordDraft>()
+
+        val name = "麺\uFEFF祭"
+        val padded = "　\uFEFF $name\uFEFF　"
+        val venue = publish(name).body<MealRecord>().venue!!
+        venue.name shouldBe name
+        publish(padded).body<MealRecord>().venue shouldBe venue
+        draft(padded).venueName shouldBe name
+        val blank = "\uFEFF　\uFEFF"
+        draft(blank).venueName shouldBe null
+        publish(blank).let {
+            it.status shouldBe HttpStatusCode.BadRequest
+            it.body<ErrorBody>().fieldErrors shouldBe listOf(FieldError("venueName", FieldErrorType.REQUIRED))
+        }
+    }
+
+    @Test
     fun `a record without shops needs a venue and is listed under it`() = testApp { t ->
         val admin = t.adminToken()
         val shop = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null).copy(name = "A")), admin).body<Shop>()

@@ -368,7 +368,7 @@ class RestoreTest {
             "INSERT INTO meal_records(id,venue_id) VALUES ('$target','$shop')",
             "INSERT INTO meal_record_drafts(id,venue_name) VALUES ('$shop','$longest'),('$target',NULL)",
         )
-        val invalid = listOf("", "　", " 店", "店　", "${longest}麺").flatMap { name ->
+        val invalid = listOf("", "　", " 店", "店　", "\uFEFF", "\uFEFF店", "店\uFEFF", "${longest}麺").flatMap { name ->
             listOf(
                 "UPDATE venues SET name = '$name' WHERE id = '$shop'",
                 "UPDATE meal_record_drafts SET venue_name = '$name' WHERE id = '$shop'",
