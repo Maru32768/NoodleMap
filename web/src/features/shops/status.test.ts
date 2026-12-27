@@ -25,6 +25,20 @@ function dated(openedAt?: string, closedAt?: string) {
 }
 
 describe("parseShopDate", () => {
+  it("keeps the calendar year even when it starts with two zeroes", () => {
+    for (let year = 0; year <= 100; year++) {
+      const yyyy = String(year).padStart(4, "0");
+      const date = `${yyyy}-01-05`;
+      expect(parseShopDate(date)?.format("YYYY-MM-DD HH:mm:ss")).toBe(
+        `${date} 00:00:00`,
+      );
+      const leap = `${yyyy}-02-29`;
+      expect(parseShopDate(leap)?.format("YYYY-MM-DD")).toBe(
+        year % 4 === 0 && year !== 100 ? leap : undefined,
+      );
+    }
+  });
+
   it("parses a YYYY-MM-DD date to local midnight", () => {
     const parsed = parseShopDate("2025-01-05");
 

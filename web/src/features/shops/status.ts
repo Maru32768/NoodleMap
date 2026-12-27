@@ -36,7 +36,10 @@ export function parseShopDate(value: string | undefined | null): Dayjs | null {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  const date = new Date(year, month - 1, day);
+  // The multi-argument Date constructor maps years 0–99 to 1900–1999.
+  const date = new Date(0);
+  date.setFullYear(year, month - 1, day);
+  date.setHours(0, 0, 0, 0);
   if (
     date.getFullYear() !== year ||
     date.getMonth() !== month - 1 ||
