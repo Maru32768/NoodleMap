@@ -1,6 +1,7 @@
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import {
   confirmsCaption,
+  confirmsMealTarget,
   confirmsOrder,
   validDraft,
   validDraftList,
@@ -118,7 +119,12 @@ export function useMealRecordDraftMutations() {
           parseAs: "arrayBuffer",
         });
         const saved = responseJson<MealRecordDraft>(res.data);
-        if (res.response.status !== 200 || !validDraft(saved)) {
+        if (
+          res.response.status !== 200 ||
+          !validDraft(saved) ||
+          saved.images.length > 0 ||
+          !confirmsMealTarget(input, saved, saved.venueName)
+        ) {
           return apiError(
             "/api/v1/auth/meal-record-drafts",
             res.response,
@@ -153,6 +159,7 @@ export function useMealRecordDraftMutations() {
         if (
           res.response.status !== 200 ||
           !validDraft(saved) ||
+          !confirmsMealTarget(input, saved, saved.venueName) ||
           saved.id.toLowerCase() !== draftId.toLowerCase()
         ) {
           return apiError(

@@ -113,6 +113,64 @@ describe("useMealRecordDrafts", () => {
     }
   });
 
+  it("does not confirm another shop, venue or date before saving draft photos and publishing", async () => {
+    const { result } = renderHookWithProviders(useMealRecordDraftMutations);
+    const input = {
+      shopIds: [shop.id.toUpperCase()],
+      venueName: "　麺まつり ",
+      eatenOn: "2026-10-01",
+    };
+    const saved = {
+      ...draft,
+      rate: undefined,
+      rateShopIds: [],
+      venueName: "麺まつり",
+      eatenOn: input.eatenOn,
+    };
+    const respond = (body: MealRecordDraft) =>
+      server.use(
+        http.post(drafts, () => HttpResponse.json(body)),
+        http.put(`${drafts}/${draft.id}`, () => HttpResponse.json(body)),
+      );
+    for (const response of [
+      { ...saved, shops: [] },
+      { ...saved, shops: [{ ...shop, id: crypto.randomUUID() }] },
+      { ...saved, eatenOn: undefined },
+      { ...saved, venueName: "別会場" },
+    ]) {
+      respond(response);
+      for (const outcome of [
+        await result.current.createDraft(input),
+        await result.current.updateDraft(draft.id, input),
+      ]) {
+        expect(outcome).toMatchObject({
+          ok: false,
+          error: { status: 200, invalidResponse: true },
+        });
+      }
+    }
+    respond(saved);
+    expect(await result.current.createDraft(input)).toMatchObject({
+      ok: true,
+      data: { id: draft.id },
+    });
+    const photo = {
+      id: crypto.randomUUID(),
+      url: "https://img.example/draft.jpg",
+      width: 320,
+      height: 240,
+    };
+    respond({ ...saved, images: [photo] });
+    expect(await result.current.createDraft(input)).toMatchObject({
+      ok: false,
+      error: { invalidResponse: true },
+    });
+    expect(await result.current.updateDraft(draft.id, input)).toMatchObject({
+      ok: true,
+      data: { images: [photo] },
+    });
+  });
+
   it("does not confirm saves or publication with damaged note bytes", async () => {
     const path = `${drafts}/${draft.id}`;
     const { result } = renderHookWithProviders(useMealRecordDraftMutations);
