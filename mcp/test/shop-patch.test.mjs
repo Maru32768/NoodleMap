@@ -372,6 +372,12 @@ test('shop-fields enforces every boundary from server/src/test/resources/shop-li
   assert.equal(normalizeNameKana('あ'.repeat(limits.nameKanaMaxLength)).length, limits.nameKanaMaxLength);
   assert.throws(() => normalizeNameKana('あ'.repeat(limits.nameKanaMaxLength + 1)), /exceeds/);
 
+  const publicNote = '🍜'.repeat(limits.publicNoteMaxLength);
+  assert.equal(buildPatchShopPayload(baseShop, { publicNote, allowOverwrite: true }, tags).payload.publicNote, publicNote);
+  assert.throws(
+    () => buildPatchShopPayload(baseShop, { publicNote: publicNote + '麺', allowOverwrite: true }, tags),
+    /exceeds/,
+  );
   buildPatchShopPayload(baseShop, { publicNote: 'あ'.repeat(limits.publicNoteMaxLength), allowOverwrite: true }, tags);
   assert.throws(
     () => buildPatchShopPayload(baseShop, { publicNote: 'あ'.repeat(limits.publicNoteMaxLength + 1), allowOverwrite: true }, tags),

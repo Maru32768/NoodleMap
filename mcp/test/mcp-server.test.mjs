@@ -202,6 +202,40 @@ test('concurrent patch_shop calls on the same shop are serialized so neither upd
   }
 });
 
+test('add_shop and patch_shop accept public notes up to 2000 Unicode code points', async () => {
+  const fields = { name: '麺屋', address: '東京都', category: 'ramen', lat: 35, lng: 139 };
+  const shop = { ...fields, id: SHOP_ID, tags: [], links: [] };
+  const writes = [];
+  const server = createNoodleMapMcpServer({
+    listShops: async () => [shop],
+    listTags: async () => TAGS,
+    addShop: async (payload) => {
+      writes.push(payload.publicNote);
+      return { ...shop, ...payload };
+    },
+    updateShop: async (id, payload) => {
+      assert.equal(id, SHOP_ID);
+      writes.push(payload.publicNote);
+    },
+  });
+  const client = new Client({ name: 'test-client', version: '0.1.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  try {
+    const value = '🍜'.repeat(2000);
+    for (const [name, args] of [['add_shop', fields], ['patch_shop', { shopId: SHOP_ID }]]) {
+      const call = (publicNote) => client.callTool({ name, arguments: { ...args, publicNote } });
+      const saved = await call(value);
+      assert.equal(saved.isError, undefined, saved.content[0].text.slice(0, 120));
+      assert.equal((await call(value + '麺')).isError, true);
+    }
+    assert.deepEqual(writes, [value, value]);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
+
 test('a failed PUT does not block the next queued patch or reuse a stale shop', async () => {
   let shop = { id: SHOP_ID, name: '麺屋', lat: 35, lng: 139, address: '東京都', category: 'ramen', tags: [], links: [] };
   const events = [];

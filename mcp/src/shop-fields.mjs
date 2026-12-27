@@ -10,11 +10,13 @@ const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const BUSINESS_DAYS = [...WEEKDAYS, 'holiday'];
 const FORBIDDEN_CHARS = /[\p{Cc}\p{Cf}]/u;
 
-function cleanText(raw, field, max, { allowNewlines = false } = {}) {
+function cleanText(raw, field, max, { allowNewlines = false, codePoints = false } = {}) {
   if (typeof raw !== 'string') throw new Error(`${field} must be a string`);
   const text = raw.normalize('NFC').trim();
   if (!text) throw new Error(`${field} must not be blank`);
-  if (text.length > max) throw new Error(`${field} exceeds ${max} characters`);
+  if (text.length > max && (!codePoints || text.length > max * 2 || [...text].length > max)) {
+    throw new Error(`${field} exceeds ${max} characters`);
+  }
   const check = allowNewlines ? text.replace(/\r?\n/g, '') : text;
   if (FORBIDDEN_CHARS.test(check)) throw new Error(`${field} contains forbidden control characters`);
   return text;
@@ -23,7 +25,10 @@ function cleanText(raw, field, max, { allowNewlines = false } = {}) {
 export const normalizeName = (raw) => cleanText(raw, 'name', NAME_MAX);
 export const normalizeAddress = (raw) => cleanText(raw, 'address', 300);
 export const normalizeGooglePlaceId = (raw) => cleanText(raw, 'googlePlaceId', 512);
-export const normalizePublicNote = (raw) => cleanText(raw, 'publicNote', PUBLIC_NOTE_MAX, { allowNewlines: true });
+export const normalizePublicNote = (raw) => cleanText(raw, 'publicNote', PUBLIC_NOTE_MAX, {
+  allowNewlines: true,
+  codePoints: true,
+});
 
 export function normalizeNameKana(raw) {
   const kana = cleanText(raw, 'nameKana', KANA_MAX)
