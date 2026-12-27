@@ -6,6 +6,10 @@ import dev.marulabs.noodlemap.PUBLIC_BASE_URL
 import dev.marulabs.noodlemap.addShopRequest
 import dev.marulabs.noodlemap.body
 import dev.marulabs.noodlemap.encode
+import dev.marulabs.noodlemap.errors.ErrorBody
+import dev.marulabs.noodlemap.errors.ErrorType
+import dev.marulabs.noodlemap.errors.FieldError
+import dev.marulabs.noodlemap.errors.FieldErrorType
 import dev.marulabs.noodlemap.generated.models.MealRecord
 import dev.marulabs.noodlemap.generated.models.MealRecordDraft
 import dev.marulabs.noodlemap.generated.models.MealRecordDraftInput
@@ -34,6 +38,7 @@ import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
@@ -91,6 +96,65 @@ class MealRecordDraftApiTest {
         g.fillRect(0, 0, 40, 30)
         g.dispose()
         return ByteArrayOutputStream().also { ImageIO.write(img, "jpg", it) }.toByteArray()
+    }
+
+    @Test
+    fun `draft image validation preserves the version and the last confirmed caption on rejection`() = testApp { t ->
+        val admin = t.adminToken()
+        val base = "/api/v1/auth/meal-record-drafts"
+        val draft = client.postJson(base, encode(MealRecordDraftInput(shopIds = emptyList())), admin).body<MealRecordDraft>()
+        val path = "$base/${draft.id}"
+        fun version() = t.db.mealRecordDraftsQueries.findDraft(UUID.fromString(draft.id)).executeAsOne().version
+        suspend fun upload(bytes: ByteArray) = client.submitFormWithBinaryData(
+            url = "$path/images",
+            formData = formData {
+                append("file", bytes, Headers.build {
+                    append(HttpHeaders.ContentType, "image/jpeg")
+                    append(HttpHeaders.ContentDisposition, "filename=\"bowl.jpg\"")
+                })
+            },
+        ) {
+            session(admin)
+            header(HttpHeaders.Origin, PUBLIC_BASE_URL)
+        }
+
+        val initial = version()
+        val bytes = sampleJpegBytes()
+        val wrongType = client.post("$path/images") {
+            session(admin)
+            header(HttpHeaders.Origin, PUBLIC_BASE_URL)
+            header(HttpHeaders.ContentType, "image/jpeg")
+            setBody(bytes)
+        }
+        wrongType.status shouldBe HttpStatusCode.BadRequest
+        wrongType.body<ErrorBody>() shouldBe ErrorBody(
+            ErrorType.INVALID_REQUEST, "multipart file required", listOf(FieldError("file", FieldErrorType.REQUIRED)),
+        )
+        val tooBig = upload(bytes.copyOf(MEAL_RECORD_IMAGE_MAX_BYTES.toInt() + 1024 * 1024))
+        tooBig.status shouldBe HttpStatusCode.BadRequest
+        tooBig.body<ErrorBody>() shouldBe ErrorBody(
+            ErrorType.INVALID_REQUEST, "image larger than 15 MB", listOf(FieldError("file", FieldErrorType.TOO_LONG)),
+        )
+        version() shouldBe initial
+        client.get(path) { session(admin) }.body<MealRecordDraft>().images.shouldBeEmpty()
+
+        val image = upload(bytes).body<MealRecordImage>()
+        suspend fun edit(caption: String) = client.putJson(
+            "/api/v1/auth/meal-record-draft-images/${image.id}", encode(UpdateMealRecordImageRequest(caption)), admin,
+        )
+        val full = "🍜".repeat(100)
+        edit("　$full ").body<MealRecordImage>().caption shouldBe full
+        val saved = version()
+        saved shouldBe initial + 2
+        val tooLong = edit("${full}麺")
+        tooLong.status shouldBe HttpStatusCode.BadRequest
+        tooLong.body<ErrorBody>() shouldBe ErrorBody(
+            ErrorType.INVALID_REQUEST, "caption too long", listOf(FieldError("caption", FieldErrorType.TOO_LONG)),
+        )
+        version() shouldBe saved
+        client.get(path) { session(admin) }.body<MealRecordDraft>().images.single() shouldBe image.copy(caption = full)
+        edit("　 ").body<MealRecordImage>().caption shouldBe null
+        version() shouldBe saved + 1
     }
 
     @Test
