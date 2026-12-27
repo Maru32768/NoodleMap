@@ -324,7 +324,7 @@ private fun Connection.checkStoredLinks() {
                 val type = checkNotNull(ShopLinkType.fromValue(rows.getString(1))) { problem }
                 val link = ShopLinkInput(type, rows.getString(2), rows.getString(3))
                 try {
-                    normalizeLinks(listOf(link))
+                    check(normalizeLinks(listOf(link)).single() == link) { problem }
                 } catch (_: DomainException.InvalidRequestWithFields) {
                     error(problem)
                 }

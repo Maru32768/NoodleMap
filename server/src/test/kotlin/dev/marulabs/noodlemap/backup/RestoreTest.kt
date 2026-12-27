@@ -577,6 +577,10 @@ class RestoreTest {
 
     @Test
     fun `shop links must load and remain editable as a complete list for each shop`() {
+        val prefix = "https://a.example/"
+        val urlAtLimit = prefix + "𠮷".repeat(2048 - prefix.length)
+        val labelAtLimit = "🍜".repeat(100)
+
         fun link(index: Int, owner: String, type: String = "official", position: Int = index): String {
             val id = "aaaaaaaa-1111-4222-8333-${index.toString().padStart(12, '0')}"
             return "INSERT INTO shop_links(id,shop_id,type,label,url,sort_order) " +
@@ -587,6 +591,8 @@ class RestoreTest {
             link(11, target),
             link(12, target, type = "other", position = 11),
             link(13, target, position = 20),
+            "UPDATE shop_links SET label = NULL WHERE sort_order = 20",
+            "UPDATE shop_links SET label = '$labelAtLimit', url = '$urlAtLimit' WHERE type = 'other'",
         ) + (0..9).map { link(it, shop) }
         val changes = listOf(
             link(10, shop),
@@ -594,6 +600,10 @@ class RestoreTest {
             "UPDATE shop_links SET sort_order = 0.5 WHERE sort_order = 1",
             "UPDATE shop_links SET sort_order = 'first' WHERE sort_order = 1",
             "UPDATE shop_links SET url = 'broken'",
+            "UPDATE shop_links SET url = ' ' || url",
+            "UPDATE shop_links SET label = ''",
+            "UPDATE shop_links SET label = '　'",
+            "UPDATE shop_links SET label = label || '　'",
             "UPDATE shop_links SET url = 'https://192.0.2.09/'",
             "UPDATE shop_links SET url = 'https://example.org/' || printf('%02048d', 0)",
             "UPDATE shop_links SET label = printf('%0101d', 0)",
