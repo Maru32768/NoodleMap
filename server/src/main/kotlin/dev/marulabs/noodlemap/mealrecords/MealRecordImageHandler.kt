@@ -92,6 +92,25 @@ private fun fileError(type: FieldErrorType, message: String): Nothing =
 private fun imageIdsError(type: FieldErrorType): Nothing =
     throw DomainException.InvalidRequestWithFields("image ids must list every image of the mealRecord once", listOf(FieldError("imageIds", type)))
 
+internal fun checkMealRecordImageHeaders(call: ApplicationCall) {
+    // A malformed Content-Type is a client error like a missing one.
+    val contentType = runCatching { call.request.contentType() }.getOrNull()
+    if (contentType?.match(ContentType.MultiPart.FormData) != true) fileError(FieldErrorType.REQUIRED, "multipart file required")
+    // Browsers send the length of a FormData body, so an oversized upload is refused before it is read.
+    if ((call.request.contentLength() ?: 0) > MEAL_RECORD_IMAGE_MAX_BYTES + MULTIPART_OVERHEAD_BYTES) {
+        fileError(FieldErrorType.TOO_LONG, "image larger than 15 MB")
+    }
+}
+
+internal fun UpdateMealRecordImageRequest.checkedCaption(): String? {
+    val caption = this.caption?.trim()?.takeIf { it.isNotEmpty() }
+    // Counted in code points like the meal record texts (and SQLite's length() in the CHECK).
+    if (caption != null && caption.codePointCount(0, caption.length) > CAPTION_MAX_LENGTH) {
+        throw DomainException.InvalidRequestWithFields("caption too long", listOf(FieldError("caption", FieldErrorType.TOO_LONG)))
+    }
+    return caption
+}
+
 /** The first file part named `file`, read up to [MEAL_RECORD_IMAGE_MAX_BYTES]; a larger one is refused mid-stream. */
 internal suspend fun receiveMealRecordImageFile(call: ApplicationCall): ByteArray {
     try {
@@ -142,13 +161,7 @@ class MealRecordImageHandler(
         if (db.mealRecordImagesQueries.countMealRecordImages(mealRecordId).executeAsOne() >= MEAL_RECORD_IMAGES_PER_MEAL_RECORD_MAX) {
             throw DomainException.MealRecordImageLimitReached()
         }
-        // A malformed Content-Type is a client error like a missing one.
-        val contentType = runCatching { call.request.contentType() }.getOrNull()
-        if (contentType?.match(ContentType.MultiPart.FormData) != true) fileError(FieldErrorType.REQUIRED, "multipart file required")
-        // Browsers send the length of a FormData body, so an oversized upload is refused before it is read.
-        if ((call.request.contentLength() ?: 0) > MEAL_RECORD_IMAGE_MAX_BYTES + MULTIPART_OVERHEAD_BYTES) {
-            fileError(FieldErrorType.TOO_LONG, "image larger than 15 MB")
-        }
+        checkMealRecordImageHeaders(call)
 
         // The slot covers receiving the body too, so pending uploads also bound the bytes held in memory.
         val image = bitmapWork.withSlotOrNull {
@@ -236,11 +249,7 @@ class MealRecordImageHandler(
     ) {
         sessions.requireAdmin(call)
         val id = uuidOrNull(imageId) ?: throw DomainException.NotFound()
-        val caption = updateMealRecordImageRequest.caption?.trim()?.takeIf { it.isNotEmpty() }
-        // Counted in code points like the meal record texts (and SQLite's length() in the CHECK).
-        if (caption != null && caption.codePointCount(0, caption.length) > CAPTION_MAX_LENGTH) {
-            throw DomainException.InvalidRequestWithFields("caption too long", listOf(FieldError("caption", FieldErrorType.TOO_LONG)))
-        }
+        val caption = updateMealRecordImageRequest.checkedCaption()
         if (db.mealRecordImagesQueries.updateMealRecordImageCaption(caption, id).value == 0L) throw DomainException.NotFound()
         val row = db.mealRecordImagesQueries.findMealRecordImage(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
         call.respondTyped(row.toApi(store))

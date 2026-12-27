@@ -31,8 +31,6 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
-import io.ktor.server.request.contentLength
-import io.ktor.server.request.contentType
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
@@ -51,7 +49,6 @@ import org.sqlite.SQLiteException
 
 private val DRAFT_ORDER = latestFirst<Meal_record_drafts>({ it.eaten_on }, { it.created_at }, { it.id })
 private val log = LoggerFactory.getLogger("MealRecordDrafts")
-private const val MULTIPART_OVERHEAD_BYTES = 16L * 1024
 
 /** Plain routes for private draft image upload and admin-authenticated serving. */
 fun Route.mealRecordDraftImageRoutes(handler: MealRecordDraftHandler) {
@@ -290,13 +287,7 @@ class MealRecordDraftHandler(
         if (db.mealRecordDraftImagesQueries.countDraftImages(draftId).executeAsOne() >= MEAL_RECORD_IMAGES_PER_MEAL_RECORD_MAX) {
             throw DomainException.MealRecordImageLimitReached()
         }
-        val contentType = runCatching { call.request.contentType() }.getOrNull()
-        if (contentType?.match(ContentType.MultiPart.FormData) != true) {
-            throw DomainException.InvalidRequestWithFields("multipart file required", listOf(FieldError("file", FieldErrorType.REQUIRED)))
-        }
-        if ((call.request.contentLength() ?: 0) > MEAL_RECORD_IMAGE_MAX_BYTES + MULTIPART_OVERHEAD_BYTES) {
-            throw DomainException.InvalidRequestWithFields("image larger than 15 MB", listOf(FieldError("file", FieldErrorType.TOO_LONG)))
-        }
+        checkMealRecordImageHeaders(call)
 
         val image = bitmapWork.withSlotOrNull {
             val bytes = receiveMealRecordImageFile(call)
@@ -391,10 +382,7 @@ class MealRecordDraftHandler(
     ) {
         sessions.requireAdmin(call)
         val id = uuidOrNull(imageId) ?: throw DomainException.NotFound()
-        val caption = updateMealRecordImageRequest.caption?.trim()?.takeIf { it.isNotEmpty() }
-        if (caption != null && caption.codePointCount(0, caption.length) > CAPTION_MAX_LENGTH) {
-            throw DomainException.InvalidRequestWithFields("caption too long", listOf(FieldError("caption", FieldErrorType.TOO_LONG)))
-        }
+        val caption = updateMealRecordImageRequest.checkedCaption()
         val row = db.transactionWithResult {
             if (db.mealRecordDraftImagesQueries.updateDraftImageCaption(caption, id).value == 0L) throw DomainException.NotFound()
             val updated = db.mealRecordDraftImagesQueries.findDraftImage(id).executeAsOneOrNull() ?: throw DomainException.NotFound()
