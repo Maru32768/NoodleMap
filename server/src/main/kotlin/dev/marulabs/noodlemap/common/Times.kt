@@ -7,6 +7,12 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 
+private val ISO_DATE = Regex("""\d{4}-\d{2}-\d{2}""")
+
+// LocalDate also accepts signed, expanded years that cannot round-trip through a YYYY-MM-DD field.
+internal fun parseCalendarDate(raw: String): LocalDate? =
+    raw.takeIf { ISO_DATE.matches(it) }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
 /** Calendar days (新店/閉店, the latest allowed mealRecord date) follow the Japanese day the app is used in. */
 val JST: ZoneId = ZoneId.of("Asia/Tokyo")
 
@@ -43,15 +49,7 @@ object SessionTime {
  * and values this service writes. [encode] validates and stores the literal date.
  */
 object ShopDate {
-    fun encode(date: String?): String? {
-        val d = date?.trim().orEmpty()
-        if (d.isEmpty()) return null
-        return try {
-            LocalDate.parse(d).toString() // normalises & validates YYYY-MM-DD
-        } catch (_: Exception) {
-            null
-        }
-    }
+    fun encode(date: String?): String? = date?.trim()?.let(::parseCalendarDate)?.toString()
 
     fun decode(stored: String?): String? = stored?.takeIf { it.length >= 10 }?.substring(0, 10)
 }

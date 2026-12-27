@@ -1,6 +1,7 @@
 package dev.marulabs.noodlemap.shops
 
 import dev.marulabs.noodlemap.common.ShopDate
+import dev.marulabs.noodlemap.common.parseCalendarDate
 import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.errors.FieldError
 import dev.marulabs.noodlemap.errors.FieldErrorType
@@ -83,7 +84,7 @@ internal fun normalizeTemporaryClosure(input: TemporaryClosureInput): TemporaryC
     fun invalid(message: String, type: FieldErrorType): Nothing =
         throw DomainException.InvalidRequestWithFields(message, listOf(FieldError("temporaryClosure", type)))
     fun parse(raw: String?): LocalDate? = raw?.trim()?.takeIf { it.isNotEmpty() }?.let {
-        runCatching { LocalDate.parse(it) }.getOrNull() ?: invalid("invalid temporary closure date", FieldErrorType.INVALID_FORMAT)
+        parseCalendarDate(it) ?: invalid("invalid temporary closure date", FieldErrorType.INVALID_FORMAT)
     }
 
     val startsOn = parse(input.startsOn)

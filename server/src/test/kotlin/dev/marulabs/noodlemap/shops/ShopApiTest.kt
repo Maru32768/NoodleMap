@@ -622,6 +622,8 @@ class ShopApiTest {
             ErrorBody(ErrorType.INVALID_REQUEST, message, listOf(FieldError("temporaryClosure", type)))
         val cases = listOf(
             TemporaryClosureInput(startsOn = "2026-13-01") to closureError("invalid temporary closure date", FieldErrorType.INVALID_FORMAT),
+            TemporaryClosureInput(startsOn = "-0001-02-03") to closureError("invalid temporary closure date", FieldErrorType.INVALID_FORMAT),
+            TemporaryClosureInput("2026-11-20", "+10000-01-01") to closureError("invalid temporary closure date", FieldErrorType.INVALID_FORMAT),
             TemporaryClosureInput(reopensOn = "2026-11-20") to closureError("temporary closure reopening without a start", FieldErrorType.REQUIRED),
             TemporaryClosureInput("2026-11-20", "2026-11-20") to closureError("temporary closure reopens before it starts", FieldErrorType.OUT_OF_RANGE),
         )
@@ -736,6 +738,7 @@ class ShopApiTest {
             withTuesday("11:00" to "15:00", closedWeeks = listOf(2, 6)) to hoursError("closed weeks must be distinct weeks 1 to 5", outOfRange),
             withTuesday(closedWeeks = listOf(2)) to hoursError("closed weeks on a day without hours", outOfRange),
             weeklyInput.copy(checkedOn = "2026-02-30") to hoursError("invalid business hours checked date", FieldErrorType.INVALID_FORMAT),
+            weeklyInput.copy(checkedOn = "+02026-12-25") to hoursError("invalid business hours checked date", FieldErrorType.INVALID_FORMAT),
             weeklyInput.copy(note = "あ".repeat(501)) to hoursError("business hours note too long", FieldErrorType.TOO_LONG),
         )
         for ((hours, error) in cases) {

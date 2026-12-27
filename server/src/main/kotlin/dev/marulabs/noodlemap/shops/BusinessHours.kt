@@ -1,5 +1,6 @@
 package dev.marulabs.noodlemap.shops
 
+import dev.marulabs.noodlemap.common.parseCalendarDate
 import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.errors.FieldError
 import dev.marulabs.noodlemap.errors.FieldErrorType
@@ -8,7 +9,6 @@ import dev.marulabs.noodlemap.generated.models.BusinessDayHours
 import dev.marulabs.noodlemap.generated.models.BusinessHours
 import dev.marulabs.noodlemap.generated.models.BusinessHoursInput
 import dev.marulabs.noodlemap.generated.models.BusinessHoursKind
-import java.time.LocalDate
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 
@@ -43,7 +43,7 @@ internal fun normalizeBusinessHours(input: BusinessHoursInput): BusinessHours? {
     val note = input.note?.trim()?.takeIf { it.isNotEmpty() }
     if (note != null && note.length > NOTE_MAX_LENGTH) invalid("business hours note too long", FieldErrorType.TOO_LONG)
     val checkedOn = input.checkedOn?.trim()?.takeIf { it.isNotEmpty() }?.let {
-        runCatching { LocalDate.parse(it) }.getOrNull()?.toString()
+        parseCalendarDate(it)?.toString()
             ?: invalid("invalid business hours checked date", FieldErrorType.INVALID_FORMAT)
     }
     val days = input.days.orEmpty()

@@ -2,6 +2,7 @@ package dev.marulabs.noodlemap.mealrecords
 
 import dev.marulabs.noodlemap.auth.SessionService
 import dev.marulabs.noodlemap.common.JST
+import dev.marulabs.noodlemap.common.parseCalendarDate
 import dev.marulabs.noodlemap.db.Meal_records
 import dev.marulabs.noodlemap.common.uuidOrNull
 import dev.marulabs.noodlemap.db.NoodleMapDb
@@ -37,7 +38,6 @@ internal const val MENU_ITEMS_MAX = 10
 private const val EVENT_NAME_MAX_LENGTH = 100
 private const val NOTE_MAX_LENGTH = 2000
 private const val PRICE_MAX = 10_000_000
-private val ISO_DATE = Regex("""\d{4}-\d{2}-\d{2}""")
 
 private val MEAL_RECORD_ORDER = latestFirst<Meal_records>({ it.eaten_on }, { it.created_at }, { it.id })
 
@@ -105,7 +105,7 @@ private fun validateRecordFields(
     }
 
     val eatenOn = rawEatenOn?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
-        val date = raw.takeIf { ISO_DATE.matches(it) }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val date = parseCalendarDate(raw)
         when {
             date == null -> null.also { errors += FieldError("eatenOn", FieldErrorType.INVALID_FORMAT) }
             date.isAfter(today.plusDays(1)) -> null.also { errors += FieldError("eatenOn", FieldErrorType.OUT_OF_RANGE) }

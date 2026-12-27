@@ -10,6 +10,13 @@ class TimesTest {
     @Test
     fun `ShopDate encode keeps valid ISO dates and drops everything else`() {
         ShopDate.encode("2024-02-29") shouldBe "2024-02-29"
+        for (year in listOf("0000", "0001", "0099", "0100", "2000", "9999")) {
+            val date = "$year-01-05"
+            ShopDate.decode(ShopDate.encode(date)) shouldBe date
+        }
+        for (date in listOf("-0001-02-03", "+10000-01-01", "+02026-12-25")) {
+            ShopDate.encode(date) shouldBe null
+        }
         ShopDate.encode("  2024-01-05\t") shouldBe "2024-01-05"
         listOf(null, "", "   ", "2023-02-29", "2024-1-5", "2024/01/05", "2024-01-05T00:00:00").forEach {
             ShopDate.encode(it) shouldBe null
