@@ -356,7 +356,9 @@ test("the admin editor keeps unsaved changes only for the same signed-in adminis
   const resume = await interruptSessionRefresh(page);
   await expect(field).toBeHidden();
   await expect(page.getByText("ADMIN", { exact: true })).toBeHidden();
+  userId = userId.toUpperCase();
   await resume();
+  await expect(field).toBeVisible();
   await expect(field).toHaveValue("https://example.test/in-progress");
   await field.fill("https://example.test/still-editable");
 

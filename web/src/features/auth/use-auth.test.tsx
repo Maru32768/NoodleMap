@@ -22,6 +22,26 @@ function renderAuth() {
 }
 
 describe("useAuth", () => {
+  it("uses the same UUID spelling for sign-in and subsequent user reads", async () => {
+    const upper = { ...user, id: user.id.toUpperCase() };
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json(upper)),
+      http.post("/api/v1/auth/google", () =>
+        HttpResponse.json({ user: upper }),
+      ),
+    );
+    const { result } = renderAuth();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.currentUser).toEqual(user);
+    await act(async () => {
+      expect(await result.current.loginWithGoogle("test-credential")).toEqual({
+        ok: true,
+        data: user,
+      });
+    });
+    expect(result.current.currentUser).toEqual(user);
+  });
+
   it("exposes the signed-in user", async () => {
     server.use(http.get("/api/v1/auth/me", () => HttpResponse.json(user)));
 

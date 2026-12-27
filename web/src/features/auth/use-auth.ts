@@ -1,4 +1,5 @@
 import type { components } from "@/generated/api.ts";
+import { isApiUuid } from "@/utils/api-values.ts";
 import {
   ApiError,
   ApiErrorBodyFor,
@@ -19,16 +20,18 @@ export type User = components["schemas"]["User"];
 type GoogleAuthErrorBody = ApiErrorBodyFor<"/api/v1/auth/google", "post">;
 type LogoutErrorBody = ApiErrorBodyFor<"/api/v1/auth/logout", "post">;
 
-function isUser(user: User | undefined): user is User {
-  return (
-    typeof user?.id === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      user.id,
-    ) &&
-    typeof user.email === "string" &&
-    user.email.trim().length > 0 &&
-    typeof user.isAdmin === "boolean"
-  );
+function readUser(user: User | undefined): User | undefined {
+  if (
+    typeof user?.id !== "string" ||
+    typeof user.email !== "string" ||
+    !user.email.trim() ||
+    typeof user.isAdmin !== "boolean"
+  ) {
+    return undefined;
+  }
+  // The editor and account caches use this ID as their owner key.
+  const id = user.id.toLowerCase();
+  return isApiUuid(id) ? { ...user, id } : undefined;
 }
 
 function createAuthReturn<TActions extends Record<string, unknown>>(
@@ -63,8 +66,8 @@ export function useAuth() {
           throwApiError("/api/v1/auth/me", res.response, res.error);
         }
 
-        const user = responseJson<User>(res.data);
-        if (res.response.status !== 200 || !isUser(user)) {
+        const user = readUser(responseJson<User>(res.data));
+        if (res.response.status !== 200 || !user) {
           throwApiError("/api/v1/auth/me", res.response, undefined);
         }
         return user;
@@ -121,10 +124,10 @@ export function useAuth() {
             return apiError("/api/v1/auth/google", res.response, res.error);
           }
 
-          const user = responseJson<components["schemas"]["AuthResponse"]>(
-            res.data,
-          )?.user;
-          if (res.response.status !== 200 || !isUser(user)) {
+          const user = readUser(
+            responseJson<components["schemas"]["AuthResponse"]>(res.data)?.user,
+          );
+          if (res.response.status !== 200 || !user) {
             return apiError("/api/v1/auth/google", res.response, undefined);
           }
           await mutate(user, false);
