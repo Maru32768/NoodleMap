@@ -769,7 +769,7 @@ for (const [endpoint, action] of [
     await expect(caption).toBeFocused();
     expect(posts).toHaveLength(0);
 
-    await caption.fill(` ${value}　`);
+    await caption.fill(` \u001d${value}\u001e　`);
     const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith(path));
     await save.click();
     const { id } = await (await created).json();

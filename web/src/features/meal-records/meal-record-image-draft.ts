@@ -7,7 +7,7 @@ import {
   prepareImageForUpload,
 } from "@/features/meal-records/prepare-image.ts";
 import { invalidRequestFieldErrors, isApiNotFound } from "@/utils/request.ts";
-import { exceedsTextLimit } from "@/utils/text-limit.ts";
+import { exceedsMealTextLimit, trimMealText } from "@/utils/text-limit.ts";
 import {
   MEAL_RECORD_IMAGE_ALREADY_DELETED_TITLE,
   MEAL_RECORD_IMAGE_CAPTION_FAILED_TITLE,
@@ -67,7 +67,10 @@ export type MealRecordImageMutations = ReturnType<
 let nextNewKey = 0;
 
 export function captionTooLong(item: ImageDraftItem) {
-  return exceedsTextLimit(item.caption, MEAL_RECORD_IMAGE_CAPTION_MAX_LENGTH);
+  return exceedsMealTextLimit(
+    item.caption,
+    MEAL_RECORD_IMAGE_CAPTION_MAX_LENGTH,
+  );
 }
 
 const savedItemOf = (image: MealRecordImage): ImageDraftItem => ({
@@ -82,7 +85,7 @@ const savedIdsOf = (items: readonly ImageDraftItem[]) =>
 
 function captionChanged(caption: string, saved = "") {
   // The browser strips a leading byte order mark that may be present in a stored caption.
-  return caption !== saved && caption.trim() !== saved;
+  return caption !== saved && trimMealText(caption) !== saved;
 }
 
 function isChanged({ items, baseline }: DraftState) {
@@ -395,7 +398,7 @@ export function useMealRecordImageDraft(images: readonly MealRecordImage[]) {
         continue;
       }
       sent = true;
-      const caption = item.caption.trim();
+      const caption = trimMealText(item.caption);
       const result = await updateCaption(item.image.id, caption);
       if (result.ok) {
         update((state) => ({

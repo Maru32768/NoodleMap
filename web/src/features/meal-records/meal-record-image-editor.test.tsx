@@ -762,7 +762,9 @@ describe("MealRecordImageEditor saving", () => {
     await waitFor(() => expect(caption(1)).toHaveFocus());
     expect(traffic).toEqual([]);
 
-    fireEvent.change(caption(1), { target: { value: ` ${value}\u3000` } });
+    fireEvent.change(caption(1), {
+      target: { value: `\u001c ${value}\u3000\u001f` },
+    });
     await save();
     await savedToast();
     expect(traffic).toEqual(["put record", `caption:${image(1).id}:${value}`]);

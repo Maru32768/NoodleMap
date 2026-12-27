@@ -119,7 +119,7 @@ export function confirmsCaption(
   return (
     validMealImage(image) &&
     image.id.toLowerCase() === imageId.toLowerCase() &&
-    (image.caption ?? "") === caption.trim()
+    (image.caption ?? "") === trimMealText(caption)
   );
 }
 

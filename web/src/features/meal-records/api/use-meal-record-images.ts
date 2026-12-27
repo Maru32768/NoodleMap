@@ -21,6 +21,7 @@ import {
   responseList,
   withApiResult,
 } from "@/utils/request.ts";
+import { trimMealText } from "@/utils/text-limit.ts";
 import { useCallback } from "react";
 
 export type MealRecordImage = components["schemas"]["MealRecordImage"];
@@ -273,7 +274,7 @@ export function useImageEdits(target: "published" | "draft") {
         async () => {
           const res = await apiClient.PUT(imagePath, {
             params: { path: { imageId } },
-            body: { caption: caption.trim() || undefined },
+            body: { caption: trimMealText(caption) || undefined },
             parseAs: "arrayBuffer",
           });
           const image = responseJson<MealRecordImage>(res.data);

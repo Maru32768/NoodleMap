@@ -116,6 +116,28 @@ describe.each([
     });
   });
 
+  it("sends and confirms captions trimmed at ASCII separators", async () => {
+    const { result } = renderHookWithProviders(useImages);
+    const saved = { ...first, caption: "麺\u001e祭" };
+    const writes: unknown[] = [];
+    server.use(
+      http.put(update, async ({ request }) => {
+        writes.push(await request.json());
+        return HttpResponse.json(writes.length === 1 ? saved : first);
+      }),
+    );
+    const text = `\u001c\u3000${saved.caption}\u001f `;
+    expect(await result.current.updateCaption(first.id, text)).toEqual({
+      ok: true,
+      data: saved,
+    });
+    expect(await result.current.updateCaption(first.id, "\u001d　")).toEqual({
+      ok: true,
+      data: first,
+    });
+    expect(writes).toEqual([{ caption: saved.caption }, {}]);
+  });
+
   it("keeps the HTTP status until image deletion is confirmed", async () => {
     const { result } = renderHookWithProviders(useImages);
     for (const status of [200, 202, 206]) {
