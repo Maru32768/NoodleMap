@@ -89,6 +89,25 @@ export function validMeal(
   );
 }
 
+// The editor uses the returned ID for subsequent photo uploads and deletions.
+export function confirmsMealTarget(
+  input: Pick<
+    components["schemas"]["MealRecordInput"],
+    "shopIds" | "eatenOn" | "venueName"
+  >,
+  saved: Pick<MealRecord, "shops" | "eatenOn">,
+  venueName: string | undefined,
+) {
+  return (
+    saved.eatenOn === (input.eatenOn?.trim() || undefined) &&
+    saved.shops.length === input.shopIds.length &&
+    saved.shops.every(
+      ({ id }, index) => id === input.shopIds[index]?.toLowerCase(),
+    ) &&
+    venueName === (input.venueName?.trim() || undefined)
+  );
+}
+
 export function validMealList(
   records: MealRecord[] | undefined,
 ): records is MealRecord[] {

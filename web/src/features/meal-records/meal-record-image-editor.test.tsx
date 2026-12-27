@@ -117,7 +117,19 @@ async function renderModal({
       const input = (await request.json()) as MealRecordInput;
       traffic.push("post record");
       mealRecords = undefined;
-      record = { ...record, ...input, images: [] } as unknown as MealRecord;
+      record = {
+        id: RECORD_ID,
+        eatenOn: input.eatenOn,
+        shops: input.shopIds.map((id) => ({ id, name: shop.name })),
+        venue: input.venueName
+          ? { id: crypto.randomUUID(), name: input.venueName }
+          : undefined,
+        menuItems: (input.menuItems ?? []).map((item) => ({
+          ...item,
+          isLimited: item.isLimited ?? false,
+        })),
+        images: [],
+      };
       return HttpResponse.json(record);
     }),
     http.put(`/api/v1/auth/meal-records/${RECORD_ID}`, () => {
@@ -262,6 +274,33 @@ const partlySavedToast = () =>
   screen.findByText("画像の一部を保存できませんでした");
 
 describe("MealRecordImageEditor saving", () => {
+  it("keeps the preview and sends no image when another shop is returned on save", async () => {
+    const { traffic } = await renderModal({ mealRecords: [] });
+    server.use(
+      http.post("/api/v1/auth/meal-records", async ({ request }) => {
+        const input = (await request.json()) as MealRecordInput;
+        traffic.push("post record");
+        return HttpResponse.json({
+          id: RECORD_ID,
+          eatenOn: input.eatenOn,
+          shops: [{ id: crypto.randomUUID(), name: shop.name }],
+          menuItems: [],
+          images: [],
+        });
+      }),
+    );
+    await openAddForm();
+    await pick(jpeg("麺.jpg"));
+    await save();
+    await screen.findByText(
+      /HTTP 200 · INVALID_RESPONSE|食べた記録を保存しました/,
+    );
+    expect(traffic).toEqual(["post record"]);
+    expect(screen.getByText("HTTP 200 · INVALID_RESPONSE")).toBeInTheDocument();
+    expect(saveButton()).toBeEnabled();
+    expect(thumbs()).toEqual(["blob:preview-1"]);
+  });
+
   it("sends nothing until 食べた記録を保存, then deletes, uploads, captions and reorders in order", async () => {
     const { traffic } = await renderModal({
       images: [image(1), image(2, "味玉"), image(3)],

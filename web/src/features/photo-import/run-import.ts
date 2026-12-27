@@ -155,17 +155,6 @@ export async function runImport(
   return { kind: "finished", progress };
 }
 
-function confirmedTarget(input: MealRecordInput, record: MealRecord) {
-  const shops = input.shopIds;
-  return (
-    record.eatenOn === input.eatenOn &&
-    record.images.length === 0 &&
-    record.shops.length === shops.length &&
-    record.shops.every(({ id }) => shops.includes(id)) &&
-    record.venue?.name === (input.venueName?.trim() || undefined)
-  );
-}
-
 function writeFailure(error: ApiError, signal: AbortSignal, canRetry: boolean) {
   return isUnconfirmedResponse(error)
     ? failed(apiErrorText(error), true)
@@ -238,12 +227,6 @@ async function runEntry(
           }
           return stop;
         }
-        if (!confirmedTarget(input, result.data)) {
-          return failed(
-            "作成した食べた記録を確認できないため、写真を送信しませんでした。",
-            true,
-          );
-        }
         mealRecordId = result.data.id;
         uploaded = 0;
         break;
@@ -270,7 +253,7 @@ async function runEntry(
           }
           return stop;
         }
-        if (!confirmedTarget(input, result.data)) {
+        if (result.data.images.length > 0) {
           return failed(
             "更新した食べた記録を確認できないため、写真を送信しませんでした。",
             true,

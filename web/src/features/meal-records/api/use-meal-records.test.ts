@@ -1,6 +1,7 @@
 import {
   MealRecord,
   mealRecordInputOf,
+  postMealRecord,
   putMealRecord,
 } from "@/features/meal-records/api/use-meal-records.ts";
 import { server } from "@/test/server.ts";
@@ -21,6 +22,85 @@ function capturePut(response: MealRecord) {
   );
   return bodies;
 }
+
+describe("published meal confirmations", () => {
+  const target = {
+    shopIds: [shopA.toUpperCase(), shopB],
+    venueName: " 祭り　",
+    eatenOn: "2026-10-01",
+  };
+  const record: MealRecord = {
+    id: crypto.randomUUID(),
+    shops: [
+      { id: shopA, name: "A" },
+      { id: shopB, name: "B" },
+    ],
+    eatenOn: target.eatenOn,
+    venue: { id: crypto.randomUUID(), name: "祭り" },
+    menuItems: [],
+    images: [],
+  };
+  const photo = {
+    id: crypto.randomUUID(),
+    url: "https://img.example/a.jpg",
+    width: 320,
+    height: 240,
+  };
+
+  it("does not confirm a different shop selection, venue or meal date", async () => {
+    for (const response of [
+      { ...record, shops: record.shops.slice(0, 1) },
+      { ...record, shops: record.shops.toReversed() },
+      {
+        ...record,
+        shops: [record.shops[0], { id: crypto.randomUUID(), name: "B" }],
+      },
+      { ...record, venue: undefined },
+      { ...record, venue: { ...record.venue, name: "別会場" } },
+      { ...record, eatenOn: "2026-10-02" },
+    ]) {
+      server.use(
+        http.post("/api/v1/auth/meal-records", () =>
+          HttpResponse.json(response),
+        ),
+        http.put("/api/v1/auth/meal-records/:id", () =>
+          HttpResponse.json(response),
+        ),
+      );
+      for (const outcome of [
+        await postMealRecord(target),
+        await putMealRecord(record.id, target),
+      ]) {
+        expect(outcome).toMatchObject({
+          ok: false,
+          error: { status: 200, invalidResponse: true },
+        });
+      }
+    }
+  });
+
+  it("accepts a normalized destination and existing images only on edits", async () => {
+    const existing = { ...record, images: [photo] };
+    server.use(
+      http.post("/api/v1/auth/meal-records", () => HttpResponse.json(record)),
+      http.put("/api/v1/auth/meal-records/:id", () =>
+        HttpResponse.json(existing),
+      ),
+    );
+    expect(await postMealRecord(target)).toEqual({ ok: true, data: record });
+    expect(await putMealRecord(record.id.toUpperCase(), target)).toEqual({
+      ok: true,
+      data: existing,
+    });
+    server.use(
+      http.post("/api/v1/auth/meal-records", () => HttpResponse.json(existing)),
+    );
+    expect(await postMealRecord(target)).toMatchObject({
+      ok: false,
+      error: { invalidResponse: true },
+    });
+  });
+});
 
 describe("mealRecordInputOf", () => {
   it("sends every field of the meal record back through a PUT", async () => {

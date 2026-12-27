@@ -3,6 +3,7 @@ import {
   useCurrentUser,
 } from "@/features/auth/use-current-user.ts";
 import {
+  confirmsMealTarget,
   validMeal,
   validMealList,
 } from "@/features/meal-records/api/meal-response.ts";
@@ -181,7 +182,12 @@ export function postMealRecord(input: MealRecordInput) {
         parseAs: "arrayBuffer",
       });
       const saved = responseJson<MealRecord>(res.data);
-      if (res.response.status !== 200 || !validMeal(saved)) {
+      if (
+        res.response.status !== 200 ||
+        !validMeal(saved) ||
+        saved.images.length > 0 ||
+        !confirmsMealTarget(input, saved, saved.venue?.name)
+      ) {
         return apiError("/api/v1/auth/meal-records", res.response, res.error);
       }
       return apiOk(saved);
@@ -206,6 +212,7 @@ export function putMealRecord(mealRecordId: string, input: MealRecordInput) {
       if (
         res.response.status !== 200 ||
         !validMeal(saved) ||
+        !confirmsMealTarget(input, saved, saved.venue?.name) ||
         saved.id.toLowerCase() !== mealRecordId.toLowerCase()
       ) {
         return apiError(
