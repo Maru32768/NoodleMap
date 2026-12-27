@@ -30,6 +30,7 @@ import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -379,6 +380,56 @@ class BackupTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun `an R2 archive replays deletions recorded after verification on every restore`() = withTestDb { t ->
+        val removed = t.seedUser("removed@example.com")
+        t.seedUser("kept@example.com")
+        t.dataSource.connection.use { db ->
+            db.createStatement().use { st ->
+                st.executeUpdate("INSERT INTO shops(id,name,lat,lng,address) VALUES ('${UUID.randomUUID()}','麺',35,139,'東京')")
+            }
+        }
+        val archive = t.snapshot.resolveSibling("download.db.gz")
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            exchange.use { request ->
+                Files.newOutputStream(archive).use { output -> request.requestBody.copyTo(output) }
+                request.sendResponseHeaders(200, -1)
+            }
+        }
+        val instant = Instant.parse("2026-03-31T15:00:00Z")
+        server.start()
+        try {
+            val connection = Config.R2ConnectionConfig("http://127.0.0.1:${server.address.port}", "test-key", "test-secret")
+            val cfg = t.config.backup.copy(r2 = Config.BackupR2Config("snapshots", connection))
+            BackupService(t.dataSource, cfg) { instant }.use { backups ->
+                runBlocking { backups.run() } shouldBe true
+            }
+        } finally {
+            server.stop(0)
+        }
+
+        val original = Files.readAllBytes(archive)
+        val ledger = Files.writeString(t.snapshot.resolveSibling("deletions.json"), "[]")
+        val target = Files.copy(t.snapshot, t.snapshot.resolveSibling("stopped.db"))
+        main(arrayOf("verify", archive.toString(), ledger.toString()))
+        target.userEmails() shouldBe listOf("kept@example.com", "removed@example.com")
+
+        recordDeletion(
+            ledger,
+            """{"type":"account","deletedAt":"2026-04-01T00:00:00+09:00","userId":"${removed.toString().uppercase()}"}""",
+        )
+        readDeletions(ledger) shouldBe listOf(Deletion.Account(instant.toString(), removed.toString()))
+        val events = Files.readString(ledger)
+        repeat(2) {
+            main(arrayOf("replace-stopped", archive.toString(), ledger.toString(), target.toString()))
+            target.userEmails() shouldBe listOf("kept@example.com")
+            Files.readString(ledger) shouldBe events
+            Files.readAllBytes(archive).contentEquals(original) shouldBe true
+        }
+        t.snapshot.userEmails() shouldBe listOf("kept@example.com", "removed@example.com")
     }
 
     @Test
