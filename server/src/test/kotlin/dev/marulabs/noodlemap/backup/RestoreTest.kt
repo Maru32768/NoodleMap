@@ -304,6 +304,8 @@ class RestoreTest {
             """menu_items = 'not-json'""",
             """menu_items = '[{"name":"麺","isLimited":false,"price":10000001}]'""",
             """menu_items = '[{"name":"  ","isLimited":true}]'""",
+            """menu_items = '[{"name":" 麺 ","isLimited":true}]'""",
+            """menu_items = '[{"name":"麺\uFEFF","isLimited":false}]'""",
             """rate = NULL""",
             "version = '5x'",
             "version = X'35'",
@@ -561,6 +563,9 @@ class RestoreTest {
         for (change in listOf(
             "UPDATE meal_record_menu_items SET price = 500.5",
             "UPDATE meal_record_menu_items SET name = '　 '",
+            "UPDATE meal_record_menu_items SET name = ' 麺 '",
+            "UPDATE meal_record_menu_items SET name = '餃子　'",
+            "UPDATE meal_record_menu_items SET name = char(65279) || '麺'",
             "UPDATE meal_record_menu_items SET name = '旧' || char(0) || '名'",
             "UPDATE meal_record_menu_items SET name = CAST(name AS BLOB)",
             "UPDATE meal_record_menu_items SET name = CAST(X'FF' AS TEXT)",

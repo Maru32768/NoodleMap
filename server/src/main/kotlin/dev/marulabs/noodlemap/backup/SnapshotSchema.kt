@@ -21,6 +21,7 @@ import dev.marulabs.noodlemap.mealrecords.draftImageThumbKey
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageKey
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageThumbKey
 import dev.marulabs.noodlemap.mealrecords.normalizeMenuItems
+import dev.marulabs.noodlemap.mealrecords.trimmedMenuName
 import dev.marulabs.noodlemap.shops.BusinessHoursColumn
 import dev.marulabs.noodlemap.shops.SHOP_LINKS_MAX
 import dev.marulabs.noodlemap.shops.normalizeBusinessHours
@@ -171,8 +172,8 @@ private fun Connection.checkStoredMenus() {
                 check((price == null || price is Int) && rows.getLong(3) <= MENU_ITEMS_MAX) { problem }
                 val item = MenuItemInput(name = rows.storedText(1, problem), price = price as Int?)
                 val errors = mutableListOf<FieldError>()
-                normalizeMenuItems(listOf(item), errors)
-                check(errors.isEmpty()) { problem }
+                val normalized = normalizeMenuItems(listOf(item), errors)
+                check(errors.isEmpty() && normalized.single().name == item.name) { problem }
             }
         }
     }
@@ -190,7 +191,8 @@ private fun Connection.checkStoredDrafts() {
                     "Invalid stored draft data"
                 }
                 val rate = rows.getDouble(4).takeUnless { rows.wasNull() }
-                decodeStoredDraft(draftText(1), draftText(2), draftText(3), rate)
+                val draft = decodeStoredDraft(draftText(1), draftText(2), draftText(3), rate)
+                check(draft.menuItems.all { it.name == trimmedMenuName(it.name) }) { "Invalid stored draft data" }
             }
         }
     }

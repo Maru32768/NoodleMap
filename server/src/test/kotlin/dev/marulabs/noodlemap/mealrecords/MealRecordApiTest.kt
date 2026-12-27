@@ -235,6 +235,11 @@ class MealRecordApiTest {
         // A leading NUL would otherwise fail the table's CHECK (SQLite's length() stops at it) as a server error.
         fieldError(MealRecordInput(shopIds = listOf(id), menuItems = listOf(MenuItemInput("\u0000麺")))) shouldBe
             listOf(FieldError("menuItems", FieldErrorType.INVALID_FORMAT, "menuItems[0].name"))
+        fieldError(MealRecordInput(shopIds = listOf(id), menuItems = listOf(MenuItemInput("\uFEFF　")))) shouldBe
+            listOf(FieldError("menuItems", FieldErrorType.REQUIRED, "menuItems[0].name"))
+        client.addMealRecord(
+            id, MealRecordInput(shopIds = listOf(id), menuItems = listOf(MenuItemInput(" \uFEFF麺 塩　\uFEFF"))), admin,
+        ).menuItems.single().name shouldBe "麺 塩"
         fieldError(mealRecord(id, rate = -0.5)) shouldBe listOf(FieldError("rate", FieldErrorType.OUT_OF_RANGE))
 
         client.addMealRecord(id, mealRecord(id, "2024-02-29", rate = 0.0), admin).eatenOn shouldBe "2024-02-29"

@@ -57,6 +57,9 @@ internal data class MealRecordFields(
 /** The mealRecord's price: the sum of its menu item prices, or null when no item has one. */
 internal fun totalPrice(items: List<MenuItem>): Int? = items.mapNotNull { it.price }.takeIf { it.isNotEmpty() }?.sum()
 
+// The browser also trims a byte order mark when a menu is edited.
+internal fun trimmedMenuName(raw: String): String = raw.trim { it.isWhitespace() || it == '\uFEFF' }
+
 internal fun normalizeMenuItems(rawMenuItems: List<MenuItemInput>?, errors: MutableList<FieldError>): List<MenuItem> {
     val menuItems = rawMenuItems.orEmpty()
     if (menuItems.size > MENU_ITEMS_MAX) {
@@ -64,7 +67,7 @@ internal fun normalizeMenuItems(rawMenuItems: List<MenuItemInput>?, errors: Muta
     }
     // Each item problem is reported on menuItems, the message naming the item.
     return menuItems.mapIndexed { i, item ->
-        val name = item.name.trim()
+        val name = trimmedMenuName(item.name)
         when {
             name.isEmpty() -> errors += FieldError("menuItems", FieldErrorType.REQUIRED, "menuItems[$i].name")
             // A NUL would also cut the name short for SQLite's length() in the CHECK.
