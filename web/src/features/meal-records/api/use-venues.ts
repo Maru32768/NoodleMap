@@ -1,5 +1,6 @@
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import {
+  belongsToVenue,
   validVenueHistory,
   validVenues,
 } from "@/features/meal-records/api/meal-response.ts";
@@ -7,7 +8,9 @@ import {
   VENUES_PATH,
   VENUE_MEAL_RECORDS_PATH,
   mealRecordsCacheScope,
+  throwMealListError,
   visibleMealRecord,
+  type MealListError,
 } from "@/features/meal-records/api/use-meal-records.ts";
 import type { components } from "@/generated/api.ts";
 import {
@@ -15,6 +18,7 @@ import {
   responseJson,
   responseList,
   throwApiError,
+  toApiError,
   withApiError,
 } from "@/utils/request.ts";
 import { useId } from "react";
@@ -37,12 +41,21 @@ async function fetchVenueHistory(venueId: string, expectedName?: string) {
   const data = responseJson<components["schemas"]["VenueMealRecordsResponse"]>(
     res.data,
   );
+  const venue = data?.venue;
+  const records = data?.mealRecords;
   if (
     res.response.status !== 200 ||
     !validVenueHistory(data, venueId) ||
     (expectedName !== undefined && data.venue.name !== expectedName)
   ) {
-    throwApiError(VENUE_MEAL_RECORDS_PATH, res.response, res.error);
+    throwMealListError(
+      toApiError(VENUE_MEAL_RECORDS_PATH, res.response, res.error),
+      records,
+      (record) =>
+        venue?.id === venueId.toLowerCase() &&
+        (expectedName === undefined || venue.name === expectedName) &&
+        belongsToVenue(record, venue),
+    );
   }
   return data;
 }
@@ -55,7 +68,10 @@ export function useVenueMealRecords(venueId: string) {
   const user = useCurrentUser();
   const owner = useId();
   const scope = mealRecordsCacheScope(user, owner);
-  return useSWR(
+  return useSWR<
+    components["schemas"]["VenueMealRecordsResponse"],
+    MealListError
+  >(
     scope === null
       ? null
       : ([VENUE_MEAL_RECORDS_PATH, venueId, scope] as const),

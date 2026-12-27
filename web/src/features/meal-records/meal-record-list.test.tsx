@@ -3,9 +3,12 @@ import {
   MealRecordList,
   MealRecordsLoadState,
 } from "@/features/meal-records/meal-record-list.tsx";
+import { ShopMealRecordHistory } from "@/features/meal-records/shop-meal-record-history.tsx";
 import { renderWithProviders } from "@/test/render.tsx";
+import { server } from "@/test/server.ts";
 import { toApiError } from "@/utils/request.ts";
 import { screen, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
@@ -40,6 +43,42 @@ it.each([true, false])(
     expect(!!screen.queryByText("記録あり")).toBe(cached);
   },
 );
+
+it("shows only public notes from the selected shop in a partial meal history", async () => {
+  const shop = { ...a, id: crypto.randomUUID() };
+  const row = {
+    ...record,
+    id: crypto.randomUUID(),
+    shops: [shop],
+    publicNote: "煮干しそば",
+    privateNote: "自分用メモ",
+  };
+  server.use(
+    http.get("/api/v1/shops/:id/meal-records", () =>
+      HttpResponse.json({
+        mealRecords: [
+          row,
+          {
+            ...row,
+            id: crypto.randomUUID(),
+            shops: [],
+            publicNote: "別の提供店",
+          },
+          null,
+        ],
+      }),
+    ),
+  );
+  renderWithProviders(
+    <MemoryRouter>
+      <ShopMealRecordHistory shopId={shop.id} />
+    </MemoryRouter>,
+  );
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("一部の食べた記録を読み込めませんでした");
+  expect(screen.getByText(row.publicNote)).toBeInTheDocument();
+  expect(screen.queryByText(/自分用メモ|別の提供店/)).toBeNull();
+});
 
 describe("MealRecordList provider names", () => {
   it("omits the sole provider matching the shop being viewed", () => {

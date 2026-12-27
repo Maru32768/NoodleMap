@@ -161,6 +161,10 @@ export function validDraftList(
   return distinct(drafts, validDraft);
 }
 
+export function belongsToVenue(record: MealRecord, venue: Venue) {
+  return record.venue?.id === venue.id && record.venue.name === venue.name;
+}
+
 export function validVenueHistory(
   data: components["schemas"]["VenueMealRecordsResponse"] | undefined,
   venueId: string,
@@ -170,11 +174,7 @@ export function validVenueHistory(
     validName(data.venue) &&
     data.venue.id.toLowerCase() === venueId.toLowerCase() &&
     validMealList(data.mealRecords) &&
-    data.mealRecords.every(
-      (record) =>
-        record.venue?.id === data.venue.id &&
-        record.venue.name === data.venue.name,
-    )
+    data.mealRecords.every((record) => belongsToVenue(record, data.venue))
   );
 }
 

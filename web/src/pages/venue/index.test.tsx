@@ -22,12 +22,12 @@ const admin: CurrentUser = {
 };
 const venue = { id: crypto.randomUUID(), name: "日本ご当地ラーメン総選挙" };
 
-function renderVenue(user: CurrentUser) {
+function renderVenue(user: CurrentUser, history?: () => unknown[]) {
   let records: MealRecord[] = [];
   const posted: MealRecordInput[] = [];
   server.use(
     http.get(`/api/v1/venues/${venue.id}/meal-records`, () =>
-      HttpResponse.json({ venue, mealRecords: records }),
+      HttpResponse.json({ venue, mealRecords: history?.() ?? records }),
     ),
     http.get("/api/v1/venues", () => HttpResponse.json({ venues: [venue] })),
     http.get("/api/v1/shops", () => HttpResponse.json({ shops: [] })),
@@ -66,6 +66,30 @@ function renderVenue(user: CurrentUser) {
 }
 
 describe("VenuePage", () => {
+  it("keeps a partial meal history read-only at a verified venue", async () => {
+    const row = {
+      id: crypto.randomUUID(),
+      venue,
+      shops: [],
+      images: [],
+      menuItems: [],
+    };
+    let damaged = true;
+    renderVenue(admin, () => (damaged ? [row, null] : [row]));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("一部の食べた記録を読み込めませんでした");
+    expect(screen.getByRole("heading")).toHaveTextContent(venue.name);
+    expect(screen.queryByRole("button", { name: "記録を管理" })).toBeNull();
+    damaged = false;
+    await userEvent.click(
+      within(alert).getByRole("button", { name: "再試行" }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "記録を管理" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("lets the admin add a record of a booth served by no registered shop", async () => {
     const { posted } = renderVenue(admin);
     await userEvent.click(

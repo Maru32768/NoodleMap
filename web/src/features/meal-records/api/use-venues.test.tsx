@@ -49,6 +49,85 @@ function History() {
 }
 
 describe("venue history cache", () => {
+  it.each([200, 206, 502])(
+    "isolates the partial meal history from editable data for HTTP %i",
+    async (status) => {
+      const shop = makeShop({});
+      const row: MealRecord = {
+        id: recordId,
+        shops: [shop],
+        venue,
+        menuItems: [],
+        images: [],
+        publicNote: "見せるメモ",
+        privateNote: "個人メモ",
+      };
+      const wrong = {
+        ...row,
+        id: crypto.randomUUID(),
+        privateNote: "別人",
+        publicNote: "別会場",
+      };
+      const data = { venue, mealRecords: [row, null] };
+      server.use(
+        http.get("/api/v1/meal-records", () =>
+          HttpResponse.json(data, { status }),
+        ),
+        http.get("/api/v1/shops/:id/meal-records", () =>
+          HttpResponse.json(data, { status }),
+        ),
+        http.get("/api/v1/venues/:id/meal-records", () =>
+          HttpResponse.json(
+            {
+              venue,
+              mealRecords: [
+                row,
+                { ...wrong, venue: { ...venue, name: "別会場" } },
+              ],
+            },
+            { status },
+          ),
+        ),
+      );
+      function Histories() {
+        const all = useAllMealRecords();
+        const shopHistory = useMealRecords(shop.id);
+        const here = useVenueMealRecords(venue.id);
+        const errors = [all.error, shopHistory.error, here.error];
+        return (
+          <output>
+            {errors.every(Boolean) &&
+              JSON.stringify({
+                complete: [all.data, shopHistory.mealRecords, here.data],
+                partial: errors.map((error) => error?.partialRecords),
+              })}
+          </output>
+        );
+      }
+      renderWithProviders(
+        <CurrentUserProvider value={admin}>
+          <Histories />
+        </CurrentUserProvider>,
+      );
+      const result = await screen.findByText(/"complete"/);
+      const { complete, partial } = JSON.parse(result.textContent!);
+      expect(complete).toEqual([null, null, null]);
+      expect(result).not.toHaveTextContent(/個人メモ|別会場|別人/);
+      expect(partial).toEqual(
+        Array(3).fill(
+          status === 200
+            ? [
+                expect.objectContaining({
+                  id: row.id,
+                  publicNote: row.publicNote,
+                }),
+              ]
+            : null,
+        ),
+      );
+    },
+  );
+
   it("keeps invalid UTF-8 out of editable histories, venue matching and draft notes", async () => {
     const shop = { id: crypto.randomUUID(), name: "麺屋" };
     const record = {
@@ -126,7 +205,7 @@ describe("venue history cache", () => {
   });
 
   it.each(["missing", "other", "renamed"] as const)(
-    "rejects the entire history if a venue reference is %s",
+    "keeps the history out of editable data if a venue reference is %s",
     async (kind) => {
       const good: MealRecord = {
         id: crypto.randomUUID(),
@@ -153,7 +232,9 @@ describe("venue history cache", () => {
       function Result() {
         const { data, error } = useVenueMealRecords(venue.id);
         return (
-          <output>
+          <output
+            data-visible={error?.partialRecords?.map((row) => row.id).join(",")}
+          >
             {data ? "loaded" : error?.invalidResponse ? "invalid" : "pending"}
           </output>
         );
@@ -163,9 +244,42 @@ describe("venue history cache", () => {
           <Result />
         </CurrentUserProvider>,
       );
-      await screen.findByText("invalid");
+      expect(await screen.findByText("invalid")).toHaveAttribute(
+        "data-visible",
+        good.id,
+      );
     },
   );
+
+  it("does not offer a partial meal history for a different venue", async () => {
+    const other = { id: crypto.randomUUID(), name: "別の出店先" };
+    const row = {
+      id: recordId,
+      venue: other,
+      shops: [],
+      menuItems: [],
+      images: [],
+    };
+    server.use(
+      http.get("/api/v1/venues/:id/meal-records", () =>
+        HttpResponse.json({ venue: other, mealRecords: [row] }),
+      ),
+    );
+    function Result() {
+      const { data, error } = useVenueMealRecords(venue.id);
+      return (
+        <output>
+          {data || error?.partialRecords
+            ? "wrong venue"
+            : error?.invalidResponse
+              ? "invalid"
+              : "pending"}
+        </output>
+      );
+    }
+    renderWithProviders(<Result />);
+    await screen.findByText("invalid");
+  });
 
   it("isolates all four histories and menu suggestions across role changes and failed auth", async () => {
     const shopIds = Array.from({ length: 3 }, () => crypto.randomUUID());

@@ -8,6 +8,7 @@ import { Box } from "@chakra-ui/react";
 /** A shop's 食べた記録 for everyone, loaded when shown; メモ（自分用） only when the API returns it (admin). */
 export function ShopMealRecordHistory({ shopId }: { shopId: string }) {
   const { mealRecords, error, isValidating, retry } = useMealRecords(shopId);
+  const partial = !mealRecords && !!error?.partialRecords;
 
   return (
     <Box>
@@ -22,7 +23,8 @@ export function ShopMealRecordHistory({ shopId }: { shopId: string }) {
         食べた記録 - Records
       </Box>
       <MealRecordsLoadState
-        mealRecords={mealRecords}
+        mealRecords={mealRecords ?? error?.partialRecords}
+        partial={partial}
         error={error}
         isValidating={isValidating}
         onRetry={retry}

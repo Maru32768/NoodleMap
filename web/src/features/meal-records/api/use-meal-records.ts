@@ -103,18 +103,20 @@ const isRecordKey = (key: unknown) =>
     SINGLE_MEAL_RECORD_PATH,
   ].includes(key[0]);
 
-type MealListError = ApiError & { partialRecords?: MealRecord[] };
+export type MealListError = ApiError & { partialRecords?: MealRecord[] };
 
-function throwMealListError(
+export function throwMealListError(
   error: ApiError,
   records: MealRecord[] | undefined,
+  belongs?: (record: MealRecord) => boolean,
 ): never {
   if (error.status === 200 && Array.isArray(records)) {
     // Only the public view opts into this fallback. Keep private notes out
     // of errors, and incomplete lists out of the editor's cached data.
-    const partialRecords = readableRows(records, validMeal).map((record) =>
-      visibleMealRecord(record, GUEST_USER),
-    );
+    const partialRecords = readableRows(
+      records,
+      (record) => validMeal(record) && (!belongs || belongs(record)),
+    ).map((record) => visibleMealRecord(record, GUEST_USER));
     if (partialRecords.length) {
       throw Object.assign(error, { partialRecords });
     }
@@ -184,15 +186,18 @@ export function fetchMealRecords(shopId: string): Promise<MealRecord[]> {
       parseAs: "arrayBuffer",
     });
     const records = responseList(res.data, "mealRecords");
+    const belongs = (record: MealRecord) =>
+      record.shops.some((shop) => shop.id === shopId.toLowerCase());
     if (
       res.response.status !== 200 ||
       !validMealList(records) ||
-      records.some(
-        (record) =>
-          !record.shops.some((shop) => shop.id === shopId.toLowerCase()),
-      )
+      !records.every(belongs)
     ) {
-      throwApiError("/api/v1/shops/{id}/meal-records", res.response, res.error);
+      throwMealListError(
+        toApiError(MEAL_RECORDS_PATH, res.response, res.error),
+        records,
+        belongs,
+      );
     }
     return records;
   });
@@ -274,7 +279,7 @@ export function mealRecordInputOf(mealRecord: MealRecord): MealRecordInput {
 }
 
 function createMealRecordsReturn<TActions extends Record<string, unknown>>(
-  resp: SWRResponse<MealRecord[], ApiError>,
+  resp: SWRResponse<MealRecord[], MealListError>,
   actions: TActions,
 ) {
   return {

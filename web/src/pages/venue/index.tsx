@@ -23,8 +23,10 @@ const LazyMealRecordsAdmin = lazy(() =>
 export default function VenuePage() {
   const { venueId = "" } = useParams();
   const { data, error, isValidating, mutate } = useVenueMealRecords(venueId);
+  const partialRecords = data ? undefined : error?.partialRecords;
   const isAdmin = useCurrentUser().type === "admin";
-  const title = data?.venue.name ?? "催事・出店先";
+  const title =
+    data?.venue.name ?? partialRecords?.[0]?.venue?.name ?? "催事・出店先";
   useDocumentTitle(title);
   const [managing, setManaging] = useState(false);
   // An open form leaves by its own キャンセル, so switching views never drops a draft or a save.
@@ -75,7 +77,8 @@ export default function VenuePage() {
             </LazyBoundary>
           ) : (
             <MealRecordsLoadState
-              mealRecords={data?.mealRecords}
+              mealRecords={data?.mealRecords ?? partialRecords}
+              partial={!!partialRecords}
               error={error}
               isValidating={isValidating}
               onRetry={() => mutate()}
