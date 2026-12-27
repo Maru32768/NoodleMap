@@ -357,6 +357,7 @@ function RetryNotice({
  */
 export function MealRecordsLoadState({
   mealRecords,
+  partial = false,
   error,
   isValidating,
   onRetry,
@@ -364,6 +365,7 @@ export function MealRecordsLoadState({
   children,
 }: {
   mealRecords: readonly MealRecord[] | undefined;
+  partial?: boolean;
   error: unknown;
   isValidating: boolean;
   onRetry: () => Promise<unknown>;
@@ -390,7 +392,11 @@ export function MealRecordsLoadState({
         <Box mb="0.5rem">
           <RetryNotice
             error={error}
-            message={MEAL_RECORDS_REFRESH_FAILED_MESSAGE}
+            message={
+              partial
+                ? "一部の食べた記録を読み込めませんでした。公開情報のみ表示しています"
+                : MEAL_RECORDS_REFRESH_FAILED_MESSAGE
+            }
             isValidating={isValidating}
             onRetry={onRetry}
           />

@@ -99,7 +99,9 @@ function MapPlaceholder() {
 
 export default function MealRecordsPage() {
   useDocumentTitle("食べた記録");
-  const { data, error, isValidating, mutate } = useAllMealRecords();
+  const { data: complete, error, isValidating, mutate } = useAllMealRecords();
+  const partial = !complete && !!error?.partialRecords;
+  const data = complete ?? error?.partialRecords;
   const isAdmin = useCurrentUser().type === "admin";
   const [adding, setAdding] = useState(false);
   useAdminEditor(adding);
@@ -390,9 +392,11 @@ export default function MealRecordsPage() {
                     fontSize="13px"
                     color="nm.inkMuted"
                   >
-                    {visible.length === data.length
-                      ? `${data.length}件`
-                      : `${visible.length}件 / 全${data.length}件`}
+                    {partial
+                      ? `読み込み済みのうち${visible.length}件`
+                      : visible.length === data.length
+                        ? `${data.length}件`
+                        : `${visible.length}件 / 全${data.length}件`}
                   </Box>
                 )}
               </Box>
@@ -643,8 +647,11 @@ export default function MealRecordsPage() {
 
             <MealRecordsLoadState
               mealRecords={visible}
+              partial={partial}
               error={
-                error ?? (waitingForCategoryShops ? shopsError : undefined)
+                waitingForCategoryShops
+                  ? (shopsError ?? (data ? undefined : error))
+                  : error
               }
               isValidating={
                 isValidating || (waitingForCategoryShops && shopsValidating)
@@ -656,7 +663,11 @@ export default function MealRecordsPage() {
                 ])
               }
               emptyMessage={
-                data?.length ? "条件に合う食べた記録がありません" : undefined
+                partial
+                  ? "読み込めた記録に条件と一致するものがありません"
+                  : data?.length
+                    ? "条件に合う食べた記録がありません"
+                    : undefined
               }
             >
               {(records) => (

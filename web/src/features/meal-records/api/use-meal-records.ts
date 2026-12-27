@@ -1,5 +1,6 @@
 import {
   CurrentUser,
+  GUEST_USER,
   useCurrentUser,
 } from "@/features/auth/use-current-user.ts";
 import {
@@ -9,6 +10,7 @@ import {
 } from "@/features/meal-records/api/meal-response.ts";
 import { SHOPS_KEY } from "@/features/shops/api/use-shops.ts";
 import type { components } from "@/generated/api.ts";
+import { readableRows } from "@/utils/api-values.ts";
 import {
   ApiError,
   ApiErrorBodyFor,
@@ -19,6 +21,7 @@ import {
   responseJson,
   responseList,
   throwApiError,
+  toApiError,
   withApiError,
   withApiResult,
 } from "@/utils/request.ts";
@@ -100,12 +103,31 @@ const isRecordKey = (key: unknown) =>
     SINGLE_MEAL_RECORD_PATH,
   ].includes(key[0]);
 
+type MealListError = ApiError & { partialRecords?: MealRecord[] };
+
+function throwMealListError(
+  error: ApiError,
+  records: MealRecord[] | undefined,
+): never {
+  if (error.status === 200 && Array.isArray(records)) {
+    // Only the public view opts into this fallback. Keep private notes out
+    // of errors, and incomplete lists out of the editor's cached data.
+    const partialRecords = readableRows(records, validMeal).map((record) =>
+      visibleMealRecord(record, GUEST_USER),
+    );
+    if (partialRecords.length) {
+      throw Object.assign(error, { partialRecords });
+    }
+  }
+  throw error;
+}
+
 /** Every 食べた記録, newest first; privateNote only for the admin. */
 export function useAllMealRecords() {
   const user = useCurrentUser();
   const owner = useId();
   const scope = mealRecordsCacheScope(user, owner);
-  return useSWR(
+  return useSWR<MealRecord[], MealListError>(
     scope === null ? null : ([ALL_MEAL_RECORDS_PATH, scope] as const),
     () =>
       withApiError(ALL_MEAL_RECORDS_PATH, async () => {
@@ -114,7 +136,10 @@ export function useAllMealRecords() {
         });
         const records = responseList(res.data, "mealRecords");
         if (res.response.status !== 200 || !validMealList(records)) {
-          throwApiError(ALL_MEAL_RECORDS_PATH, res.response, res.error);
+          throwMealListError(
+            toApiError(ALL_MEAL_RECORDS_PATH, res.response, res.error),
+            records,
+          );
         }
         return records.map((record) => visibleMealRecord(record, user));
       }),

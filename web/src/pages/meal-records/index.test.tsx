@@ -59,6 +59,7 @@ function Search() {
 function renderPage(
   url: InitialEntry = "/meal-records",
   user: CurrentUser = { type: "guest" },
+  alter?: (records: MealRecord[]) => unknown[],
 ) {
   let records: MealRecord[] = [
     {
@@ -73,7 +74,7 @@ function renderPage(
   const posted: MealRecordInput[] = [];
   server.use(
     http.get("/api/v1/meal-records", () =>
-      HttpResponse.json({ mealRecords: records }),
+      HttpResponse.json({ mealRecords: alter?.(records) ?? records }),
     ),
     http.get("/api/v1/shops", () =>
       HttpResponse.json({ shops: [ramen, udon] }),
@@ -167,6 +168,57 @@ describe("MealRecordsPage", () => {
       vi.unstubAllGlobals();
       vi.restoreAllMocks();
     };
+  });
+
+  it("filters a partial meal list and retries without dropping the query", async () => {
+    const user = userEvent.setup();
+    let damaged = true;
+    const search = "?category=ramen&from=2024-01-01&src=shared";
+    renderPage("/meal-records" + search, admin, (rows) =>
+      damaged
+        ? [
+            ...rows,
+            null,
+            { ...collab, id: collab.id.toUpperCase(), images: null },
+          ]
+        : rows,
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("一部の食べた記録を読み込めませんでした");
+    expect(alert).toHaveTextContent("HTTP 200 · INVALID_RESPONSE");
+    expect(await cardShopNames()).toEqual(["ラーメン店"]);
+    expect(screen.getByText("読み込み済みのうち1件")).toBeInTheDocument();
+    await user.click(screen.getByTitle("ラーメン店"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("濃厚")).toBeInTheDocument();
+    expect(within(dialog).queryByText("平日限定の裏メニュー")).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    damaged = false;
+    await user.click(within(alert).getByRole("button", { name: "再試行" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(await cardShopNames()).toEqual([
+      "ラーメン店",
+      "ラーメン店 × うどん店",
+    ]);
+    expect(screen.getByText("2件 / 全3件")).toBeInTheDocument();
+    expect(screen.getByTestId("search")).toHaveTextContent(search);
+    await user.click(screen.getByTitle("ラーメン店"));
+    expect(await screen.findByText("平日限定の裏メニュー")).toBeInTheDocument();
+  });
+
+  it("keeps private text out of partial meal list searches by an admin", async () => {
+    const query = "?q=" + encodeURIComponent("裏メニュー");
+    renderPage("/meal-records" + query, admin, (rows) => [...rows, null]);
+
+    expect(
+      await screen.findByText("読み込めた記録に条件と一致するものがありません"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("読み込み済みのうち0件")).toBeInTheDocument();
+    expect(screen.queryByTitle("ラーメン店")).toBeNull();
+    expect(screen.getByTestId("search")).toHaveTextContent(query);
   });
 
   it("lists every record newest first and filters by any shop's category", async () => {
