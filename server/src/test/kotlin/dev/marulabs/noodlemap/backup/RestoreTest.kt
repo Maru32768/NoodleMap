@@ -346,6 +346,23 @@ class RestoreTest {
     }
 
     @Test
+    fun `venue names still identify the same venue on the next save`() {
+        val longest = "🍜".repeat(100)
+        val valid = listOf(
+            "INSERT INTO venues(id,name) VALUES ('$shop','$longest')",
+            "INSERT INTO meal_records(id,venue_id) VALUES ('$target','$shop')",
+            "INSERT INTO meal_record_drafts(id,venue_name) VALUES ('$shop','$longest'),('$target',NULL)",
+        )
+        val invalid = listOf("", "　", " 店", "店　", "${longest}麺").flatMap { name ->
+            listOf(
+                "UPDATE venues SET name = '$name' WHERE id = '$shop'",
+                "UPDATE meal_record_drafts SET venue_name = '$name' WHERE id = '$shop'",
+            )
+        }
+        checkRejectedAtBothStages(valid, invalid, "Invalid stored venue name")
+    }
+
+    @Test
     fun `a published meal needs a shop or a venue after replay and at the final swap`() {
         Files.writeString(ledger, "[]")
         val db = dir.resolve("current.db")

@@ -12,6 +12,7 @@ import dev.marulabs.noodlemap.generated.models.MenuItemInput
 import dev.marulabs.noodlemap.generated.models.ShopLinkInput
 import dev.marulabs.noodlemap.generated.models.ShopLinkType
 import dev.marulabs.noodlemap.generated.models.TemporaryClosureInput
+import dev.marulabs.noodlemap.mealrecords.EVENT_NAME_MAX_LENGTH
 import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGES_PER_MEAL_RECORD_MAX
 import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGE_MAX_EDGE
 import dev.marulabs.noodlemap.mealrecords.MENU_ITEMS_MAX
@@ -33,7 +34,25 @@ import java.sql.DriverManager
 import java.sql.ResultSet
 import java.util.UUID
 
-private data class TextColumn(val name: String, val uuid: Boolean, val problem: String)
+private class TextColumn(table: String, val name: String, private val uuid: Boolean) {
+    private val field = "$table.$name"
+    val problem = when {
+        uuid -> "Noncanonical UUID in $field"
+        name == "storage_key" || name == "thumb_storage_key" -> "Invalid stored image data"
+        else -> "Invalid text in $field"
+    }
+
+    fun checkValue(value: String) {
+        if (uuid) check(normalizedUuid(value) == value) { problem }
+        when (field) {
+            // The writer looks up venues by the trimmed name. A change can attach a meal to a different venue.
+            "venues.name", "meal_record_drafts.venue_name" -> check(
+                value.isNotEmpty() && value == value.trim() &&
+                    value.codePointCount(0, value.length) <= EVENT_NAME_MAX_LENGTH,
+            ) { "Invalid stored venue name" }
+        }
+    }
+}
 
 private data class Schema(
     val version: Long,
@@ -42,13 +61,7 @@ private data class Schema(
 ) {
     val textColumns = objects.filter { it[0] == "column" && it[3] == "TEXT" }
         .groupBy({ it[1] }) { (_, table, column) ->
-            val uuid = (table to column) in uuidColumns
-            val problem = when {
-                uuid -> "Noncanonical UUID in $table.$column"
-                column == "storage_key" || column == "thumb_storage_key" -> "Invalid stored image data"
-                else -> "Invalid text in $table.$column"
-            }
-            TextColumn(column, uuid, problem)
+            TextColumn(table, column, (table to column) in uuidColumns)
         }
 }
 
@@ -236,7 +249,7 @@ internal fun Connection.checkStoredData() {
                     for (index in columns.indices) {
                         val column = columns[index]
                         val value = rows.checkedText(index + 1, column.problem) ?: continue
-                        if (column.uuid) check(normalizedUuid(value) == value) { column.problem }
+                        column.checkValue(value)
                     }
                 }
             }
