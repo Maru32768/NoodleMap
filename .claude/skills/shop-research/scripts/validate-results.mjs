@@ -275,10 +275,17 @@ const LINK_CANONICALIZERS = {
   other: withoutTracking,
 };
 
+function canonicalizeLink(type, raw) {
+  const url = LINK_CANONICALIZERS[type](parseUrl(raw));
+  // URLSearchParams can expand '~' to '%7E' while removing tracking parameters.
+  if (url.length > URL_MAX) reject('invalid_url');
+  return url;
+}
+
 /** The canonical form of a link the validator would accept, or null. */
 export function canonicalLinkUrl(type, raw) {
   try {
-    return LINK_CANONICALIZERS[type](parseUrl(raw));
+    return canonicalizeLink(type, raw);
   } catch (error) {
     if (!(error instanceof Rejection)) throw error;
     return null;
@@ -289,7 +296,7 @@ function parseLink(raw) {
   requireKeys(raw, ['type', 'url'], ['label']);
   if (!LINK_TYPES.includes(raw.type)) reject('unknown_link_type');
   const label = raw.label === undefined || raw.label === null ? null : parseProse(raw.label, LABEL_MAX);
-  return { type: raw.type, url: LINK_CANONICALIZERS[raw.type](parseUrl(raw.url)), label };
+  return { type: raw.type, url: canonicalizeLink(raw.type, raw.url), label };
 }
 
 function parseEvidenceItem(raw, allowedSources, today) {

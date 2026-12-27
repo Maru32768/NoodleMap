@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { findExposures } from './check-isolation.mjs';
-import { CHECK_FIELDS, validateResults } from './validate-results.mjs';
+import { CHECK_FIELDS, canonicalLinkUrl, validateResults } from './validate-results.mjs';
 
 const SHOP_ID = '018ff6e8-5291-7a01-9ab8-0000000000aa';
 const TODAY = '2026-11-06';
@@ -157,6 +157,32 @@ test('a clean result records one check per requested field and no proposal', () 
   const output = run({ shopId: SHOP_ID, checks: noEvidence(), proposals: [], notices: [], tagCandidates: [] });
   assert.deepEqual(output.rejected, []);
   assert.equal(output.accepted.length, CHECK_FIELDS.length);
+});
+
+test('canonical links fit the server limit after expanding query escapes or a host', () => {
+  const base = 'https://shop.example/menu?';
+  const tracked = `${base}utm_campaign=old&flavor=${'~'.repeat(650)}`;
+  const remaining = 2048 - (base.length + 'flavor='.length + 650 * 3);
+  const cases = [
+    ['official', tracked + 'a'.repeat(remaining)],
+    ['reservation', tracked + 'a'.repeat(remaining)],
+    ['facebook', 'https://facebook.com/p/'.padEnd(2048 - 'www.'.length, 'a')],
+  ];
+  for (const [type, value] of cases) {
+    const run = (url) => runProposal(
+      { field: 'link', value: { type, url }, evidence: [officialEvidence] },
+      { [`link.${type}`]: 'found' },
+    );
+    const exact = canonicalLinkUrl(type, value);
+    assert.equal(exact.length, 2048, type);
+    assert.equal(proposals(run(value))[0].proposedValue.url, exact, type);
+    const longer = value + 'a';
+    assert.equal(canonicalLinkUrl(type, longer), null, type);
+    const output = run(longer);
+    assert.deepEqual(reasons(output), ['invalid_url'], type);
+    assert.equal(outcomeOf(output, `link.${type}`), 'error', type);
+    assert.equal(proposals(output).length, 0, type);
+  }
 });
 
 test('links come out in their canonical form', () => {

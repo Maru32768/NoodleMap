@@ -3,6 +3,11 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { buildAddShopPayload, buildPatchShopPayload, filterShops, normalizeLinks, normalizeNameKana, patchShop } from '../src/shop-patch.mjs';
 
+test('refuses a link that grows past the storage limit during canonicalization', () => {
+  const url = 'https://shop.example/menu?utm_source=test&flavor=' + '~'.repeat(800);
+  assert.throws(() => normalizeLinks([{ type: 'official', url }]), /Invalid URL/);
+});
+
 const tags = [
   { id: 't-tonkotsu', slug: 'tonkotsu-ramen', label: '豚骨', category: 'ramen' },
   { id: 't-sanuki', slug: 'sanuki-udon', label: '讃岐', category: 'udon' },
