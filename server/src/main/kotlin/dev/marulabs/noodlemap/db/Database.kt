@@ -69,7 +69,10 @@ internal fun prepareDatabaseFile(target: Path, seed: Path?) {
     try {
         // A path-to-path copy can inherit the template's read-only attribute.
         Files.newInputStream(template).use { Files.copy(it, copy) }
-        checkDatabaseCopy(copy, "Seed database")
+        checkDatabaseCopy(copy, "Seed database") { db ->
+            val current = checkNotNull(db.currentMigrationVersion()) { "Missing seed migration history" }
+            check(loadMigrations().any { it.version == current }) { "Unsupported seed migration version" }
+        }
         checkNoSidecars(template)
         checkNoSidecars(target)
         check(Files.mismatch(copy, template) == -1L) { "Seed changed during initialization" }
@@ -106,7 +109,12 @@ internal fun Connection.checkFileLength(copy: Path) {
     }
 }
 
-internal fun checkDatabaseCopy(copy: Path, label: String, allowLegacyOrphans: Boolean = false) {
+internal fun checkDatabaseCopy(
+    copy: Path,
+    label: String,
+    allowLegacyOrphans: Boolean = false,
+    verify: (Connection) -> Unit = {},
+) {
     withQueryOnlyCopy(copy) { db ->
         db.checkFileLength(copy)
         db.createStatement().use { st ->
@@ -121,6 +129,7 @@ internal fun checkDatabaseCopy(copy: Path, label: String, allowLegacyOrphans: Bo
                 }
             }
         }
+        verify(db)
     }
 }
 

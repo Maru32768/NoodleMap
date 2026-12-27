@@ -150,6 +150,52 @@ class SeedDatabaseTest {
     }
 
     @Test
+    fun `incompatible migration history never leaves the first startup stuck with a broken seed`() {
+        val latest = loadMigrations().maxOf { it.version }
+        val target = directory.resolve("app.db")
+        val template = directory.resolve("template.db")
+        for ((sql, problem) in listOf(
+            "UPDATE goose_db_version SET version_id = '${latest}x' WHERE version_id = $latest" to "Invalid migration history",
+            "UPDATE goose_db_version SET is_applied = 2 WHERE version_id = 0" to "Invalid migration history",
+            "UPDATE goose_db_version SET version_id = $latest + 1 WHERE version_id = $latest" to "Unsupported seed migration version",
+            "DELETE FROM goose_db_version" to "Missing seed migration history",
+            "DELETE FROM goose_db_version WHERE version_id > 0" to "Unsupported seed migration version",
+        )) {
+            Files.copy(seed, template)
+            DriverManager.getConnection("jdbc:sqlite:$template").use { db ->
+                db.createStatement().use { st ->
+                    check(st.executeUpdate(sql) > 0)
+                    st.executeQuery("PRAGMA integrity_check").use { it.getString(1) shouldBe "ok" }
+                }
+            }
+            val bytes = Files.readAllBytes(template)
+            shouldThrow<IllegalStateException> { prepareDatabaseFile(target, template) }.message shouldBe problem
+            Files.exists(target) shouldBe false
+            Files.readAllBytes(template).contentEquals(bytes) shouldBe true
+            Files.list(directory).use { files -> files.toList() shouldBe listOf(template) }
+            Files.delete(template)
+        }
+        prepareDatabaseFile(target, seed)
+        Files.mismatch(target, seed) shouldBe -1L
+    }
+
+    @Test
+    fun `a seed from an earlier supported migration can still be installed and upgraded`() {
+        val template = directory.resolve("old.db")
+        val target = directory.resolve("app.db")
+        val migrations = loadMigrations()
+        DriverManager.getConnection("jdbc:sqlite:$template").use { migrate(it, migrations.dropLast(1)) }
+        val before = Files.readAllBytes(template)
+        prepareDatabaseFile(target, template)
+        Files.mismatch(target, template) shouldBe -1L
+        buildDataSource(target.toString()).use { source ->
+            buildDatabase(source)
+            source.connection.use { it.currentMigrationVersion() shouldBe migrations.last().version }
+        }
+        Files.readAllBytes(template).contentEquals(before) shouldBe true
+    }
+
+    @Test
     fun `a read-only seed yields a writable standalone database without changing the template`() {
         val template = Files.copy(seed, directory.resolve("read-only.db"))
         val target = directory.resolve("app.db")

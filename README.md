@@ -102,8 +102,10 @@ use `2000-01-01` because the CSVs do not contain creation or closure dates.
 Regeneration updates only the template. It does not change an existing local database.
 
 `DB_SEED_PATH` enables the same first-start copy for other server launch methods.
-The server checks a temporary copy for SQLite integrity and foreign key violations
-before installing it. If the template has a WAL, SHM, or rollback journal file,
+Before installation, the server checks SQLite integrity, foreign keys, and migration
+history on a temporary copy. The seed must have an applied migration supported by
+this build. Older supported seeds are upgraded on startup.
+If the template has a WAL, SHM, or rollback journal file,
 inspect the database and its sidecars together before retrying. The server also
 stops if it finds sidecars next to a missing or empty database, even without a seed.
 Gradle `run` supplies the template path by default; set `DB_SEED_PATH` to an empty
