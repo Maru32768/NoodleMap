@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { openEditModal } from "../../support/admin.ts";
@@ -643,3 +644,65 @@ test("admin taps past menu and venue suggestions on a mobile viewport", async ({
     { name: "味玉", isLimited: false, price: 150 },
   ]);
 });
+
+for (const [endpoint, action] of [
+  ["meal-records", "食べた記録を保存"],
+  ["meal-record-drafts", "下書き保存"],
+] as const) {
+  test(`a mismatched ${endpoint} reply leaves the note and photo ready for a retry`, async ({ page, api }) => {
+    const shop = await api.createShop({ name: `${uid()} 写真の保存先` });
+    const note = `${uid()} 自分用のメモ`;
+    const path = `/api/v1/auth/${endpoint}`;
+    const writes: string[] = [];
+    let requestedShops: string[] | undefined;
+    await page.goto("/meal-records");
+    await page.getByRole("button", { name: "食べた記録を追加", exact: true }).click();
+    const form = page.getByRole("group", { name: "食べた記録を追加", exact: true });
+    await form.getByRole("combobox", { name: "提供した店舗" }).fill(shop.name);
+    await page.getByRole("option", { name: shop.name, exact: true }).click();
+    const memo = form.getByRole("textbox", { name: "メモ（自分用）" });
+    await memo.fill(note);
+    await form.getByLabel("追加する画像ファイル").setInputFiles(MEAL_RECORD_IMAGE);
+    const preview = form.getByRole("img", { name: "画像 1" });
+    await expect(preview).toHaveJSProperty("naturalWidth", 320);
+    const source = await preview.getAttribute("src");
+    await page.route("**/api/v1/auth/meal-record**", (route) => {
+      const req = route.request();
+      if (req.method() === "GET") return route.continue();
+      const target = new URL(req.url()).pathname;
+      writes.push(`${req.method()} ${target}`);
+      if (target !== path || req.method() !== "POST") return route.fulfill({ status: 404 });
+      const input = req.postDataJSON();
+      requestedShops = input.shopIds;
+      return route.fulfill({
+        json: {
+          id: randomUUID(),
+          eatenOn: input.eatenOn,
+          shops: [{ id: randomUUID(), name: shop.name }],
+          menuItems: [],
+          privateNote: input.privateNote,
+          images: [],
+          ...(endpoint === "meal-record-drafts" ? { rateShopIds: [] } : {}),
+        },
+      });
+    });
+    const save = form.getByRole("button", { name: action, exact: true });
+    await save.click();
+    await expect(page.getByText("HTTP 200 · INVALID_RESPONSE", { exact: true })).toBeVisible();
+    await expect(save).toBeEnabled();
+    await expect(memo).toHaveValue(note);
+    await expect(preview).toHaveAttribute("src", source!);
+    expect(requestedShops).toEqual([shop.id]);
+    expect(writes).toEqual([`POST ${path}`]);
+    await page.unroute("**/api/v1/auth/meal-record**");
+    const saved = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith(path));
+    await save.click();
+    const { id } = await (await saved).json();
+    await expect(form).toHaveCount(0);
+    const read = endpoint === "meal-records" ? "/api/v1/meal-records" : path;
+    const result = await (await page.request.get(`${read}/${id}`)).json();
+    expect(result.shops.map((s: { id: string }) => s.id)).toEqual([shop.id]);
+    expect(result.privateNote).toBe(note);
+    expect(result.images).toHaveLength(1);
+  });
+}
