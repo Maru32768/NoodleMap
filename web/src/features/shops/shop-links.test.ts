@@ -19,6 +19,9 @@ describe("isHttpUrl", () => {
     "https://a.example:8080/x",
     "https://a.example/a|b%zz c#a#b",
     "https://a.example/ラーメン",
+    "https://らーめん.jp:8443/昼 の 献立?店=@shop#先頭",
+    "https://192.0.2.9.:8443/%41",
+    "https://１９２。０。２。９/",
   ])("accepts %s", (url) => {
     expect(isHttpUrl(url)).toBe(true);
   });
@@ -37,8 +40,29 @@ describe("isHttpUrl", () => {
     "https://a.example:+80/",
     "https://shop.123/",
     "https://1.2.3.256/",
+    "https://a%41.example/",
+    "https://192.0.2.011/",
+    "https://192.00.2.1./",
+    "https://1.2.3/",
+    "https://0xc0.0.2.1/",
+    "https:menu",
+    "https:/shop.example/",
+    "https:///shop.example/",
+    "https://@shop.example/",
+    "https://shop.example\\menu",
+    "https://sh\top.example/",
+    "https://shop.example/メ\nニュー",
+    "https://shop.example/メ\u007fニュー",
   ])("rejects %s", (url) => {
     expect(isHttpUrl(url)).toBe(false);
+  });
+
+  it("accepts every decimal IPv4 octet but never interprets a leading zero or hex prefix", () => {
+    for (let octet = 0; octet < 256; octet++) {
+      expect(isHttpUrl(`https://192.0.2.${octet}:8443/献立`)).toBe(true);
+      expect(isHttpUrl(`https://192.0.2.0${octet}/`)).toBe(false);
+      expect(isHttpUrl(`https://192.0.2.0x${octet.toString(16)}/`)).toBe(false);
+    }
   });
 });
 
@@ -118,6 +142,7 @@ describe("displayableShopLinks", () => {
         { type: "other", url: "javascript:alert(1)" },
         { type: "other", url: "data:text/html,hi" },
         { type: "other", url: "not a url" },
+        { type: "other", url: "https:menu" },
         secure,
       ]),
     ).toEqual([ok, secure]);
@@ -145,6 +170,7 @@ describe("findShopLinkProblem", () => {
     [{ ...ok, url: "", label: "公式" }, "missing_url"],
     [{ ...ok, url: "javascript:alert(1)" }, "invalid_url"],
     [{ ...ok, url: "a.example" }, "invalid_url"],
+    [{ ...ok, url: "https:menu" }, "invalid_url"],
     [{ ...ok, url: "https://a.example/" + "a".repeat(2031) }, "url_too_long"],
     [{ ...ok, label: "あ".repeat(101) }, "label_too_long"],
   ] as const)("reports %o as %s with its row", (row, kind) => {

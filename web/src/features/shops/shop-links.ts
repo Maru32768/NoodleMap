@@ -36,16 +36,30 @@ const DOMAIN_TYPES: ReadonlyArray<[string, ShopLinkType]> = [
   ["airwait.jp", "reservation"],
 ];
 
-// WHATWG URL plus the server's extra rules: http(s) with a host, no userinfo,
-// no port 0. The server (ShopLinkValidation isHttpUrl) is stricter in places (it
-// needs "//", has no IPv6 hosts, only dotted-decimal IPv4), so everything it
-// stores passes here, but a URL passing here can still be rejected on save.
+// "https:menu" parses on its own but resolves as a relative URL in a link or image.
+// ShopLinkValidation also disallows IPv6 literals on save.
 function parseHttpUrl(url: string): URL | null {
+  const value = url.trim();
+  const authority = /^https?:\/\/([^/?#@%\\]+)(?:[/?#]|$)/i.exec(value)?.[1];
+  if (!authority || /\p{Cc}/u.test(value)) {
+    return null;
+  }
   let parsed: URL;
   try {
-    parsed = new URL(url.trim());
+    parsed = new URL(value);
   } catch {
     return null;
+  }
+  // URL turns short or octal IPv4 spellings into different dotted-decimal addresses.
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(parsed.hostname)) {
+    const host = authority
+      .split(":")[0]
+      .normalize("NFKC")
+      .replaceAll("。", ".")
+      .replace(/\.$/, "");
+    if (host !== parsed.hostname) {
+      return null;
+    }
   }
   const ok =
     (parsed.protocol === "http:" || parsed.protocol === "https:") &&
@@ -60,13 +74,9 @@ export function isHttpUrl(url: string): boolean {
   return parseHttpUrl(url) !== null;
 }
 
-// A string such as "https:photo.jpg" parses on its own but resolves as a relative URL in an image element.
 export function isApiImageUrl(value: unknown): value is string {
   return (
-    typeof value === "string" &&
-    /^https?:\/\/[^/]/i.test(value) &&
-    !/[\\\s]/u.test(value) &&
-    isHttpUrl(value)
+    typeof value === "string" && !/[\\\s]/u.test(value) && isHttpUrl(value)
   );
 }
 

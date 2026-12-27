@@ -181,6 +181,12 @@ describe("useShops", () => {
     { shops: [{ ...apiShop({}), lat: 91 }] },
     { shops: [{ ...apiShop({}), tags: [null] }] },
     { shops: [{ ...apiShop({}), links: [null] }] },
+    ...[
+      [{ type: "other", url: "https:menu" }],
+      [{ type: "official", url: "https://a.example/" + "a".repeat(2031) }],
+      [{ type: "other", url: "https://a.example/", label: "麺".repeat(101) }],
+      Array(11).fill({ type: "other", url: "https://a.example/" }),
+    ].map((links) => ({ shops: [{ ...apiShop({}), links }] })),
     {
       shops: [
         { ...apiShop({}), links: [{ type: "other", url: "file:///tmp/menu" }] },
@@ -240,6 +246,20 @@ describe("useShops", () => {
     await waitFor(() => expect(result.current.isValidating).toBe(false));
     expect(result.current.error?.status).toBe(200);
     expect(result.current.shops).toBeUndefined();
+  });
+
+  it("loads a full list of links at the server's length limits", async () => {
+    const links = Array.from({ length: 10 }, (_, index) => ({
+      type: "official" as const,
+      url: "https://a.example/" + "麺".repeat(2029) + index,
+      label: "店".repeat(100),
+    }));
+    server.use(
+      http.get("/api/v1/shops", () =>
+        HttpResponse.json({ shops: [apiShop({ links })] }),
+      ),
+    );
+    expect((await fetchShops())[0].links).toEqual(links);
   });
 
   it("accepts a weekly schedule, public links, and shops from before the links field", async () => {

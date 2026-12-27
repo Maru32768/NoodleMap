@@ -1,5 +1,11 @@
 import { BUSINESS_DAYS } from "@/features/shops/business-hours.ts";
-import { isHttpUrl, SHOP_LINK_TYPES } from "@/features/shops/shop-links.ts";
+import {
+  isHttpUrl,
+  SHOP_LINK_LABEL_MAX_LENGTH,
+  SHOP_LINK_TYPES,
+  SHOP_LINK_URL_MAX_LENGTH,
+  SHOP_LINKS_MAX,
+} from "@/features/shops/shop-links.ts";
 import { WISH_LEVELS } from "@/features/shops/status.ts";
 import type { components } from "@/generated/api.ts";
 import { isApiUuid } from "@/utils/api-uuid.ts";
@@ -127,12 +133,16 @@ export function validShop(shop: Shop | undefined): shop is Shop {
     validTags(shop.tags) &&
     (shop.links === undefined ||
       (Array.isArray(shop.links) &&
+        shop.links.length <= SHOP_LINKS_MAX &&
         shop.links.every(
           (link) =>
             SHOP_LINK_TYPES.includes(link?.type) &&
             typeof link.url === "string" &&
+            link.url.length <= SHOP_LINK_URL_MAX_LENGTH &&
             isHttpUrl(link.url) &&
-            (link.label == null || typeof link.label === "string"),
+            (link.label == null ||
+              (typeof link.label === "string" &&
+                link.label.length <= SHOP_LINK_LABEL_MAX_LENGTH)),
         )))
   );
 }
