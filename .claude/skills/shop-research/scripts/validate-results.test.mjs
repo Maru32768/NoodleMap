@@ -185,6 +185,12 @@ test('canonical links fit the server limit after expanding query escapes or a ho
   }
 });
 
+test('an unsupported link type has no canonical form', () => {
+  for (const type of ['future-type', '', undefined, null, 1, ['official']]) {
+    assert.equal(canonicalLinkUrl(type, 'https://shop.example/'), null);
+  }
+});
+
 test('links come out in their canonical form', () => {
   const cases = [
     ['tabelog', 'https://s.tabelog.com/en/tokyo/A1319/A131905/13245678/?lid=x', 'https://tabelog.com/tokyo/A1319/A131905/13245678/'],

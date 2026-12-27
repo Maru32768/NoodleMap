@@ -284,6 +284,7 @@ function canonicalizeLink(type, raw) {
 
 /** The canonical form of a link the validator would accept, or null. */
 export function canonicalLinkUrl(type, raw) {
+  if (!LINK_TYPES.includes(type)) return null;
   try {
     return canonicalizeLink(type, raw);
   } catch (error) {
