@@ -442,6 +442,38 @@ class RestoreTest {
     }
 
     @Test
+    fun `restore checks business hours and closure dates without rewriting a valid schedule`() {
+        val days = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun").joinToString(",") {
+            """{"day":"$it","periods":[{"opensAt":"18:00","closesAt":"25:00"}],"closedWeeks":[1,5]}"""
+        }
+        val weekly = """{"kind":"weekly","days":[$days],"checkedOn":"2024-02-29","note":"夜営業","future":true}"""
+        val valid = listOf(
+            "UPDATE shops SET business_hours = '$weekly', " +
+                "temporary_closure_starts_on = '2024-02-29', temporary_closure_reopens_on = '2024-03-01'",
+            """INSERT INTO shops(id,name,lat,lng,address,business_hours,temporary_closure_starts_on)
+               VALUES ('$target','別店',35,139,'東京','{"kind":"irregular","days":[]}', '2026-10-01')""",
+        )
+        val changes = listOf(
+            """business_hours = '{"kind":'""",
+            """business_hours = '{"kind":"weekly","days":[]}'""",
+            """business_hours = '{"kind":"irregular"}'""",
+            "business_hours = replace(business_hours,'25:00','17:00')",
+            "business_hours = replace(business_hours,'[1,5]','[1,6]')",
+            "business_hours = replace(business_hours,'2024-02-29','2026-02-29')",
+            "temporary_closure_starts_on = NULL",
+            "temporary_closure_starts_on = '2026-02-29'",
+            "temporary_closure_reopens_on = '2024-02-29'",
+            "temporary_closure_reopens_on = '2024-02-28'",
+        ).map { "UPDATE shops SET $it WHERE id = '$shop'" }
+        checkRejectedAtBothStages(valid, changes, "Invalid stored shop schedule")
+        DriverManager.getConnection("jdbc:sqlite:${dir.resolve("current.db")}").use { db ->
+            db.createStatement().use { st ->
+                st.executeQuery("SELECT business_hours FROM shops WHERE id = '$shop'").use { it.getString(1) shouldBe weekly }
+            }
+        }
+    }
+
+    @Test
     fun `restored menu items must still be editable without losing names or truncating prices`() {
         Files.writeString(ledger, "[]")
         val db = dir.resolve("current.db")

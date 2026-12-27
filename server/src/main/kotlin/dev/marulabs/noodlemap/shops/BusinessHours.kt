@@ -27,9 +27,11 @@ internal object BusinessHoursColumn {
 
     fun encode(hours: BusinessHours?): String? = hours?.let { json.encodeToString(it) }
 
+    fun decodeStored(raw: String): BusinessHours = json.decodeFromString(raw)
+
     /** Null, read as 営業時間不明, for a value this build cannot read (say, a day or kind from a newer build). */
     fun decode(raw: String?): BusinessHours? = raw?.let {
-        runCatching { json.decodeFromString<BusinessHours>(it) }
+        runCatching { decodeStored(it) }
             .onFailure { e -> log.warn("Unreadable business hours, shown as unknown: {}", e.message) }
             .getOrNull()
     }

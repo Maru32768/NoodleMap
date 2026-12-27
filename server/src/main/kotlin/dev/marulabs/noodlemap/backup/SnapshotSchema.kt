@@ -6,9 +6,11 @@ import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
 import dev.marulabs.noodlemap.errors.DomainException
 import dev.marulabs.noodlemap.errors.FieldError
+import dev.marulabs.noodlemap.generated.models.BusinessHoursInput
 import dev.marulabs.noodlemap.generated.models.MenuItemInput
 import dev.marulabs.noodlemap.generated.models.ShopLinkInput
 import dev.marulabs.noodlemap.generated.models.ShopLinkType
+import dev.marulabs.noodlemap.generated.models.TemporaryClosureInput
 import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGES_PER_MEAL_RECORD_MAX
 import dev.marulabs.noodlemap.mealrecords.MEAL_RECORD_IMAGE_MAX_EDGE
 import dev.marulabs.noodlemap.mealrecords.MENU_ITEMS_MAX
@@ -18,8 +20,11 @@ import dev.marulabs.noodlemap.mealrecords.draftImageThumbKey
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageKey
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageThumbKey
 import dev.marulabs.noodlemap.mealrecords.normalizeMenuItems
+import dev.marulabs.noodlemap.shops.BusinessHoursColumn
 import dev.marulabs.noodlemap.shops.SHOP_LINKS_MAX
+import dev.marulabs.noodlemap.shops.normalizeBusinessHours
 import dev.marulabs.noodlemap.shops.normalizeLinks
+import dev.marulabs.noodlemap.shops.normalizeTemporaryClosure
 import dev.marulabs.noodlemap.shops.validTagFields
 import java.sql.Connection
 import java.sql.DriverManager
@@ -192,8 +197,37 @@ internal fun Connection.checkStoredData() {
     }
     checkStoredTags()
     checkStoredLinks()
+    checkStoredSchedules()
     checkImageData("meal_record_images", "meal_record_id", ::mealRecordImageKey, ::mealRecordImageThumbKey)
     checkImageData("meal_record_draft_images", "draft_id", ::draftImageKey, ::draftImageThumbKey)
+}
+
+private fun Connection.checkStoredSchedules() {
+    val problem = "Invalid stored shop schedule"
+    createStatement().use { st ->
+        st.executeQuery(
+            """
+            SELECT business_hours, temporary_closure_starts_on, temporary_closure_reopens_on FROM shops
+            WHERE business_hours IS NOT NULL OR temporary_closure_starts_on IS NOT NULL OR temporary_closure_reopens_on IS NOT NULL
+            """.trimIndent(),
+        ).use { rows ->
+            while (rows.next()) {
+                val starts = rows.getString(2)
+                val reopens = rows.getString(3)
+                try {
+                    val closure = normalizeTemporaryClosure(TemporaryClosureInput(starts, reopens))
+                    check(closure?.startsOn == starts && closure?.reopensOn == reopens) { problem }
+                    // The live catalog deliberately falls back to unknown hours for unreadable data.
+                    val hours = BusinessHoursColumn.decodeStored(rows.getString(1) ?: continue)
+                    normalizeBusinessHours(BusinessHoursInput(hours.kind, hours.days, hours.note, hours.checkedOn))
+                } catch (_: DomainException.InvalidRequestWithFields) {
+                    error(problem)
+                } catch (_: IllegalArgumentException) {
+                    error(problem)
+                }
+            }
+        }
+    }
 }
 
 private fun Connection.checkStoredLinks() {

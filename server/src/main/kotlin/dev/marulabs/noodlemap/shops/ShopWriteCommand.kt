@@ -79,7 +79,7 @@ internal class UpdateShopCommand(req: UpdateShopRequest) {
     val publicNote = req.publicNote.asUpdate(::normalizePublicNote)
 }
 
-private fun normalizeTemporaryClosure(input: TemporaryClosureInput): TemporaryClosure? {
+internal fun normalizeTemporaryClosure(input: TemporaryClosureInput): TemporaryClosure? {
     fun invalid(message: String, type: FieldErrorType): Nothing =
         throw DomainException.InvalidRequestWithFields(message, listOf(FieldError("temporaryClosure", type)))
     fun parse(raw: String?): LocalDate? = raw?.trim()?.takeIf { it.isNotEmpty() }?.let {
