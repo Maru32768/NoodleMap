@@ -21,7 +21,10 @@ import {
 } from "@/features/meal-records/api/use-meal-records.ts";
 import { useVenues } from "@/features/meal-records/api/use-venues.ts";
 import { japanDate } from "@/features/meal-records/eaten-date.ts";
-import { useMealRecordImageDraft } from "@/features/meal-records/meal-record-image-draft.ts";
+import {
+  captionTooLong,
+  useMealRecordImageDraft,
+} from "@/features/meal-records/meal-record-image-draft.ts";
 import { MealRecordImageEditor } from "@/features/meal-records/meal-record-image-editor.tsx";
 import { mealRecordInputProps as inputProps } from "@/features/meal-records/meal-record-input-props.ts";
 import {
@@ -488,7 +491,8 @@ export function MealRecordForm({
     setMenuItemsError(undefined);
     if (
       Object.keys(invalid).length > 0 ||
-      Object.keys(invalidItems).length > 0
+      Object.keys(invalidItems).length > 0 ||
+      imageDraft.items.some(captionTooLong)
     ) {
       reveal();
       return;

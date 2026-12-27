@@ -748,6 +748,26 @@ describe("MealRecordImageEditor saving", () => {
     );
   });
 
+  it("checks saved captions before writing the record and accepts 100 code points", async () => {
+    const { traffic } = await renderModal({ images: [image(1)] });
+    await openEditForm();
+
+    const value = "麺".repeat(99) + "🍜";
+    fireEvent.change(caption(1), { target: { value: value + "余" } });
+    await save();
+    expect(caption(1)).toHaveValue(value + "余");
+    expect(caption(1)).toHaveAccessibleDescription(
+      "100文字以内で入力してください",
+    );
+    await waitFor(() => expect(caption(1)).toHaveFocus());
+    expect(traffic).toEqual([]);
+
+    fireEvent.change(caption(1), { target: { value: ` ${value}\u3000` } });
+    await save();
+    await savedToast();
+    expect(traffic).toEqual(["put record", `caption:${image(1).id}:${value}`]);
+  });
+
   it("shows a caption error under its input and retries only the caption", async () => {
     let reject = true;
     const { traffic } = await renderModal({

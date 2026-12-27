@@ -1,13 +1,16 @@
 import { FieldError, FormField } from "@/components/form-field.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { useRefuseFileDrop } from "@/components/use-refuse-file-drop.ts";
-import type { ImageDraft } from "@/features/meal-records/meal-record-image-draft.ts";
+import {
+  captionTooLong,
+  type ImageDraft,
+} from "@/features/meal-records/meal-record-image-draft.ts";
 import { MealRecordImageThumb } from "@/features/meal-records/meal-record-image-gallery.tsx";
 import { formatShopDate } from "@/features/shops/status.ts";
 import {
-  MEAL_RECORD_IMAGE_CAPTION_MAX_LENGTH,
   MEAL_RECORD_IMAGE_NOT_IMAGE_MESSAGE,
   MEAL_RECORD_IMAGES_MAX,
+  mealRecordImageCaptionErrorMessage,
   toastError,
 } from "@/utils/toast.ts";
 import { Box, Input, useMediaQuery } from "@chakra-ui/react";
@@ -316,14 +319,21 @@ export function MealRecordImageEditor({
                   {item.name}
                 </Box>
               )}
-              <FormField error={item.kind === "saved" ? item.error : undefined}>
+              <FormField
+                error={
+                  captionTooLong(item)
+                    ? mealRecordImageCaptionErrorMessage("too_long")
+                    : item.kind === "saved"
+                      ? item.error
+                      : undefined
+                }
+              >
                 <Input
                   aria-label={`画像 ${index + 1} のキャプション`}
                   size="xs"
                   fontSize="12px"
                   bg="white"
                   placeholder="キャプション"
-                  maxLength={MEAL_RECORD_IMAGE_CAPTION_MAX_LENGTH}
                   value={item.caption}
                   onChange={(e) => setCaption(item.key, e.target.value)}
                 />

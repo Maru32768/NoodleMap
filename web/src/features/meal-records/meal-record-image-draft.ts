@@ -7,9 +7,11 @@ import {
   prepareImageForUpload,
 } from "@/features/meal-records/prepare-image.ts";
 import { invalidRequestFieldErrors, isApiNotFound } from "@/utils/request.ts";
+import { exceedsTextLimit } from "@/utils/text-limit.ts";
 import {
   MEAL_RECORD_IMAGE_ALREADY_DELETED_TITLE,
   MEAL_RECORD_IMAGE_CAPTION_FAILED_TITLE,
+  MEAL_RECORD_IMAGE_CAPTION_MAX_LENGTH,
   MEAL_RECORD_IMAGE_DELETE_FAILED_TITLE,
   MEAL_RECORD_IMAGE_DRAFT_UPLOAD_UNCONFIRMED_MESSAGE,
   MEAL_RECORD_IMAGE_LIMIT_MESSAGE,
@@ -63,6 +65,10 @@ export type MealRecordImageMutations = ReturnType<
 >;
 
 let nextNewKey = 0;
+
+export function captionTooLong(item: ImageDraftItem) {
+  return exceedsTextLimit(item.caption, MEAL_RECORD_IMAGE_CAPTION_MAX_LENGTH);
+}
 
 const savedItemOf = (image: MealRecordImage): ImageDraftItem => ({
   kind: "saved",

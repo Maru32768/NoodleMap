@@ -727,6 +727,39 @@ for (const [endpoint, action] of [
     expect(endpoint === "meal-records" ? stored.venue.name : stored.venueName).toBe(venueName);
   });
 
+  test(`a long ${endpoint} caption can be corrected before saving the meal or photo`, async ({ page }) => {
+    const path = `/api/v1/auth/${endpoint}`;
+    const read = endpoint === "meal-records" ? "/api/v1/meal-records" : path;
+    const posts: string[] = [];
+    page.on("request", (req) => {
+      if (req.method() === "POST" && req.url().endsWith(path)) posts.push(req.url());
+    });
+    await page.goto("/meal-records");
+    await page.getByRole("button", { name: "食べた記録を追加", exact: true }).click();
+    const form = page.getByRole("group", { name: "食べた記録を追加", exact: true });
+    await form.getByRole("combobox", { name: "催事・出店先" }).fill(`${uid()} 写真の説明`);
+    await form.getByLabel("追加する画像ファイル").setInputFiles(MEAL_RECORD_IMAGE);
+    await expect(form.getByRole("img", { name: "画像 1" })).toHaveJSProperty("naturalWidth", 320);
+    const caption = form.getByRole("textbox", { name: "画像 1 のキャプション" });
+    const value = "🍜".repeat(100);
+    await caption.fill(value + "余");
+    await expect(caption).toHaveValue(value + "余");
+    const save = form.getByRole("button", { name: action, exact: true });
+    await save.click();
+    await expect(caption).toHaveAccessibleDescription("100文字以内で入力してください");
+    await expect(caption).toBeFocused();
+    expect(posts).toHaveLength(0);
+
+    await caption.fill(` ${value}　`);
+    const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith(path));
+    await save.click();
+    const { id } = await (await created).json();
+    await expect(form).toHaveCount(0);
+    expect(posts).toHaveLength(1);
+    const stored = await (await page.request.get(`${read}/${id}`)).json();
+    expect(stored.images).toMatchObject([{ caption: value }]);
+  });
+
   test(`an interrupted ${endpoint} save resumes photos on the same record`, async ({ page, api }) => {
     const shop = await api.createShop({ name: `${uid()} 保存を再開する店` });
     const note = `${uid()} 保存中のメモ`;
