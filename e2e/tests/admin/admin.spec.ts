@@ -120,6 +120,49 @@ test("an interrupted shop save leaves the rating pending until a fresh confirmat
   expect(await api.getShop(shop.id)).toMatchObject({ publicNote: "店舗情報だけ先に保存", rate: 95 });
 });
 
+test("a newer shop link type does not hide the map or get replaced by a note edit", async ({ page, api }) => {
+  const id = uid();
+  const shop = await api.createShop({ name: `${id} 別バージョンのリンク` });
+  const other = await api.createShop({ name: `${id} 一緒に表示される店` });
+  const original = { type: "official", url: "https://ramen.example/menu" } as const;
+  await api.updateShop(shop, { links: [original] });
+  const future = {
+    ...shop,
+    links: [
+      original,
+      { type: "constructor", url: "https://video.example/ramen" },
+      { type: "other", url: "https:menu", label: "表示できないメニュー" },
+    ],
+  };
+  await page.route("**/api/v1/shops", (route) =>
+    route.fulfill({ json: { shops: [future, other] } }),
+  );
+  await page.goto(`/search?from=shop-list&shop=${shop.id}#menu`);
+  const root = page.locator("#root");
+  const links = root.getByRole("list", { name: "店舗リンク" }).filter({ visible: true });
+  await expect(links.getByRole("link")).toHaveCount(2);
+  await expect(links.getByRole("link", { name: "公式サイト" })).toHaveAttribute("href", original.url);
+  await expect(links.getByRole("link", { name: "その他" })).toHaveAttribute("href", future.links[1].url);
+  await expect(root.getByText("表示できないメニュー")).toHaveCount(0);
+  const sidebar = page.getByRole("complementary");
+  await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
+  await expect(sidebar.getByText(other.name, { exact: true })).toBeVisible();
+  await root.getByRole("button", { name: "編集" }).filter({ visible: true }).click();
+  const dialog = page.getByRole("dialog").filter({ hasText: shop.name });
+  await expect(dialog.getByText("現在のリンクを確認できないため変更できません")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "＋ リンクを追加" })).toHaveCount(0);
+  await dialog.getByRole("textbox", { name: "公開メモ" }).fill("次回は塩");
+  const saved = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith(`/api/v1/auth/shops/${shop.id}`));
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  expect((await saved).postDataJSON()).not.toHaveProperty("links");
+  await expect(dialog).toBeHidden();
+  expect(await api.getShop(shop.id)).toMatchObject({ publicNote: "次回は塩", links: [original] });
+  const location = new URL(page.url());
+  expect(location.searchParams.get("shop")).toBe(shop.id);
+  expect(location.searchParams.get("from")).toBe("shop-list");
+  expect(location.hash).toBe("#menu");
+});
+
 test("admin adds a shop link that guests see in the shop detail", async ({ page, api, asGuest }) => {
   const id = uid();
   const shop = await api.createShop({ name: `${id} リンクのある店` });
