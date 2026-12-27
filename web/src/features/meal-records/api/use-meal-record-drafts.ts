@@ -1,18 +1,16 @@
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import {
-  confirmsCaption,
   confirmsMealTarget,
-  confirmsOrder,
   validDraft,
   validDraftList,
   validMeal,
 } from "@/features/meal-records/api/meal-response.ts";
 import {
-  type MealRecordImage,
-  type UpdateMealRecordImageErrorBody,
   type UploadMealRecordImageOutcome,
   type UploadOptions,
+  UPLOAD_TIMEOUT_BASE_MS,
   uploadRecordImage,
+  useImageEdits,
 } from "@/features/meal-records/api/use-meal-record-images.ts";
 import {
   type MealRecord,
@@ -50,17 +48,6 @@ type DeleteMealRecordDraftErrorBody = ApiErrorBodyFor<
   "/api/v1/auth/meal-record-drafts/{draftId}",
   "delete"
 >;
-type ReorderDraftImagesErrorBody = ApiErrorBodyFor<
-  "/api/v1/auth/meal-record-drafts/{draftId}/images/order",
-  "put"
->;
-type DeleteDraftImageErrorBody = ApiErrorBodyFor<
-  "/api/v1/auth/meal-record-draft-images/{imageId}",
-  "delete"
->;
-
-const UPLOAD_TIMEOUT_BASE_MS = 30_000;
-
 export async function uploadMealRecordDraftImage(
   draftId: string,
   image: PreparedImage,
@@ -245,84 +232,7 @@ export function useMealRecordDraftMutations() {
 export function useMealRecordDraftImageMutations() {
   const revalidate = useRevalidateRecords().all;
 
-  const updateCaption = useCallback(
-    (imageId: string, caption: string) =>
-      withApiResult<MealRecordImage, UpdateMealRecordImageErrorBody>(
-        "/api/v1/auth/meal-record-draft-images/{imageId}",
-        async () => {
-          const res = await apiClient.PUT(
-            "/api/v1/auth/meal-record-draft-images/{imageId}",
-            {
-              params: { path: { imageId } },
-              body: { caption: caption.trim() || undefined },
-              parseAs: "arrayBuffer",
-            },
-          );
-          const image = responseJson<MealRecordImage>(res.data);
-          if (
-            res.response.status !== 200 ||
-            !confirmsCaption(image, imageId, caption)
-          ) {
-            return apiError(
-              "/api/v1/auth/meal-record-draft-images/{imageId}",
-              res.response,
-              res.error,
-            );
-          }
-          return apiOk(image);
-        },
-      ),
-    [],
-  );
-
-  const reorderImages = useCallback(
-    (draftId: string, imageIds: string[]) =>
-      withApiResult<MealRecordImage[], ReorderDraftImagesErrorBody>(
-        "/api/v1/auth/meal-record-drafts/{draftId}/images/order",
-        async () => {
-          const res = await apiClient.PUT(
-            "/api/v1/auth/meal-record-drafts/{draftId}/images/order",
-            {
-              params: { path: { draftId } },
-              body: { imageIds },
-              parseAs: "arrayBuffer",
-            },
-          );
-          const images = responseList(res.data, "images");
-          if (res.response.status !== 200 || !confirmsOrder(images, imageIds)) {
-            return apiError(
-              "/api/v1/auth/meal-record-drafts/{draftId}/images/order",
-              res.response,
-              res.error,
-            );
-          }
-          return apiOk(images);
-        },
-      ),
-    [],
-  );
-
-  const deleteImage = useCallback(
-    (imageId: string) =>
-      withApiResult<void, DeleteDraftImageErrorBody>(
-        "/api/v1/auth/meal-record-draft-images/{imageId}",
-        async () => {
-          const res = await apiClient.DELETE(
-            "/api/v1/auth/meal-record-draft-images/{imageId}",
-            { params: { path: { imageId } }, parseAs: "arrayBuffer" },
-          );
-          if (res.response.status !== 204) {
-            return apiError(
-              "/api/v1/auth/meal-record-draft-images/{imageId}",
-              res.response,
-              res.error,
-            );
-          }
-          return apiOk(undefined);
-        },
-      ),
-    [],
-  );
+  const { updateCaption, reorderImages, deleteImage } = useImageEdits("draft");
 
   return useMemo(
     () => ({

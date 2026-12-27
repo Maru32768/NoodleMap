@@ -43,7 +43,7 @@ type DeleteMealRecordImageErrorBody = ApiErrorBodyFor<
   "delete"
 >;
 
-const UPLOAD_TIMEOUT_BASE_MS = 30_000;
+export const UPLOAD_TIMEOUT_BASE_MS = 30_000;
 // A slow mobile uplink; a request slower than this is treated as stalled.
 const UPLOAD_MIN_BYTES_PER_SECOND = 50 * 1024;
 
@@ -253,6 +253,93 @@ async function readMealRecordImages({ id }: Pick<MealRecord, "id">) {
     : undefined;
 }
 
+const DRAFT_ORDER = "/api/v1/auth/meal-record-drafts/{draftId}/images/order";
+
+export function useImageEdits(target: "published" | "draft") {
+  const imagePath =
+    target === "draft"
+      ? "/api/v1/auth/meal-record-draft-images/{imageId}"
+      : "/api/v1/auth/meal-record-images/{imageId}";
+  const orderPath =
+    target === "draft"
+      ? DRAFT_ORDER
+      : "/api/v1/auth/meal-records/{mealRecordId}/images/order";
+
+  /** Saves the caption trimmed; a blank one clears it. */
+  const updateCaption = useCallback(
+    (imageId: string, caption: string) =>
+      withApiResult<MealRecordImage, UpdateMealRecordImageErrorBody>(
+        imagePath,
+        async () => {
+          const res = await apiClient.PUT(imagePath, {
+            params: { path: { imageId } },
+            body: { caption: caption.trim() || undefined },
+            parseAs: "arrayBuffer",
+          });
+          const image = responseJson<MealRecordImage>(res.data);
+          if (
+            res.response.status !== 200 ||
+            !confirmsCaption(image, imageId, caption)
+          ) {
+            return apiError(imagePath, res.response, res.error);
+          }
+          return apiOk(image);
+        },
+      ),
+    [imagePath],
+  );
+
+  /** Replaces the display order with `imageIds`, every image of the mealRecord exactly once. */
+  const reorderImages = useCallback(
+    (id: string, imageIds: string[]) =>
+      withApiResult<MealRecordImage[], ReorderMealRecordImagesErrorBody>(
+        orderPath,
+        async () => {
+          const request = {
+            body: { imageIds },
+            parseAs: "arrayBuffer" as const,
+          };
+          const res =
+            orderPath === DRAFT_ORDER
+              ? await apiClient.PUT(orderPath, {
+                  ...request,
+                  params: { path: { draftId: id } },
+                })
+              : await apiClient.PUT(orderPath, {
+                  ...request,
+                  params: { path: { mealRecordId: id } },
+                });
+          const images = responseList(res.data, "images");
+          if (res.response.status !== 200 || !confirmsOrder(images, imageIds)) {
+            return apiError(orderPath, res.response, res.error);
+          }
+          return apiOk(images);
+        },
+      ),
+    [orderPath],
+  );
+
+  const deleteImage = useCallback(
+    (imageId: string) =>
+      withApiResult<void, DeleteMealRecordImageErrorBody>(
+        imagePath,
+        async () => {
+          const res = await apiClient.DELETE(imagePath, {
+            params: { path: { imageId } },
+            parseAs: "arrayBuffer",
+          });
+          if (res.response.status !== 204) {
+            return apiError(imagePath, res.response, res.error);
+          }
+          return apiOk(undefined);
+        },
+      ),
+    [imagePath],
+  );
+
+  return { updateCaption, reorderImages, deleteImage };
+}
+
 /**
  * Admin writes to 記録の画像. None refetches anything: a batch of them ends with one
  * `revalidate` (the meal records and the shop list's 代表写真), failures
@@ -260,87 +347,8 @@ async function readMealRecordImages({ id }: Pick<MealRecord, "id">) {
  */
 export function useMealRecordImageMutations() {
   const revalidate = useRevalidateRecords().all;
-
-  /** Saves the caption trimmed; a blank one clears it. */
-  const updateCaption = useCallback(
-    (imageId: string, caption: string) =>
-      withApiResult<MealRecordImage, UpdateMealRecordImageErrorBody>(
-        "/api/v1/auth/meal-record-images/{imageId}",
-        async () => {
-          const res = await apiClient.PUT(
-            "/api/v1/auth/meal-record-images/{imageId}",
-            {
-              params: { path: { imageId } },
-              body: { caption: caption.trim() || undefined },
-              parseAs: "arrayBuffer",
-            },
-          );
-          const image = responseJson<MealRecordImage>(res.data);
-          if (
-            res.response.status !== 200 ||
-            !confirmsCaption(image, imageId, caption)
-          ) {
-            return apiError(
-              "/api/v1/auth/meal-record-images/{imageId}",
-              res.response,
-              res.error,
-            );
-          }
-          return apiOk(image);
-        },
-      ),
-    [],
-  );
-
-  /** Replaces the display order with `imageIds`, every image of the mealRecord exactly once. */
-  const reorderImages = useCallback(
-    (mealRecordId: string, imageIds: string[]) =>
-      withApiResult<MealRecordImage[], ReorderMealRecordImagesErrorBody>(
-        "/api/v1/auth/meal-records/{mealRecordId}/images/order",
-        async () => {
-          const res = await apiClient.PUT(
-            "/api/v1/auth/meal-records/{mealRecordId}/images/order",
-            {
-              params: { path: { mealRecordId } },
-              body: { imageIds },
-              parseAs: "arrayBuffer",
-            },
-          );
-          const images = responseList(res.data, "images");
-          if (res.response.status !== 200 || !confirmsOrder(images, imageIds)) {
-            return apiError(
-              "/api/v1/auth/meal-records/{mealRecordId}/images/order",
-              res.response,
-              res.error,
-            );
-          }
-          return apiOk(images);
-        },
-      ),
-    [],
-  );
-
-  const deleteImage = useCallback(
-    (imageId: string) =>
-      withApiResult<void, DeleteMealRecordImageErrorBody>(
-        "/api/v1/auth/meal-record-images/{imageId}",
-        async () => {
-          const res = await apiClient.DELETE(
-            "/api/v1/auth/meal-record-images/{imageId}",
-            { params: { path: { imageId } }, parseAs: "arrayBuffer" },
-          );
-          if (res.response.status !== 204) {
-            return apiError(
-              "/api/v1/auth/meal-record-images/{imageId}",
-              res.response,
-              res.error,
-            );
-          }
-          return apiOk(undefined);
-        },
-      ),
-    [],
-  );
+  const { updateCaption, reorderImages, deleteImage } =
+    useImageEdits("published");
 
   return {
     uploadImage: uploadMealRecordImage,
