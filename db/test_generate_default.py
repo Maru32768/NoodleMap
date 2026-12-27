@@ -25,9 +25,9 @@ class SeedImportTest(unittest.TestCase):
             ):
                 self.db.execute(ddl)
 
-    def load(self, lat="35", lng="139", rate="80"):
+    def load(self, lat="35", lng="139", rate="80", name="麺"):
         shop = {
-            "ID": SHOP_ID, "NAME": "麺", "LAT": lat, "LNG": lng, "ADDRESS": "東京",
+            "ID": SHOP_ID, "NAME": name, "LAT": lat, "LNG": lng, "ADDRESS": "東京",
             "GOOGLE_PLACE_ID": "", "CLOSED": "FALSE",
         }
         files = {
@@ -46,6 +46,16 @@ class SeedImportTest(unittest.TestCase):
                JOIN meal_records r ON m.meal_record_id = r.id"""
         ).fetchall()
         self.assertEqual(result, [(SHOP_ID.lower(), -90, 180, 100, MEAL_ID.lower(), 100)])
+
+    def test_shop_names_need_text_without_rewriting_the_original(self):
+        for name in [None, "", "  ", "　", "\t\n", "\u00a0", " \ufeff　\t"]:
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, "shop name"):
+                    self.load(name=name)
+                self.assertIsNone(self.db.execute("SELECT 1 FROM shops").fetchone())
+        original = "  𠮷野 麺店　"
+        self.load(name=original)
+        self.assertEqual(self.db.execute("SELECT name FROM shops").fetchone(), (original,))
 
     def test_bad_numbers_never_turn_into_positions_or_ratings(self):
         for field, limit in [("lat", 90), ("lng", 180), ("rate", None)]:

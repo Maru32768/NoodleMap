@@ -30,6 +30,9 @@ def import_seed(connection):
     with connection:
         for category in ("ramen", "udon"):
             for row in rows(f"{category}.csv"):
+                name = row["NAME"]
+                if not name or not name.replace("\ufeff", "").strip():
+                    raise ValueError("Invalid shop name")
                 closed = row["CLOSED"].upper()
                 if closed not in ("TRUE", "FALSE"):
                     raise ValueError(f"Invalid CLOSED value: {closed}")
@@ -39,7 +42,7 @@ def import_seed(connection):
                         closed_at, category, created_at, updated_at)
                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
-                        str(UUID(row["ID"])), row["NAME"],
+                        str(UUID(row["ID"])), name,
                         coordinate(row["LAT"], "LAT", 90),
                         coordinate(row["LNG"], "LNG", 180), row["ADDRESS"],
                         row["GOOGLE_PLACE_ID"].strip() or None,
