@@ -1,6 +1,9 @@
 import type { Tag, UpdateShopCommand } from "@/features/shops/api/use-shops.ts";
 import type { BusinessHours } from "@/features/shops/business-hours.ts";
-import { isHttpUrl } from "@/features/shops/shop-links.ts";
+import {
+  isHttpUrl,
+  SHOP_LINKS_UNAVAILABLE,
+} from "@/features/shops/shop-links.ts";
 import type { components } from "@/generated/api.ts";
 import type { ClosureValue, Proposal } from "./proposal-file.ts";
 import { isCalendarDate } from "./proposal-file.ts";
@@ -10,7 +13,7 @@ type ApiShop = components["schemas"]["Shop"];
 export const UNAVAILABLE_REASON = {
   shop_missing: "本番に店舗がありません",
   tag_missing: "本番にタグがありません",
-  links_unavailable: "現在のリンクを確認できないため変更できません",
+  links_unavailable: SHOP_LINKS_UNAVAILABLE,
 } as const;
 
 /**

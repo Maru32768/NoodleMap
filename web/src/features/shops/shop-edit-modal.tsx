@@ -43,6 +43,7 @@ import {
 } from "@/features/shops/shop-links-editor.tsx";
 import {
   savableShopLinks,
+  SHOP_LINKS_UNAVAILABLE,
   ShopLinkInput,
 } from "@/features/shops/shop-links.ts";
 import type { WishLevel } from "@/features/shops/status.ts";
@@ -80,7 +81,7 @@ interface ShopEditDraft {
   // "" is no 公開メモ.
   publicNote: string;
   tagIds: string[];
-  // Omitted when the cached shop has no `links` (older server), so saving keeps them.
+  // Omit untouched links, including those missing from an older server's response.
   links?: ShopLinkInput[];
 }
 
@@ -210,6 +211,7 @@ export function ShopEditModal({
   onDeleted,
 }: ShopEditModalProps) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const [linksUnavailable] = useState(() => shop.links === undefined);
   const [initialDraft, setInitialDraft] = useState<ShopEditState>(() => ({
     id: shop.id,
     name: shop.name,
@@ -300,10 +302,15 @@ export function ShopEditModal({
     if (!links) {
       return;
     }
+    const linksChanged = !isEqual(links, savableShopLinks(initialDraft.links));
+    if (linksChanged && shop.links === undefined) {
+      toastError({ title: SHOP_LINKS_UNAVAILABLE });
+      return;
+    }
     const withLinks: ShopEditDraft = {
       ...draft,
       // Sending [] for a shop cached without links would delete its links.
-      links: shop.links === undefined && links.length === 0 ? undefined : links,
+      links: linksChanged ? links : undefined,
     };
     const sanitizedTagIds = sanitizeShopTagIds(
       draft.tagIds,
@@ -618,6 +625,7 @@ export function ShopEditModal({
                   </Box>
                 </FormField>
                 <ShopHoursAndLinksFields
+                  linksUnavailable={linksUnavailable}
                   draft={draft}
                   set={set}
                   errorOf={errorOf}

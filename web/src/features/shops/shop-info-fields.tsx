@@ -18,6 +18,7 @@ import {
   type AddShopField,
 } from "./shop-field-errors.ts";
 import { FieldLabel, FormInput } from "./shop-form-controls.tsx";
+import { SHOP_LINKS_UNAVAILABLE } from "./shop-links.ts";
 import type { WishLevel } from "./status.ts";
 
 type ErrorOf = (field: AddShopField) => string | undefined;
@@ -238,10 +239,11 @@ export function ShopHoursAndLinksFields({
   draft,
   set,
   errorOf,
+  linksUnavailable = false,
 }: FieldsProps<{
   businessHours?: BusinessHours;
   links: ShopLinkRow[];
-}>) {
+}> & { linksUnavailable?: boolean }) {
   return (
     <>
       <Box gridColumn="span 2">
@@ -254,10 +256,16 @@ export function ShopHoursAndLinksFields({
       </Box>
       <Box gridColumn="span 2">
         <FieldLabel>リンク（公式サイト・SNS・予約）</FieldLabel>
-        <ShopLinksEditor
-          links={draft.links}
-          onChange={(links) => set("links", links)}
-        />
+        {linksUnavailable ? (
+          <Box fontSize="sm" color="nm.inkMuted">
+            {SHOP_LINKS_UNAVAILABLE}
+          </Box>
+        ) : (
+          <ShopLinksEditor
+            links={draft.links}
+            onChange={(links) => set("links", links)}
+          />
+        )}
         <FieldError error={errorOf("links")} />
       </Box>
     </>

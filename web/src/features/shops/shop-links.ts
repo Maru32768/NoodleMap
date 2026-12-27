@@ -8,6 +8,8 @@ export type ShopLinkType = components["schemas"]["ShopLinkType"];
 export const SHOP_LINKS_MAX = 10;
 export const SHOP_LINK_URL_MAX_LENGTH = 2048;
 export const SHOP_LINK_LABEL_MAX_LENGTH = 100;
+export const SHOP_LINKS_UNAVAILABLE =
+  "現在のリンクを確認できないため変更できません";
 
 export const SHOP_LINK_TYPE_LABEL: Readonly<Record<ShopLinkType, string>> = {
   official: "公式",

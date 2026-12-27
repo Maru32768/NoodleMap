@@ -594,8 +594,67 @@ describe("ShopEditModal links", () => {
     expect(requests[0].businessHours).toEqual({});
   });
 
+  it("preserves links refreshed while editing unrelated shop fields", async () => {
+    const target = makeShop({
+      name: "変更前",
+      links: [{ type: "official", url: "https://old.example/" }],
+    });
+    const { requests, rerender } = await renderEditor(target);
+    const name = screen.getByDisplayValue("変更前");
+    await userEvent.clear(name);
+    await userEvent.type(name, "変更後");
+    rerender(
+      makeShop({
+        ...target,
+        links: [{ type: "official", url: "https://new.example/" }],
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].name).toBe("変更後");
+    expect(requests[0]).not.toHaveProperty("links");
+  });
+
+  it("still sends an empty replacement after explicitly removing the last link", async () => {
+    const { requests } = await renderEditor(
+      makeShop({
+        links: [{ type: "official", url: "https://shop.example/" }],
+      }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "リンクを削除" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].links).toEqual([]);
+  });
+
+  it("keeps an edited link in the form when a refresh loses the stored links", async () => {
+    const target = makeShop({
+      links: [{ type: "official", url: "https://old.example/" }],
+    });
+    const { requests, rerender } = await renderEditor(target);
+    const url = screen.getByRole("textbox", { name: "URL" });
+    await userEvent.clear(url);
+    await userEvent.click(url);
+    await userEvent.paste("https://changed.example/");
+    rerender(makeShop({ ...target, links: undefined }));
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(
+      await screen.findByText("現在のリンクを確認できないため変更できません"),
+    ).toBeInTheDocument();
+    expect(requests).toHaveLength(0);
+    expect(url).toHaveValue("https://changed.example/");
+  });
+
   it("omits links for a shop cached without them so saving keeps them", async () => {
     const { requests } = await renderEditor(makeShop({ links: undefined }));
+    expect(
+      screen.queryByRole("button", { name: "＋ リンクを追加" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("現在のリンクを確認できないため変更できません"),
+    ).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "保存" }));
 
