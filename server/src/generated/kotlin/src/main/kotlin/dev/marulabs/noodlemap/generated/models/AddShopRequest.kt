@@ -8,6 +8,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 public data class AddShopRequest(
+  /**
+   * The shop name must contain a character other than whitespace or U+FEFF.
+   */
   @SerialName("name")
   public val name: String,
   @SerialName("nameKana")

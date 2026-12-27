@@ -600,6 +600,7 @@ export interface components {
             message?: string;
         };
         AddShopRequest: {
+            /** @description The shop name must contain a character other than whitespace or U+FEFF. */
             name: string;
             nameKana?: string;
             /** Format: double */
@@ -1162,6 +1163,7 @@ export interface components {
             message?: string;
         };
         UpdateShopRequest: {
+            /** @description The shop name must contain a character other than whitespace or U+FEFF. */
             name: string;
             /** @description Omit to keep the stored reading (older clients); a blank string clears it. */
             nameKana?: string;

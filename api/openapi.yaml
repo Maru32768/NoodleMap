@@ -2024,6 +2024,8 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
+          description: The shop name must contain a character other than whitespace or U+FEFF.
         nameKana:
           type: string
         lat:
@@ -3263,6 +3265,8 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
+          description: The shop name must contain a character other than whitespace or U+FEFF.
         nameKana:
           type: string
           description: Omit to keep the stored reading (older clients); a blank string clears it.

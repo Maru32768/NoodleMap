@@ -27,6 +27,16 @@ private inline fun <I : Any, T : Any> I?.asUpdate(normalize: (I) -> T?): FieldUp
     return FieldUpdate.Set(value)
 }
 
+// JavaScript trim also treats a byte order mark as whitespace when reading the catalog.
+internal fun hasCatalogText(value: String): Boolean = value.any { !it.isWhitespace() && it != '\uFEFF' }
+
+private fun checkedShopName(name: String): String {
+    if (!hasCatalogText(name)) {
+        throw DomainException.InvalidRequestWithFields("shop name required", listOf(FieldError("name", FieldErrorType.REQUIRED)))
+    }
+    return name
+}
+
 private fun validateCoordinates(lat: Double, lng: Double) {
     val errors = buildList {
         if (lat !in -90.0..90.0) add(FieldError("lat", FieldErrorType.OUT_OF_RANGE))
@@ -40,7 +50,7 @@ internal class CreateShopCommand(req: AddShopRequest) {
         validateCoordinates(req.lat, req.lng)
     }
 
-    val name = req.name
+    val name = checkedShopName(req.name)
     val lat = req.lat
     val lng = req.lng
     val address = req.address
@@ -63,7 +73,7 @@ internal class UpdateShopCommand(req: UpdateShopRequest) {
         validateCoordinates(req.lat, req.lng)
     }
 
-    val name = req.name
+    val name = checkedShopName(req.name)
     val lat = req.lat
     val lng = req.lng
     val address = req.address

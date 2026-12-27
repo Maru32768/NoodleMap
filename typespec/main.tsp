@@ -844,6 +844,8 @@ model SaveTagsRequest {
 }
 
 model AddShopRequest {
+  @doc("The shop name must contain a character other than whitespace or U+FEFF.")
+  @minLength(1)
   name: string;
   nameKana?: string;
   @minValue(-90)
@@ -882,6 +884,8 @@ model AddShopRequest {
 }
 
 model UpdateShopRequest {
+  @doc("The shop name must contain a character other than whitespace or U+FEFF.")
+  @minLength(1)
   name: string;
 
   @doc("Omit to keep the stored reading (older clients); a blank string clears it.")

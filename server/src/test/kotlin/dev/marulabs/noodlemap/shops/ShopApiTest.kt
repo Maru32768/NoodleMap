@@ -76,6 +76,29 @@ class ShopApiTest {
     }
 
     @Test
+    fun `shop names must contain text on both writes`() = testApp { t ->
+        val admin = t.adminToken()
+        val path = "/api/v1/auth/shops"
+        val req = addShopRequest(placeId = null, tagIds = listOf(SHOYU)).copy(name = "  𠮷野 麺店　")
+        val existing = client.postJson(path, encode(req), admin).body<Shop>()
+        existing.name shouldBe req.name
+        val expected = ErrorBody(ErrorType.INVALID_REQUEST, "shop name required", listOf(FieldError("name", FieldErrorType.REQUIRED)))
+        for (name in listOf("", "  ", "\n\t", "　", "\u00a0", "\uFEFF", " \uFEFF　\t")) {
+            val blank = req.copy(name = name, tagIds = emptyList())
+            for (response in listOf(
+                client.postJson(path, encode(blank), admin),
+                client.putJson("$path/${existing.id}", encode(blank.toUpdate()), admin),
+            )) {
+                response.status shouldBe HttpStatusCode.BadRequest
+                response.body<ErrorBody>() shouldBe expected
+            }
+            client.shops() shouldBe listOf(existing)
+        }
+        val valid = req.copy(name = "麺")
+        client.putJson("$path/${existing.id}", encode(valid.toUpdate()), admin).body<Shop>().name shouldBe valid.name
+    }
+
+    @Test
     fun `shop coordinates must stay inside the geographic bounds on both writes`() = testApp { t ->
         val admin = t.adminToken()
         val path = "/api/v1/auth/shops"
