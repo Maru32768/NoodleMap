@@ -1,6 +1,6 @@
 import { existsSync, rmSync } from "node:fs";
 import type { Page, Route } from "@playwright/test";
-import { interruptSessionRefresh, openAdmin, openEditModal } from "../../support/admin.ts";
+import { interruptBeforeResponse, interruptSessionRefresh, openAdmin, openEditModal } from "../../support/admin.ts";
 import { seedSession } from "../../support/db.ts";
 import { ADMIN_EMAIL, BASE_URL, DB_PATH, SESSION_COOKIE } from "../../support/env.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
@@ -100,6 +100,24 @@ test("admin edits a shop's tags", async ({ page, api }) => {
   expect(await api.getShop(shop.id)).toMatchObject({
     tags: [expect.objectContaining({ id: tag.id })],
   });
+});
+
+test("an interrupted shop save leaves the rating pending until a fresh confirmation", async ({ page, api }) => {
+  const id = uid();
+  const shop = await api.createShop({ name: `${id} お気に入り度の保存`, eaten: true, rate: 51 });
+  const dialog = await openEditModal(page, shop.name, id);
+  const rating = dialog.getByRole("spinbutton", { name: "店舗のお気に入り度" });
+  const save = dialog.getByRole("button", { name: "保存", exact: true });
+  await rating.fill("95");
+  await dialog.getByRole("textbox", { name: "公開メモ" }).fill("店舗情報だけ先に保存");
+  await interruptBeforeResponse(page, `**/api/v1/auth/shops/${shop.id}`, () => save.click());
+  await expect(dialog.getByText(/店舗のお気に入り度は未保存です/)).toBeVisible();
+  await expect(rating).toHaveValue("95");
+  expect(await api.getShop(shop.id)).toMatchObject({ publicNote: "店舗情報だけ先に保存", rate: 51 });
+
+  await save.click();
+  await expect(dialog).toBeHidden();
+  expect(await api.getShop(shop.id)).toMatchObject({ publicNote: "店舗情報だけ先に保存", rate: 95 });
 });
 
 test("admin adds a shop link that guests see in the shop detail", async ({ page, api, asGuest }) => {
