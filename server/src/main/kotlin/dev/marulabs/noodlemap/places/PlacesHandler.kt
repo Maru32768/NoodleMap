@@ -7,6 +7,7 @@ import dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall
 import dev.marulabs.noodlemap.generated.models.PlaceSuggestion
 import dev.marulabs.noodlemap.generated.models.PlaceSuggestionsResponse
 import dev.marulabs.noodlemap.http.sendLookup
+import dev.marulabs.noodlemap.http.trimLookupText
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -48,7 +49,7 @@ class PlacesHandler(
         if (near != null && (near.first !in -90.0..90.0 || near.second !in -180.0..180.0)) {
             throw DomainException.InvalidRequest("invalid location")
         }
-        val input = q.trim()
+        val input = q.trimLookupText()
         if (input.isEmpty()) {
             call.respondTyped(PlaceSuggestionsResponse(emptyList()))
             return
@@ -79,13 +80,18 @@ class PlacesHandler(
 
         call.respondTyped(
             PlaceSuggestionsResponse(
-                res.suggestions.mapNotNull { it.placePrediction }.map {
+                res.suggestions.mapNotNull { suggestion ->
+                    val prediction = suggestion.placePrediction ?: return@mapNotNull null
+                    val format = prediction.structuredFormat
+                    val label = format?.mainText.valueOrNull()
+                        ?: prediction.text.valueOrNull()
+                        ?: return@mapNotNull null
                     PlaceSuggestion(
-                        placeId = it.placeId,
-                        mainText = it.structuredFormat?.mainText?.text?.ifEmpty { null } ?: it.text?.text.orEmpty(),
-                        secondaryText = it.structuredFormat?.secondaryText?.text?.ifEmpty { null },
+                        placeId = prediction.placeId.trimLookupText(),
+                        mainText = label,
+                        secondaryText = format?.secondaryText.valueOrNull(),
                     )
-                }.filter { it.mainText.isNotEmpty() },
+                },
             ),
         )
     }
@@ -124,7 +130,7 @@ class PlacesHandler(
             // Empty results may be serialized as {} with the selected field mask.
             require(body.isEmpty() || ("suggestions" in body && "error" !in body))
             json.decodeFromJsonElement<AutocompleteResponse>(body).also { response ->
-                require(response.suggestions.none { it.placePrediction?.placeId?.isBlank() == true })
+                require(response.suggestions.none { it.placePrediction?.placeId?.trimLookupText()?.isEmpty() == true })
             }
         } catch (_: IllegalArgumentException) {
             // Decoder exceptions can include private fragments of the upstream response.
@@ -180,3 +186,5 @@ private data class StructuredFormat(val mainText: LocalizedText? = null, val sec
 
 @Serializable
 private data class LocalizedText(val text: String = "")
+
+private fun LocalizedText?.valueOrNull(): String? = this?.text?.trimLookupText()?.ifEmpty { null }

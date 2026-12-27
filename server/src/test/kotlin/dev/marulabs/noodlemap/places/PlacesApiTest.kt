@@ -95,6 +95,32 @@ class PlacesApiTest {
     }
 
     @Test
+    fun `autocomplete skips blank labels without hiding usable suggestions`() = FakeGoogle(
+        200,
+        """
+        {"suggestions":[
+          {"placePrediction":{"placeId":"p1","text":{"text":"麺屋"}}},
+          {"placePrediction":{"placeId":" p2　","text":{"text":"　麺 𠮷野　"},
+            "structuredFormat":{"mainText":{"text":"　\ufeff "},"secondaryText":{"text":" \t "}}}},
+          {"placePrediction":{"placeId":"p3","text":{"text":"　\t"},"structuredFormat":{"mainText":{"text":" "}}}},
+          {"placePrediction":{"placeId":"p4","text":{"text":"\ufeff"}}},
+          {"placePrediction":{"placeId":"p5","text":{"text":"別の表記"},
+            "structuredFormat":{"mainText":{"text":"\ufeff 味噌 "},"secondaryText":{"text":" 新宿 区　"}}}}
+        ]}
+        """,
+    ).use { google ->
+        testApp(placesApiKey = "secret", placesBaseUrl = google.url) { t ->
+            val res = client.get(autocompletePath) { session(t.adminToken()) }
+            res.status shouldBe HttpStatusCode.OK
+            res.body<PlaceSuggestionsResponse>().suggestions shouldBe listOf(
+                PlaceSuggestion("p1", "麺屋", null),
+                PlaceSuggestion("p2", "麺 𠮷野", null),
+                PlaceSuggestion("p5", "味噌", "新宿 区"),
+            )
+        }
+    }
+
+    @Test
     fun `an empty response object is a valid field-masked result`() = FakeGoogle(200, "{}").use { google ->
         testApp(placesApiKey = "secret", placesBaseUrl = google.url) { t ->
             val res = client.get(autocompletePath) { session(t.adminToken()) }
@@ -147,9 +173,12 @@ class PlacesApiTest {
     @Test
     fun `blank query returns no suggestions without calling Google`() = FakeGoogle(500, "").use { google ->
         testApp(placesApiKey = "secret", placesBaseUrl = google.url) { t ->
-            val res = client.get("/api/v1/auth/google-places/autocomplete?q=%20&sessionToken=tok") { session(t.adminToken()) }
-
-            res.body<PlaceSuggestionsResponse>().suggestions shouldBe emptyList()
+            val admin = t.adminToken()
+            for (q in listOf("%20", "%20%EF%BB%BF%E3%80%80")) {
+                val res = client.get("/api/v1/auth/google-places/autocomplete?q=$q&sessionToken=tok") { session(admin) }
+                res.status shouldBe HttpStatusCode.OK
+                res.body<PlaceSuggestionsResponse>().suggestions shouldBe emptyList()
+            }
             google.requests shouldBe emptyList()
         }
     }
@@ -164,6 +193,7 @@ class PlacesApiTest {
             200 to """{"error":{"status":"UNAVAILABLE"}}""",
             200 to """{"unrelated":true}""",
             200 to """{"suggestions":[{"placePrediction":{"placeId":" ","text":{"text":"麺"}}}]}""",
+            200 to """{"suggestions":[{"placePrediction":{"placeId":"\ufeff　","text":{"text":"麺"}}}]}""",
             206 to """{"suggestions":[]}""",
             200 to "{}".padEnd(1024 * 1024 + 1),
             400 to """{"error":{"status":"FAILED_PRECONDITION","message":"INVALID_ARGUMENT"}}""",

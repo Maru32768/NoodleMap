@@ -14,6 +14,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 internal const val LOOKUP_MAX_BYTES = 1024 * 1024
 
+// JavaScript clients also treat a byte order mark as whitespace when checking suggestions.
+internal fun String.trimLookupText(): String = trim { it.isWhitespace() || it == '\uFEFF' }
+
 internal suspend fun HttpClient.sendLookup(request: HttpRequest): HttpResponse<String> =
     withTimeoutOrNull(request.timeout().orElseThrow().toMillis()) {
         sendAsync(request) { LookupBody() }.await()
