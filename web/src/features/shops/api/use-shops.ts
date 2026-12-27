@@ -306,6 +306,7 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
         "/api/v1/auth/shops/{id}",
         async () => {
           const res = await apiClient.DELETE("/api/v1/auth/shops/{id}", {
+            parseAs: "arrayBuffer",
             params: {
               path: { id },
             },
@@ -335,7 +336,11 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
       >("/api/v1/auth/shops/{id}/representative-meal-record", async () => {
         const res = await apiClient.PUT(
           "/api/v1/auth/shops/{id}/representative-meal-record",
-          { params: { path: { id } }, body: { mealRecordId } },
+          {
+            params: { path: { id } },
+            body: { mealRecordId },
+            parseAs: "arrayBuffer",
+          },
         );
         if (res.response.status !== 204) {
           return apiError(
@@ -357,6 +362,7 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
         ApiErrorBodyFor<"/api/v1/auth/shops/{id}/rate", "put">
       >("/api/v1/auth/shops/{id}/rate", async () => {
         const res = await apiClient.PUT("/api/v1/auth/shops/{id}/rate", {
+          parseAs: "arrayBuffer",
           params: { path: { id } },
           body: { rate },
         });

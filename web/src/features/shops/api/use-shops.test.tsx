@@ -596,6 +596,36 @@ describe("useShops", () => {
     expect(result.current.shops?.map((shop) => shop.id)).toEqual([added.id]);
   });
 
+  it("keeps the shop and HTTP status after unreadable write responses", async () => {
+    const shop = apiShop({ name: "kept" });
+    const path = `/api/v1/auth/shops/${shop.id}`;
+    const partial = () => new HttpResponse('{"unfinished":', { status: 206 });
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [shop] })),
+      http.put(`${path}/rate`, partial),
+      http.put(`${path}/representative-meal-record`, partial),
+      http.delete(path, partial),
+    );
+    const { result } = renderHookWithProviders(() => useShops());
+    await waitFor(() => expect(result.current.shops).toHaveLength(1));
+
+    await act(async () => {
+      for (const response of [
+        await result.current.setShopRate(shop.id, 90),
+        await result.current.setRepresentativeMealRecord(shop.id),
+        await result.current.deleteShop(shop.id),
+      ]) {
+        expect(response).toMatchObject({
+          ok: false,
+          error: { status: 206, invalidResponse: true },
+        });
+      }
+    });
+    expect(result.current.shops).toMatchObject([
+      { id: shop.id, name: shop.name },
+    ]);
+  });
+
   it("removes a deleted shop from the cached list", async () => {
     server.use(
       http.get("/api/v1/shops", () =>
