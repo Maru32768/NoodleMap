@@ -466,6 +466,7 @@ describe("ShopEditModal links", () => {
     const user = userEvent.setup();
     const { requests } = await renderEditor(makeShop({ name: "麺屋" }));
     const name = screen.getByDisplayValue("麺屋");
+    expect(name).toHaveAccessibleName(/^店名/);
     const save = screen.getByRole("button", { name: "保存" });
     await user.clear(name);
     await user.paste(" \uFEFF\u3000");

@@ -106,8 +106,10 @@ test("correcting a blank shop name saves the shop only once", async ({ page, api
   const id = uid();
   const shop = await api.createShop({ name: `${id} 元の店名` });
   const dialog = await openEditModal(page, shop.name, id);
-  const name = dialog.locator('label:has-text("店名") + input');
+  const name = dialog.getByRole("textbox", { name: /^店名/ });
   const save = dialog.getByRole("button", { name: "保存", exact: true });
+  await dialog.locator("label").filter({ hasText: /^店名/ }).click();
+  await expect(name).toBeFocused();
   let puts = 0;
   page.on("request", (request) => {
     if (request.method() === "PUT" && new URL(request.url()).pathname === `/api/v1/auth/shops/${shop.id}`) puts++;

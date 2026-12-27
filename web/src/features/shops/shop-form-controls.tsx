@@ -1,10 +1,23 @@
-import { Box, IconButton, Input } from "@chakra-ui/react";
+import {
+  Box,
+  chakra,
+  IconButton,
+  Input,
+  useFieldContext,
+} from "@chakra-ui/react";
 import { LuX } from "react-icons/lu";
 
-export function FieldLabel({ children }: { children: React.ReactNode }) {
+export function FieldLabel({
+  children,
+  forInput = false,
+}: {
+  children: React.ReactNode;
+  forInput?: boolean;
+}) {
+  const field = useFieldContext();
   return (
-    <Box
-      as="label"
+    <chakra.label
+      htmlFor={forInput ? field?.ids.control : undefined}
       display="block"
       fontFamily="mono"
       fontSize="10px"
@@ -14,7 +27,7 @@ export function FieldLabel({ children }: { children: React.ReactNode }) {
       mb="5px"
     >
       {children}
-    </Box>
+    </chakra.label>
   );
 }
 

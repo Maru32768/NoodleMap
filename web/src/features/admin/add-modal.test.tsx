@@ -91,6 +91,23 @@ async function fillNameAndSave() {
 }
 
 describe("AddModal", () => {
+  it("focuses shop inputs from their visible labels", async () => {
+    await renderAddModal(() => HttpResponse.json(makeShop()));
+    for (const label of [
+      "店名",
+      "読み（ひらがな）",
+      "住所",
+      "Google Place ID",
+      "緯度",
+      "経度",
+    ]) {
+      const input = inputLabelled(label);
+      await userEvent.click(screen.getByText(label));
+      expect(input).toHaveFocus();
+      expect(input).toHaveAccessibleName(new RegExp(`^${label}`));
+    }
+  });
+
   it("adds the shop and closes", async () => {
     const { onClose } = await renderAddModal(() =>
       HttpResponse.json(makeShop({ name: "麺屋テスト" })),

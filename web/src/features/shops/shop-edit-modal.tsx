@@ -569,7 +569,7 @@ export function ShopEditModal({
                 <FormField
                   gridColumn="span 2"
                   label={
-                    <FieldLabel>
+                    <FieldLabel forInput>
                       店舗のお気に入り度（0〜100、空欄で未設定）
                     </FieldLabel>
                   }
@@ -587,7 +587,7 @@ export function ShopEditModal({
                 </FormField>
                 <FormField
                   gridColumn="span 2"
-                  label={<FieldLabel>公開メモ</FieldLabel>}
+                  label={<FieldLabel forInput>公開メモ</FieldLabel>}
                   error={errorOf("publicNote")}
                 >
                   <Textarea
@@ -613,7 +613,7 @@ export function ShopEditModal({
                   onGeocodeApply={handleGeocodeApply}
                 />
                 <FormField
-                  label={<FieldLabel>臨時休業 開始日</FieldLabel>}
+                  label={<FieldLabel forInput>臨時休業 開始日</FieldLabel>}
                   error={errorOf("temporaryClosure")}
                 >
                   <FormInput
@@ -626,7 +626,7 @@ export function ShopEditModal({
                   />
                 </FormField>
                 <FormField
-                  label={<FieldLabel>再開日（未定なら空）</FieldLabel>}
+                  label={<FieldLabel forInput>再開日（未定なら空）</FieldLabel>}
                 >
                   <Box display="flex" gap="8px" alignItems="center">
                     <FormInput

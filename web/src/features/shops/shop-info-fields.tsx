@@ -128,7 +128,7 @@ export function ShopIdentityFields({
       <FormField
         gridColumn="span 2"
         label={
-          <FieldLabel>
+          <FieldLabel forInput>
             店名{" "}
             <Box as="span" color="nm.shu">
               *
@@ -141,7 +141,7 @@ export function ShopIdentityFields({
       </FormField>
       <FormField
         gridColumn="span 2"
-        label={<FieldLabel>読み（ひらがな）</FieldLabel>}
+        label={<FieldLabel forInput>読み（ひらがな）</FieldLabel>}
         error={errorOf("nameKana")}
       >
         <FormInput
@@ -152,7 +152,7 @@ export function ShopIdentityFields({
       </FormField>
       <FormField
         gridColumn="span 2"
-        label={<FieldLabel>住所</FieldLabel>}
+        label={<FieldLabel forInput>住所</FieldLabel>}
         error={errorOf("address")}
       >
         <FormInput value={draft.address} onChange={(v) => set("address", v)} />
@@ -165,7 +165,7 @@ export function ShopIdentityFields({
       </FormField>
       <FormField
         gridColumn="span 2"
-        label={<FieldLabel>Google Place ID</FieldLabel>}
+        label={<FieldLabel forInput>Google Place ID</FieldLabel>}
         error={errorOf("googlePlaceId")}
       >
         <FormInput
@@ -177,7 +177,7 @@ export function ShopIdentityFields({
       </FormField>
       <FormField
         label={
-          <FieldLabel>
+          <FieldLabel forInput>
             緯度{" "}
             <Box as="span" color="nm.shu">
               *
@@ -196,7 +196,7 @@ export function ShopIdentityFields({
       </FormField>
       <FormField
         label={
-          <FieldLabel>
+          <FieldLabel forInput>
             経度{" "}
             <Box as="span" color="nm.shu">
               *
@@ -214,7 +214,7 @@ export function ShopIdentityFields({
         />
       </FormField>
       <FormField
-        label={<FieldLabel>開店日</FieldLabel>}
+        label={<FieldLabel forInput>開店日</FieldLabel>}
         error={errorOf("openedAt")}
       >
         <FormInput
@@ -226,7 +226,7 @@ export function ShopIdentityFields({
         />
       </FormField>
       <FormField
-        label={<FieldLabel>閉店日</FieldLabel>}
+        label={<FieldLabel forInput>閉店日</FieldLabel>}
         error={errorOf("closedAt")}
       >
         <FormInput
