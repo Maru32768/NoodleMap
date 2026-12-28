@@ -98,7 +98,11 @@ export default function AboutPage() {
           <p>
             検索条件と地図の表示位置はブラウザの中に保存します。現在地は地図の表示と店舗までの距離の計算に使い、座標をサーバーへは送りません。ただし地図を表示すると、表示している範囲の地図データを配信元から取得します。
           </p>
-          <p>Cookieは、管理者のログイン状態を保つためにだけ使います。</p>
+          <p>
+            Cookieは、管理者のログイン状態を保つために使います。このほか、ログインページを開くと、Googleのログイン機能(Google
+            Identity
+            Services)が、表示の状態を覚えるためのCookie(g_state)を置きます。
+          </p>
         </SubSection>
 
         <SubSection title="保存と管理">
