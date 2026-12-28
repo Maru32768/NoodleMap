@@ -84,7 +84,7 @@ export const REDUCED_MOTION_SPRING_CONFIG: SpringConfig = {
   mass: 1,
 };
 
-export const COMPOSITOR_SAMPLE_HZ = 120;
+const COMPOSITOR_SAMPLE_HZ = 120;
 const MAX_SPRING_DURATION_SEC = 1.2;
 
 export interface SpringTrajectory {
@@ -582,9 +582,9 @@ export function evaluateSpring({
 }
 
 /**
- * Samples the closed-form spring curve at fixed frequency (120 Hz by default)
- * so Web Animations API can run the exact velocity-preserving trajectory on the
- * GPU compositor thread independent of main-thread JS work or 60 Hz rAF caps.
+ * Samples the closed-form spring curve at 120 Hz so Web Animations API can run
+ * the exact velocity-preserving trajectory on the GPU compositor thread
+ * independent of main-thread JS work or 60 Hz rAF caps.
  */
 export function sampleSpringTrajectory({
   initialValue,
@@ -595,7 +595,6 @@ export function sampleSpringTrajectory({
   config = reducedMotion
     ? REDUCED_MOTION_SPRING_CONFIG
     : DEFAULT_SPRING_CONFIG,
-  sampleHz = COMPOSITOR_SAMPLE_HZ,
 }: {
   initialValue: number;
   targetValue: number;
@@ -603,7 +602,6 @@ export function sampleSpringTrajectory({
   minY: number;
   reducedMotion?: boolean;
   config?: SpringConfig;
-  sampleHz?: number;
 }): SpringTrajectory {
   const clampedStart = Math.max(minY, initialValue);
   const effectiveVelocity = clampSpringInitialVelocity({
@@ -627,41 +625,34 @@ export function sampleSpringTrajectory({
     };
   }
 
-  const safeHz = Math.max(30, sampleHz);
-  const maxSteps = Math.max(2, Math.ceil(MAX_SPRING_DURATION_SEC * safeHz));
+  const maxSteps = Math.max(
+    2,
+    Math.ceil(MAX_SPRING_DURATION_SEC * COMPOSITOR_SAMPLE_HZ),
+  );
+  const values: number[] = [Math.round(clampedStart * 100) / 100];
   let stepCount = maxSteps;
   for (let i = 1; i <= maxSteps; i++) {
     const state = evaluateSpring({
       initialValue: clampedStart,
       targetValue,
       initialVelocity: effectiveVelocity,
-      elapsedSec: i / safeHz,
+      elapsedSec: i / COMPOSITOR_SAMPLE_HZ,
       config,
     });
     const hitTopCeiling =
       state.value <= minY && targetValue <= minY && state.velocity <= 0;
-    if (state.settled || hitTopCeiling) {
+    if (state.settled || hitTopCeiling || i === maxSteps) {
       stepCount = i;
       break;
     }
-  }
-
-  const values: number[] = [Math.round(clampedStart * 100) / 100];
-  for (let i = 1; i < stepCount; i++) {
-    const state = evaluateSpring({
-      initialValue: clampedStart,
-      targetValue,
-      initialVelocity: effectiveVelocity,
-      elapsedSec: i / safeHz,
-      config,
-    });
     values.push(Math.round(Math.max(minY, state.value) * 100) / 100);
   }
   values.push(targetValue);
 
   return {
     values,
-    durationMs: Math.round((stepCount / safeHz) * 1000 * 100) / 100,
+    durationMs:
+      Math.round((stepCount / COMPOSITOR_SAMPLE_HZ) * 1000 * 100) / 100,
     effectiveVelocity,
     config,
   };

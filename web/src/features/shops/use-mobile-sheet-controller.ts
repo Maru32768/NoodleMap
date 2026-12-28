@@ -112,6 +112,18 @@ function formatMapControlTransform(offset: number): string {
     : "translate3d(0, 0px, 0)";
 }
 
+function isAboveCollapsedRevealThreshold(
+  sheetHeight: number,
+  footerHeight: number,
+  y: number,
+  epsilonPx: number,
+): boolean {
+  return (
+    sheetHeight > 0 &&
+    sheetHeight - y > footerHeight + COLLAPSED_ABOVE_FOOTER_PX + epsilonPx
+  );
+}
+
 function resolveEventTime(event: Event): number {
   const now = performance.now();
   const ts = event.timeStamp;
@@ -357,7 +369,7 @@ export function useMobileSheetController({
 
         if (
           modeRef.current === "list" &&
-          sheetHeight - nextY > footerHeight + COLLAPSED_ABOVE_FOOTER_PX + 8
+          isAboveCollapsedRevealThreshold(sheetHeight, footerHeight, nextY, 8)
         ) {
           revealListOnce(false);
         }
@@ -470,13 +482,33 @@ export function useMobileSheetController({
 
       const { sheetHeight, footerHeight, viewportHeight } = geometryRef.current;
       if (
-        sheetHeight > 0 &&
         modeRef.current === "list" &&
-        Math.min(startValue, targetValue) <
-          sheetHeight - (footerHeight + COLLAPSED_ABOVE_FOOTER_PX + 0.5)
+        isAboveCollapsedRevealThreshold(
+          sheetHeight,
+          footerHeight,
+          Math.min(startValue, targetValue),
+          0.5,
+        )
       ) {
         revealListOnce(false);
       }
+
+      const baseSpring: ActiveSpring = {
+        targetName: target.name,
+        targetValue,
+        startValue: trajectory.values[0],
+        initialVelocity: trajectory.effectiveVelocity,
+        minY,
+        config: trajectory.config,
+        startTime: performance.now(),
+        startTimelineMs: null,
+        durationMs: trajectory.durationMs,
+        rafId: null,
+        timerId: null,
+        animations: [],
+        sheetAnimation: null,
+        controlOffsets: null,
+      };
 
       const sheetEl = sheetRef.current;
       if (sheetEl && typeof sheetEl.animate === "function") {
@@ -532,17 +564,8 @@ export function useMobileSheetController({
           }
 
           const activeSpring: ActiveSpring = {
-            targetName: target.name,
-            targetValue,
-            startValue: trajectory.values[0],
-            initialVelocity: trajectory.effectiveVelocity,
-            minY,
-            config: trajectory.config,
-            startTime: performance.now(),
+            ...baseSpring,
             startTimelineMs: readDocumentTimelineMs(),
-            durationMs: trajectory.durationMs,
-            rafId: null,
-            timerId: null,
             animations,
             sheetAnimation,
             controlOffsets: animatedControlOffsets,
@@ -602,28 +625,12 @@ export function useMobileSheetController({
         }
       }
 
-      const startTime = performance.now();
-      const activeSpring: ActiveSpring = {
-        targetName: target.name,
-        targetValue,
-        startValue: trajectory.values[0],
-        initialVelocity: trajectory.effectiveVelocity,
-        minY,
-        config: trajectory.config,
-        startTime,
-        startTimelineMs: null,
-        durationMs: trajectory.durationMs,
-        rafId: null,
-        timerId: null,
-        animations: [],
-        sheetAnimation: null,
-        controlOffsets: null,
-      };
+      const activeSpring: ActiveSpring = baseSpring;
       const step = (now: number) => {
         if (activeSpringRef.current !== activeSpring) {
           return;
         }
-        const elapsedSec = Math.max(0, (now - startTime) / 1000);
+        const elapsedSec = Math.max(0, (now - activeSpring.startTime) / 1000);
         const state = evaluateSpring({
           initialValue: activeSpring.startValue,
           targetValue,
@@ -1043,9 +1050,8 @@ export function useMobileSheetController({
       );
       const { sheetHeight, footerHeight } = geometryRef.current;
       if (
-        sheetHeight > 0 &&
         modeRef.current === "list" &&
-        sheetHeight - nextY > footerHeight + COLLAPSED_ABOVE_FOOTER_PX + 0.5
+        isAboveCollapsedRevealThreshold(sheetHeight, footerHeight, nextY, 0.5)
       ) {
         revealListOnce(true);
       }
