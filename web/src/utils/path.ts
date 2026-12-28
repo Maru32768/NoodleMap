@@ -5,7 +5,8 @@ export const LOGIN_PATH = "/login";
 export const ACCOUNT_PATH = "/account";
 export const MEAL_RECORDS_PATH = "/meal-records";
 export const ABOUT_PATH = "/about";
-export const PRIVACY_POLICY_PATH = `${ABOUT_PATH}#privacy-policy`;
+export const PRIVACY_POLICY_ID = "privacy-policy";
+export const PRIVACY_POLICY_PATH = `${ABOUT_PATH}#${PRIVACY_POLICY_ID}`;
 
 export function loginPathFor(target: string) {
   return `${LOGIN_PATH}?redirectTo=${encodeURIComponent(target)}`;

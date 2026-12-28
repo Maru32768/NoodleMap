@@ -2,12 +2,11 @@ import { ScrollPage } from "@/components/layout/scroll-page.tsx";
 import { UnderlineLink } from "@/components/underline-link.tsx";
 import { BackToMapLink } from "@/features/search/search-navigation.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
-import { PRIVACY_POLICY_PATH } from "@/utils/path.ts";
+import { PRIVACY_POLICY_ID } from "@/utils/path.ts";
 import { Box, type BoxProps, Heading } from "@chakra-ui/react";
 import { type ReactNode, useEffect } from "react";
 import { useLocation } from "react-router";
 
-const PRIVACY_POLICY_ID = PRIVACY_POLICY_PATH.split("#")[1];
 const THIRD_PARTY_LICENSES_FILE = "third-party-licenses.txt";
 const ISSUES_URL = "https://github.com/Maru32768/NoodleMap/issues";
 const CONTACT_URL =
@@ -22,7 +21,7 @@ function Section({
   title: string;
   children: ReactNode;
   as?: "h2" | "h3";
-} & BoxProps) {
+} & Pick<BoxProps, "id" | "gap">) {
   return (
     <Box
       as="section"
