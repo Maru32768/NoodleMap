@@ -78,12 +78,11 @@ test("parseBuildxImageRef pins the pushed container digest", () => {
   const digest = `sha256:${"a".repeat(64)}`;
   const ref = parseBuildxImageRef(
     "asia-northeast1-docker.pkg.dev/alpine-keep-446207-e3/noodle-map",
-    "deadbeef",
     JSON.stringify({ "containerimage.digest": digest }),
   );
   assert.equal(ref, `asia-northeast1-docker.pkg.dev/alpine-keep-446207-e3/noodle-map/server@${digest}`);
   assert.throws(
-    () => parseBuildxImageRef("repo", "deadbeef", JSON.stringify({})),
+    () => parseBuildxImageRef("repo", JSON.stringify({})),
     /containerimage\.digest/,
   );
   assert.equal(

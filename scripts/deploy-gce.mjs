@@ -80,7 +80,7 @@ export function readWebBuildEnv(env = process.env) {
   };
 }
 
-export function parseBuildxImageRef(artifactRepo, sha, metadataJsonText) {
+export function parseBuildxImageRef(artifactRepo, metadataJsonText) {
   const metadata = JSON.parse(metadataJsonText);
   const digest = metadata["containerimage.digest"];
   if (typeof digest !== "string" || !/^sha256:[a-f0-9]{64}$/.test(digest)) {
@@ -154,7 +154,6 @@ function deployBackendToGce(cfg) {
 
     const pinnedImage = parseBuildxImageRef(
       cfg.artifactRepo,
-      cfg.sha,
       readFileSync(metadataPath, "utf8"),
     );
 
