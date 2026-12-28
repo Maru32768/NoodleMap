@@ -385,14 +385,17 @@ test("search closes the shop editor when its administrator changes or loses acce
   };
 
   await expect(edit).toBeVisible();
-  await open();
   const offline = (route: Route) => route.abort("failed");
   await page.route("**/api/v1/auth/me", offline);
   await refresh(a);
   await expect(edit).toBeVisible();
-  await expect(unfinished).toHaveValue("https://example.test/unsaved");
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("complementary")).toBeVisible();
+  await open();
+  await refresh(a);
+  await expect(dialog).toBeVisible();
+  await expect(unfinished).toHaveValue("https://example.test/unsaved");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.unroute("**/api/v1/auth/me", offline);
   await refresh(b);
   await expect(dialog).toHaveCount(0);
