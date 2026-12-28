@@ -226,11 +226,14 @@ class AuthApiTest {
         }
 
     @Test
-    fun `google sign-in accepts the first account while no administrator is bound`() =
+    fun `google sign-in accepts only the first account while no administrator is bound`() =
         testApp(adminEmail = "", verifyGoogleCredential = { GoogleUser(sub = it, email = "$it@example.com") }) { t ->
-            val res = client.postJson("/api/v1/auth/google", """{"credential":"first-account"}""")
-            res.status shouldBe HttpStatusCode.OK
-            res.body<AuthResponse>().user.isAdmin shouldBe false
+            val first = client.postJson("/api/v1/auth/google", """{"credential":"first-account"}""")
+            first.status shouldBe HttpStatusCode.OK
+            first.body<AuthResponse>().user.isAdmin shouldBe false
+
+            client.postJson("/api/v1/auth/google", """{"credential":"second-account"}""").status shouldBe HttpStatusCode.Forbidden
+            client.postJson("/api/v1/auth/google", """{"credential":"first-account"}""").status shouldBe HttpStatusCode.OK
             t.userCount() shouldBe 1
         }
 

@@ -151,3 +151,27 @@ test("guest opening a saved login URL returns once the sign-in response updates 
   await page.getByRole("button", { name: "Test sign-in" }).click();
   await expect(page).toHaveURL(path);
 });
+
+test("a Google account other than the administrator's is told that sign-in is for the administrator", async ({ page }) => {
+  await page.route("https://accounts.google.com/gsi/client", (route) => route.fulfill({
+    contentType: "application/javascript",
+    body: `
+      window.google = { accounts: { id: {
+        initialize({ callback }) { this.signIn = callback; },
+        renderButton(parent) {
+          const button = document.createElement("button");
+          button.textContent = "Test sign-in";
+          button.onclick = () => this.signIn({ credential: "test-credential" });
+          parent.appendChild(button);
+        }
+      } } };
+    `,
+  }));
+  await page.route("**/api/v1/auth/google", (route) =>
+    route.fulfill({ status: 403, json: { type: "permission_denied", message: "permission denied" } }),
+  );
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Test sign-in" }).click();
+  await expect(page.getByText("ログインは管理者専用です", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+});

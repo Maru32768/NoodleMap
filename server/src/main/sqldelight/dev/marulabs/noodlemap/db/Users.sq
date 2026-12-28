@@ -37,6 +37,9 @@ SELECT google_sub FROM legacy_admin WHERE id = 1 AND email = :email;
 findUserByGoogleSub:
 SELECT id, email FROM users WHERE google_sub = ? AND typeof(id) = 'text';
 
+countUsers:
+SELECT count(*) FROM users;
+
 findUserById:
 SELECT id, email FROM users WHERE id = ?;
 

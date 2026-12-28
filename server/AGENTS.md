@@ -4,8 +4,8 @@ JDK 21 is required; see `server/build.gradle.kts` for stack details and Gradle t
 
 ## Tests
 
-- No mocks or fake app classes. Tests use a real migrated SQLite file and the real app via the `testApp`/`withTestDb` fixture in `src/test/kotlin/.../TestApp.kt`.
-- Authenticate by seeding a user and session row (`seedSession`, `adminToken`, `userToken`) and sending the token as the session cookie. Google sign-in success is not testable offline.
+- No mocks or fake app classes, apart from the Google credential check below. Tests use a real migrated SQLite file and the real app via the `testApp`/`withTestDb` fixture in `src/test/kotlin/.../TestApp.kt`.
+- Authenticate by seeding a user and session row (`seedSession`, `adminToken`, `userToken`) and sending the token as the session cookie. Google's token check cannot run offline, so a test that needs a sign-in to succeed passes `verifyGoogleCredential` to `testApp`; that is the only part of the app a test replaces.
 
 ## Generated code
 

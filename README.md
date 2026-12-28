@@ -123,7 +123,7 @@ Required for the backend to boot (Gradle `run` and Docker Compose supply default
 
 Optional for boot (needed for specific features):
 
-- `ADMIN_GOOGLE_SUB` (server) — exact, case-sensitive Google subject of the administrator. Sign in once, verify the account, then read its `users.google_sub` privately from SQLite and set this environment variable before restarting. Keep it out of Git and logs. Once it is set, only that account can sign in: any other Google account gets 403 and no row. Until then the first sign-in is accepted so that its subject can be read.
+- `ADMIN_GOOGLE_SUB` (server) — exact, case-sensitive Google subject of the administrator. Sign in once, verify the account, then read its `users.google_sub` privately from SQLite and set this environment variable before restarting. Keep it out of Git and logs. Once it is set, only that account can sign in: any other Google account gets 403 and no row. Until then only the first account to sign in is accepted, so that its subject can be read.
 - For existing installations only, the first startup without an explicit subject pins the single existing account matching `ADMIN_EMAIL` (case-insensitive). A missing or ambiguous match leaves admin access disabled, including on subsequent logins. Changing or removing that setting, or configuring an explicit subject, retires the legacy binding. Set `ADMIN_GOOGLE_SUB` to assign or recover admin access.
 - `VITE_GOOGLE_OAUTH_CLIENT_ID` (frontend) — same value as `GOOGLE_OAUTH_CLIENT_ID`; the Sign-In button does not render without it.
 - `GOOGLE_PLACES_API_KEY` (server) — Places API (New) key for the admin add form's Google Place search. Without it, the search shows a fallback and shop details are entered by hand.

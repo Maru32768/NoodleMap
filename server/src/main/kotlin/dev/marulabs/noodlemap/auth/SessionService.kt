@@ -278,9 +278,12 @@ class SessionService(
 
     /**
      * Only the administrator signs in, so the site keeps no account of anyone else. An installation with no
-     * administrator bound yet still accepts a sign-in: that first account is how its Google subject is found.
+     * administrator bound yet accepts one account, the first: that is how its Google subject is found.
      */
-    fun maySignIn(subject: String): Boolean = adminSubject == null || subject == adminSubject
+    fun maySignIn(subject: String): Boolean =
+        if (adminSubject != null) subject == adminSubject
+        else db.usersQueries.countUsers().executeAsOne() == 0L ||
+            db.usersQueries.findUserByGoogleSub(subject).executeAsOneOrNull() != null
 
     fun toUser(id: UUID, email: String, subject: String?): User =
         User(id = id.toString(), email = email, isAdmin = adminSubject != null && subject == adminSubject)

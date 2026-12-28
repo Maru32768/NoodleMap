@@ -141,7 +141,10 @@ export default function LoginPage() {
 
               submitting = false;
               toastApiError(result.error, {
-                fallbackTitle: "Googleログインに失敗しました",
+                fallbackTitle:
+                  result.error.type === "permission_denied"
+                    ? "ログインは管理者専用です"
+                    : "Googleログインに失敗しました",
               });
             });
           },
