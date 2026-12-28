@@ -1,4 +1,3 @@
-import { useStartEditorTask } from "@/features/auth/use-current-user.ts";
 import {
   MealRecord,
   useRevalidateRecords,
@@ -109,7 +108,6 @@ function toastFailure(error: unknown) {
 export function usePhotoImport(shops: readonly Shop[]) {
   const [state, dispatch] = useReducer(importReducer, INITIAL_IMPORT_STATE);
   const revalidateAllMealRecords = useRevalidateRecords().all;
-  const startImport = useStartEditorTask();
   const controller = useRef<AbortController>(null);
   const [adding, setAdding] = useState<{ done: number; total: number } | null>(
     null,
@@ -248,7 +246,7 @@ export function usePhotoImport(shops: readonly Shop[]) {
     }
     const { plan } = derived;
     controller.current?.abort();
-    const { signal } = (controller.current = startImport());
+    const { signal } = (controller.current = new AbortController());
     dispatch({ type: "start", plan });
     const outcome = await runImport(plan, {
       signal,

@@ -12,7 +12,6 @@ import {
 import { Button } from "@/components/ui/button.tsx";
 import { Checkbox } from "@/components/ui/checkbox.tsx";
 import { useRefuseFileDrop } from "@/components/use-refuse-file-drop.ts";
-import { useStartEditorTask } from "@/features/auth/use-current-user.ts";
 import {
   Shop,
   Tag,
@@ -210,8 +209,9 @@ export function ShopEnrichmentModal({
   const [run, setRun] = useState<RunState>({ kind: "idle" });
   const [loading, setLoading] = useState(false);
   const abort = useRef<AbortController | null>(null);
-  const startApply = useStartEditorTask();
   const running = run.kind === "running";
+
+  useEffect(() => () => abort.current?.abort(), []);
 
   useEffect(() => {
     if (!running) {
@@ -353,7 +353,8 @@ export function ShopEnrichmentModal({
     });
 
   const apply = async () => {
-    const controller = startApply();
+    abort.current?.abort();
+    const controller = new AbortController();
     abort.current = controller;
     const outcome = await applyProposals(
       chosen.map((row) => ({

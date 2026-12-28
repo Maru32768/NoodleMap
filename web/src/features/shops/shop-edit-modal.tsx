@@ -4,7 +4,6 @@ import { ModalDialog } from "@/components/modal-dialog.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { toaster } from "@/components/ui/toaster.tsx";
 import { useRefuseFileDrop } from "@/components/use-refuse-file-drop.ts";
-import { useStartEditorTask } from "@/features/auth/use-current-user.ts";
 import { CategorySlug } from "@/features/categories/categories.ts";
 import { CategoryIcon } from "@/features/map/category-icon.tsx";
 import { MealRecordEditor } from "@/features/meal-records/meal-record-editor.tsx";
@@ -248,13 +247,12 @@ export function ShopEditModal({
     links: linksUnavailable ? [] : shop.links.map(newLinkRow),
   }));
   const [saving, setSaving] = useState(false);
-  const startSave = useStartEditorTask();
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   // Locks closing and saving while the DELETE is in flight.
   const [deleting, setDeleting] = useState(false);
   // Undefined until touched: a record saved meanwhile can change the shop's rate.
   const [rateDraft, setRateDraft] = useState<string>();
-  const [rateError, setRateError] = useState<string>();
+  const [rateError, setRateError] = useState<FieldErrorType>();
   const rateRef = useRef<HTMLInputElement>(null);
   // An open meal record form replaces the tabs and the footer with its own actions.
   const [mealRecordFormOpen, setMealRecordFormOpen] = useState(false);
@@ -313,7 +311,7 @@ export function ShopEditModal({
       rateRef.current?.validity.badInput,
     );
     if (invalidRate) {
-      setRateError(mealRecordFieldErrorMessage("rate", invalidRate));
+      setRateError(invalidRate);
       revealFirstError();
       return;
     }
@@ -356,7 +354,6 @@ export function ShopEditModal({
         }
       : withLinks;
 
-    const { signal } = startSave();
     resetErrors();
     setRateError(undefined);
     setSaving(true);
@@ -396,13 +393,6 @@ export function ShopEditModal({
         );
       }
       if (rateChanged) {
-        if (signal.aborted) {
-          setRateError(
-            "店舗のお気に入り度は未保存です。値を確認して、もう一度保存してください。",
-          );
-          revealFirstError();
-          return;
-        }
         const rateResult = await setShopRate(shop.id, rateToSave);
         // Stays open: saving again converges.
         if (!rateResult.ok) {
@@ -573,7 +563,9 @@ export function ShopEditModal({
                       店舗のお気に入り度（0〜100、空欄で未設定）
                     </FieldLabel>
                   }
-                  error={rateError}
+                  error={
+                    rateError && mealRecordFieldErrorMessage("rate", rateError)
+                  }
                 >
                   <RateInput
                     label="店舗のお気に入り度"

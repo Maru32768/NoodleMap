@@ -150,7 +150,7 @@ describe("useAuth", () => {
   });
 
   it.each([200, 503])(
-    "hides the cached admin during a failed session refresh (HTTP %s) and recovers on focus",
+    "keeps the signed-in user during a failed session refresh (HTTP %s) and clears the error on recovery or logout",
     async (status) => {
       let available = true;
       server.use(
@@ -159,6 +159,7 @@ describe("useAuth", () => {
             ? HttpResponse.json(user)
             : HttpResponse.json({ message: "unrecognized" }, { status }),
         ),
+        http.post("/api/v1/auth/logout", () => new HttpResponse(null)),
       );
       const { result } = renderAuth();
       await waitFor(() => expect(result.current.currentUser).toEqual(user));
@@ -167,12 +168,23 @@ describe("useAuth", () => {
         window.dispatchEvent(new Event("focus"));
       });
       await waitFor(() => expect(result.current.error?.status).toBe(status));
-      expect(result.current.currentUser).toBeUndefined();
+      expect(result.current.currentUser).toEqual(user);
       available = true;
       act(() => {
         window.dispatchEvent(new Event("focus"));
       });
-      await waitFor(() => expect(result.current.currentUser).toEqual(user));
+      await waitFor(() => expect(result.current.error).toBeUndefined());
+      expect(result.current.currentUser).toEqual(user);
+
+      available = false;
+      act(() => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(() => expect(result.current.error?.status).toBe(status));
+      await act(async () => {
+        expect((await result.current.logout()).ok).toBe(true);
+      });
+      expect(result.current.currentUser).toBeUndefined();
       expect(result.current.error).toBeUndefined();
     },
   );

@@ -4,7 +4,6 @@ import { LoadableButton } from "@/components/loadable-button.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Checkbox } from "@/components/ui/checkbox.tsx";
 import { useRevealFirstError } from "@/components/use-reveal-first-error.ts";
-import { useStartEditorTask } from "@/features/auth/use-current-user.ts";
 import {
   type MealRecordDraft as ApiMealRecordDraft,
   type MealRecordDraftInput,
@@ -427,8 +426,8 @@ export function MealRecordForm({
     imageDraft.add(initialPrefill.files);
   }, [initialPrefill, imageDraft]);
   const [saving, setSaving] = useState(false);
-  const startSave = useStartEditorTask();
-  const [interrupted, setInterrupted] = useState(false);
+  const saveAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => saveAbort.current?.abort(), []);
   // The record or draft a save left behind when some of its images failed.
   const [savedId, setSavedId] = useState<string>();
   const [savedDraftId, setSavedDraftId] = useState<string | undefined>(
@@ -554,8 +553,8 @@ export function MealRecordForm({
   };
 
   const save = async (mode: "draft" | "publish") => {
-    const { signal } = startSave();
-    setInterrupted(false);
+    saveAbort.current?.abort();
+    const { signal } = (saveAbort.current = new AbortController());
     const baseInput = toInput(draft);
     const inputWithRates: MealRecordInput =
       baseInput.rate === undefined || rateShopIds.length === 0
@@ -574,9 +573,7 @@ export function MealRecordForm({
             : current,
         );
       }
-      if (signal.aborted) {
-        setInterrupted(true);
-      } else {
+      if (!signal.aborted) {
         toastError({ title: MEAL_RECORD_IMAGES_PARTLY_SAVED_TITLE });
       }
       reveal();
@@ -593,7 +590,11 @@ export function MealRecordForm({
       }
       // Commit draft image edits (especially deletions) before publish so a failed image delete never exposes removed photos.
       if (
-        !(await imageDraft.commit(draftResult.data, signal, draftImageMutations)) ||
+        !(await imageDraft.commit(
+          draftResult.data,
+          signal,
+          draftImageMutations,
+        )) ||
         (mode === "publish" && signal.aborted)
       ) {
         setSavedDraftId(draftResult.data.id);
@@ -930,11 +931,6 @@ export function MealRecordForm({
         flexWrap="wrap"
         gap="8px"
       >
-        {interrupted && (
-          <Box role="alert" flexBasis="100%" fontSize="13px" color="nm.shuDeep">
-            ログイン状態の確認中に処理を中断しました。保存済みの内容を確認して、もう一度操作してください。
-          </Box>
-        )}
         <Button
           variant="plain"
           px="14px"

@@ -16,10 +16,7 @@ import {
   DrawerRoot,
   DrawerTitle,
 } from "@/components/ui/drawer.tsx";
-import {
-  useAdminEditor,
-  useCurrentUser,
-} from "@/features/auth/use-current-user.ts";
+import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { CATEGORY_OPTIONS } from "@/features/categories/categories.ts";
 import { useAllMealRecords } from "@/features/meal-records/api/use-meal-records.ts";
 import {
@@ -104,7 +101,6 @@ export default function MealRecordsPage() {
   const data = complete ?? error?.partialRecords;
   const isAdmin = useCurrentUser().type === "admin";
   const [adding, setAdding] = useState(false);
-  useAdminEditor(adding);
   const [addDialogMounted, setAddDialogMounted] = useState(false);
   if (adding && !addDialogMounted) {
     setAddDialogMounted(true);
@@ -131,7 +127,8 @@ export default function MealRecordsPage() {
   const rawCategory = params.get("category");
   const category: CategoryChoice =
     CATEGORY_OPTIONS.find((c) => c.id === rawCategory)?.id ?? "all";
-  const order: MealRecordsOrder = params.get("order") === "asc" ? "asc" : "desc";
+  const order: MealRecordsOrder =
+    params.get("order") === "asc" ? "asc" : "desc";
   const venueId = params.get("venue")?.toLowerCase() ?? "";
   const shopId = params.get("shop")?.toLowerCase() ?? "";
   const query = params.get("q") ?? "";
@@ -567,7 +564,12 @@ export default function MealRecordsPage() {
                     </Box>
                   )}
                 </Box>
-                <Box display="flex" alignItems="center" gap="8px" flexShrink={0}>
+                <Box
+                  display="flex"
+                  alignItems="center"
+                  gap="8px"
+                  flexShrink={0}
+                >
                   <chakra.a
                     asChild
                     display="inline-flex"

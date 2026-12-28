@@ -1,5 +1,4 @@
 import type { Page } from "@playwright/test";
-import { interruptBeforeResponse, interruptSessionRefresh } from "../../support/admin.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
 import {
   DATELESS_SHOP,
@@ -70,27 +69,6 @@ test("imports nearby photos as one dated meal record, dates a dateless meal reco
   expect((await api.listMealRecords(dateless.id)).map((v) => v.images.length)).toEqual([1]);
 });
 
-test("an interrupted session stops photo import before a queued write without losing the selection", async ({
-  page,
-  api,
-}) => {
-  const shop = await api.createShop({ name: `${uid()} 取り込みを再開する店`, ...NEAR_SHOP });
-  await page.route("**/api/v1/shops", (route) => route.fulfill({ json: { shops: [shop] } }));
-  const dialog = await selectPhotos(page, [photoFixturePath("photo-near-1.jpg")]);
-  const run = dialog.getByRole("button", { name: "取り込む", exact: true });
-  await expect(run).toBeEnabled();
-  await interruptBeforeResponse(page, `**/api/v1/shops/${shop.id}/meal-records`, () => run.click());
-  await expect(dialog.getByText("取り込みを停止しました")).toBeVisible();
-  expect(await api.listMealRecords(shop.id)).toEqual([]);
-
-  await dialog.getByRole("button", { name: "確認に戻る" }).click();
-  await run.click();
-  await expect(dialog.getByText("取り込みが完了しました")).toBeVisible();
-  const records = await api.listMealRecords(shop.id);
-  expect(records).toHaveLength(1);
-  expect(records[0].images).toHaveLength(1);
-});
-
 test("adds the unregistered shop of a photo where it was taken, then imports the photo to it", async ({ page, api }) => {
   const name = `${uid()} 写真で見つけた店`;
   const dialog = await selectPhotos(page, [photoFixturePath(UNREGISTERED_PHOTO)]);
@@ -117,13 +95,7 @@ test("adds the unregistered shop of a photo where it was taken, then imports the
   const params = new URL((await autocomplete).url()).searchParams;
   atPhoto(params.get("lat"), params.get("lng"));
   await expect(add.getByText("Google Place ID検索を利用できません。Place IDはフォームに直接入力できます。")).toBeVisible();
-  const shopName = add.locator('label:has-text("店名") + input');
-  await shopName.fill(name);
-  const resume = await interruptSessionRefresh(page);
-  await expect(shopName).toBeHidden();
-  await expect(dialog).toBeHidden();
-  await resume();
-  await expect(shopName).toHaveValue(name);
+  await add.locator('label:has-text("店名") + input').fill(name);
   await add.getByRole("button", { name: "追加", exact: true }).click();
   await expect(add).toBeHidden();
 

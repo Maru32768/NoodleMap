@@ -50,7 +50,7 @@ export function ProtectedRoute({ children, permissionPredicate }: Props) {
   return <Fragment key={currentUser.id}>{children}</Fragment>;
 }
 
-export function LoginStatusError({ error }: { error: ApiError }) {
+function LoginStatusError({ error }: { error: ApiError }) {
   const { mutate } = useSWRConfig();
   return (
     <Box role="alert" textAlign="center" color="nm.ink">

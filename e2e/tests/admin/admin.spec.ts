@@ -1,6 +1,6 @@
 import { existsSync, rmSync } from "node:fs";
 import type { Page, Route } from "@playwright/test";
-import { interruptBeforeResponse, interruptSessionRefresh, openAdmin, openEditModal } from "../../support/admin.ts";
+import { openAdmin, openEditModal } from "../../support/admin.ts";
 import { seedSession } from "../../support/db.ts";
 import { ADMIN_EMAIL, BASE_URL, DB_PATH, SESSION_COOKIE } from "../../support/env.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
@@ -172,24 +172,6 @@ test("a tag edit keeps optional shop fields saved elsewhere while the dialog was
   });
 });
 
-test("an interrupted shop save leaves the rating pending until a fresh confirmation", async ({ page, api }) => {
-  const id = uid();
-  const shop = await api.createShop({ name: `${id} お気に入り度の保存`, eaten: true, rate: 51 });
-  const dialog = await openEditModal(page, shop.name, id);
-  const rating = dialog.getByRole("spinbutton", { name: "店舗のお気に入り度" });
-  const save = dialog.getByRole("button", { name: "保存", exact: true });
-  await rating.fill("95");
-  await dialog.getByRole("textbox", { name: "公開メモ" }).fill("店舗情報だけ先に保存");
-  await interruptBeforeResponse(page, `**/api/v1/auth/shops/${shop.id}`, () => save.click());
-  await expect(dialog.getByText(/店舗のお気に入り度は未保存です/)).toBeVisible();
-  await expect(rating).toHaveValue("95");
-  expect(await api.getShop(shop.id)).toMatchObject({ publicNote: "店舗情報だけ先に保存", rate: 51 });
-
-  await save.click();
-  await expect(dialog).toBeHidden();
-  expect(await api.getShop(shop.id)).toMatchObject({ publicNote: "店舗情報だけ先に保存", rate: 95 });
-});
-
 test("a newer shop link type does not hide the map or get replaced by a note edit", async ({ page, api }) => {
   const id = uid();
   const shop = await api.createShop({ name: `${id} 別バージョンのリンク` });
@@ -353,22 +335,22 @@ test("the admin editor keeps unsaved changes only for the same signed-in adminis
   await refresh();
   await expect(field).toHaveValue("https://example.test/in-progress");
 
-  const resume = await interruptSessionRefresh(page);
-  await expect(field).toBeHidden();
-  await expect(page.getByText("ADMIN", { exact: true })).toBeHidden();
+  const transientFailure = (route: Route) =>
+    route.fulfill({ status: 503, json: { message: "private-detail" } });
+  await page.route("**/api/v1/auth/me", transientFailure);
+  await refresh();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(field).toBeVisible();
+  await expect(field).toHaveValue("https://example.test/in-progress");
+  await page.unroute("**/api/v1/auth/me", transientFailure);
+
   userId = userId.toUpperCase();
-  await resume();
+  await refresh();
   await expect(field).toBeVisible();
   await expect(field).toHaveValue("https://example.test/in-progress");
   await field.fill("https://example.test/still-editable");
 
-  const switchAccount = await interruptSessionRefresh(page);
-  const failed = page.waitForResponse("**/api/v1/auth/me");
-  await page.getByRole("alert").getByRole("button", { name: "再試行" }).click();
-  expect((await failed).status()).toBe(503);
-  await expect(field).toBeHidden();
   userId = "00000000-0000-4000-8000-00000000000b";
-  await switchAccount();
   await refresh();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("ADMIN", { exact: true })).toBeVisible();
@@ -403,21 +385,15 @@ test("search closes the shop editor when its administrator changes or loses acce
   };
 
   await expect(edit).toBeVisible();
+  await open();
   const offline = (route: Route) => route.abort("failed");
   await page.route("**/api/v1/auth/me", offline);
   await refresh(a);
-  await expect(edit).toHaveCount(0);
+  await expect(edit).toBeVisible();
+  await expect(unfinished).toHaveValue("https://example.test/unsaved");
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("complementary")).toBeVisible();
   await page.unroute("**/api/v1/auth/me", offline);
-  await refresh(a);
-  await open();
-  const resume = await interruptSessionRefresh(page);
-  await expect(unfinished).toBeHidden();
-  await expect(edit).toBeHidden();
-  await resume();
-  await expect(unfinished).toHaveValue("https://example.test/unsaved");
-  await expect(page).toHaveURL(BASE_URL + destination);
   await refresh(b);
   await expect(dialog).toHaveCount(0);
   await open();
@@ -428,9 +404,6 @@ test("search closes the shop editor when its administrator changes or loses acce
   await expect(edit).toBeVisible();
   await expect(dialog).toHaveCount(0);
   await open();
-  const signOut = await interruptSessionRefresh(page);
-  user = undefined;
-  await signOut();
   await refresh(undefined);
   await expect(dialog).toHaveCount(0);
   await expect(edit).toHaveCount(0);
@@ -833,9 +806,9 @@ test("admin runs a forced DB backup from the desktop topbar and hides the button
   await expect(backupButton).toBeHidden();
 });
 
-test("a failed login status refresh hides the account until a successful retry", async ({ page }) => {
+test("an unreadable initial login status hides the account until retry, while transient refresh errors keep it open", async ({ page }) => {
   const destination = "/admin/account?view=tokens&view=devices#active";
-  let status = 200;
+  let status = 503;
   await page.route("**/api/v1/auth/me", (route) =>
     status === 200
       ? route.continue()
@@ -843,10 +816,6 @@ test("a failed login status refresh hides the account until a successful retry",
   );
   await page.goto(destination);
   const devices = page.getByRole("list", { name: "ログイン中の端末" });
-  await expect(devices).toBeVisible();
-  status = 503;
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-
   const alert = page.getByRole("alert");
   await expect(alert).toContainText("HTTP 503");
   await expect(alert).not.toContainText("private-detail");
@@ -856,6 +825,13 @@ test("a failed login status refresh hides the account until a successful retry",
 
   status = 200;
   await alert.getByRole("button", { name: "再試行" }).click();
+  await expect(devices).toBeVisible();
+  await expect(page).toHaveURL(BASE_URL + destination);
+
+  status = 503;
+  const failedRefresh = page.waitForResponse("**/api/v1/auth/me");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  expect((await failedRefresh).status()).toBe(503);
   await expect(devices).toBeVisible();
   await expect(page).toHaveURL(BASE_URL + destination);
 

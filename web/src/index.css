@@ -26,12 +26,6 @@ body {
   overscroll-behavior: none;
 }
 
-/* Dialogs can live outside #root. Unmounting their effects would discard
-   selected files and revoke the object URLs of in-progress previews. */
-body[data-editor-paused] > :not([data-editor-retry]) {
-  display: none !important;
-}
-
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;

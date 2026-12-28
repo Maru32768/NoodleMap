@@ -1,12 +1,6 @@
 import type { User } from "@/features/auth/use-auth.ts";
 import type { ApiError } from "@/utils/request.ts";
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useLayoutEffect,
-  useRef,
-} from "react";
+import { createContext, useContext } from "react";
 
 export type UserType = "guest" | "admin" | "normal";
 
@@ -50,41 +44,4 @@ export const CurrentUserProvider = currentUserContext.Provider;
 
 export function useCurrentUser(): CurrentUser {
   return useContext(currentUserContext);
-}
-
-const registerEditorContext = createContext<
-  ((owner: AuthenticatedUser) => () => void) | undefined
->(undefined);
-
-export const RegisterEditorProvider = registerEditorContext.Provider;
-
-export function useAdminEditor(active: boolean) {
-  const register = useContext(registerEditorContext);
-  const user = useCurrentUser();
-  useLayoutEffect(() => {
-    if (active && user.type === "admin") {
-      return register?.(user);
-    }
-  }, [active, register, user]);
-}
-
-const editorPausedContext = createContext(false);
-export const EditorPausedProvider = editorPausedContext.Provider;
-
-// A queued write must stay cancelled even if the same user is confirmed
-// before the read or upload ahead of it completes.
-export function useStartEditorTask() {
-  const paused = useContext(editorPausedContext);
-  const task = useRef<AbortController | null>(null);
-  useLayoutEffect(() => () => task.current?.abort(), [paused]);
-
-  return useCallback(() => {
-    task.current?.abort();
-    const controller = new AbortController();
-    if (paused) {
-      controller.abort();
-    }
-    task.current = controller;
-    return controller;
-  }, [paused]);
 }

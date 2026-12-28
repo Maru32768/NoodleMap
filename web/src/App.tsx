@@ -1,11 +1,10 @@
 import { MobileFooter } from "@/components/layout/mobile-footer.tsx";
 import { Loading } from "@/components/loading.tsx";
-import { EditorSessionProvider } from "@/features/auth/editor-session-provider.tsx";
 import { ProtectedRoute } from "@/features/auth/protected-route.tsx";
 import { useAuth } from "@/features/auth/use-auth.ts";
 import {
+  CurrentUserProvider,
   toCurrentUser,
-  useCurrentUser,
 } from "@/features/auth/use-current-user.ts";
 import { MealRecordsNavigationProvider } from "@/features/meal-records/record-navigation.tsx";
 import {
@@ -31,15 +30,7 @@ import {
 
 function App() {
   const { currentUser: authUser, isLoading, error: authError } = useAuth();
-  return (
-    <EditorSessionProvider user={toCurrentUser(authUser, authError, isLoading)}>
-      <AppContent />
-    </EditorSessionProvider>
-  );
-}
-
-function AppContent() {
-  const currentUser = useCurrentUser();
+  const currentUser = toCurrentUser(authUser, authError, isLoading);
   // These public pages can hold unsaved private notes while an administrator is editing.
   const editorOwner = currentUser.type === "admin" ? currentUser.id : undefined;
   const location = useLocation();
@@ -84,42 +75,11 @@ function AppContent() {
   }, [isAdminPath]);
 
   return (
-    <MealRecordsNavigationProvider>
-      {/* Before <Routes> so a page's title effect runs after the hidden map's. */}
-      {showSearch && (
-        <Box boxSize="full" display={onSearch ? undefined : "none"}>
-          <Suspense
-            fallback={
-              <AbsoluteCenter>
-                <Loading size="xl" />
-              </AbsoluteCenter>
-            }
-          >
-            <LazySearchPage active={onSearch} />
-          </Suspense>
-        </Box>
-      )}
-      <Routes>
-        {/* Rendered above, so the map survives a trip to another page. */}
-        <Route
-          path={SEARCH_PATH}
-          element={
-            onSearch ? null : (
-              <Navigate
-                to={{
-                  pathname: SEARCH_PATH,
-                  search: location.search,
-                  hash: location.hash,
-                }}
-                state={location.state}
-                replace
-              />
-            )
-          }
-        />
-
-        <Route
-          element={
+    <CurrentUserProvider value={currentUser}>
+      <MealRecordsNavigationProvider>
+        {/* Before <Routes> so a page's title effect runs after the hidden map's. */}
+        {showSearch && (
+          <Box boxSize="full" display={onSearch ? undefined : "none"}>
             <Suspense
               fallback={
                 <AbsoluteCenter>
@@ -127,84 +87,117 @@ function AppContent() {
                 </AbsoluteCenter>
               }
             >
-              <Outlet />
+              <LazySearchPage active={onSearch} />
             </Suspense>
-          }
-        >
+          </Box>
+        )}
+        <Routes>
+          {/* Rendered above, so the map survives a trip to another page. */}
           <Route
-            path="/venues/:venueId"
-            element={<LazyVenuePage key={editorOwner} />}
-          />
-          <Route
-            path={MEAL_RECORDS_PATH}
-            element={<LazyMealRecordsPage key={editorOwner} />}
-          />
-          <Route
-            path={`${MEAL_RECORDS_PATH}/:mealRecordId`}
-            element={<LazyMealRecordDetailPage />}
-          />
-          <Route path={PRIVACY_PATH} element={<LazyPrivacyPage />} />
-          {/* Keeps account/sessions/MCP tokens inside the Admin PWA's /admin/ scope so OS in-app browser chrome stays hidden. */}
-          <Route
-            path={ADMIN_ACCOUNT_PATH}
+            path={SEARCH_PATH}
             element={
-              <ProtectedRoute
-                permissionPredicate={(user) => {
-                  return user.type === "admin";
-                }}
-              >
-                <LazyAccountPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path={`${ADMIN_PATH}/*`}
-            element={
-              <ProtectedRoute
-                permissionPredicate={(user) => {
-                  return user.type === "admin";
-                }}
-              >
-                <LazyAdminPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path={ACCOUNT_PATH}
-            element={
-              <ProtectedRoute>
-                <LazyAccountPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path={LOGIN_PATH}
-            element={
-              currentUser.type === "guest" ? (
-                currentUser.authPending ? (
-                  <Box position="relative" height="100vh" width="100vw">
-                    <AbsoluteCenter>
-                      <Loading size="xl" />
-                    </AbsoluteCenter>
-                  </Box>
-                ) : (
-                  <LazyLoginPage />
-                )
-              ) : (
+              onSearch ? null : (
                 <Navigate
-                  to={loginReturnPath(
-                    new URLSearchParams(location.search).get("redirectTo"),
-                  )}
+                  to={{
+                    pathname: SEARCH_PATH,
+                    search: location.search,
+                    hash: location.hash,
+                  }}
+                  state={location.state}
                   replace
                 />
               )
             }
           />
-          <Route path="*" element={<Navigate to={SEARCH_PATH} replace />} />
-        </Route>
-      </Routes>
-      {!isAdminPath && !isLoginPath && <MobileFooter />}
-    </MealRecordsNavigationProvider>
+
+          <Route
+            element={
+              <Suspense
+                fallback={
+                  <AbsoluteCenter>
+                    <Loading size="xl" />
+                  </AbsoluteCenter>
+                }
+              >
+                <Outlet />
+              </Suspense>
+            }
+          >
+            <Route
+              path="/venues/:venueId"
+              element={<LazyVenuePage key={editorOwner} />}
+            />
+            <Route
+              path={MEAL_RECORDS_PATH}
+              element={<LazyMealRecordsPage key={editorOwner} />}
+            />
+            <Route
+              path={`${MEAL_RECORDS_PATH}/:mealRecordId`}
+              element={<LazyMealRecordDetailPage />}
+            />
+            <Route path={PRIVACY_PATH} element={<LazyPrivacyPage />} />
+            {/* Keeps account/sessions/MCP tokens inside the Admin PWA's /admin/ scope so OS in-app browser chrome stays hidden. */}
+            <Route
+              path={ADMIN_ACCOUNT_PATH}
+              element={
+                <ProtectedRoute
+                  permissionPredicate={(user) => {
+                    return user.type === "admin";
+                  }}
+                >
+                  <LazyAccountPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path={`${ADMIN_PATH}/*`}
+              element={
+                <ProtectedRoute
+                  permissionPredicate={(user) => {
+                    return user.type === "admin";
+                  }}
+                >
+                  <LazyAdminPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path={ACCOUNT_PATH}
+              element={
+                <ProtectedRoute>
+                  <LazyAccountPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path={LOGIN_PATH}
+              element={
+                currentUser.type === "guest" ? (
+                  currentUser.authPending ? (
+                    <Box position="relative" height="100vh" width="100vw">
+                      <AbsoluteCenter>
+                        <Loading size="xl" />
+                      </AbsoluteCenter>
+                    </Box>
+                  ) : (
+                    <LazyLoginPage />
+                  )
+                ) : (
+                  <Navigate
+                    to={loginReturnPath(
+                      new URLSearchParams(location.search).get("redirectTo"),
+                    )}
+                    replace
+                  />
+                )
+              }
+            />
+            <Route path="*" element={<Navigate to={SEARCH_PATH} replace />} />
+          </Route>
+        </Routes>
+        {!isAdminPath && !isLoginPath && <MobileFooter />}
+      </MealRecordsNavigationProvider>
+    </CurrentUserProvider>
   );
 }
 

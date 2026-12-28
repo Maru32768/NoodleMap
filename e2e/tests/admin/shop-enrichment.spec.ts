@@ -1,5 +1,4 @@
 import type { Page } from "@playwright/test";
-import { interruptBeforeResponse } from "../../support/admin.ts";
 import { expect, type Shop, type Tag, test, uid } from "../../support/fixtures.ts";
 // @ts-expect-error A plain .mjs script: this test runs the real validator so the file format cannot drift from the screen.
 import { validateResults } from "../../../.claude/skills/shop-research/scripts/validate-results.mjs";
@@ -77,27 +76,6 @@ async function openWith(page: Page, jsonl: string) {
   await expect(dialog.getByText("b07-e2e")).toBeVisible();
   return dialog;
 }
-
-test("an interrupted session stops enrichment before a queued write, even after recovery", async ({ page, api }) => {
-  const shop = await api.createShop({ name: `${uid()} 追記する店` });
-  const jsonl = acceptedJsonl(
-    [shop],
-    await api.listTags(),
-    new Map([[shop.id, resultFor(shop, [{ field: "opened_at", value: "2020-06-28" }])]]),
-  );
-  const dialog = await openWith(page, jsonl);
-  const select = dialog.getByLabel("開店日を選択").locator("xpath=..");
-  const apply = dialog.getByRole("button", { name: "選択した 1 件を本番へ反映" });
-  await select.click();
-  await interruptBeforeResponse(page, "**/api/v1/shops", () => apply.click());
-  await expect(dialog.getByText("反映を停止しました")).toBeVisible();
-  expect(await api.getShop(shop.id)).toEqual(shop);
-
-  await select.click();
-  await apply.click();
-  await expect(dialog.getByText("反映が終わりました")).toBeVisible();
-  expect((await api.getShop(shop.id)).openedAt).toBe("2020-06-28");
-});
 
 test("applies the chosen proposals from a validated file and leaves the rest of the shop alone", async ({
   page,

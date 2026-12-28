@@ -12,7 +12,7 @@ import {
   withApiError,
   withApiResult,
 } from "@/utils/request.ts";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import useSWR, { SWRResponse } from "swr";
 
 export const CURRENT_USER_KEY = "useAuth-currentUser";
@@ -36,19 +36,19 @@ function readUser(user: User | undefined): User | undefined {
 
 function createAuthReturn<TActions extends Record<string, unknown>>(
   resp: SWRResponse<User | undefined, ApiError>,
+  clearedError: ApiError | undefined,
   actions: TActions,
 ) {
   return {
     get currentUser() {
-      // SWR keeps the previous identity when a refresh fails, even after an account switch.
-      return resp.error ? undefined : resp.data;
+      return resp.data;
     },
     get isLoading() {
       return resp.isLoading;
     },
     // Set when /auth/me failed for a reason other than being signed out.
     get error() {
-      return resp.error;
+      return resp.error === clearedError ? undefined : resp.error;
     },
     ...actions,
   };
@@ -88,6 +88,7 @@ export function useAuth() {
     },
   );
   const mutate = resp.mutate;
+  const [clearedError, setClearedError] = useState<ApiError>();
   const signedIn = !!resp.data;
 
   useEffect(() => {
@@ -130,12 +131,13 @@ export function useAuth() {
           if (res.response.status !== 200 || !user) {
             return apiError("/api/v1/auth/google", res.response, undefined);
           }
+          setClearedError(resp.error);
           await mutate(user, false);
           return apiOk(user);
         },
       );
     },
-    [mutate],
+    [mutate, resp.error],
   );
 
   const logout = useCallback(() => {
@@ -149,13 +151,14 @@ export function useAuth() {
           return apiError("/api/v1/auth/logout", res.response, res.error);
         }
 
+        setClearedError(resp.error);
         await mutate(undefined, false);
         return apiOk(undefined);
       },
     );
-  }, [mutate]);
+  }, [mutate, resp.error]);
 
-  return createAuthReturn(resp, {
+  return createAuthReturn(resp, clearedError, {
     loginWithGoogle,
     logout,
   });
