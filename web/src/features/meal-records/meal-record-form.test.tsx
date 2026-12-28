@@ -371,8 +371,9 @@ describe("record associations", () => {
       await screen.findByText("画像の一部を保存できませんでした"),
     ).toBeInTheDocument();
     server.use(
-      http.delete(`/api/v1/auth/meal-record-images/${img.id}`, () =>
-        new HttpResponse(null, { status: 204 }),
+      http.delete(
+        `/api/v1/auth/meal-record-images/${img.id}`,
+        () => new HttpResponse(null, { status: 204 }),
       ),
     );
     await userEvent.click(
@@ -469,7 +470,9 @@ describe("record associations", () => {
     renderWithProviders(
       <MealRecordForm
         scope={{ kind: "all" }}
-        onSave={vi.fn(async () => apiOk({ id: "unused", shops: [], menuItems: [], images: [] }))}
+        onSave={vi.fn(async () =>
+          apiOk({ id: "unused", shops: [], menuItems: [], images: [] }),
+        )}
         onSaveDraft={onSaveDraft}
         onSaved={onSaved}
         onCancel={() => {}}
@@ -559,17 +562,17 @@ describe("record associations", () => {
   it("filters shops by reading (nameKana), normalized kana/width, and multi-token queries", async () => {
     const user = userEvent.setup();
     const hechikan = makeShop({
-      id: "aaaa-1111",
+      id: "00000000-0000-4000-8000-00000000a111",
       name: "丿貫 福富町本店",
       nameKana: "へちかん ふくとみちょうほんてん",
     });
     const itto = makeShop({
-      id: "bbbb-2222",
+      id: "00000000-0000-4000-8000-00000000b222",
       name: "麺屋 一燈",
       nameKana: "めんや いっとう",
     });
     const totonoe = makeShop({
-      id: "cccc-3333",
+      id: "00000000-0000-4000-8000-00000000c333",
       name: "ramen club トトノエ",
       nameKana: undefined,
     });
@@ -607,9 +610,7 @@ describe("record associations", () => {
     // Katakana and half-width kana normalize to hiragana when matching reading.
     await user.clear(select);
     await user.type(select, "ｲｯﾄｳ");
-    expect(
-      screen.getByRole("option", { name: itto.name }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: itto.name })).toBeInTheDocument();
     expect(
       screen.queryByRole("option", { name: hechikan.name }),
     ).not.toBeInTheDocument();
@@ -617,9 +618,7 @@ describe("record associations", () => {
     // Multi-token query with full-width space matches across name and reading.
     await user.clear(select);
     await user.type(select, "めんや\u3000一燈");
-    expect(
-      screen.getByRole("option", { name: itto.name }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: itto.name })).toBeInTheDocument();
 
     // A single token does not span name and reading boundaries.
     await user.clear(select);
@@ -638,7 +637,7 @@ describe("record associations", () => {
     await user.type(select, "undefined");
     expect(screen.getByText("該当する店舗がありません")).toBeInTheDocument();
     await user.clear(select);
-    await user.type(select, "aaaa-1111");
+    await user.type(select, hechikan.id);
     expect(screen.getByText("該当する店舗がありません")).toBeInTheDocument();
 
     // Selecting a shop found via its reading saves that shop's id.
@@ -655,12 +654,12 @@ describe("record associations", () => {
   it("keeps reading lookup for shops preloaded from an existing meal record", async () => {
     const user = userEvent.setup();
     const itto = makeShop({
-      id: "shop-itto",
+      id: "00000000-0000-4000-8000-00000000d444",
       name: "麺屋 一燈",
       nameKana: "めんや いっとう",
     });
     const mealRecord: MealRecord = {
-      id: "rec-existing",
+      id: "00000000-0000-4000-8000-00000000e555",
       eatenOn: "2026-06-01",
       // API MealRecordShop carries only id and name; reading comes from /api/v1/shops.
       shops: [{ id: itto.id, name: itto.name }],
@@ -690,25 +689,23 @@ describe("record associations", () => {
       screen.getByRole("button", { name: `Remove ${itto.name}` }),
     );
     await user.type(select, "いっとう");
-    expect(
-      screen.getByRole("option", { name: itto.name }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: itto.name })).toBeInTheDocument();
   });
 
   it("ignores Latin accents without conflating Japanese dakuten or handakuten", async () => {
     const user = userEvent.setup();
     const laden = makeShop({
-      id: "shop-laden",
+      id: "00000000-0000-4000-8000-00000000f666",
       name: "Zweiter Läden",
       nameKana: undefined,
     });
     const kuche = makeShop({
-      id: "shop-kuche",
+      id: "00000000-0000-4000-8000-00000000a777",
       name: "KÜCHE",
       nameKana: undefined,
     });
     const dakuten = makeShop({
-      id: "shop-dakuten",
+      id: "00000000-0000-4000-8000-00000000b888",
       name: "麺屋 雅",
       nameKana: "がっつりぱんゔ",
     });
