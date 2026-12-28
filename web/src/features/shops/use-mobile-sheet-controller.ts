@@ -27,6 +27,7 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 
 const TOUCH_DRAG_SLOP_PX = 5;
 const SCROLL_TOP_PULL_SLOP_PX = 3;
@@ -73,11 +74,36 @@ interface ActiveSpring {
   minY: number;
   config: SpringConfig;
   startTime: number;
+  startTimelineMs: number | null;
   durationMs: number;
   rafId: number | null;
   timerId: number | null;
   animations: Animation[];
   sheetAnimation: Animation | null;
+  controlOffsets: number[] | null;
+}
+
+function readDocumentTimelineMs(): number | null {
+  if (
+    typeof document !== "undefined" &&
+    typeof document.timeline?.currentTime === "number"
+  ) {
+    return document.timeline.currentTime;
+  }
+  return null;
+}
+
+function resolveWaapiElapsedMs(spring: ActiveSpring): number {
+  const anim = spring.sheetAnimation;
+  if (!anim) {
+    return clamp(performance.now() - spring.startTime, 0, spring.durationMs);
+  }
+  if (typeof anim.currentTime === "number") {
+    return clamp(anim.currentTime, 0, spring.durationMs);
+  }
+  // While pending before the compositor's first commit, currentTime is null and
+  // the element is still visually at startValue.
+  return 0;
 }
 
 function formatMapControlTransform(offset: number): string {
@@ -289,7 +315,9 @@ export function useMobileSheetController({
     }
     listRevealedOnceRef.current = true;
     if (urgent) {
-      onRevealListRef.current?.();
+      flushSync(() => {
+        onRevealListRef.current?.();
+      });
     } else {
       startTransition(() => {
         onRevealListRef.current?.();
@@ -365,19 +393,7 @@ export function useMobileSheetController({
       cancelSpring();
       return;
     }
-    const clockElapsedMs = Math.max(0, performance.now() - spring.startTime);
-    const timelineMs =
-      typeof spring.sheetAnimation.currentTime === "number"
-        ? spring.sheetAnimation.currentTime
-        : null;
-    // Prefer the compositor's currentTime unless virtual test clocks (Playwright page.clock) diverged from wall time.
-    const elapsedMs =
-      timelineMs !== null &&
-      timelineMs > 0 &&
-      Math.abs(timelineMs - clockElapsedMs) <= 50
-        ? timelineMs
-        : clockElapsedMs;
-    const elapsedSec = clamp(elapsedMs / 1000, 0, spring.durationMs / 1000);
+    const elapsedSec = resolveWaapiElapsedMs(spring) / 1000;
     const state = evaluateSpring({
       initialValue: spring.startValue,
       targetValue: spring.targetValue,
@@ -476,6 +492,7 @@ export function useMobileSheetController({
         });
         if (sheetAnimation) {
           const animations: Animation[] = [sheetAnimation];
+          let animatedControlOffsets: number[] | null = null;
           const host = mapControlsHostRefStable.current?.current;
           if (sheetHeight > 0 && host && !hiddenRef.current) {
             const controlOffsets = trajectory.values.map((y) =>
@@ -493,6 +510,7 @@ export function useMobileSheetController({
               formatMapControlTransform(endOffset),
             );
             if (controlOffsets.some((offset) => offset !== endOffset)) {
+              animatedControlOffsets = controlOffsets;
               const controlKeyframes = controlOffsets.map((offset) => ({
                 transform: formatMapControlTransform(offset),
               }));
@@ -521,11 +539,13 @@ export function useMobileSheetController({
             minY,
             config: trajectory.config,
             startTime: performance.now(),
+            startTimelineMs: readDocumentTimelineMs(),
             durationMs: trajectory.durationMs,
             rafId: null,
             timerId: null,
             animations,
             sheetAnimation,
+            controlOffsets: animatedControlOffsets,
           };
           const finish = () => {
             if (activeSpringRef.current !== activeSpring) {
@@ -536,11 +556,47 @@ export function useMobileSheetController({
             applyY(targetValue);
             finalizeSettledDetent(target.name);
           };
+          const scheduleFallbackFinish = (delayMs: number) => {
+            activeSpring.timerId = window.setTimeout(() => {
+              if (activeSpringRef.current !== activeSpring) {
+                return;
+              }
+              const timelineMs =
+                typeof sheetAnimation.currentTime === "number"
+                  ? sheetAnimation.currentTime
+                  : null;
+              const clockElapsedMs = Math.max(
+                0,
+                performance.now() - activeSpring.startTime,
+              );
+              const nowDocTimelineMs = readDocumentTimelineMs();
+              const docElapsedMs =
+                activeSpring.startTimelineMs !== null &&
+                nowDocTimelineMs !== null
+                  ? Math.max(0, nowDocTimelineMs - activeSpring.startTimelineMs)
+                  : null;
+              // Playwright's paused page.clock jumps setTimeout/performance.now() ahead
+              // without advancing Chromium's C++ DocumentTimeline; real main-thread
+              // delays advance both clocks equally, so delayed WAAPI animations keep playing.
+              const virtualClockFastForwarded =
+                docElapsedMs !== null && clockElapsedMs - docElapsedMs > 250;
+              if (
+                !virtualClockFastForwarded &&
+                sheetAnimation.playState !== "finished" &&
+                (timelineMs === null || timelineMs < activeSpring.durationMs)
+              ) {
+                const remainingMs =
+                  timelineMs === null
+                    ? activeSpring.durationMs
+                    : activeSpring.durationMs - timelineMs;
+                scheduleFallbackFinish(Math.ceil(remainingMs) + 32);
+                return;
+              }
+              finish();
+            }, delayMs);
+          };
           sheetAnimation.onfinish = finish;
-          activeSpring.timerId = window.setTimeout(
-            finish,
-            Math.ceil(trajectory.durationMs) + 16,
-          );
+          scheduleFallbackFinish(Math.ceil(trajectory.durationMs) + 32);
           activeSpringRef.current = activeSpring;
           return;
         }
@@ -555,11 +611,13 @@ export function useMobileSheetController({
         minY,
         config: trajectory.config,
         startTime,
+        startTimelineMs: null,
         durationMs: trajectory.durationMs,
         rafId: null,
         timerId: null,
         animations: [],
         sheetAnimation: null,
+        controlOffsets: null,
       };
       const step = (now: number) => {
         if (activeSpringRef.current !== activeSpring) {
@@ -844,6 +902,33 @@ export function useMobileSheetController({
         const offset = lastControlsOffsetRef.current ?? 0;
         if (!hiddenRef.current) {
           ctrl.style.transform = formatMapControlTransform(offset);
+          const spring = activeSpringRef.current;
+          if (
+            spring?.sheetAnimation &&
+            spring.controlOffsets &&
+            spring.controlOffsets.length >= 2 &&
+            typeof ctrl.animate === "function"
+          ) {
+            const elapsedMs = resolveWaapiElapsedMs(spring);
+            const remainingMs = spring.durationMs - elapsedMs;
+            if (remainingMs > 8) {
+              const progress = clamp(elapsedMs / spring.durationMs, 0, 1);
+              const startIdx = Math.min(
+                spring.controlOffsets.length - 2,
+                Math.floor(progress * (spring.controlOffsets.length - 1)),
+              );
+              const remainingKeyframes = spring.controlOffsets
+                .slice(startIdx)
+                .map((o) => ({ transform: formatMapControlTransform(o) }));
+              const ctrlAnim = ctrl.animate(remainingKeyframes, {
+                duration: remainingMs,
+                easing: "linear",
+              });
+              if (ctrlAnim) {
+                spring.animations.push(ctrlAnim);
+              }
+            }
+          }
         }
         observer.disconnect();
       }

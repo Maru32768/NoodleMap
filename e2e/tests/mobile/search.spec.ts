@@ -264,16 +264,69 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
         .toBeGreaterThan(height * 0.45);
       await expect(share).toBeInViewport({ ratio: 1 });
       await expect(mealRecords).not.toBeInViewport();
+      await sheet.evaluate((el) => {
+        const orig = el.animate.bind(el);
+        (
+          window as unknown as {
+            __sheetReducedMotionAnim?: {
+              keyframeCount: number;
+              duration: number;
+              startTransform: string;
+              endTransform: string;
+            } | null;
+          }
+        ).__sheetReducedMotionAnim = null;
+        el.animate = ((
+          keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+          options?: number | KeyframeAnimationOptions,
+        ) => {
+          if (Array.isArray(keyframes) && keyframes.length > 0) {
+            const duration =
+              typeof options === "number"
+                ? options
+                : Number(options?.duration ?? 0);
+            (
+              window as unknown as {
+                __sheetReducedMotionAnim?: {
+                  keyframeCount: number;
+                  duration: number;
+                  startTransform: string;
+                  endTransform: string;
+                };
+              }
+            ).__sheetReducedMotionAnim = {
+              keyframeCount: keyframes.length,
+              duration,
+              startTransform: String(keyframes[0]?.transform ?? ""),
+              endTransform: String(
+                keyframes[keyframes.length - 1]?.transform ?? "",
+              ),
+            };
+          }
+          return orig(keyframes, options);
+        }) as typeof el.animate;
+      });
       const halfY = (await header.boundingBox())!.y;
-      await swipe([halfY + 20, halfY + 55, halfY + 90]);
-      // Even under prefers-reduced-motion: reduce, releasing a flick glides on the
-      // compositor instead of teleporting straight to peek in a single frame.
-      const releaseSnap = await sheet.evaluate((el) => ({
-        animations: el.getAnimations().length,
-        y: new DOMMatrixReadOnly(getComputedStyle(el).transform).m42,
-      }));
-      expect(releaseSnap.animations).toBeGreaterThan(0);
-      expect(releaseSnap.y).toBeLessThan(height * 0.7);
+      await swipe([halfY + 40, halfY + 80, halfY + 130, halfY + 180]);
+      // Record-at-call avoids real-time race conditions on slow CI runners while
+      // proving prefers-reduced-motion still runs a multi-frame compositor glide.
+      const recordedAnim = await page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __sheetReducedMotionAnim?: {
+                keyframeCount: number;
+                duration: number;
+                startTransform: string;
+                endTransform: string;
+              } | null;
+            }
+          ).__sheetReducedMotionAnim ?? null,
+      );
+      expect(recordedAnim).not.toBeNull();
+      expect(recordedAnim!.keyframeCount).toBeGreaterThan(10);
+      expect(recordedAnim!.duration).toBeGreaterThan(100);
+      expect(recordedAnim!.startTransform).not.toBe(recordedAnim!.endTransform);
     }
     await expect(sheet).toHaveAttribute("data-detent", "peek");
     await expect

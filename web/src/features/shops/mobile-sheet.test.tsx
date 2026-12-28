@@ -1,3 +1,7 @@
+import {
+  evaluateSpring,
+  REDUCED_MOTION_SPRING_CONFIG,
+} from "@/features/shops/mobile-sheet-physics.ts";
 import { MobileSheet } from "@/features/shops/mobile-sheet.tsx";
 import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
@@ -853,12 +857,17 @@ describe("MobileSheet", () => {
       '[data-mobile-sheet="header"]',
     )!;
 
-    act(() => {
-      dispatchTouch(header, "touchstart", [{ id: 1, x: 180, y: 740 }]);
-      nowMs += 16;
-      dispatchTouch(header, "touchmove", [{ id: 1, x: 180, y: 730 }]);
-    });
-    expect(screen.getByText("中華そば むぎすけ")).toBeInTheDocument();
+    dispatchTouch(header, "touchstart", [{ id: 1, x: 180, y: 740 }]);
+    nowMs += 16;
+    let committedBeforeTouchMoveReturned = false;
+    const verifySyncCommitOnMove = () => {
+      committedBeforeTouchMoveReturned =
+        screen.queryByText("中華そば むぎすけ") !== null;
+    };
+    sheet.addEventListener("touchmove", verifySyncCommitOnMove);
+    dispatchTouch(header, "touchmove", [{ id: 1, x: 180, y: 730 }]);
+    sheet.removeEventListener("touchmove", verifySyncCommitOnMove);
+    expect(committedBeforeTouchMoveReturned).toBe(true);
 
     act(() => {
       nowMs += 16;
@@ -886,7 +895,7 @@ describe("MobileSheet", () => {
     expect(observed[observed.length - 1]).toBe(425);
   });
 
-  it("drives compositor Element.animate keyframes, syncs map controls only below peek, and catches mid-flight cleanly", async () => {
+  it("drives compositor Element.animate keyframes, syncs map controls including late mounts, and prioritizes WAAPI currentTime under start delays", async () => {
     stubSheetLayout(828, 56);
     const hostRef = createRef<HTMLDivElement>();
 
@@ -895,7 +904,8 @@ describe("MobileSheet", () => {
       keyframes: Keyframe[];
       options: KeyframeAnimationOptions;
       anim: {
-        currentTime: number;
+        currentTime: number | null;
+        playState: AnimationPlayState;
         onfinish: (() => void) | null;
         cancel: ReturnType<typeof vi.fn>;
       };
@@ -910,9 +920,12 @@ describe("MobileSheet", () => {
         options: KeyframeAnimationOptions,
       ) {
         const anim = {
-          currentTime: 0,
+          currentTime: 0 as number | null,
+          playState: "running" as AnimationPlayState,
           onfinish: null as (() => void) | null,
-          cancel: vi.fn(),
+          cancel: vi.fn(() => {
+            anim.playState = "idle";
+          }),
         };
         records.push({ target: this, keyframes, options, anim });
         return anim;
@@ -920,6 +933,7 @@ describe("MobileSheet", () => {
     });
     const cleanupAnimate = () => {
       delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+      vi.useRealTimers();
     };
 
     try {
@@ -940,6 +954,7 @@ describe("MobileSheet", () => {
       );
 
       await screen.findByText(/件 \/ SHOPS/);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const sheet = document.querySelector<HTMLElement>(
         '[data-mobile-sheet="container"]',
       )!;
@@ -955,11 +970,36 @@ describe("MobileSheet", () => {
       expect(records[0].target).toBe(sheet);
       expect(records[1].target).toBe(mapCtrl);
       expect(records[0].options.easing).toBe("linear");
-      expect(Number(records[0].options.duration)).toBeGreaterThan(100);
+      const firstDuration = Number(records[0].options.duration);
+      expect(firstDuration).toBeGreaterThan(100);
       expect(records[0].keyframes.length).toBeGreaterThan(15);
 
+      records[0].anim.currentTime = 90;
+      const lateAttribution = document.createElement("div");
+      lateAttribution.className = "maplibregl-ctrl-bottom-left";
+      await act(async () => {
+        hostRef.current!.appendChild(lateAttribution);
+        await Promise.resolve();
+      });
+      expect(records).toHaveLength(3);
+      expect(records[2].target).toBe(lateAttribution);
+      expect(Number(records[2].options.duration)).toBeCloseTo(
+        firstDuration - 90,
+        1,
+      );
+
+      nowMs += 90;
       act(() => {
-        records[0].anim.onfinish?.();
+        dispatchTouch(header, "touchstart", [{ id: 1, x: 180, y: 500 }]);
+        dispatchTouch(header, "touchend", []);
+      });
+      expect(records[0].anim.cancel).toHaveBeenCalledTimes(1);
+      expect(records[1].anim.cancel).toHaveBeenCalledTimes(1);
+      expect(records[2].anim.cancel).toHaveBeenCalledTimes(1);
+
+      const settleToHalf = records.filter((r) => r.target === sheet).pop()!;
+      act(() => {
+        settleToHalf.anim.onfinish?.();
       });
       expect(parseTranslateY(sheet)).toBe(425);
 
@@ -967,16 +1007,48 @@ describe("MobileSheet", () => {
       fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
       expect(records).toHaveLength(1);
       expect(records[0].target).toBe(sheet);
+      const fullDuration = Number(records[0].options.duration);
 
-      records[0].anim.currentTime = 80;
-      nowMs += 80;
+      records[0].anim.currentTime = 40;
+      nowMs += fullDuration + 32;
+      act(() => {
+        vi.advanceTimersByTime(Math.ceil(fullDuration) + 32);
+      });
+      expect(records[0].anim.cancel).not.toHaveBeenCalled();
+
+      const expectedAt40ms = evaluateSpring({
+        initialValue: 425,
+        targetValue: 0,
+        initialVelocity: 0,
+        elapsedSec: 0.04,
+        config: REDUCED_MOTION_SPRING_CONFIG,
+      });
+
+      records.length = 0;
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(records).toHaveLength(1);
+      const retargetStartY = Number(
+        /translate3d\(0,\s*(-?\d+(?:\.\d+)?)px,\s*0\)/.exec(
+          String(records[0].keyframes[0].transform),
+        )![1],
+      );
+      const secondStepY = Number(
+        /translate3d\(0,\s*(-?\d+(?:\.\d+)?)px,\s*0\)/.exec(
+          String(records[0].keyframes[1].transform),
+        )![1],
+      );
+      expect(retargetStartY).toBeCloseTo(expectedAt40ms.value, 1);
+      expect(retargetStartY - secondStepY).toBeGreaterThan(10);
+
+      records[0].anim.currentTime = 20;
       act(() => {
         dispatchTouch(header, "touchstart", [{ id: 1, x: 180, y: 300 }]);
       });
       expect(records[0].anim.cancel).toHaveBeenCalledTimes(1);
-      const caughtY = parseTranslateY(sheet);
-      expect(caughtY).toBeGreaterThan(20);
-      expect(caughtY).toBeLessThan(400);
+      expect(parseTranslateY(sheet)).toBeLessThan(retargetStartY);
+      expect(parseTranslateY(sheet)).toBeGreaterThan(100);
     } finally {
       cleanupAnimate();
     }

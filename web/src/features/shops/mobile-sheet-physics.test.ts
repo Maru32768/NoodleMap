@@ -373,25 +373,35 @@ describe("evaluateSpring", () => {
       minY: 0,
       reducedMotion: false,
     });
-    const reducedTrajectory = sampleSpringTrajectory({
+    const sameDistanceReducedTrajectory = sampleSpringTrajectory({
+      initialValue: 540,
+      targetValue: 0,
+      initialVelocity: -800,
+      minY: 0,
+      reducedMotion: true,
+    });
+    expect(sameDistanceReducedTrajectory.config).toEqual(
+      REDUCED_MOTION_SPRING_CONFIG,
+    );
+    expect(sameDistanceReducedTrajectory.durationMs).toBeGreaterThan(100);
+    expect(sameDistanceReducedTrajectory.durationMs).toBeLessThan(
+      normalTrajectory.durationMs,
+    );
+
+    const reducedRubberBandReturn = sampleSpringTrajectory({
       initialValue: 640,
       targetValue: 600,
       initialVelocity: 600,
       minY: 0,
       reducedMotion: true,
     });
-    expect(reducedTrajectory.config).toEqual(REDUCED_MOTION_SPRING_CONFIG);
-    expect(reducedTrajectory.durationMs).toBeGreaterThan(100);
-    expect(reducedTrajectory.durationMs).toBeLessThan(
-      normalTrajectory.durationMs,
-    );
-    for (let i = 1; i < reducedTrajectory.values.length; i++) {
-      expect(reducedTrajectory.values[i]).toBeLessThanOrEqual(
-        reducedTrajectory.values[i - 1],
+    for (let i = 1; i < reducedRubberBandReturn.values.length; i++) {
+      expect(reducedRubberBandReturn.values[i]).toBeLessThanOrEqual(
+        reducedRubberBandReturn.values[i - 1],
       );
     }
     expect(
-      reducedTrajectory.values[reducedTrajectory.values.length - 1],
+      reducedRubberBandReturn.values[reducedRubberBandReturn.values.length - 1],
     ).toBe(600);
   });
 });
