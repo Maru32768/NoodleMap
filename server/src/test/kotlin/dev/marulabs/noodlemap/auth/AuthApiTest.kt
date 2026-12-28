@@ -210,7 +210,7 @@ class AuthApiTest {
 
     @Test
     fun `google sign-in stores nothing about an account that is not the administrator`() =
-        testApp(verifyGoogleCredential = { GoogleUser(sub = it, email = "$it@example.com") }) { t ->
+        testApp(verifyGoogleCredential = credentialIsSubject) { t ->
             val stranger = client.postJson("/api/v1/auth/google", """{"credential":"someone-else"}""")
             stranger.status shouldBe HttpStatusCode.Forbidden
             stranger.body<ErrorBody>().type shouldBe ErrorType.PERMISSION_DENIED
@@ -227,7 +227,7 @@ class AuthApiTest {
 
     @Test
     fun `google sign-in accepts only the first account while no administrator is bound`() =
-        testApp(adminEmail = "", verifyGoogleCredential = { GoogleUser(sub = it, email = "$it@example.com") }) { t ->
+        testApp(adminEmail = "", verifyGoogleCredential = credentialIsSubject) { t ->
             val first = client.postJson("/api/v1/auth/google", """{"credential":"first-account"}""")
             first.status shouldBe HttpStatusCode.OK
             first.body<AuthResponse>().user.isAdmin shouldBe false
@@ -258,6 +258,8 @@ class AuthApiTest {
         t.sessionCount() shouldBe 1
         t.expiresAt(live) shouldNotBe null
     }
+
+    private val credentialIsSubject = { credential: String -> GoogleUser(sub = credential, email = "$credential@example.com") }
 
     private fun now() = Instant.now().epochSecond
 
