@@ -1,4 +1,8 @@
 import {
+  matchesSearchTokens,
+  tokenizeSearchQuery,
+} from "@/features/search/normalize.ts";
+import {
   countExcludedUnknownHoursShops,
   createQueryMatcher,
   filterShops,
@@ -385,6 +389,33 @@ describe("normalizeForSearch", () => {
     ["漢字", "漢字"],
   ])("normalizes %s to %s", (input, expected) => {
     expect(normalizeForSearch(input)).toBe(expected);
+  });
+});
+
+describe("tokenizeSearchQuery and matchesSearchTokens", () => {
+  it("splits normalized queries on ASCII and full-width whitespace", () => {
+    expect(
+      tokenizeSearchQuery("  ラーメン\u3000\uFF32\uFF21\uFF2D\uFF25\uFF2E "),
+    ).toEqual(["らーめん", "ramen"]);
+    expect(tokenizeSearchQuery(" \u3000 ")).toEqual([]);
+  });
+
+  it("applies a custom normalizer when provided", () => {
+    expect(tokenizeSearchQuery("  KÜCHE  ", (s) => s.toLowerCase())).toEqual([
+      "küche",
+    ]);
+  });
+
+  it("matches every token within a single field and treats empty tokens as a match", () => {
+    expect(matchesSearchTokens(["中華そば", "新宿区"], [])).toBe(true);
+    expect(matchesSearchTokens([], [])).toBe(true);
+    expect(matchesSearchTokens([], ["新宿"])).toBe(false);
+    expect(matchesSearchTokens(["中華そば", "新宿区"], ["新宿", "中華"])).toBe(
+      true,
+    );
+    expect(matchesSearchTokens(["中華そば", "新宿区"], ["そば新宿"])).toBe(
+      false,
+    );
   });
 });
 

@@ -7,6 +7,22 @@ export function normalizeForSearch(s: string): string {
     .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 }
 
+export function tokenizeSearchQuery(
+  query: string,
+  normalize: (s: string) => string = normalizeForSearch,
+): string[] {
+  return normalize(query).split(/\s+/).filter(Boolean);
+}
+
+export function matchesSearchTokens(
+  fields: readonly string[],
+  tokens: readonly string[],
+): boolean {
+  return tokens.every((token) =>
+    fields.some((field) => field.includes(token)),
+  );
+}
+
 export interface SearchableShopFields {
   readonly name: string;
   readonly nameKana?: string;
