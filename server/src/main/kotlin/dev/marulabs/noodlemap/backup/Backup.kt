@@ -116,7 +116,10 @@ class BackupService(
                 }
             }
             currentCoroutineContext().ensureActive()
-            checkDatabaseCopy(pending, "Backup snapshot", allowLegacyOrphans = true)
+            checkDatabaseCopy(pending, "Backup snapshot") { db ->
+                db.checkRestorableSchema()
+                db.checkStoredData()
+            }
             currentCoroutineContext().ensureActive()
             published = checkNotNull(stamp(pending))
             checkNoSidecars(snapshot)
