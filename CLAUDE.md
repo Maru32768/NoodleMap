@@ -4,7 +4,7 @@
 
 - `edge/` (Cloudflare Worker injecting shop OGP tags into `/search?shop=<id>`) is deployed by `terraform/`, which CI applies.
 - `db/` holds seed CSVs, the committed `default.db`, and its generator; schema migrations and queries live in `server/`.
-- `render.yaml` is the Render Blueprint for deployed services and non-secret env vars.
+- `deploy/` holds portable production container/Nginx config and remote apply scripts for GCE (`terraform/modules/gcp-host`); `render.yaml` is kept as the Render Blueprint definition. `DEPLOY_TARGET` (`render` or `gce`) selects the active CI deploy target (see `docs/gcp-migration.md`).
 - Follow the closest nested `CLAUDE.md` / `AGENTS.md` in addition to this root file.
 
 ## Tooling & Checks
@@ -56,7 +56,7 @@ Pull requests should include a short summary, affected areas, verification comma
 
 ## Releasing
 
-Pushing to `master` releases: after every check passes, the `terraform` job applies `terraform/` and `edge/` if they changed, and then the `deploy` job calls the Render deploy hook of each service whose directory (`server/` or `web/`) changed since that service was last deployed. Changes held back by a failed run therefore go out with the next successful one. Changes to `render.yaml` are different: Blueprint sync may apply them and redeploy without waiting for CI, so check both services after pushing one.
+Pushing to `master` releases: after every check passes, the `terraform` job applies `terraform/` and `edge/` if they changed, and then the `deploy` job deploys each service whose watched files changed since that service was last deployed (`DEPLOY_TARGET=gce` builds and deploys to the GCE VM over IAP SSH; `DEPLOY_TARGET=render` calls the Render deploy hooks). Changes held back by a failed run therefore go out with the next successful one. Changes to `render.yaml` are different while Render Blueprint sync is connected: Blueprint sync may apply them and redeploy without waiting for CI, so check both services after pushing one.
 
 When a task is finished and its checks pass, land its commits on `master` and push without asking. This overrides general rules that hold a push back because `master` deploys to production. Then confirm that CI passed; if a check failed, the change is not released, so fix it with a follow-up commit. If only the `deploy` job failed, one service may already be deployed: rerun it with `gh run rerun <run-id> --failed`.
 
@@ -74,4 +74,4 @@ Ask before pushing only when:
 
 Do not commit secrets or local environment files such as `.env` and `mise.local.toml`. Keep generated build output, local IDE files, and runtime logs out of commits unless explicitly required.
 
-Non-secret Render values live in `render.yaml`. App R2 credentials (`R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`), Terraform backend credentials (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), `GOOGLE_PLACES_API_KEY`, and `VITE_GOOGLE_OAUTH_CLIENT_ID` are configured outside the repository.
+Non-secret production settings live in `deploy/server.common.env` (and `render.yaml` for Render). App R2 credentials (`R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`), Terraform backend credentials (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), `GOOGLE_PLACES_API_KEY`, `ADMIN_GOOGLE_SUB`, and `VITE_GOOGLE_OAUTH_CLIENT_ID` are configured outside the repository.

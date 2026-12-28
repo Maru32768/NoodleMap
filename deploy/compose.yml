@@ -1,0 +1,27 @@
+name: noodle-map
+
+services:
+  server:
+    image: ${SERVER_IMAGE:?SERVER_IMAGE is required}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: 512m
+    # Equal to mem_limit so the JVM stays in RAM instead of thrashing swap on a 1 GiB VM.
+    memswap_limit: 512m
+    ports:
+      - "127.0.0.1:8888:8888"
+    env_file:
+      - ./server.common.env
+      - ${SERVER_SECRET_ENV_FILE:-/etc/noodle-map/server.env}
+    volumes:
+      - type: bind
+        source: ${DATA_DIR:-/mnt/disks/data/noodle-map}
+        target: /work/db-data
+        bind:
+          # Fails container startup if the persistent disk is unmounted rather than silently creating an empty DB on the boot disk.
+          create_host_path: false
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

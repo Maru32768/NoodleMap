@@ -23,8 +23,8 @@ function makeRepo(t) {
     git("commit", "-qm", file);
     return git("rev-parse", "HEAD");
   };
-  const needs = (last, head, dir, succeeded = true) =>
-    needsDeploy(last && { sha: last, succeeded }, head, [dir].flat(), cwd);
+  const needs = (last, head, dir, succeeded = true, force = false) =>
+    needsDeploy(last && { sha: last, succeeded }, head, [dir].flat(), cwd, { force });
   return { commit, needs };
 }
 
@@ -70,4 +70,6 @@ test("rerunning a run older than the last deploy deploys nothing", (t) => {
   const last = commit("server/a.kt");
   assert.equal(needs(last, old, "server"), false);
   assert.equal(needs(last, old, "server", false), false);
+  assert.equal(needs(last, old, "server", true, true), false);
+  assert.equal(needs(last, last, "server", true, true), true);
 });

@@ -33,3 +33,27 @@ output "backups_bucket_name" {
 output "meal_record_draft_images_bucket_name" {
   value = module.meal_record_draft_images_r2.bucket_name
 }
+
+output "gcp_external_ip" {
+  value = var.enable_gcp ? module.gcp_host[0].external_ip : null
+}
+
+output "gcp_instance_name" {
+  value = var.enable_gcp ? module.gcp_host[0].instance_name : null
+}
+
+output "gcp_artifact_registry_repository" {
+  value = var.enable_gcp ? module.gcp_host[0].artifact_registry_repository : null
+}
+
+output "gcp_wif_provider_name" {
+  value = var.enable_gcp ? module.gcp_host[0].wif_provider_name : null
+}
+
+output "gcp_terraform_service_account_email" {
+  value = var.enable_gcp ? module.gcp_host[0].terraform_service_account_email : null
+}
+
+output "gcp_deploy_service_account_email" {
+  value = var.enable_gcp ? module.gcp_host[0].deploy_service_account_email : null
+}

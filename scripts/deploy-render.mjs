@@ -1,15 +1,15 @@
-// Run by the CI `deploy` job on master once every other job has passed.
+// Run by the CI `deploy` job on master when DEPLOY_TARGET is `render` (the default until cutover).
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { deployIfNeeded } from "./deploy-record.mjs";
 
-const SERVICES = [
+export const RENDER_SERVICES = [
   { name: "noodle-map-backend", dirs: ["server"], hookEnv: "RENDER_DEPLOY_HOOK_BACKEND" },
   { name: "noodle-map-front", dirs: ["web"], hookEnv: "RENDER_DEPLOY_HOOK_FRONT" },
 ];
 
-async function callHook({ name, hookEnv }, sha) {
-  const hook = process.env[hookEnv];
+async function callHook({ name, hookEnv }, sha, env = process.env) {
+  const hook = env[hookEnv];
   if (!hook) {
     throw new Error(`${hookEnv} is not set`);
   }
@@ -23,13 +23,16 @@ async function callHook({ name, hookEnv }, sha) {
   console.log(`${name}: deploy of ${sha} requested (HTTP ${res.status})`);
 }
 
-async function main() {
-  const sha = process.env.GITHUB_SHA;
-  for (const service of SERVICES) {
-    await deployIfNeeded(service, sha, () => callHook(service, sha));
+export async function deployRender(env = process.env, { force = false } = {}) {
+  const sha = env.GITHUB_SHA;
+  if (!sha) {
+    throw new Error("GITHUB_SHA is not set");
+  }
+  for (const service of RENDER_SERVICES) {
+    await deployIfNeeded(service, sha, () => callHook(service, sha, env), { force });
   }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  await main();
+  await deployRender(process.env, { force: process.env.FORCE_DEPLOY === "true" });
 }

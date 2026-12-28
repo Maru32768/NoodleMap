@@ -23,8 +23,8 @@ The [MIT licence](LICENSE) covers the application code. Third-party data, fonts 
 - Backend: Kotlin, Ktor, SQLDelight, SQLite
 - API contract: TypeSpec -> OpenAPI -> generated frontend/backend API types
 - Local orchestration: Docker Compose
-- Deployment: Render Blueprint in `render.yaml`
-- Infrastructure: Terraform for Cloudflare/R2-related resources
+- Deployment: Google Cloud Compute Engine (`deploy/`, `terraform/modules/gcp-host`) or Render Blueprint (`render.yaml`), switched via `DEPLOY_TARGET`
+- Infrastructure: Terraform for Cloudflare/R2 and optional GCE resources
 - Tooling: `mise` is introduced and will be expanded as the main tool version manager
 
 ## Repository Layout
@@ -172,12 +172,11 @@ CI applies changes on `master`, except those that delete or replace a resource; 
 
 ## Deployment Notes
 
-Render service configuration is defined in `render.yaml`. Render's own auto-deploy is off. The CI `deploy` job (`scripts/deploy-render.mjs`) deploys each service whose directory changed since its last deploy, which it records as a GitHub deployment, using the deploy hook URLs in the GitHub Actions secrets `RENDER_DEPLOY_HOOK_BACKEND` and `RENDER_DEPLOY_HOOK_FRONT`.
+CI's `deploy` job (`scripts/deploy-target.mjs`) deploys each service whose watched files changed since its last recorded GitHub deployment, targeting either Google Cloud GCE (`DEPLOY_TARGET=gce`, `scripts/deploy-gce.mjs` + `deploy/`) or Render (`DEPLOY_TARGET=render`, `scripts/deploy-render.mjs` + `render.yaml`). See [`docs/gcp-migration.md`](docs/gcp-migration.md) for GCE bootstrap, cutover, and provider portability steps.
 
-- Backend: Docker web service with a persistent disk for SQLite data.
-- Frontend: Render static site.
-- Public domains: `noodle-map.marulab.jp` and `noodle-map.marulabs.dev`.
-- API traffic from the frontend is rewritten to the Render backend.
+- GCE target: single `e2-micro` VM with a separate persistent disk for SQLite, host `nginx-light` serving static assets via atomic symlink releases and terminating Cloudflare Origin CA + mTLS, and one Docker Compose Ktor container.
+- Render standby target: Docker web service with a persistent disk for SQLite data plus a Render static site (`render.yaml`, auto-deploy off).
+- Public domain: `noodle-map.marulabs.dev`.
 
 Secrets and identifiers such as `GOOGLE_OAUTH_CLIENT_ID`, `ADMIN_GOOGLE_SUB`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `GOOGLE_PLACES_API_KEY`, and `VITE_GOOGLE_OAUTH_CLIENT_ID` are configured outside the repository.
 

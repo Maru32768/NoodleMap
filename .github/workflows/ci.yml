@@ -4,6 +4,12 @@ on:
   push:
     branches: [master]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      force_deploy:
+        description: "Deploy every active service even if its directory did not change"
+        type: boolean
+        default: false
 
 concurrency:
   # The deploy job compares with the last deployed commit, so master runs queue up in
@@ -224,10 +230,20 @@ jobs:
     permissions:
       contents: read
       deployments: write
+      id-token: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+      - if: vars.ENABLE_GCP == 'true'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_TERRAFORM_SERVICE_ACCOUNT }}
+      # Terraform initializes `provider "google"` even when `module.gcp_host` has count = 0;
+      # supply a placeholder token while GCP is disabled so `plan` does not fail searching for ADC.
+      - if: vars.ENABLE_GCP != 'true'
+        run: echo "GOOGLE_OAUTH_ACCESS_TOKEN=unused" >> "$GITHUB_ENV"
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
         with:
           version: 2026.12.17
@@ -238,18 +254,23 @@ jobs:
       - run: node scripts/deploy-terraform.mjs
         env:
           GH_TOKEN: ${{ github.token }}
+          FORCE_DEPLOY: ${{ inputs.force_deploy && 'true' || 'false' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          TF_VAR_enable_gcp: ${{ vars.ENABLE_GCP == 'true' && 'true' || 'false' }}
+          TF_VAR_gcp_project_id: ${{ vars.GCP_PROJECT_ID || 'alpine-keep-446207-e3' }}
+          TF_VAR_backend_origin: ${{ vars.BACKEND_ORIGIN || 'https://noodle-map-backend.onrender.com' }}
 
   deploy:
     if: github.ref == 'refs/heads/master'
     needs: terraform
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
       deployments: write
+      id-token: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -257,8 +278,29 @@ jobs:
       - uses: jdx/mise-action@v3
         with:
           install_args: node
-      - run: node scripts/deploy-render.mjs
+      - if: vars.DEPLOY_TARGET == 'gce'
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: npm-web-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: npm-web-
+      - if: vars.DEPLOY_TARGET == 'gce'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - if: vars.DEPLOY_TARGET == 'gce'
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - run: node scripts/deploy-target.mjs
         env:
           GH_TOKEN: ${{ github.token }}
+          DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET || 'render' }}
+          FORCE_DEPLOY: ${{ inputs.force_deploy && 'true' || 'false' }}
           RENDER_DEPLOY_HOOK_BACKEND: ${{ secrets.RENDER_DEPLOY_HOOK_BACKEND }}
           RENDER_DEPLOY_HOOK_FRONT: ${{ secrets.RENDER_DEPLOY_HOOK_FRONT }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'alpine-keep-446207-e3' }}
+          GCP_ZONE: ${{ vars.GCP_ZONE || 'asia-northeast1-a' }}
+          GCE_INSTANCE_NAME: ${{ vars.GCE_INSTANCE_NAME || 'noodle-map-vm' }}
+          GCP_ARTIFACT_REGISTRY_REPO: ${{ vars.GCP_ARTIFACT_REGISTRY_REPO }}
+          VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.VITE_GOOGLE_OAUTH_CLIENT_ID || secrets.VITE_GOOGLE_OAUTH_CLIENT_ID }}
+          VITE_BASEMAP_PMTILES_URL: ${{ vars.VITE_BASEMAP_PMTILES_URL }}

@@ -1,8 +1,23 @@
-# SQLiteデータへのリモートアクセス・リストア手順
+# SQLiteデータへのリモートアクセス･リストア手順
 
-本番環境（Render）でSQLiteのデータを直接参照・修正する方法をまとめます。
+本番環境(Google Cloud GCEまたはRender)でSQLiteのデータを直接参照･修正･リストアする方法をまとめます。
 
-## 通常のデータ修正: Render Shell
+## 通常のデータ修正: リモートシェル接続
+
+### Google Cloud(GCE)の場合
+
+IAPトンネル経由でVMへSSH接続し、ホスト上の`sqlite3`でデータPD上のDBを開きます。
+
+```sh
+gcloud compute ssh noodle-map-vm \
+  --project=alpine-keep-446207-e3 \
+  --zone=asia-northeast1-a \
+  --tunnel-through-iap
+
+sudo sqlite3 /mnt/disks/data/noodle-map/noodle_map.db
+```
+
+### Renderの場合
 
 Renderのダッシュボードからサービスのシェルに接続できます。
 
@@ -177,10 +192,17 @@ aws --endpoint-url "$R2_ENDPOINT" --region auto \
 java -cp "$JAR" dev.marulabs.noodlemap.backup.RestoreKt verify "$ARCHIVE" "$LEDGER"
 ```
 
-DBを開いているアプリ･SQLiteクライアントがないことを確認します。対象のパスとバックアップを照合し、停止したサービスのDBだけを指定して実行します。
+DBを開いているアプリ･SQLiteクライアントがないことを確認します。対象のパスとバックアップを照合し、停止したサービスの既存DBを置き換える場合は`replace-stopped`を実行します。
 
 ```sh
 java -cp "$JAR" dev.marulabs.noodlemap.backup.RestoreKt replace-stopped \
+  "$ARCHIVE" "$LEDGER" /work/db-data/noodle_map.db
+```
+
+新規の空ボリューム(GCEのデータPDや移行先クラウドの新規ディスクなど、DB本体もサイドカーもまだ存在しない場所)へ初回導入する場合は`install-new`を実行します。既にDBファイルやサイドカーが存在する場合は上書きせず中止します。
+
+```sh
+java -cp "$JAR" dev.marulabs.noodlemap.backup.RestoreKt install-new \
   "$ARCHIVE" "$LEDGER" /work/db-data/noodle_map.db
 ```
 

@@ -1,6 +1,7 @@
 package dev.marulabs.noodlemap.backup
 
 import dev.marulabs.noodlemap.db.checkFileLength
+import dev.marulabs.noodlemap.db.checkNoSidecars
 import dev.marulabs.noodlemap.db.currentMigrationVersion
 import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
@@ -86,6 +87,28 @@ internal fun withRestoredSnapshot(archive: Path, ledger: Path, directory: Path, 
     }
 }
 
+internal fun installNewDatabase(archive: Path, ledger: Path, target: Path) {
+    val destination = target.toAbsolutePath()
+    val parent = checkNotNull(destination.parent) { "Database path must have a parent directory" }
+    check(Files.isDirectory(parent, NOFOLLOW_LINKS)) { "Database directory does not exist" }
+    checkNoExistingDatabase(destination)
+    withDeletionLock(ledger) {
+        checkNoExistingDatabase(destination)
+        withRestoredSnapshot(archive, ledger, parent) { candidate ->
+            checkReplacement(candidate, ledger)
+            checkNoExistingDatabase(destination)
+            // link(2) fails atomically with EEXIST if another process creates destination concurrently,
+            // whereas Files.move on Unix falls back to rename(2) and can overwrite a new file.
+            Files.createLink(destination, candidate)
+        }
+    }
+}
+
+private fun checkNoExistingDatabase(target: Path) {
+    check(Files.notExists(target, NOFOLLOW_LINKS)) { "Database already exists; use replace-stopped instead" }
+    checkNoSidecars(target)
+}
+
 internal fun restoreStoppedDatabase(archive: Path, ledger: Path, target: Path) {
     check(target.currentFiles().none { Files.isSameFile(it, archive) || Files.isSameFile(it, ledger) }) {
         "Restore inputs must be separate from the installed database"
@@ -158,11 +181,16 @@ fun main(args: Array<String>) {
                 println("Snapshot verified after replaying deletions")
             }
         }
+        "install-new" -> {
+            require(args.size == 4) { "install-new <backup.db.gz> <private-ledger.json> <database>" }
+            installNewDatabase(Path.of(args[1]), Path.of(args[2]), Path.of(args[3]))
+            println("Database installed")
+        }
         "replace-stopped" -> {
             require(args.size == 4) { "replace-stopped <backup.db.gz> <private-ledger.json> <database>" }
             restoreStoppedDatabase(Path.of(args[1]), Path.of(args[2]), Path.of(args[3]))
             println("Database replaced")
         }
-        else -> error("Expected record, verify or replace-stopped")
+        else -> error("Expected record, verify, install-new or replace-stopped")
     }
 }

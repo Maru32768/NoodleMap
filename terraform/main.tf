@@ -6,10 +6,20 @@ terraform {
       source  = "cloudflare/cloudflare"
       version = "~> 5.19"
     }
+    google = {
+      source  = "hashicorp/google"
+      version = "~> 6.0"
+    }
   }
 }
 
 provider "cloudflare" {}
+
+provider "google" {
+  project = var.gcp_project_id
+  region  = var.gcp_region
+  zone    = var.gcp_zone
+}
 
 module "basemap_r2" {
   source = "./modules/cloudflare-r2-basemap"
@@ -30,6 +40,7 @@ module "og_worker" {
 
   cloudflare_account_id = "27f0188849b71a6222f1aa078299a54a"
   cloudflare_zone_id    = "724b74db75b1a43f6253f8a50d384a26"
+  backend_origin        = var.backend_origin
   script                = file("${path.root}/../edge/og-worker.js")
 }
 
@@ -67,4 +78,13 @@ module "meal_record_draft_images_r2" {
   source = "./modules/cloudflare-r2-meal-record-draft-images"
 
   cloudflare_account_id = "27f0188849b71a6222f1aa078299a54a"
+}
+
+module "gcp_host" {
+  count  = var.enable_gcp ? 1 : 0
+  source = "./modules/gcp-host"
+
+  project_id = var.gcp_project_id
+  region     = var.gcp_region
+  zone       = var.gcp_zone
 }

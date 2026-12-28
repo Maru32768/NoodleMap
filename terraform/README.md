@@ -1,6 +1,6 @@
 # Noodle Map Terraform
 
-This root module manages Cloudflare resources used by Noodle Map.
+This root module manages Cloudflare resources used by Noodle Map, and optionally provisions the Google Cloud GCE host module (`module.gcp_host`) when `var.enable_gcp` is `true` (see [`../docs/gcp-migration.md`](../docs/gcp-migration.md)).
 
 ## Setup
 

@@ -6,14 +6,17 @@ import { execFileSync } from "node:child_process";
  * record. Comparing with it rather than with the previous push also picks up changes that failed
  * runs held back.
  */
-export function needsDeploy(last, head, dirs, cwd = process.cwd()) {
+export function needsDeploy(last, head, dirs, cwd = process.cwd(), { force = false } = {}) {
   if (!last) {
     return true;
   }
   const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-  // Rerunning an old run after a newer deploy must not roll production back.
+  // Rerunning an old run after a newer deploy must not roll production back, even when forced.
   if (last.sha !== head && git("merge-base", last.sha, head) === head) {
     return false;
+  }
+  if (force) {
+    return true;
   }
   // An unfinished deploy may or may not have taken effect, so its commit is no basis for a diff.
   return !last.succeeded || git("diff", "--name-only", last.sha, head, "--", ...dirs) !== "";
@@ -38,8 +41,8 @@ function lastDeploy(name) {
 }
 
 /** Runs `run` and records it as a deploy of `name`, if `sha` must be deployed for `dirs`. */
-export async function deployIfNeeded({ name, dirs }, sha, run) {
-  if (!needsDeploy(lastDeploy(name), sha, dirs)) {
+export async function deployIfNeeded({ name, dirs }, sha, run, { force = false } = {}) {
+  if (!needsDeploy(lastDeploy(name), sha, dirs, process.cwd(), { force })) {
     console.log(`${name}: nothing to deploy`);
     return;
   }

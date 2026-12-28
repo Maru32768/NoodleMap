@@ -51,5 +51,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     throw new Error("master has a newer commit. Rerun its run instead.");
   }
   // The name must differ from the job's `environment`, for which GitHub records a deploy on every run.
-  await deployIfNeeded({ name: "noodle-map-cloudflare", dirs: ["terraform", "edge"] }, sha, apply);
+  await deployIfNeeded(
+    { name: "noodle-map-cloudflare", dirs: ["terraform", "edge"] },
+    sha,
+    apply,
+    { force: process.env.FORCE_DEPLOY === "true" },
+  );
 }

@@ -2,6 +2,7 @@ package dev.marulabs.noodlemap.backup
 
 import dev.marulabs.noodlemap.db.loadMigrations
 import dev.marulabs.noodlemap.db.migrate
+import dev.marulabs.noodlemap.db.sqliteSidecars
 import dev.marulabs.noodlemap.db.withQueryOnlyCopy
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
@@ -1085,5 +1086,43 @@ class RestoreTest {
         shouldThrow<IllegalStateException> { withRestoredSnapshot(orphan, ledger, dir) { error("unexpected") } }
             .message shouldBe "Foreign key check failed"
         Files.list(dir).use { entries -> entries.noneMatch { Files.isDirectory(it) } } shouldBe true
+    }
+
+    @Test
+    fun `install-new populates an empty volume and refuses existing databases or sidecars`() {
+        Files.writeString(ledger, """[{"type":"account","userId":"$target","deletedAt":"2026-01-01T00:00:00Z"}]""")
+        val backup = archive(extra = listOf("INSERT INTO users(id,email) VALUES ('$target','test@example.com')"))
+
+        shouldThrow<IllegalStateException> {
+            main(arrayOf("install-new", backup.toString(), ledger.toString(), dir.resolve("missing-dir/noodle_map.db").toString()))
+        }.message shouldBe "Database directory does not exist"
+
+        val freshDir = Files.createDirectory(dir.resolve("volume"))
+        val destination = freshDir.resolve("noodle_map.db")
+
+        for (suffix in listOf("-wal", "-shm", "-journal")) {
+            val sidecar = freshDir.resolve("noodle_map.db$suffix")
+            Files.writeString(sidecar, "stale")
+            shouldThrow<IllegalStateException> {
+                main(arrayOf("install-new", backup.toString(), ledger.toString(), destination.toString()))
+            }.message shouldBe "Expected a standalone database without SQLite sidecars"
+            Files.notExists(destination) shouldBe true
+            Files.delete(sidecar)
+        }
+
+        main(arrayOf("install-new", backup.toString(), ledger.toString(), destination.toString()))
+        DriverManager.getConnection("jdbc:sqlite:$destination").use { db ->
+            db.createStatement().use { st ->
+                st.executeQuery("SELECT id FROM shops").use { it.getString(1) shouldBe shop }
+                st.executeQuery("SELECT 1 FROM users").use { it.next() shouldBe false }
+            }
+        }
+        destination.sqliteSidecars().all { Files.notExists(it) } shouldBe true
+
+        val installedBytes = Files.readAllBytes(destination)
+        shouldThrow<IllegalStateException> {
+            main(arrayOf("install-new", archive().toString(), ledger.toString(), destination.toString()))
+        }.message shouldBe "Database already exists; use replace-stopped instead"
+        Files.readAllBytes(destination).contentEquals(installedBytes) shouldBe true
     }
 }
