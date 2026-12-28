@@ -23,13 +23,14 @@ import java.util.UUID
 
 class AuthHandler(
     private val db: NoodleMapDb,
-    private val google: GoogleVerifier,
+    private val verifyGoogleCredential: (String) -> GoogleUser,
     private val sessions: SessionService,
 ) : ApiV1AuthGoogleController, ApiV1AuthMeController, ApiV1AuthLogoutController,
     ApiV1AuthSessionsController, ApiV1AuthSessionsRevokeOthersController, ApiV1AuthApiTokensController {
 
     override suspend fun googleAuth(googleAuthRequest: GoogleAuthRequest, call: TypedApplicationCall<AuthResponse>) {
-        val googleUser = google.verify(googleAuthRequest.credential)
+        val googleUser = verifyGoogleCredential(googleAuthRequest.credential)
+        if (!sessions.maySignIn(googleUser.sub)) throw DomainException.PermissionDenied()
         val (id, email) = findOrCreateUser(googleUser)
         try {
             sessions.createSession(call, id)

@@ -83,7 +83,7 @@ fun Application.module(config: Config) {
 
     val sessions = SessionService(db, config)
     val google = GoogleVerifier(config.googleOAuthClientId)
-    val authHandler = AuthHandler(db, google, sessions)
+    val authHandler = AuthHandler(db, google::verify, sessions)
     // OGP renders and meal record image uploads share one bound on bitmap memory.
     val bitmapWork = BitmapWorkGate(maxPending = 3)
     val mealRecordImageStore = mealRecordImageStoreFor(config)

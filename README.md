@@ -8,7 +8,7 @@ Live app: https://noodle-map.marulabs.dev/
 
 ## Contact and data licences
 
-Use the [private contact form](https://docs.google.com/forms/d/e/1FAIpQLSdgfRss7sVtDRWDtao-zDIfPV3f_jzb_b5umTL6CDnu2GB4Qw/viewform?hl=ja&usp=pp_url&entry.1319282868=NoodleMap) for account requests. Google sign-in is required and the form records your verified reply address. Use [GitHub Issues](https://github.com/Maru32768/NoodleMap/issues) for public bug reports without personal data.
+Report bugs and ask questions through [GitHub Issues](https://github.com/Maru32768/NoodleMap/issues) or [@Maru32768 on X](https://x.com/Maru32768). Do not send personal data such as a name, an address or an email address either way.
 
 The [MIT licence](LICENSE) covers the application code. Third-party data, fonts and photos have their own terms.
 
@@ -123,7 +123,7 @@ Required for the backend to boot (Gradle `run` and Docker Compose supply default
 
 Optional for boot (needed for specific features):
 
-- `ADMIN_GOOGLE_SUB` (server) — exact, case-sensitive Google subject of the administrator. Sign in once, verify the account, then read its `users.google_sub` privately from SQLite and set this environment variable before restarting. Keep it out of Git and logs. Other Google accounts can sign in as regular users.
+- `ADMIN_GOOGLE_SUB` (server) — exact, case-sensitive Google subject of the administrator. Sign in once, verify the account, then read its `users.google_sub` privately from SQLite and set this environment variable before restarting. Keep it out of Git and logs. Once it is set, only that account can sign in: any other Google account gets 403 and no row. Until then the first sign-in is accepted so that its subject can be read.
 - For existing installations only, the first startup without an explicit subject pins the single existing account matching `ADMIN_EMAIL` (case-insensitive). A missing or ambiguous match leaves admin access disabled, including on subsequent logins. Changing or removing that setting, or configuring an explicit subject, retires the legacy binding. Set `ADMIN_GOOGLE_SUB` to assign or recover admin access.
 - `VITE_GOOGLE_OAUTH_CLIENT_ID` (frontend) — same value as `GOOGLE_OAUTH_CLIENT_ID`; the Sign-In button does not render without it.
 - `GOOGLE_PLACES_API_KEY` (server) — Places API (New) key for the admin add form's Google Place search. Without it, the search shows a fallback and shop details are entered by hand.

@@ -32,7 +32,7 @@ test("about page scrolls past the footer on a phone viewport", async ({ page }) 
   const footerBox = await footer.boundingBox();
   expect(footerBox).not.toBeNull();
 
-  const lastLine = page.getByText("運営者の氏名と住所は、求めに応じて遅滞なく回答します。");
+  const lastLine = page.getByText("いずれの場合も、氏名･住所･メールアドレスなどの個人情報は送信しないでください。");
   const before = await lastLine.boundingBox();
   expect(before).not.toBeNull();
   expect(before!.y + before!.height).toBeGreaterThan(footerBox!.y);

@@ -219,6 +219,7 @@ paths:
   /api/v1/auth/google:
     post:
       operationId: googleAuth
+      description: Signs the administrator in. Once an administrator is bound, every other Google account gets 403 and nothing about it is stored.
       parameters: []
       responses:
         '200':
@@ -233,6 +234,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GoogleAuthBadRequestErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
         '408':
           description: Client error
           content:

@@ -199,8 +199,10 @@ export default function LoginPage() {
           <Box ref={buttonRef} minHeight="44px" />
         )}
         <Box fontSize="12px" color="gray.600">
-          ログインで保存する情報と使い道は
-          <UnderlineLink to={PRIVACY_POLICY_PATH}>プライバシーポリシー</UnderlineLink>
+          ログインは管理者専用です。本サイトでの情報の扱いは
+          <UnderlineLink to={PRIVACY_POLICY_PATH}>
+            プライバシーポリシー
+          </UnderlineLink>
           に書いています
         </Box>
       </VStack>

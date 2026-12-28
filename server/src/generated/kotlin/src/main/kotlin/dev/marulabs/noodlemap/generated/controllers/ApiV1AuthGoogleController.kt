@@ -19,6 +19,9 @@ import kotlin.String
 
 public interface ApiV1AuthGoogleController {
   /**
+   * Signs the administrator in. Once an administrator is bound, every other Google account gets 403
+   * and nothing about it is stored.
+   *
    * Route is expected to respond with [dev.marulabs.noodlemap.generated.models.AuthResponse].
    * Use [dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall.respondTyped] to send
    * the response.
@@ -33,7 +36,8 @@ public interface ApiV1AuthGoogleController {
     /**
      * Mounts all routes for the ApiV1AuthGoogle resource
      *
-     * - POST /api/v1/auth/google 
+     * - POST /api/v1/auth/google Signs the administrator in. Once an administrator is bound, every
+     * other Google account gets 403 and nothing about it is stored.
      */
     public fun Route.apiV1AuthGoogleRoutes(controller: ApiV1AuthGoogleController) {
       post("/api/v1/auth/google") {

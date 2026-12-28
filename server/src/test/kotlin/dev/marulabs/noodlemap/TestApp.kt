@@ -6,6 +6,7 @@ import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import ch.qos.logback.core.read.ListAppender
 import com.zaxxer.hikari.HikariDataSource
 import dev.marulabs.noodlemap.auth.AuthHandler
+import dev.marulabs.noodlemap.auth.GoogleUser
 import dev.marulabs.noodlemap.auth.GoogleVerifier
 import dev.marulabs.noodlemap.auth.SessionService
 import dev.marulabs.noodlemap.auth.SessionTokens
@@ -78,8 +79,12 @@ class TestDb(val config: Config, val dataSource: HikariDataSource, val db: Noodl
     fun adminToken(): String = seedSession(seedUser(ADMIN_EMAIL, ADMIN_SUB))
     fun userToken(): String = seedSession(seedUser("user-${UUID.randomUUID()}@example.com"))
 
-    fun sessionCount(): Long =
-        dataSource.connection.use { c -> c.createStatement().executeQuery("SELECT count(*) FROM sessions").use { it.getLong(1) } }
+    fun sessionCount(): Long = count("sessions")
+
+    fun userCount(): Long = count("users")
+
+    private fun count(table: String): Long =
+        dataSource.connection.use { c -> c.createStatement().executeQuery("SELECT count(*) FROM $table").use { it.getLong(1) } }
 }
 
 fun testConfig(
@@ -138,6 +143,8 @@ fun testApp(
     publicBaseUrl: String = PUBLIC_BASE_URL,
     maxPendingJsonBodies: Int = 8,
     jsonReceiveTimeoutMillis: Long = 10_000,
+    // Null verifies credentials against Google as the app does.
+    verifyGoogleCredential: ((String) -> GoogleUser)? = null,
     block: suspend ApplicationTestBuilder.(TestDb) -> Unit,
 ) = withTestDb(adminEmail, cookieSecure, publicBaseUrl) { t ->
     testApplication {
@@ -151,7 +158,7 @@ fun testApp(
             val backups = dev.marulabs.noodlemap.backup.BackupService(t.dataSource, t.config.backup)
             monitor.subscribe(io.ktor.server.application.ApplicationStopped) { backups.close() }
             installApp(
-                AuthHandler(t.db, GoogleVerifier(t.config.googleOAuthClientId), t.sessions),
+                AuthHandler(t.db, verifyGoogleCredential ?: GoogleVerifier(t.config.googleOAuthClientId)::verify, t.sessions),
                 shopHandler,
                 mealRecordHandler,
                 MealRecordImageHandler(t.db, t.sessions, images, bitmapWork, t.config.publicBaseUrl),

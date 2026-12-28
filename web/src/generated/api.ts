@@ -82,6 +82,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Signs the administrator in. Once an administrator is bound, every other Google account gets 403 and nothing about it is stored. */
         post: operations["googleAuth"];
         delete?: never;
         options?: never;
@@ -1583,6 +1584,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GoogleAuthBadRequestErrorBody"];
+                };
+            };
+            /** @description Access is forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedErrorBody"];
                 };
             };
             /** @description Client error */

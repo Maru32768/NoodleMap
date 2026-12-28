@@ -8,6 +8,7 @@ import dev.marulabs.noodlemap.captureServerLogs
 import dev.marulabs.noodlemap.common.SessionTime
 import dev.marulabs.noodlemap.errors.ErrorBody
 import dev.marulabs.noodlemap.errors.ErrorType
+import dev.marulabs.noodlemap.generated.models.AuthResponse
 import dev.marulabs.noodlemap.generated.models.User
 import dev.marulabs.noodlemap.postJson
 import dev.marulabs.noodlemap.session
@@ -206,6 +207,32 @@ class AuthApiTest {
         logs shouldNotContain "private-marker"
         logs shouldNotContain credential
     }
+
+    @Test
+    fun `google sign-in stores nothing about an account that is not the administrator`() =
+        testApp(verifyGoogleCredential = { GoogleUser(sub = it, email = "$it@example.com") }) { t ->
+            val stranger = client.postJson("/api/v1/auth/google", """{"credential":"someone-else"}""")
+            stranger.status shouldBe HttpStatusCode.Forbidden
+            stranger.body<ErrorBody>().type shouldBe ErrorType.PERMISSION_DENIED
+            stranger.sessionCookies().shouldBeEmpty()
+            t.userCount() shouldBe 0
+            t.sessionCount() shouldBe 0
+
+            val admin = client.postJson("/api/v1/auth/google", """{"credential":"$ADMIN_SUB"}""")
+            admin.status shouldBe HttpStatusCode.OK
+            admin.body<AuthResponse>().user.isAdmin shouldBe true
+            t.userCount() shouldBe 1
+            t.sessionCount() shouldBe 1
+        }
+
+    @Test
+    fun `google sign-in accepts the first account while no administrator is bound`() =
+        testApp(adminEmail = "", verifyGoogleCredential = { GoogleUser(sub = it, email = "$it@example.com") }) { t ->
+            val res = client.postJson("/api/v1/auth/google", """{"credential":"first-account"}""")
+            res.status shouldBe HttpStatusCode.OK
+            res.body<AuthResponse>().user.isAdmin shouldBe false
+            t.userCount() shouldBe 1
+        }
 
     @Test
     fun `google sign-in with a malformed body is an invalid request`() = testApp {

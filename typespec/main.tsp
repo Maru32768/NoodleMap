@@ -974,7 +974,8 @@ op saveTags(
 
 @post
 @route("/auth/google")
-op googleAuth(@body body: GoogleAuthRequest): RequestBodyErrorResponse | OkResponse<AuthResponse> | BadRequestResponse<GoogleAuthBadRequestErrorBody> | InternalServerErrorResponse<SessionCreationFailedErrorBody>;
+@doc("Signs the administrator in. Once an administrator is bound, every other Google account gets 403 and nothing about it is stored.")
+op googleAuth(@body body: GoogleAuthRequest): RequestBodyErrorResponse | OkResponse<AuthResponse> | BadRequestResponse<GoogleAuthBadRequestErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<SessionCreationFailedErrorBody>;
 
 @get
 @route("/auth/me")
