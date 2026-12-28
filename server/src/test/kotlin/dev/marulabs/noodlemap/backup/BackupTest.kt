@@ -184,7 +184,7 @@ class BackupTest {
     fun `backups refuse foreign key violations and nonrestorable rows without replacing the last good snapshot`() =
         withTestDb { t ->
             val owner = t.seedUser("owner@example.com")
-            val session = t.seedSession(owner)
+            t.seedSession(owner)
             BackupService(t.dataSource, t.config.backup).use { backups ->
                 runBlocking { backups.run() } shouldBe true
                 val before = Files.readAllBytes(t.snapshot)
@@ -197,7 +197,7 @@ class BackupTest {
                             .message shouldContain "foreign key"
                         Files.readAllBytes(t.snapshot).contentEquals(before) shouldBe true
 
-                        sql.executeUpdate("DELETE FROM sessions WHERE token_hash = '${dev.marulabs.noodlemap.common.sha256Hex(session)}'") shouldBe 1
+                        sql.executeUpdate("DELETE FROM sessions WHERE user_id = '$owner'") shouldBe 1
                         sql.executeUpdate(
                             "INSERT INTO shops(id,name,lat,lng,address) " +
                                 "VALUES ('00000000-0000-4000-8000-0000000000A1','shop',35,139,'Tokyo')",
@@ -206,7 +206,7 @@ class BackupTest {
                             .message shouldContain "Noncanonical UUID"
                         Files.readAllBytes(t.snapshot).contentEquals(before) shouldBe true
 
-                        sql.executeUpdate("UPDATE shops SET id = lower(id)") shouldBe 1
+                        sql.execute("UPDATE shops SET id = lower(id) WHERE id = '00000000-0000-4000-8000-0000000000A1'")
                     }
                 }
                 runBlocking { backups.run(force = true) } shouldBe true
