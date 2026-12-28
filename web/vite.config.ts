@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv, type PluginOption } from "vite";
 import checker from "vite-plugin-checker";
 import { VitePWA } from "vite-plugin-pwa";
+import { thirdPartyLicenses } from "./third-party-licenses.ts";
 
 const rootDir = dirname(fileURLToPath(import.meta.url));
 const basemapOrigin = "https://tiles.noodle-map.marulabs.dev";
@@ -93,6 +94,7 @@ export default defineConfig(({ command, mode }) => {
         ],
         manifest: false,
       }),
+      thirdPartyLicenses(rootDir),
     ],
     resolve: {
       alias: [{ find: "@", replacement: "/src" }],

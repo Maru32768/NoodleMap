@@ -46,7 +46,7 @@ test("a stalled Google script leaves a retry on the same login URL", async ({ pa
 });
 
 test("Google script failures offer a retry without losing the intended login destination", async ({ page }) => {
-  const path = "/privacy?from=login&from=account#profile";
+  const path = "/about?from=login&from=account#profile";
   const link = `/login?redirectTo=${encodeURIComponent(path)}`;
   let scripts = 0;
   await page.route("https://accounts.google.com/gsi/client", (route) => {
@@ -109,7 +109,7 @@ test("sign-in ignores invalid credentials and duplicate callbacks but accepts a 
           json: { user: { id: "0f8e5d0c-1111-4222-8333-444455556666", email: "test@example.test", isAdmin: false } },
         });
   });
-  const path = "/privacy?from=login&from=account#profile";
+  const path = "/about?from=login&from=account#profile";
   const login = `/login?redirectTo=${encodeURIComponent(path)}`;
   await page.goto(login);
   const button = page.getByRole("button", { name: "Test sign-in" });
@@ -146,7 +146,7 @@ test("guest opening a saved login URL returns once the sign-in response updates 
   await page.route("**/api/v1/auth/google", (route) => route.fulfill({
     json: { user: { id: "0f8e5d0c-1111-4222-8333-444455556666", email: "test@example.test", isAdmin: false } },
   }));
-  const path = "/privacy?from=login&from=account#profile";
+  const path = "/about?from=login&from=account#profile";
   await page.goto(`/login?redirectTo=${encodeURIComponent(path)}`);
   await page.getByRole("button", { name: "Test sign-in" }).click();
   await expect(page).toHaveURL(path);

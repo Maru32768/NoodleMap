@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { CloseButton } from "@/components/ui/close-button.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
-import { PrivacyPolicyLink } from "@/features/search/search-navigation.tsx";
+import { AboutLink } from "@/features/search/search-navigation.tsx";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { BusinessHoursSummary } from "@/features/shops/business-hours-summary.tsx";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
@@ -624,7 +624,7 @@ export const MobileSheet = memo(function MobileSheet({
                         この地図の範囲内
                       </Button>
                     )}
-                    <PrivacyPolicyLink />
+                    <AboutLink />
                   </Box>
                 </Box>
                 <UnknownHoursNotice

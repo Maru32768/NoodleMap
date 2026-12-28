@@ -2,7 +2,7 @@ import { ShopThumb } from "@/components/shop-thumb.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { AccountLink } from "@/features/auth/account-link.tsx";
 import { MealRecordsPageLink } from "@/features/meal-records/record-navigation.tsx";
-import { PrivacyPolicyLink } from "@/features/search/search-navigation.tsx";
+import { AboutLink } from "@/features/search/search-navigation.tsx";
 import { SearchFilters, toggleWishLevel } from "@/features/search/utils.ts";
 import { Shop, Tag, useTags } from "@/features/shops/api/use-shops.ts";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
@@ -1165,7 +1165,7 @@ export const Sidebar = memo(function Sidebar({
         color="nm.inkMuted"
         flexShrink={0}
       >
-        <PrivacyPolicyLink />
+        <AboutLink />
       </Box>
     </Box>
   );

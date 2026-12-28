@@ -8,13 +8,14 @@ import {
 } from "@/features/auth/use-current-user.ts";
 import { MealRecordsNavigationProvider } from "@/features/meal-records/record-navigation.tsx";
 import {
+  ABOUT_PATH,
   ACCOUNT_PATH,
   ADMIN_ACCOUNT_PATH,
   ADMIN_PATH,
   LOGIN_PATH,
   loginReturnPath,
   MEAL_RECORDS_PATH,
-  PRIVACY_PATH,
+  PRIVACY_POLICY_PATH,
   SEARCH_PATH,
 } from "@/utils/path.ts";
 import { AbsoluteCenter, Box } from "@chakra-ui/react";
@@ -135,7 +136,11 @@ function App() {
               path={`${MEAL_RECORDS_PATH}/:mealRecordId`}
               element={<LazyMealRecordDetailPage />}
             />
-            <Route path={PRIVACY_PATH} element={<LazyPrivacyPage />} />
+            <Route path={ABOUT_PATH} element={<LazyAboutPage />} />
+            <Route
+              path="/privacy"
+              element={<Navigate to={PRIVACY_POLICY_PATH} replace />}
+            />
             {/* Keeps account/sessions/MCP tokens inside the Admin PWA's /admin/ scope so OS in-app browser chrome stays hidden. */}
             <Route
               path={ADMIN_ACCOUNT_PATH}
@@ -206,7 +211,7 @@ function keepsSearchAlive(pathname: string) {
     pathname === MEAL_RECORDS_PATH ||
     pathname.startsWith(`${MEAL_RECORDS_PATH}/`) ||
     pathname === ACCOUNT_PATH ||
-    pathname === PRIVACY_PATH ||
+    pathname === ABOUT_PATH ||
     pathname.startsWith("/venues/")
   );
 }
@@ -220,6 +225,6 @@ const LazyMealRecordsPage = React.lazy(() => import("./pages/meal-records"));
 const LazyMealRecordDetailPage = React.lazy(
   () => import("./pages/meal-records/detail.tsx"),
 );
-const LazyPrivacyPage = React.lazy(() => import("./pages/privacy"));
+const LazyAboutPage = React.lazy(() => import("./pages/about"));
 
 export default App;

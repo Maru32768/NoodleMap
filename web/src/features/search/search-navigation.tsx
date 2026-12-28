@@ -1,5 +1,5 @@
 import { UnderlineLink } from "@/components/underline-link.tsx";
-import { PRIVACY_PATH, SEARCH_PATH } from "@/utils/path.ts";
+import { ABOUT_PATH, SEARCH_PATH } from "@/utils/path.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Button } from "@chakra-ui/react";
 import { LuArrowLeft } from "react-icons/lu";
@@ -66,12 +66,12 @@ export function useReturnToSearch(): SearchLocation | undefined {
     : searchLocationIn(state);
 }
 
-/** Link to the privacy policy; 地図に戻る there returns to this map view. */
-export function PrivacyPolicyLink() {
+/** Link to the about page; 地図に戻る there returns to this map view. */
+export function AboutLink() {
   const returnToSearch = useReturnToSearch();
   return (
-    <UnderlineLink to={PRIVACY_PATH} state={{ returnToSearch }}>
-      プライバシーポリシー
+    <UnderlineLink to={ABOUT_PATH} state={{ returnToSearch }}>
+      このサイトについて
     </UnderlineLink>
   );
 }

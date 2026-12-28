@@ -12,10 +12,10 @@ import { describeUserAgent } from "@/features/auth/user-agent.ts";
 import { BackToMapLink } from "@/features/search/search-navigation.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import {
+  ABOUT_PATH,
   accountPathFor,
   ADMIN_ACCOUNT_PATH,
   ADMIN_PATH,
-  PRIVACY_PATH,
   SEARCH_PATH,
 } from "@/utils/path.ts";
 import { toastApiError } from "@/utils/toast.ts";
@@ -212,7 +212,7 @@ export default function AccountPage() {
       {currentUser.type === "admin" && <ApiTokensSection />}
 
       <Box fontSize="12px" color="nm.inkMuted">
-        <UnderlineLink to={PRIVACY_PATH}>プライバシーポリシー</UnderlineLink>
+        <UnderlineLink to={ABOUT_PATH}>このサイトについて</UnderlineLink>
       </Box>
     </ScrollPage>
   );

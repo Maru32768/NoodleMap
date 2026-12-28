@@ -85,7 +85,7 @@ test("マイページ scrolls when the session list exceeds the viewport", async
   const footerBox = await footer.boundingBox();
   expect(footerBox).not.toBeNull();
 
-  const privacyLink = page.getByRole("link", { name: "プライバシーポリシー" });
+  const privacyLink = page.getByRole("link", { name: "このサイトについて" });
   const before = await privacyLink.boundingBox();
   expect(before).not.toBeNull();
   expect(before!.y + before!.height).toBeGreaterThan(footerBox!.y);

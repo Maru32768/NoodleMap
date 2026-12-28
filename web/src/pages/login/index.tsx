@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { UnderlineLink } from "@/components/underline-link.tsx";
 import { useAuth } from "@/features/auth/use-auth.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
-import { PRIVACY_PATH } from "@/utils/path.ts";
+import { PRIVACY_POLICY_PATH } from "@/utils/path.ts";
 import { toastApiError } from "@/utils/toast.ts";
 import { Box, Flex, VStack } from "@chakra-ui/react";
 import { useEffect, useRef, useState } from "react";
@@ -200,7 +200,7 @@ export default function LoginPage() {
         )}
         <Box fontSize="12px" color="gray.600">
           ログインで保存する情報と使い道は
-          <UnderlineLink to={PRIVACY_PATH}>プライバシーポリシー</UnderlineLink>
+          <UnderlineLink to={PRIVACY_POLICY_PATH}>プライバシーポリシー</UnderlineLink>
           に書いています
         </Box>
       </VStack>
