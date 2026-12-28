@@ -22,6 +22,9 @@ const SERVICE_WORKER_PACKAGES = [
   "workbox-strategies",
 ];
 
+// Published as one prebuilt file, so its dependencies never show up as modules of this build.
+const PREBUNDLED_PACKAGES = new Set(["maplibre-gl"]);
+
 /** The innermost package directory a bundled module belongs to. */
 export function packageDir(moduleId: string) {
   return /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/?]+)[\\/]/.exec(
@@ -29,10 +32,36 @@ export function packageDir(moduleId: string) {
   )?.[1];
 }
 
+function readManifest(dir: string) {
+  return JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
+    name: string;
+    version: string;
+    license?: string;
+    dependencies?: Record<string, string>;
+  };
+}
+
+/** Adds the installed dependencies of the package in `dir`, and theirs, to `found`. */
+function addDependencies(dir: string, found: Set<string>) {
+  for (const name of Object.keys(readManifest(dir).dependencies ?? {})) {
+    for (let base = dir; ; base = dirname(base)) {
+      const candidate = join(base, "node_modules", name);
+      if (existsSync(join(candidate, "package.json"))) {
+        if (!found.has(candidate)) {
+          found.add(candidate);
+          addDependencies(candidate, found);
+        }
+        break;
+      }
+      if (dirname(base) === base) {
+        break;
+      }
+    }
+  }
+}
+
 function readPackage(dir: string) {
-  const { name, version, license } = JSON.parse(
-    readFileSync(join(dir, "package.json"), "utf8"),
-  ) as { name: string; version: string; license?: string };
+  const { name, version, license } = readManifest(dir);
   const shipped = readdirSync(dir)
     .filter((file) => LICENSE_FILE.test(file))
     .map((file) => join(dir, file));
@@ -53,8 +82,14 @@ function readPackage(dir: string) {
   };
 }
 
-export function renderLicenses(dirs: Iterable<string>) {
-  const packages = [...new Set(dirs)]
+export function renderLicenses(bundled: Iterable<string>) {
+  const dirs = new Set(bundled);
+  for (const dir of [...dirs]) {
+    if (PREBUNDLED_PACKAGES.has(readManifest(dir).name)) {
+      addDependencies(dir, dirs);
+    }
+  }
+  const packages = [...dirs]
     .map(readPackage)
     .sort((a, b) => a.name.localeCompare(b.name, "en"));
   const groups = new Map<string, typeof packages>();
@@ -86,7 +121,13 @@ export function renderLicenses(dirs: Iterable<string>) {
 export function thirdPartyLicenses(rootDir: string): Plugin {
   return {
     name: "noodlemap-third-party-licenses",
-    apply: "build",
+    // The list comes from a bundle, which the dev server never makes.
+    configureServer(server) {
+      server.middlewares.use(`/${THIRD_PARTY_LICENSES_FILE}`, (_req, res) => {
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.end("Written by `npm run build`; the dev server has no bundle.\n");
+      });
+    },
     generateBundle(_options, bundle) {
       const dirs = SERVICE_WORKER_PACKAGES.map((name) =>
         join(rootDir, "node_modules", name),

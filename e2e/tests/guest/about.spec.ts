@@ -76,7 +76,7 @@ test("about page links to the license texts of the bundled packages", async ({ p
   const response = await page.request.get(href!);
   expect(response.headers()["content-type"]).toContain("text/plain");
   const text = await response.text();
-  for (const name of ["react-dom", "maplibre-gl", "@chakra-ui/react", "workbox-precaching"]) {
+  for (const name of ["react-dom", "maplibre-gl", "kdbush", "@chakra-ui/react", "workbox-precaching"]) {
     expect(text).toMatch(new RegExp(`^  ${name} \\d`, "m"));
   }
   expect(text).toContain("Permission is hereby granted");

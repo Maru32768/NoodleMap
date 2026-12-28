@@ -20,7 +20,7 @@ const readDevHttpsFile = (path: string) => {
   return readFileSync(absolutePath);
 };
 
-// The type-check overlay and the service worker only make sense for the real app;
+// The type-check overlay, the service worker and the license list only make sense for the real app;
 // Vitest and Storybook reuse this config without them.
 export function withoutAppOnlyPlugins(plugins: PluginOption[] = []) {
   return plugins
@@ -30,7 +30,9 @@ export function withoutAppOnlyPlugins(plugins: PluginOption[] = []) {
         !(
           plugin &&
           "name" in plugin &&
-          /^vite-plugin-(checker|pwa)/.test(plugin.name)
+          /^(vite-plugin-(checker|pwa)|noodlemap-third-party-licenses)/.test(
+            plugin.name,
+          )
         ),
     );
 }
