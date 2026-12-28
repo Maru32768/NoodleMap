@@ -15,7 +15,6 @@ import {
   LOGIN_PATH,
   loginReturnPath,
   MEAL_RECORDS_PATH,
-  PRIVACY_POLICY_PATH,
   SEARCH_PATH,
 } from "@/utils/path.ts";
 import { AbsoluteCenter, Box } from "@chakra-ui/react";
@@ -137,10 +136,6 @@ function App() {
               element={<LazyMealRecordDetailPage />}
             />
             <Route path={ABOUT_PATH} element={<LazyAboutPage />} />
-            <Route
-              path="/privacy"
-              element={<Navigate to={PRIVACY_POLICY_PATH} replace />}
-            />
             {/* Keeps account/sessions/MCP tokens inside the Admin PWA's /admin/ scope so OS in-app browser chrome stays hidden. */}
             <Route
               path={ADMIN_ACCOUNT_PATH}

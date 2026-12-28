@@ -56,7 +56,7 @@ test("login page scrolls to the privacy link on a short viewport", async ({ page
   await expect(privacyLink).toBeInViewport();
 });
 
-test("login page's privacy link lands on the policy section, as does the old /privacy URL", async ({ page }) => {
+test("login page's privacy link lands on the policy section", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto("/login");
   await page.getByRole("link", { name: "プライバシーポリシー" }).click();
@@ -64,10 +64,6 @@ test("login page's privacy link lands on the policy section, as does the old /pr
   const policy = page.getByRole("heading", { name: "プライバシーポリシー" });
   await expect(policy).toBeInViewport();
   await expect(page.getByRole("heading", { name: "このサイトについて" })).not.toBeInViewport();
-
-  await page.goto("/privacy");
-  await expect(page).toHaveURL(/\/about#privacy-policy$/);
-  await expect(policy).toBeInViewport();
 });
 
 test("about page links to the license texts of the bundled packages", async ({ page }) => {
