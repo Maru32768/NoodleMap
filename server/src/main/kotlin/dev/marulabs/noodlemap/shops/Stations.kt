@@ -11,10 +11,10 @@ import kotlin.math.sqrt
 
 internal const val EARTH_RADIUS_METERS = 6_371_000.0
 internal const val MAX_DISTANCE_METERS = 5_000.0
-private const val CELL_DEGREES = 0.05
+private const val BAND_DEGREES = 0.05
 
-// Padded slightly so floating-point rounding in cell/longitude bounds cannot drop a station within 5 km.
-private val MAX_LAT_DEGREES = Math.toDegrees(MAX_DISTANCE_METERS / EARTH_RADIUS_METERS) * 1.001
+// Padded slightly so floating-point rounding in band/longitude bounds cannot drop a station within 5 km.
+private val SEARCH_RADIUS_DEGREES = Math.toDegrees(MAX_DISTANCE_METERS / EARTH_RADIUS_METERS) * 1.001
 
 internal class Station(val csvOrder: Int, val name: String, val lat: Double, val lng: Double)
 
@@ -28,7 +28,7 @@ internal fun loadStations(): List<Station> {
     }
 }
 
-private fun latCell(lat: Double): Int = floor(lat / CELL_DEGREES).toInt()
+private fun latBand(lat: Double): Int = floor(lat / BAND_DEGREES).toInt()
 
 private fun firstAtLeast(band: Array<Station>, minLng: Double): Int {
     var low = 0
@@ -43,7 +43,7 @@ private fun firstAtLeast(band: Array<Station>, minLng: Double): Int {
 internal class StationIndex(stations: List<Station>) {
     private val minLat: Double
     private val maxLat: Double
-    private val minLatCell: Int
+    private val minLatBand: Int
     private val bands: Array<Array<Station>>
 
     init {
@@ -53,16 +53,16 @@ internal class StationIndex(stations: List<Station>) {
         if (stations.isEmpty()) {
             minLat = 0.0
             maxLat = -1.0
-            minLatCell = 0
+            minLatBand = 0
             bands = emptyArray()
         } else {
             minLat = stations.minOf { it.lat }
             maxLat = stations.maxOf { it.lat }
-            val grouped = stations.groupBy { latCell(it.lat) }
-            minLatCell = grouped.keys.min()
-            val maxLatCell = grouped.keys.max()
-            bands = Array(maxLatCell - minLatCell + 1) { offset ->
-                grouped[minLatCell + offset]
+            val grouped = stations.groupBy { latBand(it.lat) }
+            minLatBand = grouped.keys.min()
+            val maxLatBand = grouped.keys.max()
+            bands = Array(maxLatBand - minLatBand + 1) { offset ->
+                grouped[minLatBand + offset]
                     ?.sortedBy { it.lng }
                     ?.toTypedArray()
                     ?: emptyArray()
@@ -72,19 +72,19 @@ internal class StationIndex(stations: List<Station>) {
 
     fun nearest(lat: Double, lng: Double): NearestStation? {
         if (!lat.isFinite() || !lng.isFinite() || bands.isEmpty()) return null
-        if (lat + MAX_LAT_DEGREES < minLat || lat - MAX_LAT_DEGREES > maxLat) return null
+        if (lat + SEARCH_RADIUS_DEGREES < minLat || lat - SEARCH_RADIUS_DEGREES > maxLat) return null
 
-        val fromCell = max(minLatCell, latCell(lat - MAX_LAT_DEGREES))
-        val toCell = min(minLatCell + bands.lastIndex, latCell(lat + MAX_LAT_DEGREES))
+        val fromBand = max(minLatBand, latBand(lat - SEARCH_RADIUS_DEGREES))
+        val toBand = min(minLatBand + bands.lastIndex, latBand(lat + SEARCH_RADIUS_DEGREES))
         val cosLat = cos(Math.toRadians(lat))
-        val maxLngDegrees = MAX_LAT_DEGREES / abs(cosLat)
+        val maxLngDegrees = SEARCH_RADIUS_DEGREES / abs(cosLat)
         val minLng = lng - maxLngDegrees
         val maxLng = lng + maxLngDegrees
 
         var best: Station? = null
         var bestSquared = Double.POSITIVE_INFINITY
-        for (cell in fromCell..toCell) {
-            val band = bands[cell - minLatCell]
+        for (bandIndex in fromBand..toBand) {
+            val band = bands[bandIndex - minLatBand]
             var i = firstAtLeast(band, minLng)
             while (i < band.size) {
                 val s = band[i++]

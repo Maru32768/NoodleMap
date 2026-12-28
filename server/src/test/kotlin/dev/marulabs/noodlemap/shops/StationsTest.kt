@@ -2,6 +2,7 @@ package dev.marulabs.noodlemap.shops
 
 import dev.marulabs.noodlemap.generated.models.NearestStation
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import java.nio.file.Path
 import java.sql.DriverManager
@@ -70,7 +71,9 @@ class StationsTest {
         }
 
         for ((lat, lng) in points) {
-            Stations.nearest(lat, lng) shouldBe linearNearest(stations, lat, lng)
+            withClue("lat=$lat, lng=$lng") {
+                Stations.nearest(lat, lng) shouldBe linearNearest(stations, lat, lng)
+            }
         }
     }
 
@@ -92,10 +95,10 @@ class StationsTest {
     }
 
     @Test
-    fun `enforces the 5 km cutoff across latitude, longitude, and negative cell boundaries`() {
+    fun `enforces the 5 km cutoff across latitude band boundaries, longitude windows, and negative bands`() {
         val fiveKmDegrees = Math.toDegrees(MAX_DISTANCE_METERS / EARTH_RADIUS_METERS)
 
-        // Crosses the 35.05 latitude cell boundary and the 139.05 longitude cell boundary.
+        // Crosses the 35.05 latitude band boundary and sits at the edge of the sorted longitude window.
         val boundaryStations = listOf(Station(csvOrder = 0, name = "Boundary", lat = 35.0499, lng = 139.0499))
         val boundaryIndex = StationIndex(boundaryStations)
         val insideLat = 35.0499 + fiveKmDegrees * 0.99999
@@ -109,7 +112,7 @@ class StationsTest {
         boundaryIndex.nearest(35.0499, insideLng) shouldBe NearestStation(name = "Boundary", distanceMeters = 5000)
         boundaryIndex.nearest(35.0499, outsideLng) shouldBe null
 
-        // Crosses 0.0 into negative latitude/longitude cells (Southern/Western hemispheres).
+        // Crosses 0.0 into negative latitude bands and negative longitudes.
         val originStations = listOf(Station(csvOrder = 0, name = "Origin", lat = -0.001, lng = -0.001))
         val originIndex = StationIndex(originStations)
         originIndex.nearest(0.01, 0.01) shouldBe linearNearest(originStations, 0.01, 0.01)
