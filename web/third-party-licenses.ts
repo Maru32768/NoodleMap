@@ -8,7 +8,7 @@ export const THIRD_PARTY_LICENSES_FILE = "third-party-licenses.txt";
 const RULE = "-".repeat(79);
 const LICENSE_FILE = /^(licen[cs]e|copying)(-[\w.-]+)?(\.(md|txt))?$/i;
 
-/** License files of packages that publish none to npm, copied from their repositories. */
+/** License texts that packages leave out of what they publish to npm, copied from their repositories. */
 const UPSTREAM_LICENSES_DIR = join(
   dirname(fileURLToPath(import.meta.url)),
   "licenses",
@@ -21,6 +21,10 @@ const SERVICE_WORKER_PACKAGES = [
   "workbox-routing",
   "workbox-strategies",
 ];
+
+// react-icons ships only links to the licenses of its icon sets; licenses/react-icons.txt has
+// the full text for the sets whose license requires it, and links are enough for the rest.
+const COVERED_ICON_SETS = new Set(["lib", "lu", "hi", "fa", "fa6", "ci"]);
 
 // Published as one prebuilt file, so its dependencies never show up as modules of this build.
 const PREBUNDLED_PACKAGES = new Set(["maplibre-gl"]);
@@ -62,12 +66,11 @@ function addDependencies(dir: string, found: Set<string>) {
 
 function readPackage(dir: string) {
   const { name, version, license } = readManifest(dir);
-  const shipped = readdirSync(dir)
-    .filter((file) => LICENSE_FILE.test(file))
-    .map((file) => join(dir, file));
   const upstream = join(UPSTREAM_LICENSES_DIR, `${name.replace("/", "-")}.txt`);
-  const files =
-    shipped.length > 0 || !existsSync(upstream) ? shipped : [upstream];
+  const files = readdirSync(dir)
+    .filter((file) => LICENSE_FILE.test(file))
+    .map((file) => join(dir, file))
+    .concat(existsSync(upstream) ? [upstream] : []);
   // Minified bundles drop the copyright notices that MIT, BSD and ISC require copies to keep.
   if (files.length === 0) {
     throw new Error(
@@ -97,7 +100,8 @@ export function renderLicenses(bundled: Iterable<string>) {
     groups.set(pkg.text, [...(groups.get(pkg.text) ?? []), pkg]);
   }
   return [
-    "NoodleMap third-party licenses",
+    // Static hosts may serve .txt without a charset, and author names here are not all ASCII.
+    "\uFEFFNoodleMap third-party licenses",
     "",
     "License texts of the npm packages bundled into this site.",
     "",
@@ -137,6 +141,12 @@ export function thirdPartyLicenses(rootDir: string): Plugin {
           continue;
         }
         for (const id of chunk.moduleIds) {
+          const iconSet = /[\\/]react-icons[\\/]([^\\/]+)[\\/]/.exec(id)?.[1];
+          if (iconSet && !COVERED_ICON_SETS.has(iconSet)) {
+            this.error(
+              `react-icons/${iconSet} is bundled; add its license to web/licenses/react-icons.txt and to COVERED_ICON_SETS`,
+            );
+          }
           const dir = packageDir(id);
           if (dir) {
             dirs.push(dir);

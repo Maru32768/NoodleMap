@@ -80,4 +80,6 @@ test("about page links to the license texts of the bundled packages", async ({ p
     expect(text).toMatch(new RegExp(`^  ${name} \\d`, "m"));
   }
   expect(text).toContain("Permission is hereby granted");
+  // react-icons ships only links to the licenses of its icon sets.
+  expect(text).toContain("Lucide Icons and Contributors");
 });
