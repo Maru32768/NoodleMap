@@ -257,12 +257,23 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
     if (height === 844) {
       await expect(sheet).toHaveAttribute("data-detent", "half");
       await expect
+        .poll(() => sheet.evaluate((el) => el.getAnimations().length))
+        .toBe(0);
+      await expect
         .poll(async () => (await header.boundingBox())?.y ?? 0)
         .toBeGreaterThan(height * 0.45);
       await expect(share).toBeInViewport({ ratio: 1 });
       await expect(mealRecords).not.toBeInViewport();
       const halfY = (await header.boundingBox())!.y;
-      await swipe([halfY + 40, halfY + 80, halfY + 130, halfY + 180]);
+      await swipe([halfY + 20, halfY + 55, halfY + 90]);
+      // Even under prefers-reduced-motion: reduce, releasing a flick glides on the
+      // compositor instead of teleporting straight to peek in a single frame.
+      const releaseSnap = await sheet.evaluate((el) => ({
+        animations: el.getAnimations().length,
+        y: new DOMMatrixReadOnly(getComputedStyle(el).transform).m42,
+      }));
+      expect(releaseSnap.animations).toBeGreaterThan(0);
+      expect(releaseSnap.y).toBeLessThan(height * 0.7);
     }
     await expect(sheet).toHaveAttribute("data-detent", "peek");
     await expect

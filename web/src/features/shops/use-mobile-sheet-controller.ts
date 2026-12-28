@@ -2,7 +2,6 @@ import {
   appendVelocitySample,
   applyDragBounds,
   clamp,
-  clampSpringInitialVelocity,
   COLLAPSED_ABOVE_FOOTER_PX,
   computeMapControlsOffset,
   computeReleaseVelocity,
@@ -12,9 +11,11 @@ import {
   findNearestDetent,
   nextTapDetent,
   resolveTargetDetent,
+  sampleSpringTrajectory,
   type SheetDetent,
   type SheetDetentName,
   type SheetMode,
+  type SpringConfig,
   type VelocitySample,
 } from "@/features/shops/mobile-sheet-physics.ts";
 import {
@@ -62,6 +63,27 @@ interface ActivePointer {
   dragAnchorSheetY: number;
   dragStartSheetY: number;
   samples: VelocitySample[];
+}
+
+interface ActiveSpring {
+  targetName: SheetDetentName;
+  targetValue: number;
+  startValue: number;
+  initialVelocity: number;
+  minY: number;
+  config: SpringConfig;
+  startTime: number;
+  durationMs: number;
+  rafId: number | null;
+  timerId: number | null;
+  animations: Animation[];
+  sheetAnimation: Animation | null;
+}
+
+function formatMapControlTransform(offset: number): string {
+  return offset > 0
+    ? `translate3d(0, -${offset}px, 0)`
+    : "translate3d(0, 0px, 0)";
 }
 
 function resolveEventTime(event: Event): number {
@@ -155,8 +177,7 @@ export function useMobileSheetController({
   });
   const currentYRef = useRef(0);
   const currentVelocityRef = useRef(0);
-  const springRafRef = useRef<number | null>(null);
-  const springTargetNameRef = useRef<SheetDetentName | null>(null);
+  const activeSpringRef = useRef<ActiveSpring | null>(null);
   const lastControlsOffsetRef = useRef<number | null>(null);
   const flyToControlElRef = useRef<HTMLElement | null>(null);
   const mapBottomLeftCtrlElRef = useRef<HTMLElement | null>(null);
@@ -224,9 +245,13 @@ export function useMobileSheetController({
         );
       }
       if (!mapBottomLeftCtrlElRef.current?.isConnected) {
-        mapBottomLeftCtrlElRef.current = host.querySelector<HTMLElement>(
+        const ctrl = host.querySelector<HTMLElement>(
           ".maplibregl-ctrl-bottom-left",
         );
+        if (ctrl) {
+          ctrl.style.willChange = "transform";
+        }
+        mapBottomLeftCtrlElRef.current = ctrl;
       }
       if (flyToControlElRef.current) {
         flyToControlElRef.current.style.transform = transformValue;
@@ -242,14 +267,17 @@ export function useMobileSheetController({
     lastControlsOffsetRef.current = null;
     flyToControlElRef.current?.style.removeProperty("transform");
     mapBottomLeftCtrlElRef.current?.style.removeProperty("transform");
+    mapBottomLeftCtrlElRef.current?.style.removeProperty("will-change");
     const host = mapControlsHostRefStable.current?.current;
     if (host) {
       host
         .querySelector<HTMLElement>("[data-map-sheet-control]")
         ?.style.removeProperty("transform");
-      host
-        .querySelector<HTMLElement>(".maplibregl-ctrl-bottom-left")
-        ?.style.removeProperty("transform");
+      const mapCtrl = host.querySelector<HTMLElement>(
+        ".maplibregl-ctrl-bottom-left",
+      );
+      mapCtrl?.style.removeProperty("transform");
+      mapCtrl?.style.removeProperty("will-change");
     }
     flyToControlElRef.current = null;
     mapBottomLeftCtrlElRef.current = null;
@@ -294,9 +322,7 @@ export function useMobileSheetController({
             lastControlsOffsetRef.current = offset;
             writeLeafMapControlTransforms(
               host,
-              offset > 0
-                ? `translate3d(0, -${offset}px, 0)`
-                : "translate3d(0, 0px, 0)",
+              formatMapControlTransform(offset),
             );
           }
         }
@@ -313,12 +339,61 @@ export function useMobileSheetController({
   );
 
   const cancelSpring = useCallback(() => {
-    if (springRafRef.current !== null) {
-      cancelAnimationFrame(springRafRef.current);
-      springRafRef.current = null;
+    const spring = activeSpringRef.current;
+    if (!spring) {
+      return;
     }
-    springTargetNameRef.current = null;
+    activeSpringRef.current = null;
+    if (spring.rafId !== null) {
+      cancelAnimationFrame(spring.rafId);
+    }
+    if (spring.timerId !== null) {
+      window.clearTimeout(spring.timerId);
+    }
+    for (const anim of spring.animations) {
+      anim.onfinish = null;
+      anim.cancel();
+    }
   }, []);
+
+  const interruptActiveSpring = useCallback(() => {
+    const spring = activeSpringRef.current;
+    if (!spring) {
+      return;
+    }
+    if (!spring.sheetAnimation) {
+      cancelSpring();
+      return;
+    }
+    const clockElapsedMs = Math.max(0, performance.now() - spring.startTime);
+    const timelineMs =
+      typeof spring.sheetAnimation.currentTime === "number"
+        ? spring.sheetAnimation.currentTime
+        : null;
+    // Prefer the compositor's currentTime unless virtual test clocks (Playwright page.clock) diverged from wall time.
+    const elapsedMs =
+      timelineMs !== null &&
+      timelineMs > 0 &&
+      Math.abs(timelineMs - clockElapsedMs) <= 50
+        ? timelineMs
+        : clockElapsedMs;
+    const elapsedSec = clamp(elapsedMs / 1000, 0, spring.durationMs / 1000);
+    const state = evaluateSpring({
+      initialValue: spring.startValue,
+      targetValue: spring.targetValue,
+      initialVelocity: spring.initialVelocity,
+      elapsedSec,
+      config: spring.config,
+    });
+    const caughtY = Math.max(spring.minY, state.value);
+    const hitTopCeiling =
+      state.value <= spring.minY &&
+      spring.targetValue <= spring.minY &&
+      state.velocity <= 0;
+    cancelSpring();
+    currentVelocityRef.current = hitTopCeiling ? 0 : state.velocity;
+    applyY(caughtY);
+  }, [applyY, cancelSpring]);
 
   const finalizeSettledDetent = useCallback(
     (name: SheetDetentName) => {
@@ -341,7 +416,7 @@ export function useMobileSheetController({
       initialVelocity: number,
       { animate = true }: { animate?: boolean } = {},
     ) => {
-      cancelSpring();
+      interruptActiveSpring();
       detentNameRef.current = target.name;
       if (sheetRef.current) {
         sheetRef.current.dataset.detent = target.name;
@@ -353,7 +428,7 @@ export function useMobileSheetController({
         scrollerElRef.current.style.touchAction = "none";
       }
 
-      if (!animate || hiddenRef.current || prefersReducedMotion()) {
+      if (!animate || hiddenRef.current) {
         currentVelocityRef.current = 0;
         applyY(target.y);
         finalizeSettledDetent(target.name);
@@ -363,31 +438,140 @@ export function useMobileSheetController({
       const minY = detentsRef.current[0]?.y ?? 0;
       const startValue = currentYRef.current;
       const targetValue = target.y;
-      const effectiveVelocity = clampSpringInitialVelocity({
+      const trajectory = sampleSpringTrajectory({
         initialValue: startValue,
         targetValue,
         initialVelocity,
         minY,
+        reducedMotion: prefersReducedMotion(),
       });
-      if (
-        Math.abs(startValue - targetValue) < 0.25 &&
-        Math.abs(effectiveVelocity) < 3
-      ) {
+      if (trajectory.durationMs <= 0 || trajectory.values.length < 2) {
         currentVelocityRef.current = 0;
         applyY(targetValue);
         finalizeSettledDetent(target.name);
         return;
       }
 
-      springTargetNameRef.current = target.name;
+      const { sheetHeight, footerHeight, viewportHeight } = geometryRef.current;
+      if (
+        sheetHeight > 0 &&
+        modeRef.current === "list" &&
+        Math.min(startValue, targetValue) <
+          sheetHeight - (footerHeight + COLLAPSED_ABOVE_FOOTER_PX + 0.5)
+      ) {
+        revealListOnce(false);
+      }
+
+      const sheetEl = sheetRef.current;
+      if (sheetEl && typeof sheetEl.animate === "function") {
+        const sheetKeyframes = trajectory.values.map((y) => ({
+          transform: `translate3d(0, ${y}px, 0)`,
+        }));
+        // Pre-write target transform under the fill:"none" WAAPI effect so compositor
+        // completion never flashes startValue before main-thread onfinish runs.
+        sheetEl.style.transform = `translate3d(0, ${targetValue}px, 0)`;
+        const sheetAnimation = sheetEl.animate(sheetKeyframes, {
+          duration: trajectory.durationMs,
+          easing: "linear",
+        });
+        if (sheetAnimation) {
+          const animations: Animation[] = [sheetAnimation];
+          const host = mapControlsHostRefStable.current?.current;
+          if (sheetHeight > 0 && host && !hiddenRef.current) {
+            const controlOffsets = trajectory.values.map((y) =>
+              computeMapControlsOffset({
+                sheetHeight,
+                currentY: y,
+                footerHeight,
+                viewportHeight,
+              }),
+            );
+            const endOffset = controlOffsets[controlOffsets.length - 1];
+            lastControlsOffsetRef.current = endOffset;
+            writeLeafMapControlTransforms(
+              host,
+              formatMapControlTransform(endOffset),
+            );
+            if (controlOffsets.some((offset) => offset !== endOffset)) {
+              const controlKeyframes = controlOffsets.map((offset) => ({
+                transform: formatMapControlTransform(offset),
+              }));
+              for (const ctrl of [
+                flyToControlElRef.current,
+                mapBottomLeftCtrlElRef.current,
+              ]) {
+                if (ctrl && typeof ctrl.animate === "function") {
+                  const ctrlAnim = ctrl.animate(controlKeyframes, {
+                    duration: trajectory.durationMs,
+                    easing: "linear",
+                  });
+                  if (ctrlAnim) {
+                    animations.push(ctrlAnim);
+                  }
+                }
+              }
+            }
+          }
+
+          const activeSpring: ActiveSpring = {
+            targetName: target.name,
+            targetValue,
+            startValue: trajectory.values[0],
+            initialVelocity: trajectory.effectiveVelocity,
+            minY,
+            config: trajectory.config,
+            startTime: performance.now(),
+            durationMs: trajectory.durationMs,
+            rafId: null,
+            timerId: null,
+            animations,
+            sheetAnimation,
+          };
+          const finish = () => {
+            if (activeSpringRef.current !== activeSpring) {
+              return;
+            }
+            cancelSpring();
+            currentVelocityRef.current = 0;
+            applyY(targetValue);
+            finalizeSettledDetent(target.name);
+          };
+          sheetAnimation.onfinish = finish;
+          activeSpring.timerId = window.setTimeout(
+            finish,
+            Math.ceil(trajectory.durationMs) + 16,
+          );
+          activeSpringRef.current = activeSpring;
+          return;
+        }
+      }
+
       const startTime = performance.now();
+      const activeSpring: ActiveSpring = {
+        targetName: target.name,
+        targetValue,
+        startValue: trajectory.values[0],
+        initialVelocity: trajectory.effectiveVelocity,
+        minY,
+        config: trajectory.config,
+        startTime,
+        durationMs: trajectory.durationMs,
+        rafId: null,
+        timerId: null,
+        animations: [],
+        sheetAnimation: null,
+      };
       const step = (now: number) => {
+        if (activeSpringRef.current !== activeSpring) {
+          return;
+        }
         const elapsedSec = Math.max(0, (now - startTime) / 1000);
         const state = evaluateSpring({
-          initialValue: startValue,
+          initialValue: activeSpring.startValue,
           targetValue,
-          initialVelocity: effectiveVelocity,
+          initialVelocity: activeSpring.initialVelocity,
           elapsedSec,
+          config: activeSpring.config,
         });
         const activeMinY = detentsRef.current[0]?.y ?? 0;
         const clampedValue = Math.max(activeMinY, state.value);
@@ -398,17 +582,24 @@ export function useMobileSheetController({
         currentVelocityRef.current = hitTopCeiling ? 0 : state.velocity;
         applyY(clampedValue);
         if (state.settled || hitTopCeiling) {
-          springRafRef.current = null;
-          springTargetNameRef.current = null;
+          activeSpringRef.current = null;
           currentVelocityRef.current = 0;
           finalizeSettledDetent(target.name);
           return;
         }
-        springRafRef.current = requestAnimationFrame(step);
+        activeSpring.rafId = requestAnimationFrame(step);
       };
-      springRafRef.current = requestAnimationFrame(step);
+      activeSpring.rafId = requestAnimationFrame(step);
+      activeSpringRef.current = activeSpring;
     },
-    [applyY, cancelSpring, finalizeSettledDetent],
+    [
+      applyY,
+      cancelSpring,
+      finalizeSettledDetent,
+      interruptActiveSpring,
+      revealListOnce,
+      writeLeafMapControlTransforms,
+    ],
   );
 
   const commitDetent = useCallback(
@@ -417,10 +608,10 @@ export function useMobileSheetController({
       initialVelocity: number,
       options?: { animate?: boolean },
     ) => {
+      startMotionTo(target, initialVelocity, options);
       if (target.name !== "collapsed" && modeRef.current === "list") {
         revealListOnce(false);
       }
-      startMotionTo(target, initialVelocity, options);
     },
     [revealListOnce, startMotionTo],
   );
@@ -452,10 +643,11 @@ export function useMobileSheetController({
     if (suppressNextClickRef.current) {
       return;
     }
+    interruptActiveSpring();
     const detents = measureGeometry(modeRef.current) ?? detentsRef.current;
     const next = nextTapDetent(detents, detentNameRef.current);
-    commitDetent(next, 0);
-  }, [commitDetent, measureGeometry]);
+    commitDetent(next, currentVelocityRef.current);
+  }, [commitDetent, interruptActiveSpring, measureGeometry]);
 
   const handleExpandFromCollapsed = useCallback(() => {
     if (suppressNextClickRef.current) {
@@ -484,7 +676,8 @@ export function useMobileSheetController({
       if (target.name !== detentNameRef.current) {
         setCurrentDetent(target.name);
       }
-      if (allowSpringRetarget && springRafRef.current !== null) {
+      if (allowSpringRetarget && activeSpringRef.current !== null) {
+        interruptActiveSpring();
         const clampedCurrentY = clamp(
           currentYRef.current,
           detents[0].y,
@@ -498,7 +691,7 @@ export function useMobileSheetController({
       }
       startMotionTo(target, 0, { animate: false });
     },
-    [applyY, measureGeometry, startMotionTo],
+    [applyY, interruptActiveSpring, measureGeometry, startMotionTo],
   );
 
   // Scroller registration is tagged by owner because react-virtuoso reports
@@ -591,7 +784,7 @@ export function useMobileSheetController({
     let cancelled = false;
     const desiredName = shopChanged ? currentDetent : detentNameRef.current;
     const target = findDetentByName(detents, desiredName);
-    if (target.name !== currentDetent && springRafRef.current === null) {
+    if (target.name !== currentDetent && activeSpringRef.current === null) {
       queueMicrotask(() => {
         if (!cancelled) {
           setCurrentDetent((prev) =>
@@ -611,6 +804,7 @@ export function useMobileSheetController({
     }
 
     if (shopChanged) {
+      interruptActiveSpring();
       startMotionTo(target, currentVelocityRef.current, { animate: true });
     }
     return () => {
@@ -622,6 +816,7 @@ export function useMobileSheetController({
     currentDetent,
     enabled,
     hidden,
+    interruptActiveSpring,
     measureGeometry,
     mode,
     shopId,
@@ -644,13 +839,11 @@ export function useMobileSheetController({
         ".maplibregl-ctrl-bottom-left",
       );
       if (ctrl) {
+        ctrl.style.willChange = "transform";
         mapBottomLeftCtrlElRef.current = ctrl;
         const offset = lastControlsOffsetRef.current ?? 0;
         if (!hiddenRef.current) {
-          ctrl.style.transform =
-            offset > 0
-              ? `translate3d(0, -${offset}px, 0)`
-              : "translate3d(0, 0px, 0)";
+          ctrl.style.transform = formatMapControlTransform(offset);
         }
         observer.disconnect();
       }
@@ -728,13 +921,14 @@ export function useMobileSheetController({
       samples: VelocitySample[],
       releaseTime: number,
       cancelled: boolean,
+      animate = true,
     ) => {
       armClickSuppression();
       pendingResyncRef.current = false;
       const detents = measureGeometry(modeRef.current) ?? detentsRef.current;
       if (cancelled) {
         const nearest = findNearestDetent(detents, currentYRef.current);
-        commitDetent(nearest, 0);
+        commitDetent(nearest, 0, { animate });
         return;
       }
       const velocityY = computeReleaseVelocity(samples, releaseTime);
@@ -744,7 +938,7 @@ export function useMobileSheetController({
         startY: startSheetY,
         velocityY,
       });
-      commitDetent(target, velocityY);
+      commitDetent(target, velocityY, { animate });
     };
 
     const dragTo = (
@@ -762,6 +956,14 @@ export function useMobileSheetController({
         detents[0].y,
         detents[detents.length - 1].y,
       );
+      const { sheetHeight, footerHeight } = geometryRef.current;
+      if (
+        sheetHeight > 0 &&
+        modeRef.current === "list" &&
+        sheetHeight - nextY > footerHeight + COLLAPSED_ABOVE_FOOTER_PX + 0.5
+      ) {
+        revealListOnce(true);
+      }
       applyY(nextY);
       active.samples = appendVelocitySample(active.samples, nextY, time);
     };
@@ -773,6 +975,7 @@ export function useMobileSheetController({
       >,
       releaseTime: number,
       cancelled: boolean,
+      animate = true,
     ) => {
       if (active.phase === "sheet-drag") {
         finishDrag(
@@ -780,18 +983,19 @@ export function useMobileSheetController({
           active.samples,
           releaseTime,
           cancelled,
+          animate,
         );
       } else if (active.caughtMidFlight) {
         pendingResyncRef.current = false;
         const detents = measureGeometry(modeRef.current) ?? detentsRef.current;
         const nearest = findNearestDetent(detents, currentYRef.current);
-        commitDetent(nearest, 0);
+        commitDetent(nearest, 0, { animate });
       } else if (pendingResyncRef.current) {
         applyDeferredResync({ allowSpringRetarget: false });
       }
     };
 
-    const abortActiveTouch = () => {
+    const abortActiveTouch = (animate = true) => {
       const active = activeTouchRef.current;
       activeTouchRef.current = null;
       if (!active) {
@@ -804,7 +1008,7 @@ export function useMobileSheetController({
         pendingResyncRef.current = false;
         const detents = measureGeometry(modeRef.current) ?? detentsRef.current;
         const nearest = findNearestDetent(detents, currentYRef.current);
-        commitDetent(nearest, 0);
+        commitDetent(nearest, 0, { animate });
       } else if (pendingResyncRef.current) {
         applyDeferredResync({ allowSpringRetarget: false });
       }
@@ -822,10 +1026,10 @@ export function useMobileSheetController({
       measureGeometry(modeRef.current);
       const touch = event.touches[0];
       const point = readTouchPoint(touch);
-      const caughtMidFlight = springRafRef.current !== null;
-      const caughtSpringTarget = springTargetNameRef.current;
+      const caughtMidFlight = activeSpringRef.current !== null;
+      const caughtSpringTarget = activeSpringRef.current?.targetName ?? null;
       if (caughtMidFlight) {
-        cancelSpring();
+        interruptActiveSpring();
       }
       const now = resolveEventTime(event);
       activeTouchRef.current = {
@@ -1065,11 +1269,11 @@ export function useMobileSheetController({
       if (event.target !== event.currentTarget) {
         return;
       }
-      abortActiveTouch();
+      abortActiveTouch(false);
       const pointer = activePointerRef.current;
       if (pointer) {
         detachPointerListeners();
-        settleGesture(pointer, resolveEventTime(event), true);
+        settleGesture(pointer, resolveEventTime(event), true, false);
       }
     };
 
@@ -1087,16 +1291,18 @@ export function useMobileSheetController({
       clearClickSuppression();
       const inHeader = isInsideHeader(event.target);
       const isAtFull =
-        detentNameRef.current === "full" && currentYRef.current <= 1;
+        activeSpringRef.current === null &&
+        detentNameRef.current === "full" &&
+        currentYRef.current <= 1;
       // Keep text selection and scrollbar dragging usable inside full details on mouse.
       if (isAtFull && !inHeader) {
         return;
       }
       detachPointerListeners();
       measureGeometry(modeRef.current);
-      const caughtMidFlight = springRafRef.current !== null;
+      const caughtMidFlight = activeSpringRef.current !== null;
       if (caughtMidFlight) {
-        cancelSpring();
+        interruptActiveSpring();
       }
       const now = resolveEventTime(event);
       activePointerRef.current = {
@@ -1146,12 +1352,13 @@ export function useMobileSheetController({
     applyDeferredResync,
     applyY,
     armClickSuppression,
-    cancelSpring,
     clearClickSuppression,
     commitDetent,
     enabled,
     finalizeSettledDetent,
+    interruptActiveSpring,
     measureGeometry,
+    revealListOnce,
   ]);
 
   useEffect(() => {

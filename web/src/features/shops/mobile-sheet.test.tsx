@@ -85,7 +85,39 @@ function parseTranslateY(el: HTMLElement): number {
 }
 
 describe("MobileSheet", () => {
+  let nowMs = 1000;
+  let rafQueue = new Map<number, FrameRequestCallback>();
+
+  function runFrame(advanceMs = 16) {
+    nowMs += advanceMs;
+    const entries = Array.from(rafQueue.entries());
+    rafQueue.clear();
+    for (const [, cb] of entries) {
+      cb(nowMs);
+    }
+  }
+
+  function settleSpring(maxFrames = 60) {
+    act(() => {
+      for (let i = 0; i < maxFrames && rafQueue.size > 0; i++) {
+        runFrame(16);
+      }
+    });
+  }
+
   beforeEach(() => {
+    nowMs = 1000;
+    rafQueue = new Map<number, FrameRequestCallback>();
+    let nextRafId = 1;
+    vi.spyOn(performance, "now").mockImplementation(() => nowMs);
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+      rafQueue.delete(id);
+    });
     server.use(
       http.get("/api/v1/shops", () => HttpResponse.json({ shops: SHOPS })),
       http.get("/api/v1/meal-records", () =>
@@ -167,12 +199,15 @@ describe("MobileSheet", () => {
     expect(sheet).toHaveAttribute("data-detent", "collapsed");
 
     fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "half");
     expect(await screen.findByText("中華そば むぎすけ")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "full");
     fireEvent.click(screen.getByRole("button", { name: "パネルを下げる" }));
+    settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "collapsed");
   });
 
@@ -196,12 +231,15 @@ describe("MobileSheet", () => {
     expect(sheet).toHaveAttribute("data-detent", "peek");
 
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "half");
 
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "full");
 
     fireEvent.click(screen.getByRole("button", { name: "パネルを下げる" }));
+    settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "peek");
 
     fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
@@ -239,7 +277,9 @@ describe("MobileSheet", () => {
 
     await screen.findByText(/件 \/ SHOPS/);
     fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    settleSpring();
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    settleSpring();
 
     const sheet = document.querySelector<HTMLElement>(
       '[data-mobile-sheet="container"]',
@@ -288,10 +328,13 @@ describe("MobileSheet", () => {
     const { rerender } = renderWithProviders(renderSheet(undefined));
     await screen.findByText(/件 \/ SHOPS/);
     fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    settleSpring();
     expect(await screen.findByText("中華そば むぎすけ")).toBeInTheDocument();
 
     rerender(renderSheet(SHOPS[0]));
+    settleSpring();
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    settleSpring();
 
     const sheet = document.querySelector<HTMLElement>(
       '[data-mobile-sheet="container"]',
@@ -335,7 +378,9 @@ describe("MobileSheet", () => {
     expect(scroller.style.touchAction).toBe("none");
 
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    settleSpring();
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    settleSpring();
     expect(scroller.style.touchAction).toBe("pan-y");
   });
 
@@ -376,6 +421,7 @@ describe("MobileSheet", () => {
       ]);
       dispatchTouch(header, "touchend", []);
     });
+    settleSpring();
     expect(parseTranslateY(sheet)).toBe(collapsedY);
     expect(sheet).toHaveAttribute("data-detent", "collapsed");
 
@@ -385,6 +431,7 @@ describe("MobileSheet", () => {
       dispatchTouch(header, "touchmove", [{ id: 1, x: 180, y: 680 }]);
       dispatchTouch(header, "touchcancel", []);
     });
+    settleSpring();
     expect(parseTranslateY(sheet)).toBe(collapsedY);
     expect(sheet).toHaveAttribute("data-detent", "collapsed");
   });
@@ -450,24 +497,29 @@ describe("MobileSheet", () => {
     expect(sheet).toHaveAttribute("data-detent", "collapsed");
 
     fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "full");
 
     // On 359 px sheet height (375 px viewport), list has half but detail omits half.
     fireEvent.click(screen.getByRole("button", { name: "パネルを下げる" }));
+    settleSpring();
     layout.setHeights(359, 56);
     act(() => {
       window.dispatchEvent(new Event("resize"));
     });
     fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "half");
 
     rerender(renderSheet(SHOPS[0]));
     await act(async () => {
       await Promise.resolve();
     });
+    settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "peek");
 
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "full");
   });
 
@@ -611,6 +663,7 @@ describe("MobileSheet", () => {
       act(() => send(first, "move", 520));
       expect(parseTranslateY(sheet)).toBeLessThan(dragged);
       act(() => send(first, "up", 520));
+      settleSpring();
       const settled = parseTranslateY(sheet);
       act(() => send(first, "move", 740));
       expect(parseTranslateY(sheet)).toBe(settled);
@@ -622,7 +675,9 @@ describe("MobileSheet", () => {
     async (scrollTop) => {
       const { sheet } = await renderListForDrag();
       fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+      settleSpring();
       fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+      settleSpring();
       expect(sheet).toHaveAttribute("data-detent", "full");
       const scroller = document.querySelector<HTMLElement>(
         '[data-mobile-sheet="scroller"]',
@@ -648,6 +703,7 @@ describe("MobileSheet", () => {
       act(() => {
         dispatchTouch(scroller, "touchcancel", []);
       });
+      settleSpring();
       expect(parseTranslateY(sheet)).toBe(0);
     },
   );
@@ -711,27 +767,6 @@ describe("MobileSheet", () => {
       })),
     );
 
-    let nowMs = 1000;
-    vi.spyOn(performance, "now").mockImplementation(() => nowMs);
-    let nextRafId = 1;
-    const rafQueue = new Map<number, FrameRequestCallback>();
-    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
-      const id = nextRafId++;
-      rafQueue.set(id, cb);
-      return id;
-    });
-    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
-      rafQueue.delete(id);
-    });
-    const runFrame = (advanceMs: number) => {
-      nowMs += advanceMs;
-      const entries = Array.from(rafQueue.entries());
-      rafQueue.clear();
-      for (const [, cb] of entries) {
-        cb(nowMs);
-      }
-    };
-
     renderWithProviders(
       <MemoryRouter initialEntries={["/search"]}>
         <MobileSheet
@@ -788,5 +823,162 @@ describe("MobileSheet", () => {
       expect(parseTranslateY(sheet)).toBeGreaterThanOrEqual(0);
     }
     expect(parseTranslateY(sheet)).toBe(0);
+  });
+
+  it("glides smoothly across intermediate frames instead of teleporting on touchend when prefers-reduced-motion is enabled, and reveals rows on frame 1 of drag", async () => {
+    stubSheetLayout(828, 56);
+    renderWithProviders(
+      <MemoryRouter initialEntries={["/search"]}>
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 800, itemHeight: 96 }}
+        >
+          <MobileSheet
+            shop={undefined}
+            sortedShops={SHOPS}
+            onAdminEdit={() => {}}
+            onSelect={() => {}}
+            onClose={() => {}}
+          />
+        </VirtuosoMockContext.Provider>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText(/件 \/ SHOPS/);
+    expect(screen.queryByText("中華そば むぎすけ")).not.toBeInTheDocument();
+
+    const sheet = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="container"]',
+    )!;
+    const header = document.querySelector<HTMLElement>(
+      '[data-mobile-sheet="header"]',
+    )!;
+
+    act(() => {
+      dispatchTouch(header, "touchstart", [{ id: 1, x: 180, y: 740 }]);
+      nowMs += 16;
+      dispatchTouch(header, "touchmove", [{ id: 1, x: 180, y: 730 }]);
+    });
+    expect(screen.getByText("中華そば むぎすけ")).toBeInTheDocument();
+
+    act(() => {
+      nowMs += 16;
+      dispatchTouch(header, "touchmove", [{ id: 1, x: 180, y: 650 }]);
+      dispatchTouch(header, "touchend", []);
+    });
+
+    const releaseY = parseTranslateY(sheet);
+    expect(releaseY).toBeGreaterThan(600);
+    expect(rafQueue.size).toBe(1);
+
+    const observed: number[] = [releaseY];
+    act(() => {
+      for (let i = 0; i < 40 && rafQueue.size > 0; i++) {
+        runFrame(16);
+        observed.push(parseTranslateY(sheet));
+      }
+    });
+
+    expect(observed.length).toBeGreaterThan(8);
+    for (let i = 1; i < observed.length; i++) {
+      expect(observed[i]).toBeLessThanOrEqual(observed[i - 1]);
+    }
+    expect(sheet).toHaveAttribute("data-detent", "half");
+    expect(observed[observed.length - 1]).toBe(425);
+  });
+
+  it("drives compositor Element.animate keyframes, syncs map controls only below peek, and catches mid-flight cleanly", async () => {
+    stubSheetLayout(828, 56);
+    const hostRef = createRef<HTMLDivElement>();
+
+    interface MockAnimRecord {
+      target: Element;
+      keyframes: Keyframe[];
+      options: KeyframeAnimationOptions;
+      anim: {
+        currentTime: number;
+        onfinish: (() => void) | null;
+        cancel: ReturnType<typeof vi.fn>;
+      };
+    }
+    const records: MockAnimRecord[] = [];
+    Object.defineProperty(HTMLElement.prototype, "animate", {
+      configurable: true,
+      writable: true,
+      value: function (
+        this: HTMLElement,
+        keyframes: Keyframe[],
+        options: KeyframeAnimationOptions,
+      ) {
+        const anim = {
+          currentTime: 0,
+          onfinish: null as (() => void) | null,
+          cancel: vi.fn(),
+        };
+        records.push({ target: this, keyframes, options, anim });
+        return anim;
+      },
+    });
+    const cleanupAnimate = () => {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+    };
+
+    try {
+      renderWithProviders(
+        <MemoryRouter initialEntries={["/search"]}>
+          <div ref={hostRef}>
+            <div data-map-sheet-control="" />
+          </div>
+          <MobileSheet
+            shop={undefined}
+            sortedShops={SHOPS}
+            onAdminEdit={() => {}}
+            onSelect={() => {}}
+            onClose={() => {}}
+            mapControlsHostRef={hostRef}
+          />
+        </MemoryRouter>,
+      );
+
+      await screen.findByText(/件 \/ SHOPS/);
+      const sheet = document.querySelector<HTMLElement>(
+        '[data-mobile-sheet="container"]',
+      )!;
+      const header = document.querySelector<HTMLElement>(
+        '[data-mobile-sheet="header"]',
+      )!;
+      const mapCtrl = hostRef.current!.querySelector<HTMLElement>(
+        "[data-map-sheet-control]",
+      )!;
+
+      fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+      expect(records).toHaveLength(2);
+      expect(records[0].target).toBe(sheet);
+      expect(records[1].target).toBe(mapCtrl);
+      expect(records[0].options.easing).toBe("linear");
+      expect(Number(records[0].options.duration)).toBeGreaterThan(100);
+      expect(records[0].keyframes.length).toBeGreaterThan(15);
+
+      act(() => {
+        records[0].anim.onfinish?.();
+      });
+      expect(parseTranslateY(sheet)).toBe(425);
+
+      records.length = 0;
+      fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+      expect(records).toHaveLength(1);
+      expect(records[0].target).toBe(sheet);
+
+      records[0].anim.currentTime = 80;
+      nowMs += 80;
+      act(() => {
+        dispatchTouch(header, "touchstart", [{ id: 1, x: 180, y: 300 }]);
+      });
+      expect(records[0].anim.cancel).toHaveBeenCalledTimes(1);
+      const caughtY = parseTranslateY(sheet);
+      expect(caughtY).toBeGreaterThan(20);
+      expect(caughtY).toBeLessThan(400);
+    } finally {
+      cleanupAnimate();
+    }
   });
 });

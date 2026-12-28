@@ -69,12 +69,30 @@ const VELOCITY_TARGET_SPAN_MS = 28;
 const RUBBER_BAND_DIMENSION_PX = 72;
 const RUBBER_BAND_CONSTANT = 0.55;
 
-// Critically damped spring (zeta ≈ 1.00, response ≈ 0.39 s) matching iOS sheet dynamics.
+// Critically damped spring (zeta ≈ 1.00, response ≈ 0.34 s) tuned to mobile map sheet glide.
 export const DEFAULT_SPRING_CONFIG: SpringConfig = {
-  stiffness: 260,
-  damping: 32.25,
+  stiffness: 340,
+  damping: 36.88,
   mass: 1,
 };
+
+// Crisper, strictly monotonic critically damped glide when prefers-reduced-motion is enabled,
+// preserving spatial continuity on swipe/tap without bounce or instant half-screen jumps.
+export const REDUCED_MOTION_SPRING_CONFIG: SpringConfig = {
+  stiffness: 440,
+  damping: 41.96,
+  mass: 1,
+};
+
+export const COMPOSITOR_SAMPLE_HZ = 120;
+const MAX_SPRING_DURATION_SEC = 1.2;
+
+export interface SpringTrajectory {
+  values: number[];
+  durationMs: number;
+  effectiveVelocity: number;
+  config: SpringConfig;
+}
 
 const SPRING_REST_DISPLACEMENT_PX = 0.25;
 const SPRING_REST_VELOCITY_PX_S = 3;
@@ -443,29 +461,40 @@ export function resolveTargetDetent({
 }
 
 /**
- * Caps upward release velocity toward `minY` to `omega0 * distance` so the spring
- * glides smoothly into the top edge without lifting the sheet bottom off screen.
+ * Caps approaching release velocity at `omega0 * distance` so critically damped
+ * springs brake cleanly into every detent without overshooting or lifting `minY`.
  */
 export function clampSpringInitialVelocity({
   initialValue,
   targetValue,
   initialVelocity,
   minY,
-  config = DEFAULT_SPRING_CONFIG,
+  reducedMotion = false,
+  config = reducedMotion
+    ? REDUCED_MOTION_SPRING_CONFIG
+    : DEFAULT_SPRING_CONFIG,
 }: {
   initialValue: number;
   targetValue: number;
   initialVelocity: number;
   minY: number;
+  reducedMotion?: boolean;
   config?: SpringConfig;
 }): number {
+  const displacement = initialValue - targetValue;
+  const omega0 = Math.sqrt(config.stiffness / config.mass);
+
+  if (displacement > 0 && initialVelocity < 0) {
+    return Math.max(initialVelocity, -omega0 * displacement);
+  }
+  if (displacement < 0 && initialVelocity > 0) {
+    return Math.min(initialVelocity, omega0 * Math.abs(displacement));
+  }
   if (targetValue <= minY && initialVelocity < 0) {
-    const distance = Math.max(0, initialValue - targetValue);
-    if (distance === 0) {
-      return 0;
-    }
-    const omega0 = Math.sqrt(config.stiffness / config.mass);
-    return Math.max(initialVelocity, -omega0 * distance);
+    return 0;
+  }
+  if (reducedMotion && displacement * initialVelocity >= 0) {
+    return 0;
   }
   return initialVelocity;
 }
@@ -549,6 +578,92 @@ export function evaluateSpring({
     value: settled ? targetValue : value,
     velocity: settled ? 0 : velocity,
     settled,
+  };
+}
+
+/**
+ * Samples the closed-form spring curve at fixed frequency (120 Hz by default)
+ * so Web Animations API can run the exact velocity-preserving trajectory on the
+ * GPU compositor thread independent of main-thread JS work or 60 Hz rAF caps.
+ */
+export function sampleSpringTrajectory({
+  initialValue,
+  targetValue,
+  initialVelocity,
+  minY,
+  reducedMotion = false,
+  config = reducedMotion
+    ? REDUCED_MOTION_SPRING_CONFIG
+    : DEFAULT_SPRING_CONFIG,
+  sampleHz = COMPOSITOR_SAMPLE_HZ,
+}: {
+  initialValue: number;
+  targetValue: number;
+  initialVelocity: number;
+  minY: number;
+  reducedMotion?: boolean;
+  config?: SpringConfig;
+  sampleHz?: number;
+}): SpringTrajectory {
+  const clampedStart = Math.max(minY, initialValue);
+  const effectiveVelocity = clampSpringInitialVelocity({
+    initialValue: clampedStart,
+    targetValue,
+    initialVelocity,
+    minY,
+    reducedMotion,
+    config,
+  });
+
+  if (
+    Math.abs(clampedStart - targetValue) < SPRING_REST_DISPLACEMENT_PX &&
+    Math.abs(effectiveVelocity) < SPRING_REST_VELOCITY_PX_S
+  ) {
+    return {
+      values: [targetValue],
+      durationMs: 0,
+      effectiveVelocity: 0,
+      config,
+    };
+  }
+
+  const safeHz = Math.max(30, sampleHz);
+  const maxSteps = Math.max(2, Math.ceil(MAX_SPRING_DURATION_SEC * safeHz));
+  let stepCount = maxSteps;
+  for (let i = 1; i <= maxSteps; i++) {
+    const state = evaluateSpring({
+      initialValue: clampedStart,
+      targetValue,
+      initialVelocity: effectiveVelocity,
+      elapsedSec: i / safeHz,
+      config,
+    });
+    const hitTopCeiling =
+      state.value <= minY && targetValue <= minY && state.velocity <= 0;
+    if (state.settled || hitTopCeiling) {
+      stepCount = i;
+      break;
+    }
+  }
+
+  const values: number[] = [Math.round(clampedStart * 100) / 100];
+  for (let i = 1; i < stepCount; i++) {
+    const state = evaluateSpring({
+      initialValue: clampedStart,
+      targetValue,
+      initialVelocity: effectiveVelocity,
+      elapsedSec: i / safeHz,
+      config,
+    });
+    values.push(Math.round(Math.max(minY, state.value) * 100) / 100);
+  }
+  values.push(targetValue);
+
+  return {
+    values,
+    durationMs: Math.round((stepCount / safeHz) * 1000 * 100) / 100,
+    effectiveVelocity,
+    config,
   };
 }
 

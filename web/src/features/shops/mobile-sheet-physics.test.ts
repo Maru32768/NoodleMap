@@ -12,7 +12,9 @@ import {
   findDetentByName,
   MAX_RELEASE_VELOCITY_PX_S,
   nextTapDetent,
+  REDUCED_MOTION_SPRING_CONFIG,
   resolveTargetDetent,
+  sampleSpringTrajectory,
   type VelocitySample,
 } from "@/features/shops/mobile-sheet-physics.ts";
 import { describe, expect, it } from "vitest";
@@ -346,6 +348,51 @@ describe("evaluateSpring", () => {
         minY: 0,
       }),
     ).toBe(-3000);
+  });
+
+  it("prevents intermediate detent overshoot and samples monotonic trajectories including reduced motion", () => {
+    const intoHalfTrajectory = sampleSpringTrajectory({
+      initialValue: 395,
+      targetValue: 414,
+      initialVelocity: 2800,
+      minY: 0,
+    });
+    expect(intoHalfTrajectory.durationMs).toBeGreaterThan(0);
+    expect(intoHalfTrajectory.values[0]).toBe(395);
+    expect(
+      intoHalfTrajectory.values[intoHalfTrajectory.values.length - 1],
+    ).toBe(414);
+    for (const y of intoHalfTrajectory.values) {
+      expect(y).toBeLessThanOrEqual(414);
+    }
+
+    const normalTrajectory = sampleSpringTrajectory({
+      initialValue: 540,
+      targetValue: 0,
+      initialVelocity: -800,
+      minY: 0,
+      reducedMotion: false,
+    });
+    const reducedTrajectory = sampleSpringTrajectory({
+      initialValue: 640,
+      targetValue: 600,
+      initialVelocity: 600,
+      minY: 0,
+      reducedMotion: true,
+    });
+    expect(reducedTrajectory.config).toEqual(REDUCED_MOTION_SPRING_CONFIG);
+    expect(reducedTrajectory.durationMs).toBeGreaterThan(100);
+    expect(reducedTrajectory.durationMs).toBeLessThan(
+      normalTrajectory.durationMs,
+    );
+    for (let i = 1; i < reducedTrajectory.values.length; i++) {
+      expect(reducedTrajectory.values[i]).toBeLessThanOrEqual(
+        reducedTrajectory.values[i - 1],
+      );
+    }
+    expect(
+      reducedTrajectory.values[reducedTrajectory.values.length - 1],
+    ).toBe(600);
   });
 });
 
