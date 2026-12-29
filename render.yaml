@@ -118,7 +118,5 @@ services:
       # Render static sites don't read .mise.toml; keep in step with it.
       - key: NODE_VERSION
         value: "24"
-      - key: VITE_GOOGLE_OAUTH_CLIENT_ID
-        sync: false
       - key: VITE_BASEMAP_PMTILES_URL
         value: https://tiles.noodle-map.marulabs.dev/maps/japan-light-20251201-v1.pmtiles
