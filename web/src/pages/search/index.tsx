@@ -30,7 +30,7 @@ import { useShops, useTags } from "@/features/shops/api/use-shops.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
-import { Box, Input } from "@chakra-ui/react";
+import { Box, Input, useBreakpointValue } from "@chakra-ui/react";
 import dayjs from "dayjs";
 import {
   lazy,
@@ -200,6 +200,8 @@ const SearchMapViewport = memo(function SearchMapViewport({
   // Kept local so GPS tracking toggles only re-render FlyToLocationButton, not SearchPage.
   const [locationTrackingMode, setLocationTrackingMode] =
     useState<LocationTrackingMode>("off");
+  // Below xl, or beside an open detail panel, the full credits wrap into the legend.
+  const narrowMap = useBreakpointValue({ base: true, xl: false }) ?? false;
 
   const setMapRef = useCallback(
     (handle: MapHandle | null) => {
@@ -235,12 +237,14 @@ const SearchMapViewport = memo(function SearchMapViewport({
           onMoveEnd={onMoveEnd}
           onLocationTrackingModeChange={setLocationTrackingMode}
           aboveMobileSheet
+          compactCredits={isPc && (selectedId !== null || narrowMap)}
         />
       </LazyBoundary>
 
       {/* Map legend */}
       {isPc && (
         <Box
+          className="nm-map-legend"
           position="absolute"
           role="group"
           aria-label="地図の凡例"
@@ -310,7 +314,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
         bottom="calc(var(--nm-footer-h) + 0.75rem)"
         willChange="transform"
         right="calc(var(--nm-map-right, 0px) + 0.75rem)"
-        lg={{
+        md={{
           bottom: 20,
           right: "calc(var(--nm-map-right, 0px) + 1.25rem)",
           willChange: "auto",

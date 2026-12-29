@@ -157,9 +157,17 @@
     background-color: var(--chakra-colors-nm-paper);
   }
 
-  .nm-search[data-detail-open] .maplibregl-ctrl-bottom-right {
-    bottom: auto;
-    top: 0;
+  /* Opened compact credits wrap up to the full map width and the legend can wrap just as tall, so they take its place. */
+  .nm-search:has(.maplibregl-compact-show) .nm-map-legend {
+    visibility: hidden;
+  }
+
+  /* Above the location button (5rem + 3rem), where opened credits grow over the map only. */
+  .nm-maplibre--above-sheet.maplibregl-map
+    .maplibregl-ctrl-bottom-right:has(.maplibregl-compact) {
+    bottom: 7.75rem;
+    right: calc(var(--nm-map-right) + 1.375rem);
+    max-width: calc(100% - var(--nm-map-left) - var(--nm-map-right) - 2.5rem);
   }
 }
 
@@ -172,13 +180,5 @@
 
   .nm-search[data-detail-open] > aside {
     visibility: hidden;
-  }
-}
-
-/* Wrapped credits collide with the legend at the bottom. */
-@media (48em <= width < 80em) {
-  .nm-maplibre--above-sheet.maplibregl-map .maplibregl-ctrl-bottom-right {
-    bottom: auto;
-    top: 0;
   }
 }

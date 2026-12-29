@@ -87,18 +87,29 @@ async function checkMapSpace(page: Page, width: number, detail: boolean) {
     await expect(sidebar).toBeAttached();
     if (!detail || width >= 1024) await expect(sidebar).toBeVisible();
     if (detail) await expect(panel).toBeVisible();
-    await expect(legend).toBeVisible();
   }
   await expect(credits).toBeVisible();
   // Chromium serializes translucent sRGB colors as rgba(). Pins must not show through the text.
   await expect(credits).toHaveCSS("background-color", /^rgb\(/);
   const link = credits.getByRole("link", { name: "国土地理院" });
   await expect(credits.locator("a")).toHaveCount(4);
-  if (!(await link.isVisible())) await credits.locator("summary").click();
-  await expect(link).toBeVisible();
-  await nextFrames(page, 2);
+  const compact = await credits.evaluate((el) => el.classList.contains("maplibregl-compact"));
+  // Opened compact credits replace the legend on PC, so the closed state is checked against the legend.
+  for (const open of !mobile && compact ? [false, true] : [true]) {
+    if ((await link.isVisible()) !== open) await credits.locator("summary").click();
+    await expect(link).toBeVisible({ visible: open });
+    if (!mobile) await expect(legend).toBeVisible({ visible: !(compact && open) });
+    await nextFrames(page, 2);
+    await checkBoxes();
+  }
+  for (const source of await credits.getByRole("link").all()) {
+    await source.click({ trial: true });
+  }
+  await button.click({ trial: true });
+  if (mobile) await searchBar.getByRole("button", { name: "フィルター" }).click({ trial: true });
 
-  await expect
+  async function checkBoxes() {
+    await expect
     .poll(
       async () => {
         const info = (await credits.boundingBox())!;
@@ -111,8 +122,11 @@ async function checkMapSpace(page: Page, width: number, detail: boolean) {
           ["location", fly],
         ];
         if (mobile) boxes.push(["search", (await searchBar.boundingBox())!]);
-        else boxes.push(["legend", (await legend.boundingBox())!]);
+        else if (await legend.isVisible()) boxes.push(["legend", (await legend.boundingBox())!]);
         const issues: string[] = [];
+        if (!mobile && info.y + info.height < page.viewportSize()!.height / 2) {
+          issues.push("credits left the bottom of the map");
+        }
         if (
           mobile &&
           (await credits
@@ -139,9 +153,5 @@ async function checkMapSpace(page: Page, width: number, detail: boolean) {
       { message: `map controls at ${width}×${page.viewportSize()!.height}` },
     )
     .toEqual([]);
-  for (const source of await credits.getByRole("link").all()) {
-    await source.click({ trial: true });
   }
-  await button.click({ trial: true });
-  if (mobile) await searchBar.getByRole("button", { name: "フィルター" }).click({ trial: true });
 }

@@ -65,6 +65,7 @@ interface Props {
   onLocationTrackingModeChange?: (mode: LocationTrackingMode) => void;
   cooperativeWheelZoom?: boolean;
   aboveMobileSheet?: boolean;
+  compactCredits?: boolean;
 }
 
 export const Map = memo(
@@ -81,12 +82,14 @@ export const Map = memo(
       onLocationTrackingModeChange,
       cooperativeWheelZoom = false,
       aboveMobileSheet = false,
+      compactCredits = false,
     },
     ref,
   ) {
     const isPc = useIsPc();
     const containerRef = useRef<HTMLDivElement>(null);
     const mapRef = useRef<MapLibreMap | null>(null);
+    const creditsShownRef = useRef(false);
     const handleRef = useRef<MapHandle | null>(null);
     const pendingHandleRef = useRef<PendingMapHandle | null>(null);
     const layersRef = useRef<ReturnType<
@@ -304,14 +307,23 @@ export const Map = memo(
       if (!map || !container) {
         return;
       }
-      const control = new maplibregl.AttributionControl({ compact: !isPc });
+      const control = new maplibregl.AttributionControl({
+        compact: !isPc || compactCredits,
+      });
       map.addControl(control, isPc ? "bottom-right" : "bottom-left");
+      // MapLibre opens compact credits until the first drag. Once they have been shown, a re-added control stays closed so the legend is not hidden again.
+      if (creditsShownRef.current) {
+        const credits = container.querySelector(".maplibregl-ctrl-attrib");
+        credits?.classList.remove("maplibregl-compact-show");
+        credits?.removeAttribute("open");
+      }
+      creditsShownRef.current = true;
       return () => {
         if (mapRef.current === map) {
           map.removeControl(control);
         }
       };
-    }, [isPc]);
+    }, [isPc, compactCredits]);
 
     useEffect(() => {
       if (!coords) {
