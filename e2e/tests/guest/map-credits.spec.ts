@@ -55,6 +55,14 @@ for (const selected of [false, true]) {
       await expect(page.getByRole("complementary")).toBeVisible();
       await checkMapSpace(page, 768, false);
     }
+    // The credits were shown above, so a control re-added by a breakpoint change must not open over the legend.
+    const attrib = page.locator(".maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib");
+    await page.setViewportSize({ width: 1440, height: 780 });
+    await expect(attrib).not.toHaveClass(/maplibregl-compact/);
+    await page.setViewportSize({ width: 1279, height: 780 });
+    await expect(attrib).toHaveClass(/maplibregl-compact/);
+    await expect(attrib).not.toHaveClass(/maplibregl-compact-show/);
+    await expect(page.getByRole("group", { name: "地図の凡例" })).toBeVisible();
   });
 }
 

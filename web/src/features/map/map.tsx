@@ -312,7 +312,7 @@ export const Map = memo(
       });
       map.addControl(control, isPc ? "bottom-right" : "bottom-left");
       // MapLibre opens compact credits until the first drag. Once they have been shown, a re-added control stays closed so the legend is not hidden again.
-      if (creditsShownRef.current) {
+      if (creditsShownRef.current && isPc && compactCredits) {
         const credits = container.querySelector(".maplibregl-ctrl-attrib");
         credits?.classList.remove("maplibregl-compact-show");
         credits?.removeAttribute("open");
