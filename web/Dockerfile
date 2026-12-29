@@ -1,8 +1,4 @@
 # syntax=docker/dockerfile:1
-# check=skip=SecretsUsedInArgOrEnv
-# The VITE_* build args are public client-side config that Vite inlines into the
-# browser bundle (the OAuth client ID is public by design). They are not secrets, so the SecretsUsedInArgOrEnv check
-# is intentionally skipped here.
 
 FROM node:24 AS build-stage
 
@@ -14,8 +10,6 @@ RUN --mount=type=cache,target=/root/.npm \
 
 COPY . .
 
-ARG VITE_GOOGLE_OAUTH_CLIENT_ID
-ENV VITE_GOOGLE_OAUTH_CLIENT_ID=$VITE_GOOGLE_OAUTH_CLIENT_ID
 ARG VITE_BASEMAP_PMTILES_URL=/maps/japan-light-20251201-v1.pmtiles
 ENV VITE_BASEMAP_PMTILES_URL=$VITE_BASEMAP_PMTILES_URL
 

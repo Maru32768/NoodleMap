@@ -71,13 +71,8 @@ export function readGceConfig(env = process.env) {
 }
 
 export function readWebBuildEnv(env = process.env) {
-  // Vite builds succeed with an empty OAuth client ID and silently hide the Sign-In button at runtime.
-  const oauthClientId = requiredEnv(env, "VITE_GOOGLE_OAUTH_CLIENT_ID");
   const basemapUrl = env.VITE_BASEMAP_PMTILES_URL?.trim() || DEFAULT_BASEMAP_PMTILES_URL;
-  return {
-    VITE_GOOGLE_OAUTH_CLIENT_ID: oauthClientId,
-    VITE_BASEMAP_PMTILES_URL: basemapUrl,
-  };
+  return { VITE_BASEMAP_PMTILES_URL: basemapUrl };
 }
 
 export function parseBuildxImageRef(artifactRepo, metadataJsonText) {

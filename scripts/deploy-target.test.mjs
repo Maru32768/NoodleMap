@@ -64,13 +64,9 @@ test("readGceConfig and readWebBuildEnv enforce required production settings", (
   assert.equal(cfg.zone, "asia-northeast1-a");
   assert.equal(cfg.registryHost, "asia-northeast1-docker.pkg.dev");
 
-  assert.throws(() => readWebBuildEnv({}), /VITE_GOOGLE_OAUTH_CLIENT_ID is not set/);
-  assert.throws(
-    () => readWebBuildEnv({ VITE_GOOGLE_OAUTH_CLIENT_ID: "   " }),
-    /VITE_GOOGLE_OAUTH_CLIENT_ID is not set/,
-  );
-  const webEnv = readWebBuildEnv({ VITE_GOOGLE_OAUTH_CLIENT_ID: "client-id.apps.googleusercontent.com" });
-  assert.equal(webEnv.VITE_GOOGLE_OAUTH_CLIENT_ID, "client-id.apps.googleusercontent.com");
+  const webEnv = readWebBuildEnv({});
+  // Any VITE_GOOGLE_OAUTH_CLIENT_ID here, even an empty one, would override web/.env.production.
+  assert.equal("VITE_GOOGLE_OAUTH_CLIENT_ID" in webEnv, false);
   assert.match(webEnv.VITE_BASEMAP_PMTILES_URL, /^https:\/\/tiles\.noodle-map\.marulabs\.dev\//);
 });
 

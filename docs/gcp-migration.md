@@ -120,7 +120,6 @@ rm -rf "$WORK_DIR"
      * `GCP_ARTIFACT_REGISTRY_REPO=<gcp_artifact_registry_repository>`
      * `GCP_WIF_PROVIDER=<gcp_wif_provider_name>`
      * `GCP_DEPLOY_SERVICE_ACCOUNT=<gcp_deploy_service_account_email>`
-     * `VITE_GOOGLE_OAUTH_CLIENT_ID=<OAuth Client ID>`
      * `VITE_BASEMAP_PMTILES_URL=https://tiles.noodle-map.marulabs.dev/maps/japan-light-20251201-v1.pmtiles`
    * GitHub Actionsの`CI`ワークフローを`master`で`workflow_dispatch`(`force_deploy: true`)実行します(`terraform`ジョブでOGP Workerの`BACKEND_ORIGIN`更新も同時適用されます)。
 6. **切替前のローカル疎通確認**: GCE VM上でループバック検証リスナー(`127.0.0.1:8080`)とKtor(`127.0.0.1:8888`)を確かめます。

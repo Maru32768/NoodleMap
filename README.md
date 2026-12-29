@@ -125,7 +125,7 @@ Optional for boot (needed for specific features):
 
 - `ADMIN_GOOGLE_SUB` (server) — exact, case-sensitive Google subject of the administrator. Sign in once, verify the account, then read its `users.google_sub` privately from SQLite and set this environment variable before restarting. Keep it out of Git and logs. Once it is set, only that account can sign in: any other Google account gets 403 and no row. Until then only the first account to sign in is accepted, so that its subject can be read.
 - For existing installations only, the first startup without an explicit subject pins the single existing account matching `ADMIN_EMAIL` (case-insensitive). A missing or ambiguous match leaves admin access disabled, including on subsequent logins. Changing or removing that setting, or configuring an explicit subject, retires the legacy binding. Set `ADMIN_GOOGLE_SUB` to assign or recover admin access.
-- `VITE_GOOGLE_OAUTH_CLIENT_ID` (frontend) — same value as `GOOGLE_OAUTH_CLIENT_ID`; the Sign-In button does not render without it.
+- `VITE_GOOGLE_OAUTH_CLIENT_ID` (frontend) — same value as `GOOGLE_OAUTH_CLIENT_ID`; the Sign-In button does not render without it. Production builds read it from `web/.env.production`; for the dev server, set it in `web/.env`.
 - `GOOGLE_PLACES_API_KEY` (server) — Places API (New) key for the admin add form's Google Place search. Without it, the search shows a fallback and shop details are entered by hand.
 
 ## API Contract Flow
@@ -178,7 +178,7 @@ CI's `deploy` job (`scripts/deploy-target.mjs`) deploys each service whose watch
 - Render standby target: Docker web service with a persistent disk for SQLite data plus a Render static site (`render.yaml`, auto-deploy off).
 - Public domain: `noodle-map.marulabs.dev`.
 
-Non-secret backend settings for GCE, including `GOOGLE_OAUTH_CLIENT_ID` and `R2_ENDPOINT`, live in `deploy/server.common.env`. Secrets and identifiers such as `ADMIN_GOOGLE_SUB`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `GOOGLE_PLACES_API_KEY`, and `VITE_GOOGLE_OAUTH_CLIENT_ID` are configured outside the repository. The Google OAuth client and consent screen are set by hand in the Google Cloud console; see [`terraform/README.md`](terraform/README.md#google-sign-in-settings-outside-terraform).
+Non-secret backend settings for GCE, including `GOOGLE_OAUTH_CLIENT_ID` and `R2_ENDPOINT`, live in `deploy/server.common.env`, and the frontend's `VITE_GOOGLE_OAUTH_CLIENT_ID` lives in `web/.env.production`. Secrets and identifiers such as `ADMIN_GOOGLE_SUB`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `GOOGLE_PLACES_API_KEY` are configured outside the repository. The Google OAuth client and consent screen are set by hand in the Google Cloud console; see [`terraform/README.md`](terraform/README.md#google-sign-in-settings-outside-terraform).
 
 ## Editing Notes
 

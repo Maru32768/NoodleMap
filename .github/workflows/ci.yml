@@ -302,5 +302,4 @@ jobs:
           GCP_ZONE: ${{ vars.GCP_ZONE || 'asia-northeast1-a' }}
           GCE_INSTANCE_NAME: ${{ vars.GCE_INSTANCE_NAME || 'noodle-map-vm' }}
           GCP_ARTIFACT_REGISTRY_REPO: ${{ vars.GCP_ARTIFACT_REGISTRY_REPO }}
-          VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.VITE_GOOGLE_OAUTH_CLIENT_ID || secrets.VITE_GOOGLE_OAUTH_CLIENT_ID }}
           VITE_BASEMAP_PMTILES_URL: ${{ vars.VITE_BASEMAP_PMTILES_URL }}

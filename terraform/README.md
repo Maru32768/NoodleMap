@@ -199,7 +199,7 @@ for the project `alpine-keep-446207-e3`, and keep this table in step with the co
 
 | Page | Setting | Value |
 |---|---|---|
-| Clients | Client | `Noodle Map`, of type Web application. Its client ID is `GOOGLE_OAUTH_CLIENT_ID` in [`deploy/server.common.env`](../deploy/server.common.env) and the repository variable `VITE_GOOGLE_OAUTH_CLIENT_ID` |
+| Clients | Client | `Noodle Map`, of type Web application. Its client ID is `GOOGLE_OAUTH_CLIENT_ID` in [`deploy/server.common.env`](../deploy/server.common.env) and `VITE_GOOGLE_OAUTH_CLIENT_ID` in [`web/.env.production`](../web/.env.production) |
 | Clients | Authorized JavaScript origins | `https://noodle-map.marulabs.dev` (production), `http://localhost:8080` (Docker Compose), and `http://localhost:5173`, `http://localhost:5174`, `https://localhost:5173`, `https://localhost:5174` (Vite dev server) |
 | Clients | Authorized redirect URIs | None. The Sign-In button hands the ID token to a JavaScript callback |
 | Branding | App name | `Noodle Map` |
@@ -207,7 +207,7 @@ for the project `alpine-keep-446207-e3`, and keep this table in step with the co
 | Branding | App logo, home page, terms of service link | Not set |
 | Branding | Privacy policy link | `https://noodle-map.marulabs.dev/about#privacy-policy` |
 | Branding | Authorized domains | `marulabs.dev` |
-| Audience | Publishing status, user type | Testing, External, with no test users |
+| Audience | Publishing status, user type | Testing, External, with no test users. Google still lets any account sign in, because [an app that uses Sign in with Google for name, email and profile only is exempt from the test-user list](https://support.google.com/cloud/answer/15549945); adding any other scope ends the exemption |
 | Data Access | Scopes | None |
 
 E2E tests use a fake client ID, so their origins are not listed.
