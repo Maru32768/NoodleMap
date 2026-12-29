@@ -178,7 +178,7 @@ CI's `deploy` job (`scripts/deploy-target.mjs`) deploys each service whose watch
 - Render standby target: Docker web service with a persistent disk for SQLite data plus a Render static site (`render.yaml`, auto-deploy off).
 - Public domain: `noodle-map.marulabs.dev`.
 
-Secrets and identifiers such as `GOOGLE_OAUTH_CLIENT_ID`, `ADMIN_GOOGLE_SUB`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `GOOGLE_PLACES_API_KEY`, and `VITE_GOOGLE_OAUTH_CLIENT_ID` are configured outside the repository.
+Non-secret backend settings for GCE, including `GOOGLE_OAUTH_CLIENT_ID` and `R2_ENDPOINT`, live in `deploy/server.common.env`. Secrets and identifiers such as `ADMIN_GOOGLE_SUB`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `GOOGLE_PLACES_API_KEY`, and `VITE_GOOGLE_OAUTH_CLIENT_ID` are configured outside the repository. The Google OAuth client and consent screen are set by hand in the Google Cloud console; see [`terraform/README.md`](terraform/README.md#google-sign-in-settings-outside-terraform).
 
 ## Editing Notes
 

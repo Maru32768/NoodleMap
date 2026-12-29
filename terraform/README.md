@@ -189,3 +189,25 @@ deletes the private draft objects. Set on the Render backend:
 
 With it unset on an https site, draft image uploads are refused (503
 `meal_record_images_storage_unconfigured`) rather than falling back to the public bucket.
+
+## Google sign-in settings outside Terraform
+
+Terraform cannot manage the OAuth client or the consent screen, because Google offers no public
+API for a web application's OAuth client or for Google Auth Platform branding. Set them by hand
+in [Google Auth Platform](https://console.cloud.google.com/auth/overview?project=alpine-keep-446207-e3)
+for the project `alpine-keep-446207-e3`, and keep this table in step with the console.
+
+| Page | Setting | Value |
+|---|---|---|
+| Clients | Client | `Noodle Map`, of type Web application. Its client ID is `GOOGLE_OAUTH_CLIENT_ID` in [`deploy/server.common.env`](../deploy/server.common.env) and the repository variable `VITE_GOOGLE_OAUTH_CLIENT_ID` |
+| Clients | Authorized JavaScript origins | `https://noodle-map.marulabs.dev` (production), `http://localhost:8080` (Docker Compose), and `http://localhost:5173`, `http://localhost:5174`, `https://localhost:5173`, `https://localhost:5174` (Vite dev server) |
+| Clients | Authorized redirect URIs | None. The Sign-In button hands the ID token to a JavaScript callback |
+| Branding | App name | `Noodle Map` |
+| Branding | User support email, developer contact email | The administrator's Google account |
+| Branding | App logo, home page, terms of service link | Not set |
+| Branding | Privacy policy link | `https://noodle-map.marulabs.dev/about#privacy-policy` |
+| Branding | Authorized domains | `marulabs.dev` |
+| Audience | Publishing status, user type | Testing, External, with no test users |
+| Data Access | Scopes | None |
+
+E2E tests use a fake client ID, so their origins are not listed.
