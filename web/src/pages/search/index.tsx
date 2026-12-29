@@ -174,6 +174,8 @@ const MobileSearchBar = memo(function MobileSearchBar({
   );
 });
 
+const BELOW_XL = { base: true, xl: false };
+
 const SearchMapViewport = memo(function SearchMapViewport({
   isPc,
   mapHandleRef,
@@ -201,7 +203,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
   const [locationTrackingMode, setLocationTrackingMode] =
     useState<LocationTrackingMode>("off");
   // Below xl, or beside an open detail panel, the full credits wrap into the legend.
-  const narrowMap = useBreakpointValue({ base: true, xl: false }) ?? false;
+  const narrowMap = useBreakpointValue(BELOW_XL);
 
   const setMapRef = useCallback(
     (handle: MapHandle | null) => {
@@ -237,7 +239,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
           onMoveEnd={onMoveEnd}
           onLocationTrackingModeChange={setLocationTrackingMode}
           aboveMobileSheet
-          compactCredits={isPc && (selectedId !== null || narrowMap)}
+          compactCredits={isPc && (selectedId !== null || narrowMap === true)}
         />
       </LazyBoundary>
 
