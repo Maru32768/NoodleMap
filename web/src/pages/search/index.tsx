@@ -175,6 +175,8 @@ const MobileSearchBar = memo(function MobileSearchBar({
 });
 
 const BELOW_XL = { base: true, xl: false };
+// Chakra otherwise renders the base value first, which would add a throwaway compact control on wide screens.
+const CLIENT_ONLY = { ssr: false };
 
 const SearchMapViewport = memo(function SearchMapViewport({
   isPc,
@@ -203,7 +205,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
   const [locationTrackingMode, setLocationTrackingMode] =
     useState<LocationTrackingMode>("off");
   // Below xl, or beside an open detail panel, the full credits wrap into the legend.
-  const narrowMap = useBreakpointValue(BELOW_XL);
+  const narrowMap = useBreakpointValue(BELOW_XL, CLIENT_ONLY);
 
   const setMapRef = useCallback(
     (handle: MapHandle | null) => {

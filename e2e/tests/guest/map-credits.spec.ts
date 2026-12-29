@@ -118,48 +118,48 @@ async function checkMapSpace(page: Page, width: number, detail: boolean) {
 
   async function checkBoxes() {
     await expect
-    .poll(
-      async () => {
-        const info = (await credits.boundingBox())!;
-        const fly = (await button.boundingBox())!;
-        const right = !mobile && detail ? (await panel.boundingBox())!.x : width;
-        const left = (await sidebar.isVisible()) ? (await sidebar.boundingBox())!.width : 0;
-        const bottom = mobile ? (await sheet.boundingBox())!.y : page.viewportSize()!.height;
-        const boxes: [string, Rect][] = [
-          ["credits", info],
-          ["location", fly],
-        ];
-        if (mobile) boxes.push(["search", (await searchBar.boundingBox())!]);
-        else if (await legend.isVisible()) boxes.push(["legend", (await legend.boundingBox())!]);
-        const issues: string[] = [];
-        if (!mobile && info.y + info.height < page.viewportSize()!.height / 2) {
-          issues.push("credits left the bottom of the map");
-        }
-        if (
-          mobile &&
-          (await credits
-            .locator(".maplibregl-ctrl-attrib-inner")
-            .evaluate((el) => el.scrollHeight > el.clientHeight + 1))
-        ) {
-          issues.push("attribution text clipped");
-        }
-        for (const [index, [name, box]] of boxes.entries()) {
+      .poll(
+        async () => {
+          const info = (await credits.boundingBox())!;
+          const fly = (await button.boundingBox())!;
+          const right = !mobile && detail ? (await panel.boundingBox())!.x : width;
+          const left = (await sidebar.isVisible()) ? (await sidebar.boundingBox())!.width : 0;
+          const bottom = mobile ? (await sheet.boundingBox())!.y : page.viewportSize()!.height;
+          const boxes: [string, Rect][] = [
+            ["credits", info],
+            ["location", fly],
+          ];
+          if (mobile) boxes.push(["search", (await searchBar.boundingBox())!]);
+          else if (await legend.isVisible()) boxes.push(["legend", (await legend.boundingBox())!]);
+          const issues: string[] = [];
+          if (!mobile && info.y + info.height < page.viewportSize()!.height / 2) {
+            issues.push("credits left the bottom of the map");
+          }
           if (
-            box.x < left - 1 ||
-            box.x + box.width > right + 1 ||
-            box.y < 0 ||
-            box.y + box.height > bottom + 1
+            mobile &&
+            (await credits
+              .locator(".maplibregl-ctrl-attrib-inner")
+              .evaluate((el) => el.scrollHeight > el.clientHeight + 1))
           ) {
-            issues.push(`${name}: ${JSON.stringify({ box, left, right, bottom })}`);
+            issues.push("attribution text clipped");
           }
-          for (const [other, rect] of boxes.slice(index + 1)) {
-            if (overlaps(box, rect)) issues.push(`${name} overlaps ${other}`);
+          for (const [index, [name, box]] of boxes.entries()) {
+            if (
+              box.x < left - 1 ||
+              box.x + box.width > right + 1 ||
+              box.y < 0 ||
+              box.y + box.height > bottom + 1
+            ) {
+              issues.push(`${name}: ${JSON.stringify({ box, left, right, bottom })}`);
+            }
+            for (const [other, rect] of boxes.slice(index + 1)) {
+              if (overlaps(box, rect)) issues.push(`${name} overlaps ${other}`);
+            }
           }
-        }
-        return issues;
-      },
-      { message: `map controls at ${width}×${page.viewportSize()!.height}` },
-    )
-    .toEqual([]);
+          return issues;
+        },
+        { message: `map controls at ${width}×${page.viewportSize()!.height}` },
+      )
+      .toEqual([]);
   }
 }
