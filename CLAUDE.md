@@ -74,4 +74,4 @@ Ask before pushing only when:
 
 Do not commit secrets or local environment files such as `.env` and `mise.local.toml`. Keep generated build output, local IDE files, and runtime logs out of commits unless explicitly required.
 
-Non-secret production settings live in `deploy/server.common.env` (and `render.yaml` for Render). App R2 credentials (`R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`), Terraform backend credentials (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), `GOOGLE_PLACES_API_KEY`, `ADMIN_GOOGLE_SUB`, and `VITE_GOOGLE_OAUTH_CLIENT_ID` are configured outside the repository.
+Non-secret production settings live in `deploy/server.common.env` (and `render.yaml` for Render). App R2 credentials (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`), Terraform backend credentials (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), `GOOGLE_PLACES_API_KEY`, `ADMIN_GOOGLE_SUB`, and `VITE_GOOGLE_OAUTH_CLIENT_ID` are configured outside the repository.
