@@ -109,7 +109,7 @@ export function ShopAddressLink({
         textDecorationColor: "currentColor",
       }}
     >
-      {address}
+      {address.trim() || "Google Maps"}
       <LuExternalLink aria-hidden="true" size={12} />
     </Link>
   );

@@ -416,23 +416,23 @@ test("guest long-presses a shop name in the mobile sheet to copy it", async ({
   const x = Math.round(box!.x + box!.width / 2);
   const y = Math.round(box!.y + box!.height / 2);
 
-  // Real touch pointer events: copy defers until touchEnd (pointerup) for iOS Safari user activation.
+  // Real touch pointer events: Chromium copies while the finger is still down.
   const cdp = await context.newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [{ x, y }],
   });
-  await page.waitForTimeout(550);
+  await expect(page.getByText("店名をコピーしました")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    shop.name,
+  );
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [],
   });
   await cdp.detach();
 
-  await expect(page.getByText("店名をコピーしました")).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    shop.name,
-  );
+  await expect(page.getByText("店名をコピーしました")).toHaveCount(1);
 });
 
 test("map restores double tap after catching a glide while holding the sheet", async ({

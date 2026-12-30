@@ -86,6 +86,14 @@ describe("DetailPanel", () => {
     expect(mapsUrl.searchParams.get("query_place_id")).toBe("place-123");
   });
 
+  it("names the Google Maps link for a shop without an address", () => {
+    renderPanel(makeShop({ address: "" }));
+
+    expect(
+      screen.getByRole("link", { ...hidden, name: "Google Maps" }),
+    ).toHaveAttribute("href", expect.stringContaining("google.com/maps"));
+  });
+
   it("shows user tags to guests while hiding editing from non-admins", () => {
     renderPanel(shop);
 
