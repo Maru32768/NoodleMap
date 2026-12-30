@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 export const LONG_PRESS_MS = 500;
 const MOVE_TOLERANCE_PX = 10;
+const HELD_ATTRIBUTE = "data-long-press-held";
 
 // Fallback for browsers where navigator.clipboard.writeText is unavailable or rejected.
 // Mounts inside the active dialog container (when any) so FocusTrap does not steal focus.
@@ -50,13 +51,24 @@ async function writeToClipboard(
   return copyWithExecCommand(text, container);
 }
 
+type Press = {
+  id: number;
+  x: number;
+  y: number;
+  pointerType: string;
+  element: HTMLElement;
+  container: Element;
+  readyToCopy: boolean;
+  copied: boolean;
+};
+
 /**
- * Returns Chakra Box props that copy `text` to the clipboard when the element
- * is long-pressed (500 ms without moving more than 10 px).
+ * Returns Chakra Box props that copy `text` to the clipboard as soon as the
+ * element has been held for 500 ms without moving more than 10 px.
  *
- * Touch browsers (notably iOS Safari) grant transient user activation on
- * `pointerup`, not `pointerdown`, so touch presses mark the long press ready at
- * 500 ms and execute the clipboard write inside `pointerup`.
+ * A touch press gets no user activation until `pointerup`, so browsers that
+ * require one for clipboard writes (such as Safari) refuse the write at 500 ms.
+ * The held element then dims, and the copy runs again inside `pointerup`.
  */
 export function useLongPressCopy(
   text: string | undefined,
@@ -83,28 +95,33 @@ export function useLongPressCopy(
   const errorMessage = options?.errorMessage ?? "店名をコピーできませんでした";
 
   const timerRef = useRef<number | null>(null);
-  const activePointerRef = useRef<{
-    id: number;
-    x: number;
-    y: number;
-    pointerType: string;
-    container: Element;
-    readyToCopy: boolean;
-  } | null>(null);
+  const activePointerRef = useRef<Press | null>(null);
   // Suppresses the browser contextmenu that touch browsers fire on long press.
   const suppressContextMenuRef = useRef(false);
 
-  const performCopy = useCallback(
-    (copyText: string, container: Element) => {
-      void writeToClipboard(copyText, container).then((copied) => {
-        if (copied) {
-          toaster.success({ description: successMessage });
-        } else {
-          toastError({ title: errorMessage });
-        }
-      });
+  // A press can write twice: at the threshold and again on pointerup.
+  const settle = useCallback(
+    (press: Press, copied: boolean) => {
+      if (press.copied) {
+        return;
+      }
+      press.copied = copied;
+      if (copied) {
+        toaster.success({ description: successMessage });
+      } else {
+        toastError({ title: errorMessage });
+      }
     },
     [errorMessage, successMessage],
+  );
+
+  const performCopy = useCallback(
+    (press: Press) => {
+      void writeToClipboard(value, press.container).then((copied) =>
+        settle(press, copied),
+      );
+    },
+    [settle, value],
   );
 
   const cancel = useCallback(() => {
@@ -112,6 +129,7 @@ export function useLongPressCopy(
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    activePointerRef.current?.element.removeAttribute(HELD_ATTRIBUTE);
     activePointerRef.current = null;
   }, []);
 
@@ -141,8 +159,10 @@ export function useLongPressCopy(
         x: e.clientX,
         y: e.clientY,
         pointerType: e.pointerType,
+        element: e.currentTarget,
         container,
         readyToCopy: false,
+        copied: false,
       };
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
@@ -152,16 +172,21 @@ export function useLongPressCopy(
         }
         if (active.pointerType === "mouse") {
           activePointerRef.current = null;
-          performCopy(value, active.container);
+          performCopy(active);
           return;
         }
-        // Touch/pen: defer clipboard write to pointerup so Safari grants user activation.
         active.readyToCopy = true;
+        active.element.setAttribute(HELD_ATTRIBUTE, "");
         suppressContextMenuRef.current = true;
         navigator.vibrate?.(10);
+        // Skips the execCommand fallback, which moves focus mid-press; pointerup retries a refusal.
+        void navigator.clipboard?.writeText(value).then(
+          () => settle(active, true),
+          () => {},
+        );
       }, delayMs);
     },
-    [cancel, copyable, delayMs, performCopy, value],
+    [cancel, copyable, delayMs, performCopy, settle, value],
   );
 
   const onPointerMove = useCallback(
@@ -186,13 +211,12 @@ export function useLongPressCopy(
       if (!active || active.id !== e.pointerId) {
         return;
       }
-      const { readyToCopy, container } = active;
       cancel();
-      if (readyToCopy) {
-        performCopy(value, container);
+      if (active.readyToCopy && !active.copied) {
+        performCopy(active);
       }
     },
-    [cancel, performCopy, value],
+    [cancel, performCopy],
   );
 
   const onPointerCancel = useCallback(
@@ -242,6 +266,7 @@ export function useLongPressCopy(
     title: "長押しで店名をコピー",
     // Disable text selection only on coarse-pointer (touch) devices so desktop users can still select text.
     css: {
+      "&[data-long-press-held]": { opacity: 0.5 },
       "@media (pointer: coarse)": {
         userSelect: "none",
         WebkitUserSelect: "none",

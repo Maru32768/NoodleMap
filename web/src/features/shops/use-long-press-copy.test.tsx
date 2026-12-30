@@ -59,7 +59,42 @@ describe("useLongPressCopy", () => {
     toaster.remove();
   });
 
-  it("defers touch copy until pointerup (for iOS Safari user activation) and suppresses touch contextmenu", async () => {
+  it("copies a touch press once the hold reaches the threshold and suppresses touch contextmenu", async () => {
+    renderWithProviders(<Target name="中華そば 青葉" />);
+    const heading = screen.getByRole("heading", { name: "中華そば 青葉" });
+
+    fireEvent.pointerDown(heading, {
+      pointerId: 1,
+      pointerType: "touch",
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LONG_PRESS_MS - 1);
+    });
+    expect(writeText).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    // Copied while the finger is still down; native contextmenu is blocked.
+    expect(writeText).toHaveBeenCalledWith("中華そば 青葉");
+    expect(screen.getByText("店名をコピーしました")).toBeInTheDocument();
+    expect(fireEvent.contextMenu(heading)).toBe(false);
+
+    fireEvent.pointerUp(heading, { pointerId: 1, pointerType: "touch" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText("店名をコピーしました")).toHaveLength(1);
+  });
+
+  it("dims the held name and copies on pointerup when the browser refuses the write at the threshold", async () => {
+    writeText.mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
     renderWithProviders(<Target name="中華そば 青葉" />);
     const heading = screen.getByRole("heading", { name: "中華そば 青葉" });
 
@@ -74,16 +109,20 @@ describe("useLongPressCopy", () => {
       await vi.advanceTimersByTimeAsync(LONG_PRESS_MS);
     });
 
-    // Not written yet while finger is still down; native contextmenu is blocked.
-    expect(writeText).not.toHaveBeenCalled();
-    expect(fireEvent.contextMenu(heading)).toBe(false);
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("店名をコピーしました")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("店名をコピーできませんでした"),
+    ).not.toBeInTheDocument();
+    expect(heading).toHaveAttribute("data-long-press-held");
 
     fireEvent.pointerUp(heading, { pointerId: 1, pointerType: "touch" });
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(writeText).toHaveBeenCalledWith("中華そば 青葉");
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(heading).not.toHaveAttribute("data-long-press-held");
     expect(screen.getByText("店名をコピーしました")).toBeInTheDocument();
   });
 
@@ -261,7 +300,9 @@ describe("useLongPressCopy", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getByText("店名をコピーできませんでした")).toBeInTheDocument();
+    expect(
+      screen.getByText("店名をコピーできませんでした"),
+    ).toBeInTheDocument();
   });
 
   it("does nothing when the shop name is empty", async () => {
