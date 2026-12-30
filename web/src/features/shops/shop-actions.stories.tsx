@@ -15,12 +15,12 @@ const meta = {
   component: ShopActions,
   decorators: [
     (Story) => (
-      <Box display="flex" gap="0.625rem" w="24rem">
+      <Box display="flex" gap="0.5rem">
         <Story />
       </Box>
     ),
   ],
-  args: { shop, mapsUrl, mapsLabel: "Google Maps" },
+  args: { shop },
 } satisfies Meta<typeof ShopActions>;
 
 export default meta;

@@ -1,6 +1,5 @@
 import { CategoryBadge } from "@/components/category-badge.tsx";
 import { LazyBoundary } from "@/components/chunk-error-boundary.tsx";
-import { LoadableButton } from "@/components/loadable-button.tsx";
 import { ShopThumb } from "@/components/shop-thumb.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { CloseButton } from "@/components/ui/close-button.tsx";
@@ -12,9 +11,10 @@ import { BusinessHoursSummary } from "@/features/shops/business-hours-summary.ts
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
 import {
+  ShopActions,
   ShopAddressLink,
   buildGoogleMapsUrl,
-  shareShop,
+  shopHeaderButtonProps,
 } from "@/features/shops/shop-actions.tsx";
 import { stationLabel } from "@/features/shops/shop-display.ts";
 import { ShopLinkList } from "@/features/shops/shop-link-list.tsx";
@@ -39,7 +39,6 @@ import {
   type MouseEvent,
   type RefObject,
 } from "react";
-import { LuSettings, LuShare2 } from "react-icons/lu";
 import { Virtuoso } from "react-virtuoso";
 
 const LazyShopMealRecordHistory = lazy(() =>
@@ -64,19 +63,6 @@ export interface MobileSheetProps {
   /** Map viewport wrapper containing leaf controls that ride above the sheet. */
   mapControlsHostRef?: RefObject<HTMLDivElement | null>;
 }
-
-const headerButtonProps = {
-  w: "30px",
-  h: "30px",
-  minW: "30px",
-  minH: "30px",
-  p: "0",
-  borderRadius: "full",
-  bg: "nm.bg",
-  display: "grid",
-  placeItems: "center",
-  flexShrink: 0,
-} as const;
 
 const computeShopKey = (_index: number, shop: Shop) => shop.id;
 
@@ -389,26 +375,16 @@ export const MobileSheet = memo(function MobileSheet({
                   </Box>
 
                   <Box display="flex" gap="0.5rem" flexShrink={0}>
-                    <LoadableButton
-                      {...headerButtonProps}
-                      variant="ghost"
-                      onClick={() => shareShop(shop)}
-                      aria-label="共有"
-                    >
-                      <LuShare2 aria-hidden="true" />
-                    </LoadableButton>
-                    {currentUser.type === "admin" && onAdminEdit && (
-                      <Button
-                        {...headerButtonProps}
-                        variant="ghost"
-                        onClick={() => onAdminEdit(shop.id)}
-                        aria-label="編集"
-                      >
-                        <LuSettings aria-hidden="true" />
-                      </Button>
-                    )}
+                    <ShopActions
+                      shop={shop}
+                      onAdminClick={
+                        currentUser.type === "admin" && onAdminEdit
+                          ? () => onAdminEdit(shop.id)
+                          : undefined
+                      }
+                    />
                     <CloseButton
-                      {...headerButtonProps}
+                      {...shopHeaderButtonProps}
                       onClick={onClose}
                       aria-label="閉じる"
                     />

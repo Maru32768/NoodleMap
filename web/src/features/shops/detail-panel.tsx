@@ -7,13 +7,13 @@ import { CategoryIcon } from "@/features/map/category-icon.tsx";
 import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { BusinessHoursSummary } from "@/features/shops/business-hours-summary.tsx";
+import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import {
   buildGoogleMapsUrl,
   ShopActions,
   ShopAddressLink,
 } from "@/features/shops/shop-actions.tsx";
 import { stationLabel } from "@/features/shops/shop-display.ts";
-import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { ShopLinkList } from "@/features/shops/shop-link-list.tsx";
 import {
   formatShopDate,
@@ -315,19 +315,32 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
       </Box>
 
       {/* Body */}
-      <Box flex="1" overflowY="auto" px="1.625rem" pt="1.375rem" pb="5.625rem">
-        <Box
-          as="h2"
-          fontFamily="display"
-          fontSize="1.5rem"
-          fontWeight={700}
-          color="nm.ink"
-          lineHeight="1.25"
-          letterSpacing="0.01em"
-          mb="0.75rem"
-          {...copyNameProps}
-        >
-          {shop.name}
+      <Box flex="1" overflowY="auto" px="1.625rem" pt="1.375rem" pb="1.625rem">
+        <Box display="flex" gap="0.75rem" alignItems="flex-start" mb="0.75rem">
+          <Box
+            as="h2"
+            flex="1"
+            minW="0"
+            fontFamily="display"
+            fontSize="1.5rem"
+            fontWeight={700}
+            color="nm.ink"
+            lineHeight="1.25"
+            letterSpacing="0.01em"
+            {...copyNameProps}
+          >
+            {shop.name}
+          </Box>
+          <Box display="flex" gap="0.5rem" flexShrink={0}>
+            <ShopActions
+              shop={shop}
+              onAdminClick={
+                currentUser.type === "admin" && onAdminEdit
+                  ? () => onAdminEdit(shop.id)
+                  : undefined
+              }
+            />
+          </Box>
         </Box>
 
         <Box
@@ -482,31 +495,6 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
             </LazyBoundary>
           </Box>
         )}
-      </Box>
-
-      {/* Actions */}
-      <Box
-        position="absolute"
-        bottom="0"
-        left="0"
-        right="0"
-        background="linear-gradient(to top, var(--chakra-colors-nm-paper) 60%, transparent)"
-        px="1.625rem"
-        pt="0.875rem"
-        pb="1.125rem"
-        display="flex"
-        gap="0.625rem"
-      >
-        <ShopActions
-          shop={shop}
-          mapsUrl={mapsUrl}
-          mapsLabel="Google Maps"
-          onAdminClick={
-            currentUser.type === "admin" && onAdminEdit
-              ? () => onAdminEdit(shop.id)
-              : undefined
-          }
-        />
       </Box>
     </MotionPanel>
   );

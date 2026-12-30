@@ -51,10 +51,10 @@ test("provider links move the map and venue return preserves the route and camer
     await expect(
       collaboration.getByRole("link", { name: b.name, exact: true }),
     ).toBeVisible();
-    const maps = guest
-      .getByRole("link", { name: "Google Maps", exact: true })
-      .filter({ visible: true });
-    await expect(maps.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+    // The address is the panel's way to Google Maps.
+    await expect(
+      guest.getByRole("link", { name: a.address }).filter({ visible: true }),
+    ).toHaveAttribute("href", /^https:\/\/www\.google\.com\/maps\/search\//);
     await guest.evaluate(() => {
       document.documentElement.dataset.spaNavigationMarker = "retained";
     });

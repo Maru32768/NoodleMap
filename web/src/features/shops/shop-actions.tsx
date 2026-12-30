@@ -41,83 +41,44 @@ export async function shareShop(shop: Pick<Shop, "id" | "name">) {
   }
 }
 
-const actionBtnBase = {
-  flex: "1 0 auto",
-  minW: "auto" as const,
-  minH: "auto" as const,
-  h: "auto",
-  px: { base: "0.5rem", md: "0.875rem" },
-  py: "0.6875rem",
-  borderRadius: "nmMd",
-  fontSize: "0.8125rem",
-  fontWeight: 600,
-  whiteSpace: "nowrap",
-  _icon: { width: "1.25rem", height: "1.25rem", flexShrink: 0 },
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: "0.375rem",
-  transition: "all 0.15s",
+export const shopHeaderButtonProps = {
+  w: "30px",
+  h: "30px",
+  minW: "30px",
+  minH: "30px",
+  p: "0",
+  borderRadius: "full",
+  bg: "nm.bg",
+  display: "grid",
+  placeItems: "center",
+  flexShrink: 0,
 } as const;
 
 export function ShopActions({
   shop,
-  mapsUrl,
-  mapsLabel,
   onAdminClick,
 }: {
   shop: Pick<Shop, "id" | "name">;
-  mapsUrl: string;
-  mapsLabel: string;
   onAdminClick?: () => void;
 }) {
-  const actionBtnProps = {
-    ...actionBtnBase,
-    flexBasis: onAdminClick ? "auto" : "0",
-  };
-
   return (
     <>
-      <Link
-        href={mapsUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        {...actionBtnProps}
-        bg="nm.bg"
-        color="nm.ink"
-        border="1px solid"
-        borderColor="nm.line"
-        textDecoration="none"
-        _hover={{ borderColor: "nm.ink", textDecoration: "none" }}
-      >
-        <LuExternalLink aria-hidden="true" />
-        {mapsLabel}
-      </Link>
       <LoadableButton
+        {...shopHeaderButtonProps}
+        variant="ghost"
         onClick={() => shareShop(shop)}
-        variant="plain"
-        {...actionBtnProps}
-        bg="nm.bg"
-        color="nm.ink"
-        border="1px solid"
-        borderColor="nm.line"
-        _hover={{ borderColor: "nm.ink" }}
+        aria-label="共有"
       >
         <LuShare2 aria-hidden="true" />
-        共有
       </LoadableButton>
       {onAdminClick && (
         <Button
+          {...shopHeaderButtonProps}
+          variant="ghost"
           onClick={onAdminClick}
-          variant="plain"
-          {...actionBtnProps}
-          bg="nm.ink"
-          color="nm.paper"
-          textDecoration="none"
-          _hover={{ bg: "nm.inkSoft", textDecoration: "none" }}
+          aria-label="編集"
         >
           <LuSettings aria-hidden="true" />
-          編集
         </Button>
       )}
     </>
