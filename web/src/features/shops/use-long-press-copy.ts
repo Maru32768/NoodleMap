@@ -238,9 +238,10 @@ export function useLongPressCopy(
 
   const onPointerLeave = useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
+      // Only touch is captured implicitly; a mouse or pen lifted elsewhere sends no pointerup here.
       if (
         activePointerRef.current?.id === e.pointerId &&
-        e.pointerType === "mouse"
+        e.pointerType !== "touch"
       ) {
         cancel();
       }

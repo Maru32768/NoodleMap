@@ -249,6 +249,39 @@ describe("useLongPressCopy", () => {
     expect(writeText).not.toHaveBeenCalled();
   });
 
+  it("cancels a pen press that leaves the name, so the next press still copies", async () => {
+    renderWithProviders(<Target name="中華そば 青葉" />);
+    const heading = screen.getByRole("heading", { name: "中華そば 青葉" });
+
+    fireEvent.pointerDown(heading, {
+      pointerId: 1,
+      pointerType: "pen",
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+    });
+    fireEvent.pointerLeave(heading, { pointerId: 1, pointerType: "pen" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LONG_PRESS_MS);
+    });
+
+    expect(writeText).not.toHaveBeenCalled();
+    expect(heading).not.toHaveAttribute("data-long-press-held");
+
+    fireEvent.pointerDown(heading, {
+      pointerId: 2,
+      pointerType: "pen",
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LONG_PRESS_MS);
+    });
+
+    expect(writeText).toHaveBeenCalledWith("中華そば 青葉");
+  });
+
   it("cancels when a second pointer touches down", async () => {
     renderWithProviders(<Target name="中華そば 青葉" />);
     const heading = screen.getByRole("heading", { name: "中華そば 青葉" });
