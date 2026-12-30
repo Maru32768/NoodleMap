@@ -59,6 +59,7 @@ type Press = {
   element: HTMLElement;
   container: Element;
   readyToCopy: boolean;
+  thresholdWrite?: Promise<boolean>;
   copied: boolean;
 };
 
@@ -117,8 +118,9 @@ export function useLongPressCopy(
 
   const performCopy = useCallback(
     (press: Press) => {
-      void writeToClipboard(value, press.container).then((copied) =>
-        settle(press, copied),
+      // A failure waits for the threshold write, which may still succeed.
+      void writeToClipboard(value, press.container).then(async (copied) =>
+        settle(press, copied || (await press.thresholdWrite) === true),
       );
     },
     [settle, value],
@@ -180,9 +182,14 @@ export function useLongPressCopy(
         suppressContextMenuRef.current = true;
         navigator.vibrate?.(10);
         // Skips the execCommand fallback, which moves focus mid-press; pointerup retries a refusal.
-        void navigator.clipboard?.writeText(value).then(
-          () => settle(active, true),
-          () => {},
+        active.thresholdWrite = navigator.clipboard
+          ? navigator.clipboard.writeText(value).then(
+              () => true,
+              () => false,
+            )
+          : Promise.resolve(false);
+        void active.thresholdWrite.then(
+          (copied) => copied && settle(active, true),
         );
       }, delayMs);
     },

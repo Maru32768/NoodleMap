@@ -126,6 +126,52 @@ describe("useLongPressCopy", () => {
     expect(screen.getByText("店名をコピーしました")).toBeInTheDocument();
   });
 
+  it("reports only success when the threshold write lands after the pointerup retry failed", async () => {
+    let resolveThresholdWrite = () => {};
+    writeText
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveThresholdWrite = resolve;
+          }),
+      )
+      .mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
+    document.execCommand = vi.fn(() => false);
+    renderWithProviders(<Target name="中華そば 青葉" />);
+    const heading = screen.getByRole("heading", { name: "中華そば 青葉" });
+
+    fireEvent.pointerDown(heading, {
+      pointerId: 1,
+      pointerType: "touch",
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LONG_PRESS_MS);
+    });
+    fireEvent.pointerUp(heading, { pointerId: 1, pointerType: "touch" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(document.execCommand).toHaveBeenCalledWith("copy");
+    expect(
+      screen.queryByText("店名をコピーできませんでした"),
+    ).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveThresholdWrite();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(screen.getAllByText("店名をコピーしました")).toHaveLength(1);
+    expect(
+      screen.queryByText("店名をコピーできませんでした"),
+    ).not.toBeInTheDocument();
+  });
+
   it("copies immediately on mouse long-press without blocking a subsequent right-click", async () => {
     renderWithProviders(<Target name="中華そば 青葉" />);
     const heading = screen.getByRole("heading", { name: "中華そば 青葉" });
