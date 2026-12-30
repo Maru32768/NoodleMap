@@ -36,19 +36,25 @@ function copyWithExecCommand(text: string, container: Element): boolean {
   }
 }
 
+async function writeWithClipboardApi(text: string): Promise<boolean> {
+  if (!navigator.clipboard?.writeText) {
+    return false;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function writeToClipboard(
   text: string,
   container: Element,
 ): Promise<boolean> {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fall through to execCommand fallback.
-    }
-  }
-  return copyWithExecCommand(text, container);
+  return (
+    (await writeWithClipboardApi(text)) || copyWithExecCommand(text, container)
+  );
 }
 
 type Press = {
@@ -183,12 +189,7 @@ export function useLongPressCopy(
         suppressContextMenuRef.current = true;
         navigator.vibrate?.(10);
         // Skips the execCommand fallback, which moves focus mid-press; pointerup retries a refusal.
-        active.thresholdWrite = navigator.clipboard
-          ? navigator.clipboard.writeText(value).then(
-              () => true,
-              () => false,
-            )
-          : Promise.resolve(false);
+        active.thresholdWrite = writeWithClipboardApi(value);
         void active.thresholdWrite.then(
           (copied) => copied && settle(active, true),
         );
