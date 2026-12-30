@@ -78,6 +78,7 @@ export function SegmentedPicker<T extends string>({
   onChange,
   variant = "outline",
   disabled = false,
+  required = false,
 }: {
   label: string;
   options: readonly SegmentedOption<T>[];
@@ -85,6 +86,7 @@ export function SegmentedPicker<T extends string>({
   onChange: (value: T) => void;
   variant?: SegmentedVariant;
   disabled?: boolean;
+  required?: boolean;
 }) {
   const field = useFieldContext();
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -117,6 +119,7 @@ export function SegmentedPicker<T extends string>({
     <Box
       role="radiogroup"
       aria-label={label}
+      aria-required={required || undefined}
       aria-invalid={field?.invalid || undefined}
       aria-describedby={field?.ariaDescribedby}
       aria-disabled={disabled || undefined}

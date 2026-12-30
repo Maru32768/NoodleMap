@@ -61,6 +61,7 @@ export function ShopClassificationFields({
           options={CATEGORY_OPTIONS}
           value={category}
           onChange={setCategory}
+          required
         />
       </FormField>
 

@@ -134,6 +134,7 @@ describe("AddModal", () => {
       }),
     );
     const category = screen.getByRole("radiogroup", { name: "カテゴリ" });
+    expect(category).toBeRequired();
     for (const option of within(category).getAllByRole("radio")) {
       expect(option).not.toBeChecked();
     }
