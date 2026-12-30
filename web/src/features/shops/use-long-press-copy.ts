@@ -67,9 +67,10 @@ type Press = {
  * Returns Chakra Box props that copy `text` to the clipboard as soon as the
  * element has been held for 500 ms without moving more than 10 px.
  *
- * A touch press gets no user activation until `pointerup`, so browsers that
- * require one for clipboard writes (such as Safari) refuse the write at 500 ms.
- * The held element then dims, and the copy runs again inside `pointerup`.
+ * A touch press that reaches 500 ms dims the element until release. It gets no
+ * user activation until `pointerup`, so browsers that require one for clipboard
+ * writes (such as Safari) refuse the write at 500 ms; there the dim tells the
+ * user to let go, and the copy runs again inside `pointerup`.
  */
 export function useLongPressCopy(
   text: string | undefined,

@@ -81,6 +81,7 @@ describe("useLongPressCopy", () => {
 
     // Copied while the finger is still down; native contextmenu is blocked.
     expect(writeText).toHaveBeenCalledWith("中華そば 青葉");
+    expect(heading).toHaveAttribute("data-long-press-held");
     expect(screen.getByText("店名をコピーしました")).toBeInTheDocument();
     expect(fireEvent.contextMenu(heading)).toBe(false);
 
@@ -93,7 +94,7 @@ describe("useLongPressCopy", () => {
     expect(screen.getAllByText("店名をコピーしました")).toHaveLength(1);
   });
 
-  it("dims the held name and copies on pointerup when the browser refuses the write at the threshold", async () => {
+  it("copies on pointerup when the browser refuses the write at the threshold", async () => {
     writeText.mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
     renderWithProviders(<Target name="中華そば 青葉" />);
     const heading = screen.getByRole("heading", { name: "中華そば 青葉" });
