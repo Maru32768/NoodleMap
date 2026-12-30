@@ -23,6 +23,14 @@ import type { WishLevel } from "./status.ts";
 
 type ErrorOf = (field: AddShopField) => string | undefined;
 
+function RequiredMark() {
+  return (
+    <Box as="span" color="nm.shu">
+      *
+    </Box>
+  );
+}
+
 export function ShopClassificationFields({
   category,
   tags,
@@ -48,10 +56,7 @@ export function ShopClassificationFields({
         gridColumn="span 2"
         label={
           <FieldLabel>
-            カテゴリ{" "}
-            <Box as="span" color="nm.shu">
-              *
-            </Box>
+            カテゴリ <RequiredMark />
           </FieldLabel>
         }
         error={errorOf("category")}
@@ -137,10 +142,7 @@ export function ShopIdentityFields({
         gridColumn="span 2"
         label={
           <FieldLabel forInput>
-            店名{" "}
-            <Box as="span" color="nm.shu">
-              *
-            </Box>
+            店名 <RequiredMark />
           </FieldLabel>
         }
         error={errorOf("name")}
@@ -186,10 +188,7 @@ export function ShopIdentityFields({
       <FormField
         label={
           <FieldLabel forInput>
-            緯度{" "}
-            <Box as="span" color="nm.shu">
-              *
-            </Box>
+            緯度 <RequiredMark />
           </FieldLabel>
         }
         error={errorOf("lat")}
@@ -205,10 +204,7 @@ export function ShopIdentityFields({
       <FormField
         label={
           <FieldLabel forInput>
-            経度{" "}
-            <Box as="span" color="nm.shu">
-              *
-            </Box>
+            経度 <RequiredMark />
           </FieldLabel>
         }
         error={errorOf("lng")}
