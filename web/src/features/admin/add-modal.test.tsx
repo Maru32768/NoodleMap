@@ -85,7 +85,12 @@ function inputLabelled(label: string) {
   return input;
 }
 
+async function chooseCategory(name: "ラーメン" | "うどん") {
+  await userEvent.click(screen.getByRole("radio", { name }));
+}
+
 async function fillNameAndSave() {
+  await chooseCategory("ラーメン");
   await userEvent.type(inputLabelled("店名"), "麺屋テスト");
   await userEvent.click(screen.getByRole("button", { name: "追加" }));
 }
@@ -117,6 +122,31 @@ describe("AddModal", () => {
 
     expect(await screen.findByText("店舗を追加しました")).toBeInTheDocument();
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("starts without a category and cannot be saved until one is chosen", async () => {
+    const bodies: AddShopRequest[] = [];
+    await renderAddModal(() => HttpResponse.json(makeShop()));
+    server.use(
+      http.post("/api/v1/auth/shops", async ({ request }) => {
+        bodies.push((await request.json()) as AddShopRequest);
+        return HttpResponse.json(makeShop());
+      }),
+    );
+    const category = screen.getByRole("radiogroup", { name: "カテゴリ" });
+    for (const option of within(category).getAllByRole("radio")) {
+      expect(option).not.toBeChecked();
+    }
+    const add = screen.getByRole("button", { name: "追加" });
+    await userEvent.type(inputLabelled("店名"), "うどん テスト");
+    expect(add).toBeDisabled();
+
+    await chooseCategory("うどん");
+    expect(add).toBeEnabled();
+    await userEvent.click(add);
+
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].category).toBe("udon");
   });
 
   it("sends a blank Google Place ID as empty and trims an entered one", async () => {
@@ -365,6 +395,7 @@ describe("AddModal", () => {
     );
     const add = screen.getByRole("button", { name: "追加" });
     const pin = screen.getByTestId("stub-pin");
+    await chooseCategory("ラーメン");
     await userEvent.type(inputLabelled("店名"), "麺屋");
     for (const [label, expected] of [
       ["緯度", "0,139.7671"],

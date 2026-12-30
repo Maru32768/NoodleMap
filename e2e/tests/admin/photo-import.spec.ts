@@ -95,6 +95,7 @@ test("adds the unregistered shop of a photo where it was taken, then imports the
   const params = new URL((await autocomplete).url()).searchParams;
   atPhoto(params.get("lat"), params.get("lng"));
   await expect(add.getByText("Google Place ID検索を利用できません。Place IDはフォームに直接入力できます。")).toBeVisible();
+  await add.getByRole("radio", { name: "ラーメン", exact: true }).click();
   await add.locator('label:has-text("店名") + input').fill(name);
   await add.getByRole("button", { name: "追加", exact: true }).click();
   await expect(add).toBeHidden();

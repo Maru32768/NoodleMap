@@ -33,7 +33,7 @@ export function ShopClassificationFields({
   onWishLevelChange,
   errorOf,
 }: {
-  category: AddShopCommand["category"];
+  category: AddShopCommand["category"] | undefined;
   tags: Tag[] | undefined;
   tagIds: string[];
   wishLevel: WishLevel | "" | undefined;
@@ -46,7 +46,14 @@ export function ShopClassificationFields({
     <>
       <FormField
         gridColumn="span 2"
-        label={<FieldLabel>カテゴリ</FieldLabel>}
+        label={
+          <FieldLabel>
+            カテゴリ{" "}
+            <Box as="span" color="nm.shu">
+              *
+            </Box>
+          </FieldLabel>
+        }
         error={errorOf("category")}
       >
         <SegmentedPicker

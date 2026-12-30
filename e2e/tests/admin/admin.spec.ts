@@ -478,6 +478,7 @@ test("admin adds a shop with business hours and links", async ({ page, api }) =>
   await page.getByRole("button", { name: "店舗追加" }).click();
   await page.getByRole("button", { name: /フォームから追加/ }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
+  await dialog.getByRole("radio", { name: "ラーメン", exact: true }).click();
   await dialog.locator('label:has-text("店名") + input').fill(name);
   await dialog.locator('label:has-text("緯度") + input').fill("35.6812");
   await dialog.locator('label:has-text("経度") + input').fill("139.7671");
@@ -565,6 +566,7 @@ test("admin adds two shops in a row without a Google Place ID", async ({ page, a
     await page.getByRole("button", { name: "店舗追加" }).click();
     await page.getByRole("button", { name: /フォームから追加/ }).click();
     const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
+    await dialog.getByRole("radio", { name: "ラーメン", exact: true }).click();
     await dialog.locator('label:has-text("店名") + input').fill(name);
     await dialog.locator('label:has-text("緯度") + input').fill("35.6812");
     await dialog.locator('label:has-text("経度") + input').fill("139.7671");
@@ -592,6 +594,7 @@ test("add form shows a duplicate Google Place ID under its input", async ({ page
   await dialog.locator('label:has-text("店名") + input').fill(name);
   await dialog.locator('label:has-text("緯度") + input').fill("35.6812");
   await dialog.locator('label:has-text("経度") + input').fill("139.7671");
+  await dialog.getByRole("radio", { name: "ラーメン", exact: true }).click();
   const placeIdInput = dialog.locator('label:has-text("Google Place ID") + input');
   await placeIdInput.fill(existingPlaceId);
   await dialog.getByRole("button", { name: "追加", exact: true }).click();

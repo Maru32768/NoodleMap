@@ -30,8 +30,10 @@ import { ComponentType, useState } from "react";
 
 type AddDraft = Omit<
   AddShopCommand,
-  "businessHours" | "links" | "tagIds" | "googlePlaceId"
+  "businessHours" | "category" | "links" | "tagIds" | "googlePlaceId"
 > & {
+  // No default: one left unnoticed would save an うどん shop as ラーメン.
+  category?: AddShopCommand["category"];
   googlePlaceId: string;
   businessHours?: BusinessHours;
   tagIds: string[];
@@ -103,7 +105,7 @@ export function AddModal({
       openedAt: undefined,
       closedAt: undefined,
       businessHours: undefined,
-      category: "ramen",
+      category: undefined,
       tagIds: [],
       links: [],
     },
@@ -132,6 +134,10 @@ export function AddModal({
   const placeId = draft.googlePlaceId.trim();
 
   const handleSave = async () => {
+    const { category } = draft;
+    if (!category) {
+      return;
+    }
     const links = validateShopLinksOrToast(draft.links);
     if (!links) {
       return;
@@ -143,8 +149,9 @@ export function AddModal({
       // the server stores as none; older servers still require the field.
       const result = await addShop({
         ...draft,
+        category,
         googlePlaceId: draft.googlePlaceId.trim(),
-        tagIds: sanitizeShopTagIds(draft.tagIds, draft.category, tags),
+        tagIds: sanitizeShopTagIds(draft.tagIds, category, tags),
         links: links.length > 0 ? links : undefined,
       });
       if (!result.ok) {
@@ -166,6 +173,7 @@ export function AddModal({
   };
 
   const canSave =
+    draft.category !== undefined &&
     draft.name.trim() !== "" &&
     Number.isFinite(draft.lat) &&
     Number.isFinite(draft.lng);

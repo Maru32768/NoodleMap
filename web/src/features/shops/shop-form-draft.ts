@@ -21,7 +21,7 @@ export interface ShopBaseDraft {
   lat: number;
   lng: number;
   googlePlaceId: string;
-  category: CategorySlug;
+  category?: CategorySlug;
   openedAt?: string;
   closedAt?: string;
   businessHours?: BusinessHours;
@@ -92,7 +92,7 @@ export function useShopFormDraft<
 
   const draftTagIds = draft.tagIds;
   const setCategory = useCallback(
-    (category: D["category"]) => {
+    (category: CategorySlug) => {
       const fitsCategory = (tagId: string) => {
         const tag = tags?.find((candidate) => candidate.id === tagId);
         return tagFitsCategory(tag, category);

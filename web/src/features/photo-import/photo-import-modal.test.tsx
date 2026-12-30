@@ -535,6 +535,9 @@ describe("PhotoImportModal", () => {
       throw new Error("no name input");
     }
     await user.type(nameInput, "麺処 しんき");
+    await user.click(
+      within(addDialog).getByRole("radio", { name: "ラーメン" }),
+    );
     await user.click(within(addDialog).getByRole("button", { name: "追加" }));
 
     await waitFor(() =>
