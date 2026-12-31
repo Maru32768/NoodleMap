@@ -71,7 +71,6 @@ export function useShopFormDraft<
   F extends UpdateShopField,
 >({
   initialDraft,
-  initialPinShiftNotice = null,
   tags,
   shops,
   excludeShopId,
@@ -80,7 +79,6 @@ export function useShopFormDraft<
   errorTitle,
 }: {
   initialDraft: D;
-  initialPinShiftNotice?: string | null;
   tags: readonly Tag[] | undefined;
   shops?: readonly PinNeighbor[];
   excludeShopId?: string;
@@ -89,9 +87,7 @@ export function useShopFormDraft<
   errorTitle: string;
 }) {
   const [draft, setDraft] = useState<D>(initialDraft);
-  const [pinShiftNotice, setPinShiftNotice] = useState<string | null>(
-    initialPinShiftNotice,
-  );
+  const [pinShiftNotice, setPinShiftNotice] = useState<string | null>(null);
   const {
     formRef,
     errorOf,
@@ -140,22 +136,28 @@ export function useShopFormDraft<
     [tags, draftTagIds, clearErrors],
   );
 
+  /** The shift a pin at `coords` needs, or null when it can stay or cannot be judged yet. */
+  const shiftFor = useCallback(
+    (coords: { lat: number; lng: number }) => {
+      if (!shops || !isValidLatLng(coords) || skipSeparationWhen?.(coords)) {
+        return null;
+      }
+      const separated = separateShopPin(coords, shops, { excludeShopId });
+      return separated.shifted ? separated : null;
+    },
+    [shops, excludeShopId, skipSeparationWhen],
+  );
+
   const applySeparatedCoordinates = useCallback(
     (coords: { lat: number; lng: number }) => {
       clearErrors(["lat", "lng"] as F[]);
-      if (!shops || !isValidLatLng(coords) || skipSeparationWhen?.(coords)) {
-        setPinShiftNotice(null);
-        setDraft((d) => ({ ...d, lat: coords.lat, lng: coords.lng }));
-        return coords;
-      }
-      const separated = separateShopPin(coords, shops, { excludeShopId });
-      setPinShiftNotice(
-        separated.shifted ? formatPinShiftNotice(separated) : null,
-      );
-      setDraft((d) => ({ ...d, lat: separated.lat, lng: separated.lng }));
-      return { lat: separated.lat, lng: separated.lng };
+      const shift = shiftFor(coords);
+      const next = shift ? { lat: shift.lat, lng: shift.lng } : coords;
+      setPinShiftNotice(shift ? formatPinShiftNotice(shift) : null);
+      setDraft((d) => ({ ...d, ...next }));
+      return next;
     },
-    [shops, excludeShopId, skipSeparationWhen, clearErrors],
+    [shiftFor, clearErrors],
   );
 
   const handleGeocodeApply = useCallback(
@@ -174,33 +176,28 @@ export function useShopFormDraft<
       ) {
         return;
       }
-      if (!shops || !isValidLatLng(draft) || skipSeparationWhen?.(draft)) {
-        return;
-      }
-      const separated = separateShopPin(draft, shops, { excludeShopId });
-      if (separated.shifted) {
+      const shift = shiftFor(draft);
+      if (shift) {
         clearErrors(["lat", "lng"] as F[]);
-        setPinShiftNotice(formatPinShiftNotice(separated));
-        setDraft((d) => ({ ...d, lat: separated.lat, lng: separated.lng }));
+        setPinShiftNotice(formatPinShiftNotice(shift));
+        setDraft((d) => ({ ...d, lat: shift.lat, lng: shift.lng }));
       }
     },
-    [shops, draft, excludeShopId, skipSeparationWhen, clearErrors],
+    [shiftFor, draft, clearErrors],
   );
 
   const ensureSeparatedBeforeSave = useCallback(() => {
-    if (!shops || !isValidLatLng(draft) || skipSeparationWhen?.(draft)) {
+    const shift = shiftFor(draft);
+    if (!shift) {
       return { lat: draft.lat, lng: draft.lng };
     }
-    const separated = separateShopPin(draft, shops, { excludeShopId });
-    if (separated.shifted) {
-      const notice = formatPinShiftNotice(separated);
-      setPinShiftNotice(notice);
-      // A save that succeeds closes the form, and the notice in it would go unread.
-      toaster.create({ type: "info", title: notice });
-      setDraft((d) => ({ ...d, lat: separated.lat, lng: separated.lng }));
-    }
-    return { lat: separated.lat, lng: separated.lng };
-  }, [shops, draft, excludeShopId, skipSeparationWhen]);
+    const notice = formatPinShiftNotice(shift);
+    setPinShiftNotice(notice);
+    // A save that succeeds closes the form, and the notice in it would go unread.
+    toaster.create({ type: "info", title: notice });
+    setDraft((d) => ({ ...d, lat: shift.lat, lng: shift.lng }));
+    return { lat: shift.lat, lng: shift.lng };
+  }, [shiftFor, draft]);
 
   return {
     draft,
