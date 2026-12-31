@@ -152,6 +152,7 @@ export default function AboutPage() {
 
         <SubSection title="改定">
           <p>内容を変えるときは、このページを更新します。</p>
+          <p>2026年12月31日 改定</p>
           <p>2026年12月28日 改定</p>
           <p>2026年12月26日 改定</p>
           <p>2026年12月18日 制定</p>

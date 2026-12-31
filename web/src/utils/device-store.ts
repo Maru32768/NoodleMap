@@ -46,6 +46,10 @@ export function openDeviceStore(): Promise<IDBDatabase | undefined> {
         db.close();
         opening = undefined;
       };
+      // The browser can close it, as when site data is cleared; the next caller opens it again.
+      db.onclose = () => {
+        opening = undefined;
+      };
       resolve(db);
     };
     request.onerror = () => {

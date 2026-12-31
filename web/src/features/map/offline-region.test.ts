@@ -285,20 +285,22 @@ describe("saveRegion", () => {
     expect(tileRequests()).toBe(before);
   });
 
-  it("reports a failed download and keeps what it stored for a retry", async () => {
-    server.use(http.get(URL, () => HttpResponse.error()));
-    const tokyo = OFFLINE_REGIONS[0];
-
+  it("keeps the saved region when another cannot reach the archive", async () => {
+    const archive = testArchive();
+    serveArchive(archive.bytes);
+    const [tokyo, capital] = OFFLINE_REGIONS;
     await saveRegion(URL, tokyo.id);
+    const saved = await readSavedRegion();
+    server.use(http.get(URL, () => HttpResponse.error()));
+
+    await saveRegion(URL, capital.id);
 
     expect(regionDownloadState()).toEqual({
       status: "failed",
-      regionId: tokyo.id,
+      regionId: capital.id,
       reason: "network",
     });
-    expect(await readSavedRegion()).toMatchObject({
-      id: tokyo.id,
-      complete: false,
-    });
+    expect(await readSavedRegion()).toEqual(saved);
+    expect(await readStoredRange([URL, 0, 16384])).toBeDefined();
   });
 });

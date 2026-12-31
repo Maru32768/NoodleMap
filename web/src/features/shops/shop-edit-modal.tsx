@@ -260,7 +260,9 @@ export function ShopEditModal({
   // A meal record save or delete in flight locks closing like the shop save does.
   const [mealRecordBusy, setMealRecordBusy] = useState(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
-  const { tags } = useTags();
+  const { tags: loadedTags, fromSavedCopy: tagsFromSavedCopy } = useTags();
+  // Saving drops tag IDs missing from `tags`, and the saved copy can lack tags added elsewhere.
+  const tags = tagsFromSavedCopy ? undefined : loadedTags;
   const {
     shops,
     updateShop,

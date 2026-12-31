@@ -239,7 +239,10 @@ async function storedRegionRanges(archive: string): Promise<Set<string>> {
   );
 }
 
-/** Stores the region's tiles that are not stored yet; returns the bytes the region takes. */
+/**
+ * Stores the region's tiles that are not stored yet, in place of any other region;
+ * returns the bytes the region takes.
+ */
 async function downloadRegion(
   archive: string,
   region: OfflineRegion,
@@ -248,6 +251,9 @@ async function downloadRegion(
 ): Promise<number> {
   const network = new FetchSource(archive);
   const plan = await planRegion(network, region.bounds, signal);
+  // Only now, with the archive reachable, may the region saved before go.
+  signal.throwIfAborted();
+  await beginRegion(archive, region.id);
   await putRegionRanges(archive, plan.directories);
   const stored = await storedRegionRanges(archive);
   const batches = batchRanges(
@@ -400,7 +406,6 @@ export function saveRegion(archive: string, regionId: OfflineRegionId) {
       // Without this, iOS may clear script storage of a site left unused for a week.
       navigator.storage?.persist?.().catch(() => {});
       await withRegionLock(async () => {
-        await beginRegion(archive, regionId);
         const bytes = await downloadRegion(
           archive,
           region,
