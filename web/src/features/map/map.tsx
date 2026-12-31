@@ -238,6 +238,12 @@ export const Map = memo(
       });
       interactionRef.current = interaction;
       map.on("resize", photoMarkers.sync);
+      // MapLibre checks for `load` only while rendering, and a failed tile schedules no render, so the pins
+      // would wait for the next pan whenever the last pending tile fails, as tiles not on the device do offline.
+      map.on("error", (event) => {
+        console.error(event.error);
+        map.triggerRepaint();
+      });
       handleRef.current = createMapHandle(
         map,
         userLocationRef,
