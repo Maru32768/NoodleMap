@@ -17,28 +17,41 @@ import kotlin.String
 
 public interface ApiV1AuthAdminRequestCountsController {
   /**
-   * Hourly counts of API requests over the last 30 days. Cookie admin session only.
+   * Counts and latencies of API requests by the hour, kept for 30 days. Cookie admin session only.
    *
    * Route is expected to respond with
    * [dev.marulabs.noodlemap.generated.models.RequestCountsResponse].
    * Use [dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall.respondTyped] to send
    * the response.
    *
+   * @param since Start of the first hour to cover, as an ISO 8601 UTC instant. From the oldest hour
+   * kept when omitted.
+   * @param until Start of the last hour to cover, as an ISO 8601 UTC instant. Up to the current
+   * hour when omitted.
+   * @param route Limits `requestCounts` to one route, named as in `routes`.
    * @param call Decorated ApplicationCall with additional typed respond methods
    */
-  public suspend fun listRequestCounts(call: TypedApplicationCall<RequestCountsResponse>)
+  public suspend fun listRequestCounts(
+    since: String?,
+    until: String?,
+    route: String?,
+    call: TypedApplicationCall<RequestCountsResponse>,
+  )
 
   public companion object {
     /**
      * Mounts all routes for the ApiV1AuthAdminRequestCounts resource
      *
-     * - GET /api/v1/auth/admin/request-counts Hourly counts of API requests over the last 30 days.
-     * Cookie admin session only.
+     * - GET /api/v1/auth/admin/request-counts Counts and latencies of API requests by the hour,
+     * kept for 30 days. Cookie admin session only.
      */
     public
         fun Route.apiV1AuthAdminRequestCountsRoutes(controller: ApiV1AuthAdminRequestCountsController) {
       `get`("/api/v1/auth/admin/request-counts") {
-        controller.listRequestCounts(TypedApplicationCall(call))
+        val since = call.request.queryParameters.getTyped<kotlin.String>("since")
+        val until = call.request.queryParameters.getTyped<kotlin.String>("until")
+        val route = call.request.queryParameters.getTyped<kotlin.String>("route")
+        controller.listRequestCounts(since, until, route, TypedApplicationCall(call))
       }
     }
 

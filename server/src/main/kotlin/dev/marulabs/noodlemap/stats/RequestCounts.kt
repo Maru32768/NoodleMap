@@ -1,25 +1,47 @@
 package dev.marulabs.noodlemap.stats
 
 import dev.marulabs.noodlemap.generated.models.RequestCount
+import dev.marulabs.noodlemap.generated.models.RequestCountsResponse
+import dev.marulabs.noodlemap.generated.models.RouteRequestCount
 import io.ktor.server.application.createApplicationPlugin
+import io.ktor.server.application.hooks.CallSetup
+import io.ktor.server.application.hooks.MonitoringEvent
 import io.ktor.server.application.hooks.ResponseSent
 import io.ktor.server.request.path
 import io.ktor.server.request.userAgent
+import io.ktor.server.routing.RoutingRoot
+import io.ktor.util.AttributeKey
 import java.io.Closeable
 import java.nio.file.Path
 import java.sql.DriverManager
+import java.sql.ResultSet
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
 /**
- * Counts responses by the hour and keeps the last [KEPT]. The counts have a SQLite file of their
- * own, because any write to the main database makes the next backup run take and upload a whole
- * snapshot.
+ * Upper bounds of the latency buckets in milliseconds; a last bucket takes anything slower. Sums of
+ * buckets give the percentiles of any span of hours, which percentiles kept by the hour could not.
+ */
+val LATENCY_BOUNDS_MS = listOf(1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000)
+
+private const val STATUS_CLASSES = 3
+
+// The bounds are in the column names, so other bounds need other columns: a count keeps its meaning.
+private val COLUMNS =
+    listOf("succeeded", "client_errors", "server_errors") + LATENCY_BOUNDS_MS.map { "within_${it}ms" } + "slower"
+private val SUMS = COLUMNS.joinToString { "SUM($it)" }
+
+/**
+ * Counts responses by the hour and the route, by the class of their status and by how long they
+ * took, and keeps the last [KEPT]. The counts have a SQLite file of their own, because any write
+ * to the main database makes the next backup run take and upload a whole snapshot.
  */
 class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) : Closeable {
+    private data class Key(val hour: Long, val route: String)
+
     private val url = "jdbc:sqlite:$file"
-    private var pending = HashMap<Long, IntArray>()
+    private var pending = HashMap<Key, IntArray>()
     private val flushing = Any()
 
     init {
@@ -27,11 +49,11 @@ class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) :
             connection.createStatement().use {
                 it.execute(
                     """
-                    CREATE TABLE IF NOT EXISTS request_counts (
-                        hour INTEGER PRIMARY KEY,
-                        succeeded INTEGER NOT NULL,
-                        client_errors INTEGER NOT NULL,
-                        server_errors INTEGER NOT NULL
+                    CREATE TABLE IF NOT EXISTS route_counts (
+                        hour INTEGER NOT NULL,
+                        route TEXT NOT NULL,
+                        ${COLUMNS.joinToString { column -> "$column INTEGER NOT NULL" }},
+                        PRIMARY KEY (hour, route)
                     )
                     """,
                 )
@@ -39,14 +61,19 @@ class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) :
         }
     }
 
-    fun record(status: Int) {
-        val column = when {
+    fun record(route: String, status: Int, millis: Double) {
+        val statusClass = when {
             status >= 500 -> 2
             status >= 400 -> 1
             else -> 0
         }
-        val hour = now().truncatedTo(ChronoUnit.HOURS).epochSecond
-        synchronized(this) { pending.getOrPut(hour) { IntArray(3) }[column]++ }
+        val bucket = LATENCY_BOUNDS_MS.indexOfFirst { millis <= it }.takeIf { it >= 0 } ?: LATENCY_BOUNDS_MS.size
+        val key = Key(now().truncatedTo(ChronoUnit.HOURS).epochSecond, route)
+        synchronized(this) {
+            val counts = pending.getOrPut(key) { IntArray(COLUMNS.size) }
+            counts[statusClass]++
+            counts[STATUS_CLASSES + bucket]++
+        }
     }
 
     /** Moves what [record] collected into the file, and drops the hours that are no longer kept. */
@@ -59,8 +86,8 @@ class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) :
         } catch (e: Exception) {
             // The file may only be busy, so the next flush writes these counts again.
             synchronized(this) {
-                for ((hour, counts) in batch) {
-                    val kept = pending.getOrPut(hour) { IntArray(3) }
+                for ((key, counts) in batch) {
+                    val kept = pending.getOrPut(key) { IntArray(COLUMNS.size) }
                     counts.forEachIndexed { column, count -> kept[column] += count }
                 }
             }
@@ -68,26 +95,25 @@ class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) :
         }
     }
 
-    private fun write(batch: Map<Long, IntArray>) {
+    private fun write(batch: Map<Key, IntArray>) {
         DriverManager.getConnection(url).use { connection ->
             connection.autoCommit = false
             connection.prepareStatement(
                 """
-                INSERT INTO request_counts (hour, succeeded, client_errors, server_errors) VALUES (?, ?, ?, ?)
-                ON CONFLICT (hour) DO UPDATE SET
-                    succeeded = succeeded + excluded.succeeded,
-                    client_errors = client_errors + excluded.client_errors,
-                    server_errors = server_errors + excluded.server_errors
+                INSERT INTO route_counts (hour, route, ${COLUMNS.joinToString()})
+                VALUES (?, ?, ${COLUMNS.joinToString { "?" }})
+                ON CONFLICT (hour, route) DO UPDATE SET ${COLUMNS.joinToString { "$it = $it + excluded.$it" }}
                 """,
             ).use { add ->
-                for ((hour, counts) in batch) {
-                    add.setLong(1, hour)
-                    counts.forEachIndexed { column, count -> add.setInt(column + 2, count) }
+                for ((key, counts) in batch) {
+                    add.setLong(1, key.hour)
+                    add.setString(2, key.route)
+                    counts.forEachIndexed { column, count -> add.setInt(column + 3, count) }
                     add.addBatch()
                 }
                 add.executeBatch()
             }
-            connection.prepareStatement("DELETE FROM request_counts WHERE hour < ?").use { drop ->
+            connection.prepareStatement("DELETE FROM route_counts WHERE hour < ?").use { drop ->
                 drop.setLong(1, now().minus(KEPT).epochSecond)
                 drop.executeUpdate()
             }
@@ -95,28 +121,58 @@ class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) :
         }
     }
 
-    /** The kept hours that had a request, oldest first, up to the response sent just before this call. */
-    fun recent(): List<RequestCount> {
+    /**
+     * The hours that began from [since] to [until], up to the response sent just before this call
+     * and without a bound where null: the hours that had a request, of [route] alone when given,
+     * and each route's total over the same hours.
+     */
+    fun recent(since: Instant? = null, until: Instant? = null, route: String? = null): RequestCountsResponse {
         flush()
+        val hours = arrayOf<Any>(since?.epochSecond ?: Long.MIN_VALUE, until?.epochSecond ?: Long.MAX_VALUE)
         return DriverManager.getConnection(url).use { connection ->
-            connection.createStatement().use { statement ->
-                statement.executeQuery(
-                    "SELECT hour, succeeded, client_errors, server_errors FROM request_counts ORDER BY hour",
-                ).use { rows ->
-                    buildList {
-                        while (rows.next()) {
-                            add(
-                                RequestCount(
-                                    hour = Instant.ofEpochSecond(rows.getLong(1)).toString(),
-                                    succeeded = rows.getInt(2),
-                                    clientErrors = rows.getInt(3),
-                                    serverErrors = rows.getInt(4),
-                                ),
-                            )
+            // One transaction, so that a flush between the two reads cannot make the routes' totals
+            // differ from the hours'.
+            connection.autoCommit = false
+            fun <T> rows(select: String, vararg values: Any, row: (ResultSet, IntArray) -> T) =
+                connection.prepareStatement(select).use { statement ->
+                    values.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
+                    statement.executeQuery().use { result ->
+                        buildList {
+                            while (result.next()) {
+                                add(row(result, IntArray(COLUMNS.size) { result.getInt(it + 2) }))
+                            }
                         }
                     }
                 }
-            }
+            RequestCountsResponse(
+                latencyBoundsMs = LATENCY_BOUNDS_MS,
+                requestCounts = rows(
+                    "SELECT hour, $SUMS FROM route_counts WHERE hour BETWEEN ? AND ?" +
+                        (if (route == null) "" else " AND route = ?") + " GROUP BY hour ORDER BY hour",
+                    *hours,
+                    *listOfNotNull(route).toTypedArray(),
+                ) { result, counts ->
+                    RequestCount(
+                        hour = Instant.ofEpochSecond(result.getLong(1)).toString(),
+                        succeeded = counts[0],
+                        clientErrors = counts[1],
+                        serverErrors = counts[2],
+                        latency = counts.drop(STATUS_CLASSES),
+                    )
+                },
+                routes = rows(
+                    "SELECT route, $SUMS FROM route_counts WHERE hour BETWEEN ? AND ? GROUP BY route ORDER BY route",
+                    *hours,
+                ) { result, counts ->
+                    RouteRequestCount(
+                        route = result.getString(1),
+                        succeeded = counts[0],
+                        clientErrors = counts[1],
+                        serverErrors = counts[2],
+                        latency = counts.drop(STATUS_CLASSES),
+                    )
+                },
+            )
         }
     }
 
@@ -133,16 +189,42 @@ class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) :
  */
 const val MONITOR_USER_AGENT = "noodle-map-monitor"
 
+/** Reading the counts is left out of them: a dashboard that refreshes would draw its own traffic. */
+const val REQUEST_COUNTS_ROUTE = "GET /api/v1/auth/admin/request-counts"
+
+/** A request that no route took. Its path is not kept: anyone can send any number of them. */
+const val UNMATCHED_ROUTE = "unmatched"
+
+private val StartedAt = AttributeKey<Long>("RequestCountingStartedAt")
+private val MatchedRoute = AttributeKey<String>("RequestCountingMatchedRoute")
+private val METHOD_SELECTOR = Regex("""^(.*)/\(method:([A-Z]+)\)$""")
+
 class RequestCountingConfig {
     lateinit var counts: RequestCounts
 }
 
-/** Records every /api/v1 response once it is sent, so with the status other plugins left it with. */
+/**
+ * Records every /api/v1 response once it is sent, so with the status other plugins left it with,
+ * under its route's template and with the time since the call began.
+ */
 val RequestCounting = createApplicationPlugin("RequestCounting", ::RequestCountingConfig) {
     val counts = pluginConfig.counts
+    on(CallSetup) { call -> call.attributes.put(StartedAt, System.nanoTime()) }
+    on(MonitoringEvent(RoutingRoot.RoutingCallStarted)) { call ->
+        // Ktor prints a route as `/api/v1/shops/{id}/(method:GET)`.
+        val route = call.pipelineCall.route.toString()
+        call.attributes.put(MatchedRoute, METHOD_SELECTOR.replace(route, "$2 $1"))
+    }
     on(ResponseSent) { call ->
-        if (call.request.path().startsWith("/api/v1/") && call.request.userAgent() != MONITOR_USER_AGENT) {
-            counts.record(call.response.status()?.value ?: 200)
+        val route = call.attributes.getOrNull(MatchedRoute) ?: UNMATCHED_ROUTE
+        if (call.request.path().startsWith("/api/v1/") && route != REQUEST_COUNTS_ROUTE &&
+            call.request.userAgent() != MONITOR_USER_AGENT
+        ) {
+            counts.record(
+                route,
+                call.response.status()?.value ?: 200,
+                (System.nanoTime() - call.attributes[StartedAt]) / 1_000_000.0,
+            )
         }
     }
 }

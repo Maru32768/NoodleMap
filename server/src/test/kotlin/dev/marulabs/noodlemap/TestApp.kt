@@ -157,6 +157,8 @@ fun testApp(
             val mealRecordHandler = MealRecordHandler(t.db, t.sessions, images)
             val backups = dev.marulabs.noodlemap.backup.BackupService(t.dataSource, t.config.backup)
             monitor.subscribe(io.ktor.server.application.ApplicationStopped) { backups.close() }
+            val requestCounts =
+                dev.marulabs.noodlemap.stats.RequestCounts(java.nio.file.Path.of(t.config.requestCountsPath))
             installApp(
                 AuthHandler(t.db, verifyGoogleCredential ?: GoogleVerifier(t.config.googleOAuthClientId)::verify, t.sessions),
                 shopHandler,
@@ -167,10 +169,8 @@ fun testApp(
                 GeocodeHandler(t.sessions, geocodeBaseUrl, placesHttp),
                 OgHandler(t.db, shopCatalog, t.config.publicBaseUrl, ogStore, images, bitmapWork, ogCoverFailureTtl),
                 dev.marulabs.noodlemap.backup.BackupHandler(t.sessions, backups),
-                dev.marulabs.noodlemap.stats.RequestCountsHandler(
-                    t.sessions,
-                    dev.marulabs.noodlemap.stats.RequestCounts(java.nio.file.Path.of(t.config.requestCountsPath)),
-                ),
+                dev.marulabs.noodlemap.stats.RequestCountsHandler(t.sessions, requestCounts),
+                requestCounts,
                 maxPendingJsonBodies,
                 jsonReceiveTimeoutMillis,
             )

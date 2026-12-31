@@ -1,118 +1,198 @@
 import type { components } from "@/generated/api.ts";
-import dayjs from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 
 export type RequestCount = components["schemas"]["RequestCount"];
-export type RequestRange = "day" | "month";
+export type RouteRequestCount = components["schemas"]["RouteRequestCount"];
+export type RequestCountsResponse =
+  components["schemas"]["RequestCountsResponse"];
+type RequestTally = components["schemas"]["RequestTally"];
 
-export interface RequestBucket {
+export type RequestRange = "day" | "week" | "month";
+
+export interface RequestBucket extends RequestTally {
   /** Start of the hour or day. Two hours can share a label when the clocks go back. */
   start: number;
   label: string;
   /** Set on the columns that carry an axis label. */
   tick?: string;
-  succeeded: number;
-  clientErrors: number;
-  serverErrors: number;
 }
 
 const HOUR_MS = 60 * 60 * 1000;
 
-const RANGES = {
-  day: { columns: 24, tickEvery: 6 },
-  month: { columns: 30, tickEvery: 7 },
-} as const;
+// A column is an hour, or a day in the browser's time zone. `tick` names the columns that get an axis label.
+const RANGES: Record<
+  RequestRange,
+  {
+    columns: number;
+    unit: "hour" | "day";
+    label: string;
+    tick: (start: Dayjs, back: number) => string | false;
+  }
+> = {
+  day: {
+    columns: 24,
+    unit: "hour",
+    label: "M/D H:mm",
+    tick: (start) => start.hour() % 6 === 0 && start.format("H:mm"),
+  },
+  week: {
+    columns: 7 * 24,
+    unit: "hour",
+    label: "M/D H:mm",
+    tick: (start) => start.hour() === 0 && start.format("M/D"),
+  },
+  month: {
+    columns: 30,
+    unit: "day",
+    label: "M/D",
+    tick: (start, back) => back % 7 === 0 && start.format("M/D"),
+  },
+};
+
+function firstStart(range: RequestRange, now: number) {
+  const { columns, unit } = RANGES[range];
+  return unit === "hour"
+    ? dayjs(Math.floor(now / HOUR_MS) * HOUR_MS).subtract(columns - 1, "hour")
+    : dayjs(now)
+        .startOf("day")
+        .subtract(columns - 1, "day");
+}
+
+/**
+ * The first and last hour to ask the server for: the hours that the columns of `range` take in, so
+ * that its routes add up to what the columns show whatever the server's clock says.
+ */
+export function rangeWindow(range: RequestRange, now: number) {
+  const hour = (time: number) => new Date(time * HOUR_MS).toISOString();
+  return {
+    // The server counts by the UTC hour, and a column takes an hour in by its start.
+    since: hour(Math.ceil(firstStart(range, now).valueOf() / HOUR_MS)),
+    until: hour(Math.floor(now / HOUR_MS)),
+  };
+}
+
+function isCount(value: unknown) {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
 
 export function validRequestCounts(
-  counts: RequestCount[] | undefined,
-): counts is RequestCount[] {
+  data: RequestCountsResponse | undefined,
+): data is RequestCountsResponse {
+  const bounds = data?.latencyBoundsMs;
+  if (
+    !data ||
+    !Array.isArray(bounds) ||
+    !Array.isArray(data.requestCounts) ||
+    !Array.isArray(data.routes)
+  ) {
+    return false;
+  }
+  const tally = (counts: RequestTally | undefined) =>
+    !!counts &&
+    [counts.succeeded, counts.clientErrors, counts.serverErrors].every(
+      isCount,
+    ) &&
+    Array.isArray(counts.latency) &&
+    counts.latency.length === bounds.length + 1 &&
+    counts.latency.every(isCount);
   return (
-    Array.isArray(counts) &&
-    counts.every(
+    bounds.length > 0 &&
+    bounds.every(
+      (bound, index) => isCount(bound) && bound > (bounds[index - 1] ?? 0),
+    ) &&
+    data.requestCounts.every(
       (count) =>
         typeof count?.hour === "string" &&
         Number.isFinite(Date.parse(count.hour)) &&
-        [count.succeeded, count.clientErrors, count.serverErrors].every(
-          (n) => Number.isSafeInteger(n) && n >= 0,
-        ),
+        tally(count),
+    ) &&
+    data.routes.every(
+      (route) => typeof route?.route === "string" && tally(route),
     )
   );
 }
 
-/** The last 24 hours by hour, or the last 30 days by the browser's local day, oldest first, with empty columns filled in. */
+/** The columns of `range` ending at `now`, oldest first, with the hours that had no request filled in. */
 export function requestBuckets(
-  counts: readonly RequestCount[],
+  {
+    requestCounts,
+    latencyBoundsMs,
+  }: Pick<RequestCountsResponse, "requestCounts" | "latencyBoundsMs">,
   range: RequestRange,
   now: number,
 ): RequestBucket[] {
-  const { columns, tickEvery } = RANGES[range];
+  const { columns, unit, label, tick } = RANGES[range];
   const keyOf =
-    range === "day"
+    unit === "hour"
       ? (time: number) => Math.floor(time / HOUR_MS)
       : (time: number) => dayjs(time).format("YYYY-MM-DD");
-  const totals = new Map<string | number, RequestBucket>();
-  const buckets = Array.from({ length: columns }, (_, i) => {
-    const back = columns - 1 - i;
-    const start =
-      range === "day"
-        ? dayjs(Math.floor(now / HOUR_MS) * HOUR_MS).subtract(back, "hour")
-        : dayjs(now).startOf("day").subtract(back, "day");
+  const byKey = new Map<string | number, RequestBucket>();
+  const first = firstStart(range, now);
+  const result = Array.from({ length: columns }, (_, index) => {
+    const start = first.add(index, unit);
     const bucket: RequestBucket = {
       start: start.valueOf(),
-      label: start.format(range === "day" ? "M/D H:mm" : "M/D"),
-      tick:
-        back % tickEvery === 0
-          ? start.format(range === "day" ? "H:mm" : "M/D")
-          : undefined,
+      label: start.format(label),
+      tick: tick(start, columns - 1 - index) || undefined,
       succeeded: 0,
       clientErrors: 0,
       serverErrors: 0,
+      latency: new Array<number>(latencyBoundsMs.length + 1).fill(0),
     };
-    totals.set(keyOf(start.valueOf()), bucket);
+    byKey.set(keyOf(start.valueOf()), bucket);
     return bucket;
   });
   // shortcut: the server counts by the UTC hour, so where local time is offset by a part of an hour
   // a day's column takes up to that part from its neighbour; count by the quarter hour if that matters.
-  for (const count of counts) {
-    const bucket = totals.get(keyOf(Date.parse(count.hour)));
+  for (const count of requestCounts) {
+    const bucket = byKey.get(keyOf(Date.parse(count.hour)));
     if (bucket) {
       bucket.succeeded += count.succeeded;
       bucket.clientErrors += count.clientErrors;
       bucket.serverErrors += count.serverErrors;
+      count.latency.forEach((responses, index) => {
+        bucket.latency[index] += responses;
+      });
     }
   }
-  return buckets;
+  return result;
 }
 
-export function bucketTotal(bucket: RequestBucket) {
-  return bucket.succeeded + bucket.clientErrors + bucket.serverErrors;
+export function tallyTotal(counts: RequestTally) {
+  return counts.succeeded + counts.clientErrors + counts.serverErrors;
 }
 
-const SERIES = ["succeeded", "clientErrors", "serverErrors"] as const;
-
-/** The least share of the plot height a series is drawn at, where its column has the room. */
-export const MIN_SHARE = 0.03;
+/** The latency buckets of several tallies added up, for the percentiles of all of them together. */
+export function mergedLatency(tallies: readonly RequestTally[]) {
+  return tallies.reduce<number[]>(
+    (merged, { latency }) =>
+      latency.map((responses, index) => responses + (merged[index] ?? 0)),
+    [],
+  );
+}
 
 /**
- * Each series' share of the plot height in one column. A few errors among thousands of requests
- * would round down to nothing, so a small series is drawn at a least height and the larger ones
- * share what is left. The column itself keeps the height of its total, so a taller column always
- * has more requests.
+ * The latency in milliseconds that the share `quantile` of the responses stayed within, read off the
+ * buckets as if the responses of a bucket were spread evenly over it. Undefined without a response;
+ * the last bound when the answer lies beyond it.
  */
-export function stackShares(bucket: RequestBucket, ceiling: number) {
-  const shares = { succeeded: 0, clientErrors: 0, serverErrors: 0 };
-  const drawn = SERIES.filter((key) => bucket[key]).sort(
-    (a, b) => bucket[a] - bucket[b],
-  );
-  let count = bucketTotal(bucket);
-  let height = count && Math.max(count / ceiling, MIN_SHARE);
-  const least = Math.min(MIN_SHARE, height / drawn.length);
-  // Smallest first, so that what a small series gains comes out of the larger ones.
-  for (const key of drawn) {
-    shares[key] = Math.max(least, (bucket[key] / count) * height);
-    height -= shares[key];
-    count -= bucket[key];
+export function percentile(
+  latency: readonly number[],
+  boundsMs: readonly number[],
+  quantile: number,
+) {
+  const rank =
+    latency.reduce((sum, responses) => sum + responses, 0) * quantile;
+  let below = 0;
+  for (const [index, responses] of latency.entries()) {
+    if (responses && below + responses >= rank) {
+      const lower = boundsMs[index - 1] ?? 0;
+      const upper = boundsMs[index] ?? lower;
+      return lower + ((upper - lower) * (rank - below)) / responses;
+    }
+    below += responses;
   }
-  return shares;
+  return undefined;
 }
 
 /** The lines above the baseline; the top one is the plot's ceiling. */

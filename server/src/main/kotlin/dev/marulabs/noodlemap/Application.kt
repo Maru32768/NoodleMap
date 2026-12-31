@@ -125,6 +125,7 @@ fun Application.module(config: Config) {
         ogHandler,
         BackupHandler(sessions, backups),
         RequestCountsHandler(sessions, requestCounts),
+        requestCounts,
     )
 }
 
@@ -140,6 +141,7 @@ fun Application.installApp(
     ogHandler: OgHandler,
     backupHandler: BackupHandler,
     requestCountsHandler: RequestCountsHandler,
+    requestCounts: RequestCounts,
     maxPendingJsonBodies: Int = 8,
     jsonReceiveTimeoutMillis: Long = 10_000,
 ) {
@@ -150,7 +152,7 @@ fun Application.installApp(
     install(CallLogging)
     install(NoCache)
     install(Revalidation)
-    install(RequestCounting) { counts = requestCountsHandler.counts }
+    install(RequestCounting) { counts = requestCounts }
     installStatusPages()
 
     // NOTE: do NOT install ForwardedHeaders/XForwardedHeaders — we trust no proxy

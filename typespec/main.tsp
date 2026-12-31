@@ -420,11 +420,7 @@ model ApiTokensResponse {
   apiTokens: ApiToken[];
 }
 
-@doc("The /api/v1 requests that the server answered within one hour. The monitor's checks of the site are left out.")
-model RequestCount {
-  @doc("Start of the hour, ISO 8601 UTC.")
-  hour: string;
-
+model RequestTally {
   @doc("Responses with a status below 400.")
   succeeded: int32;
 
@@ -433,11 +429,36 @@ model RequestCount {
 
   @doc("Responses with a 5xx status.")
   serverErrors: int32;
+
+  @doc("The same responses by the time they took: one count for each bound in `latencyBoundsMs` (no slower than it, slower than the bound before), then one for those slower than the last bound.")
+  latency: int32[];
+}
+
+@doc("The /api/v1 requests that the server answered within one hour. The monitor's checks of the site and reads of these counts are left out.")
+model RequestCount {
+  @doc("Start of the hour, ISO 8601 UTC.")
+  hour: string;
+
+  ...RequestTally;
+}
+
+@doc("The requests one route answered over the hours asked for.")
+model RouteRequestCount {
+  @doc("Method and route template, such as `GET /api/v1/shops/{id}`; `unmatched` for requests that no route took.")
+  route: string;
+
+  ...RequestTally;
 }
 
 model RequestCountsResponse {
-  @doc("The hours of the last 30 days that had a request, oldest first.")
+  @doc("Upper bounds of the latency buckets in milliseconds, ascending.")
+  latencyBoundsMs: int32[];
+
+  @doc("The hours that had a request, oldest first.")
   requestCounts: RequestCount[];
+
+  @doc("Every route that answered a request in those hours, whichever route was asked for.")
+  routes: RouteRequestCount[];
 }
 
 model CreateApiTokenRequest {
@@ -1045,10 +1066,22 @@ op revokeApiToken(
 @route("/auth/admin/backups")
 op forceBackup(): NoContentResponse | BadRequestResponse<InvalidRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | ServiceUnavailableResponse<BackupBusyErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
-@doc("Hourly counts of API requests over the last 30 days. Cookie admin session only.")
+@doc("Counts and latencies of API requests by the hour, kept for 30 days. Cookie admin session only.")
 @get
 @route("/auth/admin/request-counts")
-op listRequestCounts(): OkResponse<RequestCountsResponse> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+op listRequestCounts(
+  @doc("Start of the first hour to cover, as an ISO 8601 UTC instant. From the oldest hour kept when omitted.")
+  @query
+  since?: string,
+
+  @doc("Start of the last hour to cover, as an ISO 8601 UTC instant. Up to the current hour when omitted.")
+  @query
+  until?: string,
+
+  @doc("Limits `requestCounts` to one route, named as in `routes`.")
+  @query
+  route?: string,
+): OkResponse<RequestCountsResponse> | BadRequestResponse<InvalidRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
 @doc("Adds a shop. Accepts an admin cookie session or a short-lived admin Bearer API token.")
 @post

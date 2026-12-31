@@ -28,7 +28,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Hourly counts of API requests over the last 30 days. Cookie admin session only. */
+        /** @description Counts and latencies of API requests by the hour, kept for 30 days. Cookie admin session only. */
         get: operations["listRequestCounts"];
         put?: never;
         post?: never;
@@ -1019,7 +1019,7 @@ export interface components {
             type: "request_body_too_large";
             message?: string;
         };
-        /** @description The /api/v1 requests that the server answered within one hour. The monitor's checks of the site are left out. */
+        /** @description The /api/v1 requests that the server answered within one hour. The monitor's checks of the site and reads of these counts are left out. */
         RequestCount: {
             /** @description Start of the hour, ISO 8601 UTC. */
             hour: string;
@@ -1038,10 +1038,57 @@ export interface components {
              * @description Responses with a 5xx status.
              */
             serverErrors: number;
+            /** @description The same responses by the time they took: one count for each bound in `latencyBoundsMs` (no slower than it, slower than the bound before), then one for those slower than the last bound. */
+            latency: number[];
         };
         RequestCountsResponse: {
-            /** @description The hours of the last 30 days that had a request, oldest first. */
+            /** @description Upper bounds of the latency buckets in milliseconds, ascending. */
+            latencyBoundsMs: number[];
+            /** @description The hours that had a request, oldest first. */
             requestCounts: components["schemas"]["RequestCount"][];
+            /** @description Every route that answered a request in those hours, whichever route was asked for. */
+            routes: components["schemas"]["RouteRequestCount"][];
+        };
+        RequestTally: {
+            /**
+             * Format: int32
+             * @description Responses with a status below 400.
+             */
+            succeeded: number;
+            /**
+             * Format: int32
+             * @description Responses with a 4xx status.
+             */
+            clientErrors: number;
+            /**
+             * Format: int32
+             * @description Responses with a 5xx status.
+             */
+            serverErrors: number;
+            /** @description The same responses by the time they took: one count for each bound in `latencyBoundsMs` (no slower than it, slower than the bound before), then one for those slower than the last bound. */
+            latency: number[];
+        };
+        /** @description The requests one route answered over the hours asked for. */
+        RouteRequestCount: {
+            /** @description Method and route template, such as `GET /api/v1/shops/{id}`; `unmatched` for requests that no route took. */
+            route: string;
+            /**
+             * Format: int32
+             * @description Responses with a status below 400.
+             */
+            succeeded: number;
+            /**
+             * Format: int32
+             * @description Responses with a 4xx status.
+             */
+            clientErrors: number;
+            /**
+             * Format: int32
+             * @description Responses with a 5xx status.
+             */
+            serverErrors: number;
+            /** @description The same responses by the time they took: one count for each bound in `latencyBoundsMs` (no slower than it, slower than the bound before), then one for those slower than the last bound. */
+            latency: number[];
         };
         SaveTagsRequest: {
             tags: components["schemas"]["TagInput"][];
@@ -1341,7 +1388,14 @@ export interface operations {
     };
     listRequestCounts: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Start of the first hour to cover, as an ISO 8601 UTC instant. From the oldest hour kept when omitted. */
+                since?: string;
+                /** @description Start of the last hour to cover, as an ISO 8601 UTC instant. Up to the current hour when omitted. */
+                until?: string;
+                /** @description Limits `requestCounts` to one route, named as in `routes`. */
+                route?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1355,6 +1409,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequestCountsResponse"];
+                };
+            };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequestErrorBody"];
                 };
             };
             /** @description Access is unauthorized. */

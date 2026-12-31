@@ -1,9 +1,9 @@
 import { openAdmin } from "../../support/admin.ts";
 import { expect, test } from "../../support/fixtures.ts";
 
-test("the admin follows リクエスト数 to a chart that has counted the API requests made on the way", async ({ page }) => {
+test("the admin follows リクエスト to charts and a table of the API requests made on the way", async ({ page }) => {
   await openAdmin(page);
-  await page.getByRole("link", { name: "リクエスト数" }).click();
+  await page.getByRole("link", { name: "リクエスト", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/requests$/);
 
   const day = page.getByRole("region", { name: "直近24時間のリクエスト数" });
@@ -11,6 +11,15 @@ test("the admin follows リクエスト数 to a chart that has counted the API r
 
   await day.getByRole("img").last().hover();
   await expect(day.getByRole("status")).toHaveText(/\d+\/\d+ \d+:\d\d$/);
+
+  const latency = page.getByRole("region", { name: "直近24時間の応答時間" });
+  await expect(latency.getByRole("definition").first()).toHaveText(/^\d+(\.\d)?m?s$/);
+
+  // Reading the shops is how the admin page got its table, so the route has been counted.
+  const routes = page.getByRole("region", { name: "エンドポイント別" });
+  await routes.getByRole("button", { name: "GET /shops", exact: true }).click();
+  await expect(page.getByRole("button", { name: "絞り込みを解除" })).toBeVisible();
+  await expect(day.getByRole("definition").first()).toHaveText(/^[1-9]/);
 
   await page.getByRole("radio", { name: "30日" }).click();
   const month = page.getByRole("region", { name: "直近30日のリクエスト数" });

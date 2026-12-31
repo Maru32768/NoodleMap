@@ -56,6 +56,9 @@ if (typeof globalThis.ResizeObserver === "undefined") {
   };
 }
 
+// jsdom has no pointer capture; a swiped toast captures its pointer.
+Element.prototype.setPointerCapture ??= () => {};
+
 // apiClient captures fetch/Request when its module is imported, which happens
 // before beforeAll hooks run, so interception has to start at setup time.
 server.listen({ onUnhandledFrame: "error" });
