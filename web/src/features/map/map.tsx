@@ -414,6 +414,7 @@ export const Map = memo(
       }
       colorModeRef.current = colorMode;
       // A style that cannot be diffed is rebuilt without the pin images.
+      // shortcut: on that rebuild, shop, selection and location updates that arrive before the new style loads are dropped and the pre-switch state returns, re-push the controller's latest state on style.load if switches start landing mid-update.
       map.once("style.load", () => {
         void ensurePinImages(map, () => mapRef.current !== map);
       });
