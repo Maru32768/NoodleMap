@@ -7,7 +7,8 @@ export const TARGET_PIN_SEPARATION_METERS = 6;
 
 const EARTH_RADIUS_M = 6_371_008.8;
 const METERS_PER_DEG_LAT = (EARTH_RADIUS_M * Math.PI) / 180;
-const RING_ANGLES = 72;
+// Rings this close to the pin are sampled every degree: the free space between three shops can be a sliver.
+const FINE_RING_MAX_METERS = 15;
 
 export interface PinNeighbor {
   id: string;
@@ -83,12 +84,12 @@ function localOffsetMeters(
 }
 
 function buildRingRadii(): number[] {
-  const radii: number[] = [];
-  for (let r = 0.5; r < 6; r += 0.5) {
+  // A pin on top of another has no direction to push along, so the rings just outside the target radius find its spot.
+  const radii = [0.05, 0.15].map((pad) => TARGET_PIN_SEPARATION_METERS + pad);
+  for (let r = 0.25; r <= FINE_RING_MAX_METERS; r += 0.25) {
     radii.push(r);
   }
-  radii.push(6.05, 6.15, 6.25, 6.5);
-  for (let r = 7; r <= 30; r += 0.5) {
+  for (let r = FINE_RING_MAX_METERS + 0.5; r <= 30; r += 0.5) {
     radii.push(r);
   }
   for (let r = 31; r <= 100; r += 1) {
@@ -97,7 +98,7 @@ function buildRingRadii(): number[] {
   for (let r = 105; r <= 1000; r += 5) {
     radii.push(r);
   }
-  return radii;
+  return radii.sort((a, b) => a - b);
 }
 
 const RING_RADII = buildRingRadii();
@@ -160,8 +161,9 @@ export function separateShopPin(
     if (len > 1e-6) {
       const ux = dx / len;
       const uy = dy / len;
-      for (const pad of [6.05, 6.15, 6.25, 6.4]) {
-        tryCandidate(offsetMeters(shop, ux * pad, uy * pad));
+      for (const pad of [0.05, 0.15, 0.25, 0.4]) {
+        const reach = TARGET_PIN_SEPARATION_METERS + pad;
+        tryCandidate(offsetMeters(shop, ux * reach, uy * reach));
       }
     }
   }
@@ -176,7 +178,8 @@ export function separateShopPin(
       if (d <= 1e-6) {
         continue;
       }
-      for (const radius of [6.15, 6.25]) {
+      for (const pad of [0.05, 0.15, 0.25]) {
+        const radius = TARGET_PIN_SEPARATION_METERS + pad;
         if (d >= 2 * radius) {
           continue;
         }
@@ -191,13 +194,15 @@ export function separateShopPin(
     }
   }
 
-  // 3. Expanding concentric rings around `point` (deterministic 5-degree steps).
+  // 3. Expanding concentric rings around `point`.
   for (const radius of RING_RADII) {
-    if (Number.isFinite(bestDist) && radius > bestDist + 0.5) {
+    // Rounding to 6 decimals moves a candidate by up to ~0.1 m, so a ring slightly farther out can still win.
+    if (Number.isFinite(bestDist) && radius > bestDist + 0.15) {
       break;
     }
-    for (let step = 0; step < RING_ANGLES; step++) {
-      const angle = (step * 2 * Math.PI) / RING_ANGLES;
+    const angles = radius <= FINE_RING_MAX_METERS ? 360 : 72;
+    for (let step = 0; step < angles; step++) {
+      const angle = (step * 2 * Math.PI) / angles;
       const cand = offsetMeters(
         point,
         radius * Math.cos(angle),

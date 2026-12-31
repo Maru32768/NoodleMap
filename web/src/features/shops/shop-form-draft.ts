@@ -1,3 +1,4 @@
+import { toaster } from "@/components/ui/toaster.tsx";
 import type { CategorySlug } from "@/features/categories/categories.ts";
 import type { GeocodeCandidate } from "@/features/map/geocode.ts";
 import { isValidLatLng } from "@/features/map/lat-lng.ts";
@@ -22,13 +23,7 @@ import {
   shopLinkProblemMessage,
   toastError,
 } from "@/utils/toast.ts";
-import {
-  type FocusEvent,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type FocusEvent, useCallback, useState } from "react";
 
 export interface ShopBaseDraft {
   name: string;
@@ -97,15 +92,6 @@ export function useShopFormDraft<
   const [pinShiftNotice, setPinShiftNotice] = useState<string | null>(
     initialPinShiftNotice,
   );
-  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cancelPendingBlur = useCallback(() => {
-    if (blurTimerRef.current !== null) {
-      clearTimeout(blurTimerRef.current);
-      blurTimerRef.current = null;
-    }
-  }, []);
-  useEffect(() => cancelPendingBlur, [cancelPendingBlur]);
-
   const {
     formRef,
     errorOf,
@@ -122,7 +108,6 @@ export function useShopFormDraft<
   const set = <K extends keyof D>(k: K, v: D[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
     if (k === "lat" || k === "lng") {
-      cancelPendingBlur();
       setPinShiftNotice(null);
       if (
         errorOf("lat" as F) === SHOP_PIN_TOO_CLOSE_ERROR ||
@@ -157,7 +142,6 @@ export function useShopFormDraft<
 
   const applySeparatedCoordinates = useCallback(
     (coords: { lat: number; lng: number }) => {
-      cancelPendingBlur();
       clearErrors(["lat", "lng"] as F[]);
       if (!shops || !isValidLatLng(coords) || skipSeparationWhen?.(coords)) {
         setPinShiftNotice(null);
@@ -171,7 +155,7 @@ export function useShopFormDraft<
       setDraft((d) => ({ ...d, lat: separated.lat, lng: separated.lng }));
       return { lat: separated.lat, lng: separated.lng };
     },
-    [shops, excludeShopId, skipSeparationWhen, clearErrors, cancelPendingBlur],
+    [shops, excludeShopId, skipSeparationWhen, clearErrors],
   );
 
   const handleGeocodeApply = useCallback(
@@ -193,38 +177,30 @@ export function useShopFormDraft<
       if (!shops || !isValidLatLng(draft) || skipSeparationWhen?.(draft)) {
         return;
       }
-      const snapshot = { lat: draft.lat, lng: draft.lng };
-      cancelPendingBlur();
-      // Defer past the mousedown/mouseup cycle so inserting the shift notice never moves a control mid-click.
-      blurTimerRef.current = setTimeout(() => {
-        blurTimerRef.current = null;
-        const separated = separateShopPin(snapshot, shops, { excludeShopId });
-        if (separated.shifted) {
-          clearErrors(["lat", "lng"] as F[]);
-          setPinShiftNotice(formatPinShiftNotice(separated));
-          setDraft((d) =>
-            d.lat === snapshot.lat && d.lng === snapshot.lng
-              ? { ...d, lat: separated.lat, lng: separated.lng }
-              : d,
-          );
-        }
-      }, 0);
+      const separated = separateShopPin(draft, shops, { excludeShopId });
+      if (separated.shifted) {
+        clearErrors(["lat", "lng"] as F[]);
+        setPinShiftNotice(formatPinShiftNotice(separated));
+        setDraft((d) => ({ ...d, lat: separated.lat, lng: separated.lng }));
+      }
     },
-    [shops, draft, excludeShopId, skipSeparationWhen, clearErrors, cancelPendingBlur],
+    [shops, draft, excludeShopId, skipSeparationWhen, clearErrors],
   );
 
   const ensureSeparatedBeforeSave = useCallback(() => {
-    cancelPendingBlur();
     if (!shops || !isValidLatLng(draft) || skipSeparationWhen?.(draft)) {
       return { lat: draft.lat, lng: draft.lng };
     }
     const separated = separateShopPin(draft, shops, { excludeShopId });
     if (separated.shifted) {
-      setPinShiftNotice(formatPinShiftNotice(separated));
+      const notice = formatPinShiftNotice(separated);
+      setPinShiftNotice(notice);
+      // A save that succeeds closes the form, and the notice in it would go unread.
+      toaster.create({ type: "info", title: notice });
       setDraft((d) => ({ ...d, lat: separated.lat, lng: separated.lng }));
     }
     return { lat: separated.lat, lng: separated.lng };
-  }, [shops, draft, excludeShopId, skipSeparationWhen, cancelPendingBlur]);
+  }, [shops, draft, excludeShopId, skipSeparationWhen]);
 
   return {
     draft,

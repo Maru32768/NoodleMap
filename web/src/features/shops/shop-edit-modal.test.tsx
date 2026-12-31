@@ -1403,4 +1403,57 @@ describe("ShopEditModal geocode", () => {
       ),
     ).toBeGreaterThanOrEqual(6);
   });
+
+  const typedOnto = async (neighbor: Shop) => {
+    const lat = screen.getByRole("spinbutton", { name: /緯度/ });
+    const lng = screen.getByRole("spinbutton", { name: /経度/ });
+    await userEvent.clear(lat);
+    await userEvent.type(lat, String(neighbor.lat));
+    await userEvent.click(lng);
+    await userEvent.clear(lng);
+    await userEvent.type(lng, String(neighbor.lng));
+    return { lat, lng };
+  };
+
+  it("shifts hand-typed coordinates only once focus has left both inputs", async () => {
+    const target = makeShop({ name: "編集対象店", lat: 35.65, lng: 139.69 });
+    const neighbor = makeShop({ name: "隣の店", lat: 35.6581, lng: 139.7002 });
+    await renderEditor(target, { otherShops: [neighbor] });
+
+    const { lat, lng } = await typedOnto(neighbor);
+    expect(lat).toHaveValue(neighbor.lat);
+    expect(screen.queryByText(/ピンを6mずらしました/)).not.toBeInTheDocument();
+
+    await userEvent.tab();
+
+    expect(
+      await screen.findByText("｢隣の店｣と重なるため、ピンを6mずらしました"),
+    ).toBeInTheDocument();
+    expect(
+      distanceM(
+        { lat: Number(lat.getAttribute("value")), lng: Number(lng.getAttribute("value")) },
+        neighbor,
+      ),
+    ).toBeGreaterThanOrEqual(6);
+  });
+
+  it("shifts coordinates still overlapping at save and says so in a toast", async () => {
+    const target = makeShop({ name: "編集対象店", lat: 35.65, lng: 139.69 });
+    const neighbor = makeShop({ name: "隣の店", lat: 35.6581, lng: 139.7002 });
+    const { requests } = await renderEditor(target, { otherShops: [neighbor] });
+    const toast = vi.spyOn(toaster, "create");
+
+    await typedOnto(neighbor);
+    // fireEvent leaves focus in the input, as pressing Enter there does: no blur runs before the save.
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(
+      distanceM({ lat: requests[0].lat, lng: requests[0].lng }, neighbor),
+    ).toBeGreaterThanOrEqual(6);
+    expect(toast).toHaveBeenCalledWith({
+      type: "info",
+      title: "｢隣の店｣と重なるため、ピンを6mずらしました",
+    });
+  });
 });

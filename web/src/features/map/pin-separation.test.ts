@@ -116,6 +116,27 @@ describe("separateShopPin", () => {
     });
   });
 
+  it("finds the sliver between three shops instead of going around them", () => {
+    const point = { lat: 35.6812, lng: 139.7671 };
+    const existing = [
+      shop("a", "麺屋A", 35.681256, 139.76714),
+      shop("b", "麺屋B", 35.681162, 139.767128),
+      shop("c", "麺屋C", 35.681218, 139.767034),
+    ];
+
+    const result = separateShopPin(point, existing);
+
+    if (!result.shifted) {
+      throw new Error("expected shift");
+    }
+    expect(result.movedMeters).toBeLessThan(2);
+    for (const other of existing) {
+      expect(distanceM(result, other)).toBeGreaterThanOrEqual(
+        TARGET_PIN_SEPARATION_METERS,
+      );
+    }
+  });
+
   it("is deterministic for the same input", () => {
     const existing = [
       shop("a", "麺屋A", BASE.lat, BASE.lng),
