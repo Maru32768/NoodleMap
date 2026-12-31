@@ -42,5 +42,5 @@ variable "allowed_origins" {
 variable "pmtiles_object_key" {
   type        = string
   description = "Default PMTiles object key used only for the Terraform output."
-  default     = "maps/japan-light-20251201-v1.pmtiles"
+  default     = "maps/japan-light-20251201-v2.pmtiles"
 }

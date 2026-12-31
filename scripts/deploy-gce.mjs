@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { deployIfNeeded } from "./deploy-record.mjs";
 
 const DEFAULT_BASEMAP_PMTILES_URL =
-  "https://tiles.noodle-map.marulabs.dev/maps/japan-light-20251201-v1.pmtiles";
+  "https://tiles.noodle-map.marulabs.dev/maps/japan-light-20251201-v2.pmtiles";
 
 // Separate GitHub deployment environment names from Render's (`noodle-map-backend` / `noodle-map-front`)
 // so the initial cutover deploy is never skipped because Render already deployed the same commit.

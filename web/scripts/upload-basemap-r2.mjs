@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 
 const DEFAULT_BUCKET = "noodle-map-basemap";
 const DEFAULT_SOURCE = "https://build.protomaps.com/20251201.pmtiles";
-const DEFAULT_VERSION = "v1";
+const DEFAULT_VERSION = "v2";
 const DEFAULT_ACCOUNT_ID = "27f0188849b71a6222f1aa078299a54a";
 const CACHE_CONTROL = "public, max-age=31536000, immutable";
 const CONTENT_TYPE = "application/octet-stream";
@@ -45,7 +45,7 @@ const accountId =
   process.env.CF_ACCOUNT_ID ??
   DEFAULT_ACCOUNT_ID;
 const objectPath = `${bucket}/${key}`;
-const aws = process.platform === "win32" ? "aws.cmd" : "aws";
+const aws = "aws";
 
 const missingCredentials = [
   "AWS_ACCESS_KEY_ID",

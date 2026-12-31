@@ -70,7 +70,7 @@ values in this module unless Terraform marks them sensitive.
 
 ## Upload PMTiles
 
-Generate and upload the basemap:
+Generate and upload the basemap (needs Docker and the AWS CLI):
 
 ```bash
 cd ../web
@@ -78,14 +78,20 @@ npm run basemap:extract
 npm run basemap:upload
 ```
 
+`basemap:extract` cuts Japan out of a Protomaps build and drops what the map
+does not draw: buildings, POIs other than stations, and the landuse kinds that
+no landuse layer draws. If `web/src/features/map/basemap-style.ts` starts
+drawing any of them, change the filter in `web/scripts/extract-basemap.mjs` and
+upload the basemap under a new version.
+
 Then set the frontend environment variable:
 
 ```env
-VITE_BASEMAP_PMTILES_URL=https://tiles.noodle-map.marulabs.dev/maps/japan-light-20251201-v1.pmtiles
+VITE_BASEMAP_PMTILES_URL=https://tiles.noodle-map.marulabs.dev/maps/japan-light-20251201-v2.pmtiles
 ```
 
 By default, the generate/upload scripts derive the object name from the
-Protomaps source build date, for example `maps/japan-light-20251201-v1.pmtiles`.
+Protomaps source build date, for example `maps/japan-light-20251201-v2.pmtiles`.
 Use a new object name for updates because the object is served with long-lived
 immutable caching.
 

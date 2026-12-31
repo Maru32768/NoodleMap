@@ -6,6 +6,9 @@ const PROTOMAPS_SOURCE_ID = "protomaps";
 const PMTILES_PROTOCOL_PREFIX = "pmtiles://";
 const PROTOMAPS_ASSETS_BASE = "https://protomaps.github.io/basemaps-assets";
 const PMTILES_MAX_ZOOM = 15;
+// The basemap file holds no buildings, no POIs but stations, and only the
+// landuse kinds the landuse layers draw (scripts/extract-basemap.mjs); drawing
+// more of them needs a new basemap file.
 const EXCLUDED_LAYER_ID_PATTERNS = [
   /^address_/u,
   /^buildings/u,

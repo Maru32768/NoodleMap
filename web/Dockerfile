@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/root/.npm \
 
 COPY . .
 
-ARG VITE_BASEMAP_PMTILES_URL=/maps/japan-light-20251201-v1.pmtiles
+ARG VITE_BASEMAP_PMTILES_URL=/maps/japan-light-20251201-v2.pmtiles
 ENV VITE_BASEMAP_PMTILES_URL=$VITE_BASEMAP_PMTILES_URL
 
 RUN npm run build
