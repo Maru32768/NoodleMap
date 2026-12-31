@@ -271,4 +271,85 @@ describe("useUserGeolocation", () => {
     );
     expect(result.current.coords?.latitude).toBe(35.6812);
   });
+
+  it("reports a denial that arrives as a permission change, once, and drops the cleared watch's late error", async () => {
+    const permissions = stubPermissions("prompt");
+    let lateError: PositionErrorCallback | undefined;
+    const watchPosition = vi.fn(
+      (_success: PositionCallback, error?: PositionErrorCallback) => {
+        lateError = error;
+        return 7;
+      },
+    );
+    const clearWatch = vi.fn();
+    Object.defineProperty(navigator, "geolocation", {
+      value: { getCurrentPosition: vi.fn(), watchPosition, clearWatch },
+      configurable: true,
+    });
+    const onError = vi.fn();
+    const { result } = renderHook(() =>
+      useUserGeolocation({
+        watchPosition: true,
+        autoStartOnlyIfGranted: true,
+        onError,
+      }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    act(() => result.current.requestLocation());
+    act(() => permissions.setState("denied"));
+    expect(clearWatch).toHaveBeenCalledWith(7);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith("permission_denied");
+
+    act(() => lateError?.(makePositionError(1)));
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a new watch running when the watch it replaced reports late", async () => {
+    stubPermissions("prompt");
+    const watches: {
+      success: PositionCallback;
+      error?: PositionErrorCallback;
+    }[] = [];
+    const watchPosition = vi.fn(
+      (success: PositionCallback, error?: PositionErrorCallback) => {
+        watches.push({ success, error });
+        return watches.length;
+      },
+    );
+    const clearWatch = vi.fn();
+    Object.defineProperty(navigator, "geolocation", {
+      value: { getCurrentPosition: vi.fn(), watchPosition, clearWatch },
+      configurable: true,
+    });
+    const onError = vi.fn();
+    const { result } = renderHook(() =>
+      useUserGeolocation({
+        watchPosition: true,
+        autoStartOnlyIfGranted: true,
+        onError,
+      }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    act(() => result.current.requestLocation());
+    act(() => watches[0].error?.(makePositionError(3)));
+    expect(clearWatch).toHaveBeenCalledWith(1);
+    act(() => result.current.requestLocation());
+    expect(watchPosition).toHaveBeenCalledTimes(2);
+
+    act(() => watches[0].error?.(makePositionError(3)));
+    act(() => watches[0].success(makePosition(1, 1)));
+    expect(clearWatch).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(result.current.coords).toBeUndefined();
+
+    act(() => watches[1].success(makePosition(35.6812, 139.7671)));
+    expect(result.current.coords?.latitude).toBe(35.6812);
+  });
 });

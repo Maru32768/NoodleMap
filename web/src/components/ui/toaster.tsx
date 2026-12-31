@@ -47,7 +47,9 @@ export const Toaster = () => {
             {toast.action && (
               <Toast.ActionTrigger>{toast.action.label}</Toast.ActionTrigger>
             )}
-            {toast.type !== "loading" && <Toast.CloseTrigger />}
+            {toast.type !== "loading" && (
+              <Toast.CloseTrigger aria-label="通知を消す" />
+            )}
           </Toast.Root>
         )}
       </ChakraToaster>

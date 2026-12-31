@@ -124,6 +124,7 @@ describe("FlyToLocationButton", () => {
     rerender(<FlyToLocationButton trackingMode="locating" onClick={vi.fn()} />);
     expect(button).toHaveAttribute("aria-pressed", "false");
     expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button).toHaveAccessibleName("現在地を取得中");
     expect(button.querySelector("svg")).toBeNull();
 
     rerender(<FlyToLocationButton trackingMode="follow" onClick={vi.fn()} />);

@@ -207,6 +207,8 @@ describe("MobileSheet", () => {
     settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "half");
     expect(await screen.findByText("中華そば むぎすけ")).toBeInTheDocument();
+    const list = sheet.querySelector('[data-mobile-sheet="scroller"]');
+    expect(list).not.toHaveAttribute("inert");
 
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
     settleSpring();
@@ -214,6 +216,8 @@ describe("MobileSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "パネルを下げる" }));
     settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "collapsed");
+    // The rows are below the screen edge again: the keyboard must not reach them.
+    expect(list).toHaveAttribute("inert");
   });
 
   it("uses peek, half, and full detents in detail mode without collapsed slicing", () => {

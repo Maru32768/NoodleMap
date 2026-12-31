@@ -286,11 +286,11 @@ export const MobileSheet = memo(function MobileSheet({
           boxShadow="0 -2px 14px rgba(26,22,20,0.12), 0 -1px 0 rgba(26,22,20,0.06)"
           display="flex"
           flexDirection="column"
-          overflow="visible"
+          overflow="hidden"
           pointerEvents={hidden ? "none" : "auto"}
           willChange="transform"
           css={{
-            contain: "layout style",
+            contain: "layout paint style",
           }}
         >
           <Box
@@ -302,8 +302,6 @@ export const MobileSheet = memo(function MobileSheet({
           >
             <chakra.button
               type="button"
-              className="nm-sheet-handle"
-              position="relative"
               w="100%"
               display="flex"
               justifyContent="center"
@@ -314,14 +312,6 @@ export const MobileSheet = memo(function MobileSheet({
               border="none"
               cursor="grab"
               _active={{ cursor: "grabbing" }}
-              _after={{
-                content: '""',
-                position: "absolute",
-                top: "-22px",
-                bottom: "0",
-                left: "72px",
-                right: "72px",
-              }}
               aria-label={isFull ? "パネルを下げる" : "パネルを広げる"}
               onClick={handleStepToggle}
             >
@@ -643,13 +633,14 @@ export const MobileSheet = memo(function MobileSheet({
                         border="1px solid"
                         borderColor={inViewport ? "nm.lineStrong" : "nm.line"}
                         color={inViewport ? "nm.ink" : "nm.inkMuted"}
+                        // Fills the count bar's height and no more: the rows and notices below keep their taps.
                         _after={{
                           content: '""',
                           position: "absolute",
                           top: "-1px",
-                          left: "-1px",
-                          right: "-1px",
-                          h: "44px",
+                          bottom: "calc(-0.625rem - 1px)",
+                          left: "calc(-0.1875rem - 1px)",
+                          right: "calc(-0.1875rem - 1px)",
                         }}
                         aria-pressed={inViewport}
                         onClick={() => onInViewportChange(!inViewport)}
@@ -691,6 +682,8 @@ export const MobileSheet = memo(function MobileSheet({
                 ) : listRevealed ? (
                   <Virtuoso
                     data-mobile-sheet="scroller"
+                    // The rows sit below the screen edge here, and Tab would still reach them.
+                    inert={currentDetent === "collapsed"}
                     scrollerRef={setVirtuosoScroller}
                     style={virtuosoStyle}
                     data={sortedShops}

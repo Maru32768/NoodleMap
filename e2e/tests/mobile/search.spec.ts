@@ -1177,3 +1177,73 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
 
   await cdp.detach();
 });
+
+test("small controls take taps around them without taking their neighbours' taps", async ({ page, api }) => {
+  const shop = await api.createShop({ name: `${uid()} 当たり判定の店` });
+  // The label of the control a tap at this point would reach, or null on plain content.
+  const tapTarget = (x: number, y: number) =>
+    page.evaluate(
+      ([px, py]) => {
+        const el = document.elementFromPoint(px, py)?.closest("button, a, input");
+        return el?.getAttribute("aria-label") ?? el?.getAttribute("placeholder") ?? el?.textContent ?? null;
+      },
+      [x, y] as const,
+    );
+  const boxOf = async (name: string, role: "button" | "link" = "button") => {
+    const box = await page.getByRole(role, { name, exact: true }).filter({ visible: true }).boundingBox();
+    if (!box) throw new Error(`${name} is not on screen`);
+    return { ...box, right: box.x + box.width, bottom: box.y + box.height, midX: box.x + box.width / 2 };
+  };
+
+  await page.goto("/search");
+  const placeholder = "店名・読み・エリア・タグで検索...";
+  const search = page.getByPlaceholder(placeholder).filter({ visible: true });
+  await search.fill(shop.name);
+  await expect(page.getByText(/^1\s*件 \/ SHOPS$/)).toBeVisible();
+
+  const input = (await search.boundingBox())!;
+  const clear = await boxOf("検索語をクリア");
+  const filter = await boxOf("フィルター");
+  const barMidY = clear.y + clear.height / 2;
+  expect(await tapTarget(input.x + input.width - 1, barMidY)).toBe(placeholder);
+  expect(await tapTarget(clear.x - 7, barMidY)).toBe("検索語をクリア");
+  expect(await tapTarget(clear.right + 7, barMidY)).toBe("検索語をクリア");
+  expect(await tapTarget(clear.midX, clear.y - 7)).toBe("検索語をクリア");
+  expect(await tapTarget(filter.x + 1, barMidY)).toBe("フィルター");
+  expect(await tapTarget(filter.right + 9, barMidY)).toBe("フィルター");
+  expect(await tapTarget(filter.midX, filter.bottom + 4)).toBe("フィルター");
+
+  const toggle = await boxOf("この地図の範囲内");
+  const about = await boxOf("このサイトについて", "link");
+  expect(await tapTarget(toggle.midX, toggle.bottom + 3)).toBe("この地図の範囲内");
+  expect(await tapTarget(about.midX, toggle.y + 2)).toBe("このサイトについて");
+  expect(await tapTarget(about.right + 6, toggle.y + toggle.height / 2)).toBe("このサイトについて");
+
+  // With the list open, the first row keeps the taps on its own top edge.
+  const sheet = page.locator('[data-mobile-sheet="container"]');
+  await sheet.getByRole("button", { name: "パネルを広げる" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const about = [...document.querySelectorAll("a")].find(
+          (a) => a.textContent === "このサイトについて" && a.getClientRects().length > 0,
+        );
+        const row = document.querySelector('[data-mobile-sheet="scroller"] button');
+        if (!about || !row) return null;
+        const link = about.getBoundingClientRect();
+        const top = row.getBoundingClientRect().top;
+        return document.elementFromPoint(link.left + link.width / 2, top + 4)?.closest("button, a")?.textContent ?? null;
+      }),
+    )
+    .toContain(shop.name);
+
+  await page.goto(`/search?shop=${shop.id}`);
+  await waitForSheetPeek(page);
+  const share = await boxOf("共有");
+  const close = await boxOf("閉じる");
+  const belowButtons = share.bottom + 10;
+  expect(await tapTarget(share.x - 4, belowButtons)).toBe("共有");
+  expect(await tapTarget(close.x - 2, belowButtons)).toBe("共有");
+  expect(await tapTarget(close.x + 1, belowButtons)).toBe("閉じる");
+  expect(await tapTarget(close.right + 12, belowButtons)).toBe("閉じる");
+});

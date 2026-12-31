@@ -54,24 +54,24 @@ export const shopHeaderButtonProps = {
   placeItems: "center",
   flexShrink: 0,
   css: {
-    // Chakra Button carries a 1px transparent border, so the padding box is 28x28.
+    // 44px areas that tile leftward from 14px past the last button, so up to three buttons
+    // 8px apart never overlap. Chakra Button carries a 1px transparent border: offsets are from
+    // the 28px padding box.
     "&::after": {
       content: '""',
       position: "absolute",
       top: "-1px",
       bottom: "-15px",
-      left: "-5px",
-      right: "-5px",
+      left: "-1px",
+      right: "-15px",
     },
-    "&:first-of-type::after": {
-      left: "-11px",
+    "&:nth-last-of-type(2)::after": {
+      left: "-7px",
+      right: "-9px",
     },
-    "&:last-of-type::after": {
-      right: "-11px",
-    },
-    "&:only-of-type::after": {
-      left: "-8px",
-      right: "-8px",
+    "&:nth-last-of-type(3)::after": {
+      left: "-13px",
+      right: "-3px",
     },
   },
 } as const;

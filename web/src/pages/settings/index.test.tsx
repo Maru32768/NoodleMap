@@ -2,6 +2,7 @@ import {
   type CurrentUser,
   CurrentUserProvider,
   GUEST_USER,
+  PENDING_GUEST_USER,
 } from "@/features/auth/use-current-user.ts";
 import { startHomeScreenHint } from "@/features/home-screen/home-screen.ts";
 import { stubPcWidth } from "@/test/media.ts";
@@ -170,6 +171,17 @@ it("does not navigate when the 5th tap arrives after the 3-second window", () =>
   }
   expect(screen.queryByText("ログイン画面")).not.toBeInTheDocument();
   expect(heading).toBeVisible();
+});
+
+it("does nothing while the sign-in state is still being read", () => {
+  vi.spyOn(Date, "now").mockReturnValue(1_000);
+  renderPage(PENDING_GUEST_USER);
+
+  const heading = screen.getByRole("heading", { level: 1, name: "設定" });
+  for (let i = 0; i < 5; i++) {
+    fireEvent.click(heading);
+  }
+  expect(screen.queryByText("ログイン画面")).not.toBeInTheDocument();
 });
 
 it.each(["admin", "normal"] as const)(

@@ -28,7 +28,9 @@ describe("Toaster", () => {
       });
 
       const region = await findToastRegion(title);
-      const closeButton = within(region).getByRole("button");
+      const closeButton = within(region).getByRole("button", {
+        name: "通知を消す",
+      });
       expect(closeButton).toBeVisible();
 
       await userEvent.click(closeButton);

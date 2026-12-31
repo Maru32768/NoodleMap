@@ -54,7 +54,7 @@ export function useUserGeolocation({
 }: UseUserGeolocationOptions = {}) {
   const isGeolocationAvailable = hasGeolocationProvider();
   const [coords, setCoords] = useState<GeolocationCoordinates>();
-  const watchIdRef = useRef<number | null>(null);
+  const watchRef = useRef<{ id: number | null } | null>(null);
   const hasCoordsRef = useRef(false);
   const mountedRef = useRef(true);
   const callbacksRef = useRef({ onPosition, onError });
@@ -64,9 +64,10 @@ export function useUserGeolocation({
   });
 
   const clearWatch = useCallback(() => {
-    if (watchIdRef.current !== null) {
-      navigator.geolocation?.clearWatch?.(watchIdRef.current);
-      watchIdRef.current = null;
+    const watch = watchRef.current;
+    watchRef.current = null;
+    if (watch && watch.id !== null) {
+      navigator.geolocation?.clearWatch?.(watch.id);
     }
   }, []);
 
@@ -80,12 +81,15 @@ export function useUserGeolocation({
       }
 
       if (watchPosition) {
-        if (watchIdRef.current !== null) {
+        if (watchRef.current) {
           return;
         }
-        let settledError = false;
+        // A cleared watch can still deliver a callback; it must not touch the watch that replaced it.
+        const watch: { id: number | null } = { id: null };
+        watchRef.current = watch;
+        const isCurrent = () => mountedRef.current && watchRef.current === watch;
         const handleSuccess: PositionCallback = (position) => {
-          if (!mountedRef.current) {
+          if (!isCurrent()) {
             return;
           }
           hasCoordsRef.current = true;
@@ -93,17 +97,15 @@ export function useUserGeolocation({
           callbacksRef.current.onPosition?.(position.coords);
         };
         const handleError: PositionErrorCallback = (error) => {
-          if (!mountedRef.current) {
+          if (!isCurrent()) {
             return;
           }
           const reason = toErrorReason(error);
           if (reason === "permission_denied") {
             hasCoordsRef.current = false;
             setCoords(undefined);
-            settledError = true;
             clearWatch();
           } else if (!hasCoordsRef.current) {
-            settledError = true;
             clearWatch();
           }
           callbacksRef.current.onError?.(reason);
@@ -113,10 +115,11 @@ export function useUserGeolocation({
           handleError,
           GEOLOCATION_POSITION_OPTIONS,
         );
-        if (settledError) {
-          navigator.geolocation.clearWatch?.(id);
+        if (watchRef.current === watch) {
+          watch.id = id;
         } else {
-          watchIdRef.current = id;
+          // An error delivered during the call dropped this watch before it had an id.
+          navigator.geolocation.clearWatch?.(id);
         }
         return;
       }
@@ -175,6 +178,8 @@ export function useUserGeolocation({
         hasCoordsRef.current = false;
         setCoords(undefined);
         clearWatch();
+        // The browser may never deliver an error to the watch just cleared.
+        callbacksRef.current.onError?.("permission_denied");
       }
     };
 

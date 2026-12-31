@@ -19,7 +19,7 @@ export function FlyToLocationButton({ trackingMode, onClick }: Props) {
       padding={0}
       borderRadius="full"
       color={isFollowing ? "#1a73e8" : "nm.ink"}
-      aria-label="現在地を表示"
+      aria-label={isLocating ? "現在地を取得中" : "現在地を表示"}
       aria-pressed={isFollowing}
       aria-busy={isLocating}
       onClick={onClick}

@@ -133,9 +133,15 @@ export const Map = memo(
           userLocationRef.current = null;
           setUserLocation(null);
         }
-        if (locationTrackingModeRef.current === "locating") {
+        const mode = locationTrackingModeRef.current;
+        if (
+          mode === "locating" ||
+          (mode === "follow" && reason === "permission_denied")
+        ) {
           locationTrackingModeRef.current = "off";
           setLocationTrackingMode("off");
+        }
+        if (mode === "locating") {
           toastGeolocationError(reason);
         }
       },

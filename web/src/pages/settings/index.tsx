@@ -223,7 +223,8 @@ export default function SettingsPage() {
   const tapTimestampsRef = useRef<number[]>([]);
 
   const handleHeadingClick = () => {
-    if (currentUser.type !== "guest") {
+    // Until /auth/me answers, a signed-in admin also reads as a guest.
+    if (currentUser.type !== "guest" || currentUser.authPending) {
       return;
     }
     const now = Date.now();
