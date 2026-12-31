@@ -149,7 +149,7 @@ export function AdminMap({
           py="10px"
           bg="rgba(26, 22, 20, 0.82)"
           backdropFilter="blur(6px)"
-          color="nm.paper"
+          color="nmFixed.paper"
           fontSize="13px"
           zIndex={10}
         >
@@ -157,7 +157,7 @@ export function AdminMap({
           <Box flex="1" />
           <Button
             variant="plain"
-            color="nm.paper"
+            color="nmFixed.paper"
             bg="rgba(255,255,255,0.15)"
             px="12px"
             py="6px"
