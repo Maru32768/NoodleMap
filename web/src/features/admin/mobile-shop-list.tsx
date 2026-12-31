@@ -81,7 +81,6 @@ const MobileShopListItem = memo(function MobileShopListItem({
       borderBottom="1px solid"
       borderBottomColor="nm.lineFaint"
       cursor="pointer"
-      opacity={shop.lifecycleStatus === "closed" ? 0.6 : 1}
       transition="background 0.1s"
       bg={selected ? "nm.bg" : undefined}
       _hover={{ bg: "nm.bg" }}
@@ -95,6 +94,7 @@ const MobileShopListItem = memo(function MobileShopListItem({
         borderRadius="nmMd"
         flexShrink={0}
         background={THUMB_BG[shop.category]}
+        filter={shop.lifecycleStatus === "closed" ? "grayscale(1)" : undefined}
         display="grid"
         placeItems="center"
         fontFamily="display"

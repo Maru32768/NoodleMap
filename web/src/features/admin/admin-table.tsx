@@ -415,7 +415,6 @@ export function AdminTable({
 
   const getRowProps = (shop: AdminTableRow) => ({
     bg: shop.id === selectedId ? "nm.bg" : undefined,
-    opacity: shop.closedSort ? 0.55 : 1,
     cursor: "pointer",
     transition: "background 0.1s",
     _hover: { bg: "nm.bgSoft" },

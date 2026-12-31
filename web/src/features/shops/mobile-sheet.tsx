@@ -122,7 +122,6 @@ const MobileListItem = memo(function MobileListItem({
       borderBottom="1px solid"
       borderBottomColor="nm.lineFaint"
       textAlign="left"
-      opacity={shop.lifecycleStatus === "closed" ? 0.55 : 1}
       cursor="pointer"
       _active={{ bg: "nm.bg" }}
       _focusVisible={{

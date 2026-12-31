@@ -117,7 +117,6 @@ const ShopCard = memo(function ShopCard({
       boxShadow={
         active ? "inset 3px 0 0 var(--chakra-colors-nm-shu)" : undefined
       }
-      opacity={shop.lifecycleStatus === "closed" ? 0.55 : 1}
       _hover={{ bg: "nm.bg" }}
       _focusVisible={{
         outline: "2px solid",
