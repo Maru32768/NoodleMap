@@ -23,7 +23,7 @@ export function uid(): string {
   return `e2e${Date.now().toString(36)}${randomBytes(2).toString("hex")}`;
 }
 
-// Random ~10m-spaced slot near Shinjuku so seeded shops without explicit coordinates never collide, even across worker restarts.
+// A random ~10m-spaced slot near Shinjuku, so shops seeded without coordinates rarely land on each other.
 function nextDefaultShopCoords(): { lat: number; lng: number } {
   const bytes = randomBytes(4);
   const row = bytes.readUInt16BE(0) % 100;
@@ -32,6 +32,34 @@ function nextDefaultShopCoords(): { lat: number; lng: number } {
     lat: Number((35.69 + row * 0.0001).toFixed(6)),
     lng: Number((139.701 + col * 0.0001).toFixed(6)),
   };
+}
+
+// The server keeps pins 5 m apart and no test deletes its shops, so a spot that is taken (by another test, or
+// by an earlier run of the same one) gives way to the next free one nearby, as the add form does. The spots
+// spiral out about 7 m apart; attempt 0 is the requested point itself.
+function nearbySpot(
+  { lat, lng }: { lat: number; lng: number },
+  attempt: number,
+): { lat: number; lng: number } {
+  const meters = 7 * Math.sqrt(attempt);
+  const angle = attempt * 2.399963;
+  const metersPerDegree = 111_320;
+  return {
+    lat: Number((lat + (meters * Math.cos(angle)) / metersPerDegree).toFixed(6)),
+    lng: Number(
+      (lng + (meters * Math.sin(angle)) / (metersPerDegree * Math.cos((lat * Math.PI) / 180))).toFixed(6),
+    ),
+  };
+}
+
+async function isPinTooClose(res: APIResponse): Promise<boolean> {
+  if (res.status() !== 400) {
+    return false;
+  }
+  const body = (await res.json()) as { fieldErrors?: { field: string; type: string }[] };
+  return (
+    body.fieldErrors?.some((e) => (e.field === "lat" || e.field === "lng") && e.type === "duplicate") ?? false
+  );
 }
 
 async function expectOkJson<T>(res: APIResponse): Promise<T> {
@@ -75,17 +103,21 @@ export class Api {
         rate?: number;
       },
   ): Promise<Shop> {
-    const defaults = spec.lat === undefined || spec.lng === undefined ? nextDefaultShopCoords() : undefined;
+    const requested =
+      spec.lat === undefined || spec.lng === undefined ? nextDefaultShopCoords() : { lat: spec.lat, lng: spec.lng };
     const add: AddShopRequest = {
       name: spec.name,
-      lat: spec.lat ?? defaults!.lat,
-      lng: spec.lng ?? defaults!.lng,
+      ...requested,
       address: spec.address ?? "東京都新宿区新宿3丁目",
       googlePlaceId: `e2e-place-${uid()}`,
       category: spec.category ?? "ramen",
       tagIds: spec.tagIds ?? [],
     };
-    const shop = await expectOkJson<Shop>(await this.request.post("/api/v1/auth/shops", { data: add }));
+    let res = await this.request.post("/api/v1/auth/shops", { data: add });
+    for (let attempt = 1; attempt <= 60 && (await isPinTooClose(res)); attempt += 1) {
+      res = await this.request.post("/api/v1/auth/shops", { data: { ...add, ...nearbySpot(requested, attempt) } });
+    }
+    const shop = await expectOkJson<Shop>(res);
     if (spec.eaten) {
       const mealRecord: MealRecordInput = { shopIds: [shop.id], rate: spec.rate, rateShopIds: [shop.id] };
       await expectOkJson(await this.request.post("/api/v1/auth/meal-records", { data: mealRecord }));
