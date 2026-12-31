@@ -325,7 +325,7 @@ sort -u public-keys.txt legacy-keys.txt | comm -12 - deleted-keys.txt \
   | gcloud storage restore --read-paths-from-stdin --if-generation-match=0
 ```
 
-`--if-generation-match=0`は、消えていない写真を古い版で上書きしないための指定です。下書きの写真は、`public`を`draft`に、`public-keys.txt legacy-keys.txt`を`draft-keys.txt`に読み替えます。R2に戻し終えたら複製を再開します。
+最初のコマンドが`matched no objects`で終わったら、消えた写真はないので4に進みます。`--if-generation-match=0`は、消えていない写真を古い版で上書きしないための指定です。該当する写真は412のエラーになりますが、ほかの写真の復元は続きます。下書きの写真は、`public`を`draft`に、`public-keys.txt legacy-keys.txt`を`draft-keys.txt`に読み替えます。R2に戻し終えたら複製を再開します。
 
 ### 4. R2に戻す
 
