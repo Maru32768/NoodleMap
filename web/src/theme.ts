@@ -63,8 +63,8 @@ const config = defineConfig({
       colors: {
         // Thumbnails and category art look the same in both modes.
         nmFixed: {
-          ink: { value: "#1a1614" },
-          paper: { value: "#faf6ec" },
+          ink: { value: NM_COLORS.ink._light },
+          paper: { value: NM_COLORS.paper._light },
         },
         noodle: {
           50: { value: "#FFF7ED" },
@@ -206,10 +206,6 @@ const config = defineConfig({
       },
     },
     recipes: {
-      button: {
-        variants: {
-          variant: {
-            // The noodle palette has no semantic shades, so the default outline drew almost no border.
       // Input borders need 3:1 against their surface; Chakra's border token draws them at about 1.3:1.
       input: {
         variants: { variant: { outline: { borderColor: "nm.inkFaint" } } },
@@ -217,6 +213,10 @@ const config = defineConfig({
       textarea: {
         variants: { variant: { outline: { borderColor: "nm.inkFaint" } } },
       },
+      button: {
+        variants: {
+          variant: {
+            // The noodle palette has no semantic shades, so the default outline drew almost no border.
             outline: {
               bg: "nm.paper",
               color: "nm.ink",
@@ -230,10 +230,6 @@ const config = defineConfig({
         },
       },
     },
-  },
-
-  globalCss: {
-    html: {
     slotRecipes: {
       nativeSelect: {
         slots: nativeSelectAnatomy.keys(),
@@ -242,6 +238,10 @@ const config = defineConfig({
         },
       },
     },
+  },
+
+  globalCss: {
+    html: {
       colorPalette: "noodle",
       height: "100%",
       minHeight: "100vh",

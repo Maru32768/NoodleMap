@@ -1,20 +1,34 @@
 import { Button } from "@/components/ui/button.tsx";
 import { Tag } from "@/features/shops/api/use-shops.ts";
 import { SystemTagDef } from "@/features/shops/status.ts";
+import { NM_COLORS } from "@/theme.ts";
 import { Box } from "@chakra-ui/react";
 import { tagFitsCategory } from "./shop-tags.ts";
 
+// https://www.w3.org/TR/WCAG21/#dfn-relative-luminance
+function relativeLuminance(hex: string) {
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+const INK_LUMINANCE = relativeLuminance(NM_COLORS.ink._light.slice(1));
+
+// Picks whichever of white and nmFixed.ink contrasts more with the tag's color.
 export function getTagTextColor(color: string) {
-  const hex = color.startsWith("#") ? color.slice(1) : color;
-  if (hex.length !== 6) {
+  const raw = color.startsWith("#") ? color.slice(1) : color;
+  const hex = /^[0-9a-f]{3}$/i.test(raw)
+    ? [...raw].map((c) => c + c).join("")
+    : raw;
+  if (!/^[0-9a-f]{6}$/i.test(hex)) {
     return "white";
   }
-
-  const r = parseInt(hex.slice(0, 2), 16);
-  const g = parseInt(hex.slice(2, 4), 16);
-  const b = parseInt(hex.slice(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.62 ? "nmFixed.ink" : "white";
+  const luminance = relativeLuminance(hex);
+  const onWhite = 1.05 / (luminance + 0.05);
+  const onInk = (luminance + 0.05) / (INK_LUMINANCE + 0.05);
+  return onWhite >= onInk ? "white" : "nmFixed.ink";
 }
 
 export function TagChips({
