@@ -145,7 +145,6 @@ export function useHomeScreenHint(
           : undefined,
       // Shown only once, so it waits for the user instead of timing out unseen.
       duration: Infinity,
-      meta: { closable: true },
     });
   }, [active, way, shopOpen, viewedShop]);
 }
