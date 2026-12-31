@@ -1,7 +1,12 @@
+import type { Locator } from "@playwright/test";
 import { ADMIN_STATE } from "./env.ts";
 import { expect, test, uid, type Shop } from "./fixtures.ts";
 import { exposeMap, measurePin as measure, nextFrames, readSavedView } from "./map.ts";
 import { waitForSheetPeek } from "./mobile-sheet.ts";
+
+async function waitForSheetToSettle(sheet: Locator) {
+  await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+}
 
 export function detailNavigationTests(mobile: boolean) {
   test.use({ viewport: mobile ? { width: 412, height: 915 } : { width: 1280, height: 800 } });
@@ -21,13 +26,13 @@ export function detailNavigationTests(mobile: boolean) {
     await expect(page.locator(".maplibregl-canvas")).toBeVisible();
     await exposeMap(page);
     const sheetTop = () => sheet.evaluate(el => el.getBoundingClientRect().top);
-    if (mobile) await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+    if (mobile) await waitForSheetToSettle(sheet);
     const top = mobile ? await sheetTop() : 0;
     expect((await measure(page, a)).view.zoom).toBeLessThan(14);
     const detail = async (shop: Shop) => {
       await expect(page).toHaveURL(`/search?from=list&shop=${shop.id}#menu`);
       await expect(page.getByRole("heading", { name: shop.name })).toBeVisible();
-      if (mobile) await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+      if (mobile) await waitForSheetToSettle(sheet);
       await expect(page.getByRole("button", { name: "この店で記録" })).toHaveCount(0);
     };
     const centered = async (shop: Shop) => {
@@ -41,7 +46,7 @@ export function detailNavigationTests(mobile: boolean) {
     const list = async (shop: Shop) => {
       await expect(page).toHaveURL(url);
       if (mobile) {
-        await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+        await waitForSheetToSettle(sheet);
         await expect.poll(sheetTop).toBeCloseTo(top, 0);
       }
       await expect(row(shop)).toBeInViewport();
@@ -103,7 +108,7 @@ export function detailNavigationTests(mobile: boolean) {
     const sheet = page.locator('[data-mobile-sheet="container"]');
     if (mobile) {
       await sheet.getByRole("button", { name: "パネルを広げる" }).click();
-      await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+      await waitForSheetToSettle(sheet);
     }
     await expect(page.getByRole("button", { name: /訪問済み/ }).first()).toBeInViewport();
     const row = page.getByRole("button", { name: new RegExp(last.name) });
@@ -145,15 +150,15 @@ export function detailNavigationTests(mobile: boolean) {
       await expect(row).not.toBeInViewport();
       await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(0);
       await sheet.getByRole("button", { name: "パネルを広げる" }).click();
-      await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+      await waitForSheetToSettle(sheet);
       await sheet.getByRole("button", { name: "パネルを下げる" }).click();
       await expect(sheet).toHaveAttribute("data-detent", "collapsed");
-      await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+      await waitForSheetToSettle(sheet);
       await tapPin();
       await waitForSheetPeek(page);
       await page.getByRole("button", { name: "閉じる", exact: true }).click();
       await expect(sheet).toHaveAttribute("data-detent", "collapsed");
-      await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+      await waitForSheetToSettle(sheet);
       await sheet.getByRole("button", { name: "パネルを広げる" }).click();
       await expect(sheet.getByRole("button", { name: /訪問済み/ }).first()).toBeInViewport();
       await expect(row).not.toBeInViewport();
@@ -203,7 +208,7 @@ export function detailNavigationTests(mobile: boolean) {
         await expect(sheet).toHaveAttribute("data-detent", "half");
         await sheet.getByRole("button", { name: "パネルを広げる" }).click();
         await expect(sheet).toHaveAttribute("data-detent", "full");
-        await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+        await waitForSheetToSettle(sheet);
       }
       const add = page.getByRole("button", { name: "この店で記録" });
       await add.scrollIntoViewIfNeeded({ timeout: 5000 });
@@ -234,7 +239,7 @@ export function detailNavigationTests(mobile: boolean) {
       if (mobile) {
         const sheet = page.locator('[data-mobile-sheet="container"]');
         await sheet.getByRole("button", { name: "パネルを広げる" }).click();
-        await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+        await waitForSheetToSettle(sheet);
       }
       await add.click();
       await expect(form).toContainText(other.name);

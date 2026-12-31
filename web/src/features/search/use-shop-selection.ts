@@ -62,26 +62,20 @@ export function useShopSelection({
   );
   // A second click can arrive before React Router commits the first transition.
   const navigatingFrom = useRef<string | null>(null);
-  const route = useRef({
+  const currentRoute = {
     location,
     navigate,
     selectedId,
     selectedShop,
     onPan,
     readListDetent,
-  });
+  };
+  const route = useRef(currentRoute);
   useLayoutEffect(() => {
     if (navigatingFrom.current !== location.key) {
       navigatingFrom.current = null;
     }
-    route.current = {
-      location,
-      navigate,
-      selectedId,
-      selectedShop,
-      onPan,
-      readListDetent,
-    };
+    route.current = currentRoute;
   });
 
   const setSelectedId = useCallback((id: string | null, expected?: string) => {

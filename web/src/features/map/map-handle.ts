@@ -89,6 +89,15 @@ export type LocationTrackingMode = "off" | "locating" | "follow";
 const DEFAULT_PAN_DURATION_MS = 450;
 const EASE_OUT_CUBIC = (t: number) => 1 - Math.pow(1 - t, 3);
 
+function visibleCenterOffset({
+  left,
+  right,
+  top,
+  bottom,
+}: Required<PaddingOptions>): [number, number] {
+  return [(left - right) / 2, (top - bottom) / 2];
+}
+
 export function toLngLat(center: [number, number]): [number, number] {
   return [center[1], center[0]];
 }
@@ -115,11 +124,12 @@ export function createMapHandle(
       const center = map.getCenter();
       return { lat: center.lat, lng: center.lng };
     },
-    getVisibleCenter: ({ left, right, top, bottom }) => {
+    getVisibleCenter: (padding) => {
       const { clientWidth, clientHeight } = map.getContainer();
+      const [x, y] = visibleCenterOffset(padding);
       const { lat, lng } = map.unproject([
-        (clientWidth + left - right) / 2,
-        (clientHeight + top - bottom) / 2,
+        clientWidth / 2 + x,
+        clientHeight / 2 + y,
       ]);
       return { lat, lng };
     },
@@ -136,9 +146,9 @@ export function createMapHandle(
           map.resize();
         }
         const { padding, fromMap, onSettled } = options.selection;
-        const { left, right, top, bottom } = padding;
         const target = toLngLat(center);
         if (fromMap) {
+          const { left, right, top, bottom } = padding;
           const { x, y } = map.project(target);
           if (
             x >= left &&
@@ -157,7 +167,7 @@ export function createMapHandle(
         map.once("moveend", onSettled);
         map.easeTo({
           center: target,
-          offset: [(left - right) / 2, (top - bottom) / 2],
+          offset: visibleCenterOffset(padding),
           zoom: !fromMap && zoom < 14 ? 15 : zoom,
           duration: options.animate === false ? 0 : DEFAULT_PAN_DURATION_MS,
           easing: EASE_OUT_CUBIC,
