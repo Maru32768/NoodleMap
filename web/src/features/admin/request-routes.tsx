@@ -107,6 +107,11 @@ export function RequestRoutes({
                   <Box
                     as="button"
                     cursor="pointer"
+                    _focusVisible={{
+                      outline: "2px solid",
+                      outlineColor: "nm.ink",
+                      outlineOffset: "2px",
+                    }}
                     color={sorted ? "nm.ink" : undefined}
                     fontWeight={sorted ? 700 : undefined}
                     onClick={() => {
@@ -135,6 +140,11 @@ export function RequestRoutes({
                 <Box
                   as="button"
                   cursor="pointer"
+                  _focusVisible={{
+                    outline: "2px solid",
+                    outlineColor: "nm.ink",
+                    outlineOffset: "2px",
+                  }}
                   fontFamily="mono"
                   textDecoration="underline"
                   textDecorationColor="nm.lineStrong"

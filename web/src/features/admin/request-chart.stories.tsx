@@ -61,6 +61,7 @@ function counts(range: "day" | "week" | "month", requests = requestCounts) {
         label: "5xx",
         color: "nm.shu",
         values: buckets.map((bucket) => bucket.serverErrors),
+        marked: true,
       },
     ],
   };

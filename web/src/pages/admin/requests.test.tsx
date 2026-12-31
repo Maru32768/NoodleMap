@@ -173,6 +173,15 @@ describe("AdminRequestsPage", () => {
     });
     const legend = within(chart).getByRole("status");
     expect(legend).toHaveTextContent(/^成功4xx5xx$/);
+    // One 5xx among 20 successes would not lift its line, so a dot marks the hour.
+    expect(
+      within(chart).getByRole("img", { name: COLUMN }).children,
+    ).toHaveLength(1);
+    expect(
+      within(chart).getByRole("img", {
+        name: "12/31 4:00、成功が0、4xxが0、5xxが0",
+      }).children,
+    ).toHaveLength(0);
 
     await user.hover(within(chart).getByRole("img", { name: COLUMN }));
 
@@ -251,6 +260,57 @@ describe("AdminRequestsPage", () => {
     expect(
       within(routes).getByRole("button", { name: "GET /shops/{id}" }),
     ).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("says that the endpoint chosen had no request, not that nothing was recorded", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(PATH, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.has("route")
+            ? { ...counts, requestCounts: [] }
+            : counts,
+        ),
+      ),
+    );
+    renderPage();
+    const routes = await screen.findByRole("region", {
+      name: "エンドポイント別",
+    });
+
+    await user.click(
+      within(routes).getByRole("button", { name: "ルートなし" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "この期間に、このエンドポイントへのリクエストはありません",
+      ),
+    ).toBeInTheDocument();
+    expect(routeRows()).toHaveLength(3);
+  });
+
+  it("does not round a few 5xx among thousands down to 0%", async () => {
+    server.use(
+      http.get(PATH, () =>
+        HttpResponse.json({
+          ...counts,
+          requestCounts: [
+            {
+              hour: new Date(2026, 11, 31, 15).toISOString(),
+              ...tally(3000, 0, 1, [3001, 0, 0, 0]),
+            },
+          ],
+        }),
+      ),
+    );
+    renderPage();
+
+    expect(
+      tiles(
+        await screen.findByRole("region", { name: "直近24時間のリクエスト数" }),
+      ),
+    ).toEqual(["3,001", "0", "1", "<0.1%"]);
   });
 
   it("says so once when the range has no request", async () => {

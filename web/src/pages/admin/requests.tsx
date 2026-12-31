@@ -38,6 +38,15 @@ function formatCount(value: number) {
   return value.toLocaleString("ja-JP");
 }
 
+/** A percentage that is 0% only for nothing: a few among thousands would round down to it. */
+function formatShare(part: number, total: number) {
+  if (!total) {
+    return "–";
+  }
+  const tenths = Math.round((part * 1000) / total);
+  return part > 0 && tenths === 0 ? "<0.1%" : `${tenths / 10}%`;
+}
+
 /** Undefined is the latency of hours and endpoints without a response. */
 function formatMs(ms: number | undefined) {
   if (ms === undefined) {
@@ -203,7 +212,9 @@ function Charts({
 
       {total === 0 && (
         <Text fontSize="13px" color="nm.inkMuted">
-          この期間のリクエストはまだ記録されていません
+          {data.route === undefined
+            ? "この期間のリクエストはまだ記録されていません"
+            : "この期間に、このエンドポイントへのリクエストはありません"}
         </Text>
       )}
 
@@ -217,9 +228,7 @@ function Charts({
           { label: "5xx", value: formatCount(sum("serverErrors")) },
           {
             label: "エラー率(5xx)",
-            value: total
-              ? `${Math.round((sum("serverErrors") * 1000) / total) / 10}%`
-              : "–",
+            value: formatShare(sum("serverErrors"), total),
           },
         ]}
         columns={buckets}
@@ -238,6 +247,7 @@ function Charts({
             label: "5xx",
             color: "nm.shu",
             values: buckets.map((bucket) => bucket.serverErrors),
+            marked: true,
           },
         ]}
         format={formatCount}

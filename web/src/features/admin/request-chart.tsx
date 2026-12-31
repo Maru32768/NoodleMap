@@ -7,6 +7,11 @@ export interface ChartSeries {
   color: string;
   /** One value per column; undefined where there was nothing to measure. */
   values: readonly (number | undefined)[];
+  /**
+   * Puts a dot on every value above zero: a few among lines far taller would not lift this line
+   * off the baseline.
+   */
+  marked?: boolean;
 }
 
 export interface ChartColumn {
@@ -230,7 +235,7 @@ export function RequestChart({
                 {index === active && (
                   <Box mx="auto" w="1px" h="100%" bg="nm.lineStrong" />
                 )}
-                {series.toReversed().map(({ label, color, values }) => {
+                {series.toReversed().map(({ label, color, values, marked }) => {
                   const value = values[index];
                   // A value between two gaps has no line to show it.
                   const alone =
@@ -238,7 +243,7 @@ export function RequestChart({
                     values[index + 1] === undefined;
                   return (
                     value !== undefined &&
-                    (index === active || alone) && (
+                    (index === active || alone || (marked && value > 0)) && (
                       <Dot key={label} color={color} share={value / ceiling} />
                     )
                   );

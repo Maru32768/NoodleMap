@@ -43,7 +43,7 @@ class RequestCountsTest {
         val counts = RequestCounts(file) { clock }
         counts.record("GET /a", 200, 0.4)
         counts.record("GET /a", 204, 1.0)
-        counts.record("GET /a", 404, 1.01)
+        counts.record("GET /a", 499, 1.01)
         counts.record("GET /a", 500, 10_000.0)
         counts.record("GET /a", 503, 10_000.1)
         counts.record("POST /b", 399, 37.0)
