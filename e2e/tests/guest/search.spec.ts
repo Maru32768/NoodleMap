@@ -224,7 +224,11 @@ for (const moment of ["drag", "slide"] as const) {
   }) => {
     const id = uid();
     const swiped = await api.createShop({ name: `${id} 去る店` });
-    const picked = await api.createShop({ name: `${id} 来る店` });
+    const picked = await api.createShop({
+      name: `${id} 来る店`,
+      lat: swiped.lat,
+      lng: swiped.lng + 0.001,
+    });
     await page.goto(`/search?shop=${swiped.id}`);
     const panel = page
       .locator("#root")
