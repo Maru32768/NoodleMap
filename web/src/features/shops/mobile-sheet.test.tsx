@@ -1107,4 +1107,90 @@ describe("MobileSheet", () => {
     fireEvent.click(firstRow);
     expect(onSelect).not.toHaveBeenCalled();
   });
+
+  it("shows businessHoursHeadline right under the shop name in detail peek while keeping BusinessHoursSummary, and hides it for closed shops", () => {
+    stubSheetLayout(828, 56);
+    vi.useFakeTimers({
+      now: new Date(2026, 10, 2, 12, 0, 0),
+      toFake: ["Date"],
+    });
+    try {
+      const openShop = makeShop({
+        name: "営業中のラーメン店",
+        businessHours: {
+          kind: "weekly",
+          days: [
+            {
+              day: "mon",
+              periods: [{ opensAt: "11:00", closesAt: "15:00" }],
+            },
+          ],
+        },
+      });
+      const afterHoursShop = makeShop({
+        name: "準備中のラーメン店",
+        businessHours: {
+          kind: "weekly",
+          days: [
+            {
+              day: "mon",
+              periods: [{ opensAt: "18:00", closesAt: "22:00" }],
+            },
+          ],
+        },
+      });
+      const unknownHoursShop = makeShop({ name: "時間不明の店" });
+      const closedShop = makeShop({
+        name: "閉店済みの店",
+        closedAt: "2020-01-01",
+      });
+
+      const renderDetail = (shop: (typeof SHOPS)[number]) => (
+        <MemoryRouter initialEntries={["/search"]}>
+          <MobileSheet
+            shop={shop}
+            sortedShops={[shop]}
+            onAdminEdit={() => {}}
+            onSelect={() => {}}
+            onClose={() => {}}
+          />
+        </MemoryRouter>
+      );
+
+      const { rerender } = renderWithProviders(renderDetail(openShop));
+      const openHeading = screen.getByRole("heading", {
+        name: "営業中のラーメン店",
+      });
+      expect(openHeading.nextElementSibling).toHaveTextContent(
+        "営業中・15:00まで",
+      );
+      // BusinessHoursSummary remains in the HOURS section as an expandable button.
+      expect(
+        screen.getByRole("button", { name: "営業中・15:00まで" }),
+      ).toBeInTheDocument();
+
+      rerender(renderDetail(afterHoursShop));
+      expect(
+        screen.getByRole("heading", { name: "準備中のラーメン店" })
+          .nextElementSibling,
+      ).toHaveTextContent("営業時間外・次は18:00");
+
+      rerender(renderDetail(unknownHoursShop));
+      expect(
+        screen.getByRole("heading", { name: "時間不明の店" })
+          .nextElementSibling,
+      ).toHaveTextContent("営業時間不明");
+
+      rerender(renderDetail(closedShop));
+      const closedHeading = screen.getByRole("heading", {
+        name: "閉店済みの店",
+      });
+      expect(closedHeading.nextElementSibling).not.toHaveTextContent(
+        /営業中|営業時間|不定休|臨時休業/,
+      );
+      expect(screen.queryByText("HOURS")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

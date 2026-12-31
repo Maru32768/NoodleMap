@@ -8,6 +8,10 @@ import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
 import { AboutLink } from "@/features/search/search-navigation.tsx";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { BusinessHoursSummary } from "@/features/shops/business-hours-summary.tsx";
+import {
+  businessHoursHeadline,
+  isOpenAt,
+} from "@/features/shops/business-hours.ts";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
 import {
@@ -30,6 +34,7 @@ import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
 import { useMobileSheetController } from "@/features/shops/use-mobile-sheet-controller.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Box, chakra } from "@chakra-ui/react";
+import dayjs from "dayjs";
 import {
   lazy,
   memo,
@@ -65,6 +70,17 @@ export interface MobileSheetProps {
 }
 
 const computeShopKey = (_index: number, shop: Shop) => shop.id;
+
+function getPeekHoursHeadline(shop: Shop | undefined) {
+  if (!shop || shop.lifecycleStatus === "closed") {
+    return null;
+  }
+  const now = dayjs();
+  return {
+    text: businessHoursHeadline(shop, now),
+    open: isOpenAt(shop, now),
+  };
+}
 
 const MobileListItem = memo(function MobileListItem({
   shop,
@@ -166,6 +182,7 @@ export const MobileSheet = memo(function MobileSheet({
   const isPc = useIsPc();
   const mapsUrl = shop ? buildGoogleMapsUrl(shop) : "";
   const copyNameProps = useLongPressCopy(shop?.name);
+  const hoursHeadline = getPeekHoursHeadline(shop);
   // Skip mounting the virtualized list while the sheet starts collapsed so
   // startup and immediate search typing pay zero list/row rendering cost.
   const [listRevealed, setListRevealed] = useState(() => shop !== undefined);
@@ -352,6 +369,17 @@ export const MobileSheet = memo(function MobileSheet({
                     >
                       {shop.name}
                     </Box>
+                    {hoursHeadline && (
+                      <Box
+                        fontSize="0.75rem"
+                        fontWeight={600}
+                        lineHeight="1.35"
+                        color={hoursHeadline.open ? "nm.matcha" : "nm.inkMuted"}
+                        mt="0.1875rem"
+                      >
+                        {hoursHeadline.text}
+                      </Box>
+                    )}
                     <Box fontSize="0.6875rem" color="nm.inkMuted" mt="0.25rem">
                       <CategoryBadge catType={shop.category} />
                       <Box as="span" ml="0.5rem">
