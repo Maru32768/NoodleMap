@@ -461,7 +461,7 @@ function savedCenter(lat: number, lng: number): [number, number] {
   return [Number(lat.toFixed(6)), Number(lng.toFixed(6))];
 }
 
-const FIT_MARGIN_PX = 32;
+const FIT_MARGIN_PX = 48;
 const MIN_FIT_ROOM_PX = 80;
 
 // The map runs under the search UI, so a fit keeps the shops clear of what covers it.
