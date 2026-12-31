@@ -77,12 +77,17 @@ function writeHint(value: "visited" | "shown") {
  * Suggests adding the app to the home screen once, while no shop is open:
  * on a later visit, or on the first one after a shop has been viewed.
  * Someone arriving from a shared shop link came for that shop, not for the app.
+ * `shopOpen` covers a selected shop still loading; `shopShown`, one on screen.
  */
-export function useHomeScreenHint(active: boolean, shopOpen: boolean) {
+export function useHomeScreenHint(
+  active: boolean,
+  shopOpen: boolean,
+  shopShown: boolean,
+) {
   const way = useHomeScreenWay();
   const [returning] = useState(() => readHint() !== null);
   const [viewedShop, setViewedShop] = useState(false);
-  if (shopOpen && !viewedShop) {
+  if (shopShown && !viewedShop) {
     setViewedShop(true);
   }
   // Also keeps the hint to one per page load when storage is unavailable.
@@ -95,19 +100,18 @@ export function useHomeScreenHint(active: boolean, shopOpen: boolean) {
   }, []);
 
   useEffect(() => {
-    if (
-      !active ||
-      !way ||
-      shopOpen ||
-      !(returning || viewedShop) ||
-      shown.current ||
-      readHint() === "shown"
-    ) {
+    if (!active || !way || shopOpen) {
+      // A hint on screen must not cover a shop or another page, nor offer a used install prompt.
+      toaster.dismiss(HINT_KEY);
+      return;
+    }
+    if (!(returning || viewedShop) || shown.current || readHint() === "shown") {
       return;
     }
     shown.current = true;
     writeHint("shown");
     toaster.create({
+      id: HINT_KEY,
       type: "info",
       title: "ホーム画面に追加すると、地図をアプリのように開けます",
       description:

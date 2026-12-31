@@ -1,6 +1,6 @@
 import { toaster } from "@/components/ui/toaster.tsx";
 import { renderHookWithProviders } from "@/test/render.tsx";
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { listenForInstallPrompt, useHomeScreenHint } from "./home-screen.ts";
@@ -26,13 +26,22 @@ function stubUserAgent(userAgent: string) {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
 }
 
-function renderHint(initial: { active: boolean; shopOpen: boolean }) {
-  const props = { ...initial };
+// A shop shown on screen is also open; `shopOpen` alone is one still loading.
+function renderHint(initial: {
+  active: boolean;
+  shopOpen: boolean;
+  shopShown?: boolean;
+}) {
+  const props = { shopShown: initial.shopOpen, ...initial };
   const { rerender } = renderHookWithProviders(() =>
-    useHomeScreenHint(props.active, props.shopOpen),
+    useHomeScreenHint(props.active, props.shopOpen, props.shopShown),
   );
-  return (next: Partial<typeof props>) => {
-    Object.assign(props, next);
+  return (next: {
+    active?: boolean;
+    shopOpen?: boolean;
+    shopShown?: boolean;
+  }) => {
+    Object.assign(props, { shopShown: next.shopOpen ?? props.shopShown }, next);
     rerender();
   };
 }
@@ -54,6 +63,25 @@ it("waits on a first visit until a viewed shop is closed, then shows once", asyn
   update({ shopOpen: false });
   expect(create).toHaveBeenCalledTimes(1);
   expect(localStorage.getItem(HINT_KEY)).toBe("shown");
+});
+
+it("does not count a shop link that never showed a shop as viewed", () => {
+  stubUserAgent(IPHONE_SAFARI);
+  const create = vi.spyOn(toaster, "create");
+  const update = renderHint({ active: true, shopOpen: true, shopShown: false });
+  update({ shopOpen: false });
+
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("closes a shown hint when a shop opens", async () => {
+  stubUserAgent(IPHONE_SAFARI);
+  localStorage.setItem(HINT_KEY, "visited");
+  const update = renderHint({ active: true, shopOpen: false });
+  expect(await screen.findByText(HINT)).toBeVisible();
+
+  update({ shopOpen: true });
+  await waitFor(() => expect(screen.queryByText(HINT)).not.toBeInTheDocument());
 });
 
 it("stays hidden on a first visit without a viewed shop", () => {

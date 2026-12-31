@@ -476,7 +476,11 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       handleMapViewChange,
     });
   useDocumentTitle(selectedShop?.name, undefined, active);
-  useHomeScreenHint(active && !isPc && mapReady, selectedId !== null);
+  useHomeScreenHint(
+    active && !isPc && mapReady,
+    selectedId !== null,
+    !!selectedShop,
+  );
   // Keep the selected shop's pin even when the filters would hide it.
   const mapShops = useMemo(
     () =>
