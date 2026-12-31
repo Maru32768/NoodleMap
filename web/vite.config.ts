@@ -106,6 +106,27 @@ export default defineConfig(({ command, mode }) => {
                 },
               },
             },
+            {
+              urlPattern:
+                /^https:\/\/images\.noodle-map\.marulabs\.dev\/meal-records\/[^/]+\/[^/]+-thumb\.jpg$/,
+              handler: "CacheFirst",
+              options: {
+                cacheName: "shop-thumbnails",
+                // <img> asks without CORS, and an opaque response counts several MB against the storage quota.
+                fetchOptions: { mode: "cors", credentials: "omit" },
+                expiration: {
+                  maxEntries: 1000,
+                  maxAgeSeconds: 30 * 24 * 60 * 60,
+                  purgeOnQuotaError: true,
+                },
+                plugins: [
+                  {
+                    // A copy the browser cached without CORS headers fails the CORS request; show it uncached.
+                    handlerDidError: ({ request }) => fetch(request),
+                  },
+                ],
+              },
+            },
           ],
         },
         includeAssets: [
