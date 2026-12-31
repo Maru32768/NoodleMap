@@ -498,7 +498,7 @@ export function ShopEditModal({
             category={shop.category}
             size={18}
             strokeWidth={1.4}
-            color="white"
+            color="nm.onAccent"
           />
         }
         iconBg={shop.category === "udon" ? "nm.kincha" : "nm.shu"}
@@ -712,7 +712,7 @@ export function ShopEditModal({
                     color="nm.shu"
                     border="1px solid"
                     borderColor="nm.shu"
-                    _hover={{ bg: "nm.shu", color: "white" }}
+                    _hover={{ bg: "nm.shu", color: "nm.onAccent" }}
                     // The server refuses (409) to delete a shop with meal records.
                     disabled={locked || hasMealRecords}
                     onClick={() => setConfirmDeleteOpen(true)}
@@ -799,7 +799,7 @@ export function ShopEditModal({
             fontWeight={600}
             rounded="nmMd"
             bg="nm.shu"
-            color="white"
+            color="nm.onAccent"
             _hover={{ opacity: 0.9 }}
             onClick={() => {
               setConfirmDiscardOpen(false);
@@ -850,7 +850,7 @@ export function ShopEditModal({
             fontWeight={600}
             rounded="nmMd"
             bg="nm.shu"
-            color="white"
+            color="nm.onAccent"
             _hover={{ opacity: 0.9 }}
             onClick={handleDelete}
           >

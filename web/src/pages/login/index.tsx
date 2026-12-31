@@ -178,7 +178,7 @@ export default function LoginPage() {
         height="fit-content"
         width="30rem"
         maxWidth="calc(100vw - 2rem)"
-        bg="gray.100"
+        bg="bg.muted"
         padding={10}
         borderRadius="md"
       >
@@ -201,7 +201,7 @@ export default function LoginPage() {
         ) : (
           <Box ref={buttonRef} minHeight="44px" />
         )}
-        <Box fontSize="12px" color="gray.600">
+        <Box fontSize="12px" color="fg.muted">
           ログインは管理者専用です。本サイトでの情報の扱いは
           <UnderlineLink to={PRIVACY_POLICY_PATH}>
             プライバシーポリシー

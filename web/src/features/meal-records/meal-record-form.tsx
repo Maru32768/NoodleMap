@@ -1,6 +1,7 @@
 import { ApiErrorCode } from "@/components/api-error-code.tsx";
 import { FormField } from "@/components/form-field.tsx";
 import { LoadableButton } from "@/components/loadable-button.tsx";
+import { selectTheme } from "@/components/select-theme.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { Checkbox } from "@/components/ui/checkbox.tsx";
 import { useRevealFirstError } from "@/components/use-reveal-first-error.ts";
@@ -717,6 +718,7 @@ export function MealRecordForm({
           >
             <Select
               aria-label="提供した店舗"
+              theme={selectTheme}
               isMulti
               isClearable={false}
               isLoading={!shops && shopsLoading}

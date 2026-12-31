@@ -69,13 +69,13 @@ export function MealRecordTile({
           px="6px"
           minW="0"
           w="full"
-          color="nm.paper"
+          color="nmFixed.paper"
         >
           {category && (
             <CategoryIcon
               category={category}
               size={28}
-              color="var(--chakra-colors-nm-paper)"
+              color="var(--chakra-colors-nm-fixed-paper)"
             />
           )}
           <Box
@@ -83,7 +83,7 @@ export function MealRecordTile({
             fontWeight={600}
             lineClamp={2}
             textAlign="center"
-            color="nm.ink"
+            color="nmFixed.ink"
           >
             {mealRecord.menuItems[0]?.name ?? title}
           </Box>

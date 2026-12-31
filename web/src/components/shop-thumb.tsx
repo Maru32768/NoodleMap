@@ -65,7 +65,7 @@ export function ShopThumb({
         closed={closed}
         size={iconSize}
         color={
-          closed ? "rgba(255,255,255,0.85)" : "var(--chakra-colors-nm-paper)"
+          closed ? "rgba(255,255,255,0.85)" : "var(--chakra-colors-nm-fixed-paper)"
         }
       />
     </Box>

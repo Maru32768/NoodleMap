@@ -48,7 +48,7 @@ const STATUS_PILL: Record<
   ShopEatenStatus,
   { bg: string; color: string; border?: string }
 > = {
-  eaten: { bg: "nm.matcha", color: "white" },
+  eaten: { bg: "nm.matcha", color: "nm.onAccent" },
   uneaten: { bg: "nm.bgSoft", color: "nm.inkMuted", border: "1px solid" },
 };
 
@@ -292,7 +292,7 @@ function SystemTagFilterChip({
       borderRadius="full"
       fontSize="0.75rem"
       fontWeight={active ? 600 : 500}
-      color={active ? getTagTextColor(tag.color) : "nm.inkMuted"}
+      color={active ? "nm.onAccent" : "nm.inkMuted"}
       transition="all 0.15s"
       userSelect="none"
       _hover={!active ? { borderColor: tag.color, color: "nm.ink" } : {}}
@@ -716,7 +716,7 @@ const SidebarSearchInput = memo(function SidebarSearchInput({
           color="nm.ink"
           outline="none"
           transition="border-color 0.15s, background 0.15s"
-          _focus={{ borderColor: "nm.shu", bg: "white" }}
+          _focus={{ borderColor: "nm.shu", bg: "nm.field" }}
           _placeholder={{ color: "nm.inkMuted" }}
           placeholder="店名・読み・エリア・タグで検索..."
           value={localQuery}

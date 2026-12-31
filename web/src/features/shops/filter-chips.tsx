@@ -87,7 +87,7 @@ export function Chip({
       _disabled={{ cursor: "not-allowed", opacity: 1 }}
       {...(overMap && {
         ...OVER_MAP_CHIP,
-        ...(active && { bg: activeBg, borderColor: activeBg, color: "white" }),
+        ...(active && { bg: activeBg, borderColor: activeBg, color: "nm.onAccent" }),
       })}
       disabled={disabled}
       aria-label={ariaLabel}

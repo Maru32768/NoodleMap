@@ -96,7 +96,7 @@ function MenuItemList({
                 px="0.375rem"
                 py="0.0625rem"
                 bg="nm.shu"
-                color="white"
+                color="nm.onAccent"
                 borderRadius="nmSm"
                 fontSize="0.6875rem"
                 fontWeight={600}

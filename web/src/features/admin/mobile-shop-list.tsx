@@ -50,7 +50,7 @@ const THUMB_BG: Record<Shop["category"], string> = {
 
 // Pill shows eat status only; lifecycle/new are shown as system tag chips.
 const PILL: Record<ShopEatenStatus, { bg: string; color: string }> = {
-  eaten: { bg: "nm.matcha", color: "white" },
+  eaten: { bg: "nm.matcha", color: "nm.onAccent" },
   uneaten: { bg: "nm.bg", color: "nm.inkMuted" },
 };
 

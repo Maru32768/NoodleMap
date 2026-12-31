@@ -51,7 +51,7 @@ const inputProps = {
   borderRadius: "nmMd",
   fontSize: "13px",
   color: "nm.ink",
-  _focus: { borderColor: "nm.shu", bg: "white", boxShadow: "none" },
+  _focus: { borderColor: "nm.shu", bg: "nm.field", boxShadow: "none" },
 } as const;
 
 const smallButtonProps = {

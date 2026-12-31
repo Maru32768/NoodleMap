@@ -153,7 +153,7 @@ export default function AccountPage() {
                         as="span"
                         fontSize="11px"
                         bg="nm.shu"
-                        color="white"
+                        color="nm.onAccent"
                         px="6px"
                         py="1px"
                         rounded="4px"

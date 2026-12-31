@@ -97,7 +97,7 @@ export function ApiTokensSection() {
         <LoadableButton
           size="sm"
           bg="nm.shu"
-          color="white"
+          color="nm.onAccent"
           disabled={!apiTokens || nameTooLong}
           onClick={handleCreate}
         >

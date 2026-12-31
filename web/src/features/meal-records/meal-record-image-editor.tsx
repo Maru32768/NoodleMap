@@ -284,7 +284,7 @@ export function MealRecordImageEditor({
                     top="4px"
                     left="4px"
                     bg="nm.kinchaDeep"
-                    color="white"
+                    color="nm.onAccent"
                     px="5px"
                     py="1px"
                     borderRadius="nmSm"
@@ -332,7 +332,7 @@ export function MealRecordImageEditor({
                   aria-label={`画像 ${index + 1} のキャプション`}
                   size="xs"
                   fontSize="12px"
-                  bg="white"
+                  bg="nm.field"
                   placeholder="キャプション"
                   value={item.caption}
                   onChange={(e) => setCaption(item.key, e.target.value)}

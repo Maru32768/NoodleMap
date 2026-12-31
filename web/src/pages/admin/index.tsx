@@ -144,7 +144,7 @@ const AdminSearchBox = memo(function AdminSearchBox({
         color="nm.ink"
         outline="none"
         transition="border-color 0.15s, background 0.15s"
-        _focus={{ borderColor: "nm.shu", bg: "white", boxShadow: "none" }}
+        _focus={{ borderColor: "nm.shu", bg: "nm.field", boxShadow: "none" }}
       />
     </Box>
   );
@@ -492,7 +492,7 @@ export default function AdminPage() {
             minH="auto"
             rounded="nmMd"
             bg="nm.shu"
-            color="white"
+            color="nm.onAccent"
             fontSize="13px"
             fontWeight={600}
             _hover={{ bg: "nm.shuDeep" }}

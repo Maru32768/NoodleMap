@@ -117,7 +117,7 @@ function FormInput({
       borderRadius="nmMd"
       fontSize="13px"
       color="nm.ink"
-      _focus={{ borderColor: "nm.shu", bg: "white", boxShadow: "none" }}
+      _focus={{ borderColor: "nm.shu", bg: "nm.field", boxShadow: "none" }}
     />
   );
 }
@@ -213,7 +213,7 @@ function SortableTagRow({
           border="1px solid"
           borderColor="nm.shu"
           rounded="nmMd"
-          _hover={{ bg: "nm.shu", color: "white" }}
+          _hover={{ bg: "nm.shu", color: "nm.onAccent" }}
           onClick={onDelete}
         >
           削除
@@ -619,7 +619,7 @@ function TagManagementEditor({
             fontSize="13px"
             fontWeight={600}
             bg="nm.shu"
-            color="white"
+            color="nm.onAccent"
             rounded="nmMd"
             disabled={!dirty}
             _hover={{ bg: "nm.shuDeep" }}

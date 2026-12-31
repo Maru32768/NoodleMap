@@ -140,15 +140,15 @@ export function preferenceBadgeStyles(key: PreferenceTierKey) {
       };
     case "revisit":
       return {
-        bg: "#fdf3f0",
+        bg: "nm.shuTint",
         color: "nm.shu",
         border: "1px solid",
         borderColor: "nm.shu",
       };
     case "near":
       return {
-        bg: "#f3f6eb",
-        color: "#526029",
+        bg: "nm.matchaTint",
+        color: "nm.matchaDeep",
         border: "1px solid",
         borderColor: "nm.matcha",
       };
@@ -162,7 +162,7 @@ export function preferenceBadgeStyles(key: PreferenceTierKey) {
     case "base":
       return {
         bg: "transparent",
-        color: "#4f453b",
+        color: "nm.inkBase",
         border: "1px solid",
         borderColor: "transparent",
       };

@@ -1,4 +1,5 @@
 import { SegmentedPicker } from "@/components/segmented-picker.tsx";
+import { selectTheme } from "@/components/select-theme.ts";
 import { isValidLatLng } from "@/features/map/lat-lng.ts";
 import { Map, MapHandle } from "@/features/map/map.tsx";
 import { DEFAULT_MAP_VIEW } from "@/features/search/search-state-storage.ts";
@@ -49,14 +50,14 @@ function MenuWithGoogleAttribution(props: MenuProps<PlaceOption, false>) {
       <Box
         px="12px"
         py="6px"
-        borderBottom="1px solid #e0e0e0"
+        borderBottom="1px solid var(--nm-google-attribution-line, #e0e0e0)"
         textAlign="right"
         fontFamily="Roboto, sans-serif"
         fontSize="12px"
         fontWeight={400}
         letterSpacing="normal"
         whiteSpace="nowrap"
-        color="#5e5e5e"
+        color="var(--nm-google-attribution, #5e5e5e)"
       >
         {/* A plain element: Chakra reads a translate prop as the CSS property. */}
         <span translate="no">Google Maps</span>
@@ -180,6 +181,7 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
           isLoading={isLoading}
           options={options}
           components={{ Menu: MenuWithGoogleAttribution }}
+          theme={selectTheme}
           // Google already matched these; react-select's text filter would hide valid hits.
           filterOption={null}
           // The picked place lives on only as its Place ID: a kept value would show Google content outside the menu's attribution.

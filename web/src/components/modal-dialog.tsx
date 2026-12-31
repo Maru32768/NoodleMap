@@ -151,7 +151,7 @@ export function ModalDialog({
                   h="40px"
                   rounded="nmMd"
                   bg={iconBg}
-                  color="white"
+                  color="nm.onAccent"
                   display="grid"
                   placeItems="center"
                   flexShrink={0}

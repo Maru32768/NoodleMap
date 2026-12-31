@@ -93,7 +93,7 @@ function CheckDot({
       border="1.5px solid"
       borderColor={on ? activeColor : "nm.lineStrong"}
       bg={on ? activeColor : "nm.paper"}
-      color={on ? "white" : "nm.ink"}
+      color={on ? "nm.onAccent" : "nm.ink"}
     >
       {on && (
         <svg
@@ -242,7 +242,7 @@ export function AdminTable({
             px="6px"
             py="2px"
             bg={bg}
-            color="white"
+            color="nm.onAccent"
             borderRadius="nmSm"
             fontSize="11px"
             fontFamily="mono"

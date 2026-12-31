@@ -154,7 +154,7 @@ export function AdminTodayView({
               minH="auto"
               rounded="nmMd"
               bg="nm.shu"
-              color="white"
+              color="nm.onAccent"
               fontSize="13px"
               fontWeight={700}
               _hover={{ bg: "nm.shuDeep" }}

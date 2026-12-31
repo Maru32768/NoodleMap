@@ -568,7 +568,7 @@ export function MenuItemsEditor({
                         px="5px"
                         py="1px"
                         bg="nm.shu"
-                        color="white"
+                        color="nm.onAccent"
                         borderRadius="nmSm"
                         fontSize="11px"
                         fontWeight={600}

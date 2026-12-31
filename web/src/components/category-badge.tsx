@@ -15,7 +15,7 @@ export function CategoryBadge({ catType }: { catType: CategorySlug }) {
       bg={bg}
       borderRadius="nmSm"
       textTransform="uppercase"
-      color="white"
+      color="nm.onAccent"
     >
       {catType === "udon" ? "うどん" : "ラーメン"}
     </Box>

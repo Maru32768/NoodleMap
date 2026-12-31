@@ -71,7 +71,7 @@ export function FormInput({
       fontSize="13px"
       fontFamily={mono ? "mono" : "body"}
       color="nm.ink"
-      _focus={{ borderColor: "nm.shu", bg: "white", boxShadow: "none" }}
+      _focus={{ borderColor: "nm.shu", bg: "nm.field", boxShadow: "none" }}
       // Field.Root marks the input invalid; the borderColor above would hide it.
       _invalid={{ borderColor: "border.error" }}
     />

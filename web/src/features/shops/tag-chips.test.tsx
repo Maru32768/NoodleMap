@@ -17,8 +17,8 @@ const kake = makeTag({ label: "かけ", color: "#6b7a3c", category: "udon" });
 
 describe("getTagTextColor", () => {
   it("uses dark text on light backgrounds and white on dark ones", () => {
-    expect(getTagTextColor("#f2e6c9")).toBe("nm.ink");
-    expect(getTagTextColor("ffffff")).toBe("nm.ink");
+    expect(getTagTextColor("#f2e6c9")).toBe("nmFixed.ink");
+    expect(getTagTextColor("ffffff")).toBe("nmFixed.ink");
     expect(getTagTextColor("#1a1614")).toBe("white");
   });
 

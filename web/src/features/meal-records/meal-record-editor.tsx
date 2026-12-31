@@ -274,7 +274,7 @@ export function MealRecordsAdmin({
           fontWeight={600}
           rounded="nmMd"
           bg="nm.shu"
-          color="white"
+          color="nm.onAccent"
           _hover={{ bg: "nm.shuDeep" }}
           onClick={() => setEditing({ mode: "add" })}
           disabled={busy}
@@ -361,7 +361,7 @@ export function MealRecordsAdmin({
             fontWeight={600}
             rounded="nmMd"
             bg="nm.shu"
-            color="white"
+            color="nm.onAccent"
             _hover={{ opacity: 0.9 }}
             onClick={() =>
               deleteTarget ? handleDelete(deleteTarget) : undefined

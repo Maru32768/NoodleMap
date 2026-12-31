@@ -51,8 +51,8 @@ const LazyShopMealRecordHistory = lazy(() =>
 // The hero badge shows meal record status only; lifecycle/new are shown as system tag
 // chips in the body.
 const STATUS_TAG: Record<ShopEatenStatus, { bg: string; color: string }> = {
-  eaten: { bg: "nm.matcha", color: "white" },
-  uneaten: { bg: "nm.shu", color: "white" },
+  eaten: { bg: "nm.matcha", color: "nm.onAccent" },
+  uneaten: { bg: "nm.shu", color: "nm.onAccent" },
 };
 
 const HERO_BG: Record<CategorySlug, string> = {
@@ -231,7 +231,7 @@ export function DetailPanel({
         minW="32px"
         minH="32px"
         p="0"
-        bg="rgba(250, 246, 236, 0.9)"
+        bg="nm.paper/90"
         backdropFilter="blur(8px)"
         borderRadius="full"
         display="grid"
@@ -275,7 +275,7 @@ export function DetailPanel({
               category={shop.category}
               closed={shop.lifecycleStatus === "closed"}
               size={64}
-              color="var(--chakra-colors-nm-paper)"
+              color="var(--chakra-colors-nm-fixed-paper)"
               strokeWidth={1.4}
             />
           </Box>

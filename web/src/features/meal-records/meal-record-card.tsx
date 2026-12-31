@@ -103,7 +103,7 @@ export function MealRecordCard({
             <CategoryIcon
               category={category}
               size={48}
-              color="var(--chakra-colors-nm-paper)"
+              color="var(--chakra-colors-nm-fixed-paper)"
             />
           )
         )}

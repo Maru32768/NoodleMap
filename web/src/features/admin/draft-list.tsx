@@ -231,7 +231,7 @@ export function DraftList({
             fontWeight={600}
             rounded="nmMd"
             bg="nm.shu"
-            color="white"
+            color="nm.onAccent"
             _hover={{ opacity: 0.9 }}
             onClick={() =>
               deleteTarget ? handleDelete(deleteTarget) : undefined

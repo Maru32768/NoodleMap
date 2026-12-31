@@ -267,7 +267,7 @@ export function AddModal({
             fontWeight={600}
             rounded="nmMd"
             bg="nm.shu"
-            color="white"
+            color="nm.onAccent"
             opacity={!canSave || saving ? 0.6 : 1}
             _hover={{ bg: "nm.shuDeep" }}
             disabled={!canSave || saving}
@@ -335,7 +335,7 @@ export function AddModal({
                   h="24px"
                   rounded="full"
                   bg="nm.matcha"
-                  color="white"
+                  color="nm.onAccent"
                   display="grid"
                   placeItems="center"
                   flexShrink={0}
@@ -384,7 +384,7 @@ export function AddModal({
                   h="24px"
                   rounded="full"
                   bg="nm.inkFaint"
-                  color="white"
+                  color="nm.onAccent"
                   display="grid"
                   placeItems="center"
                   flexShrink={0}
