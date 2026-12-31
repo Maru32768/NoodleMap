@@ -251,7 +251,7 @@ const MobileSearchBar = memo(function MobileSearchBar({
         px="14px"
         // Room inside the scroller for the chips' enlarged tap areas.
         pt="4px"
-        pb="13px"
+        pb="14px"
         overflowX="auto"
         pointerEvents="none"
         css={{

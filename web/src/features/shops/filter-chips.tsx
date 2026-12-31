@@ -16,14 +16,15 @@ const OVER_MAP_CHIP = {
   whiteSpace: "nowrap",
   // The row lets the map take taps between the chips.
   pointerEvents: "auto",
-  // 44px tall from 4px above the chip, which clears the search bar; 3px to each side is half the gap to the next chip.
+  // Offsets count from inside the 1px border: 44px tall from 3px above the chip, which clears the search bar,
+  // and 3px to each side, half the gap to the next chip.
   _after: {
     content: '""',
     position: "absolute",
     top: "-4px",
     bottom: "calc(100% - 40px)",
-    left: "-3px",
-    right: "-3px",
+    left: "-4px",
+    right: "-4px",
   },
 } as const;
 
