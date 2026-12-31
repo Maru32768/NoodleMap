@@ -82,6 +82,11 @@ const LazyMobileSheet = lazy(() =>
     default: m.MobileSheet,
   })),
 );
+const LazyAddMealRecordDialog = lazy(() =>
+  import("@/features/meal-records/add-meal-record-dialog.tsx").then((m) => ({
+    default: m.AddMealRecordDialog,
+  })),
+);
 const LazyShopEditModal = lazy(() =>
   import("@/features/shops/shop-edit-modal.tsx").then((m) => ({
     default: m.ShopEditModal,
@@ -464,7 +469,10 @@ function savedCenter(lat: number, lng: number): [number, number] {
 }
 
 // The map runs under the search UI, so a fit keeps the shops clear of what covers it.
-function uncoveredMapPadding(map: HTMLElement): PaddingOptions {
+function uncoveredMapPadding(
+  map: HTMLElement,
+  selecting = false,
+): Required<PaddingOptions> {
   const box = map.getBoundingClientRect();
   const edge = {
     top: box.top,
@@ -481,11 +489,19 @@ function uncoveredMapPadding(map: HTMLElement): PaddingOptions {
     if (side === "top") {
       edge.top = Math.max(edge.top, rect.bottom);
     } else if (side === "bottom") {
-      edge.bottom = Math.min(edge.bottom, rect.top);
+      const height = selecting && el.dataset.mapCoverHeight;
+      edge.bottom = Math.min(
+        edge.bottom,
+        height ? box.bottom - Number(height) : rect.top,
+      );
     } else if (side === "left") {
       edge.left = Math.max(edge.left, rect.right);
     } else if (side === "right") {
-      edge.right = Math.min(edge.right, rect.left);
+      // The panel slides in over the map. offsetLeft ignores its entry transform.
+      edge.right = Math.min(
+        edge.right,
+        selecting ? box.left + el.offsetLeft : rect.left,
+      );
     }
   }
   const [top, bottom] = fitPadding(
@@ -531,8 +547,27 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     setEdit(null);
   }
   const editId = edit?.id;
+  // History can change the detail behind an unsaved form.
+  const [record, setRecord] = useState<{
+    owner: string;
+    shopIds: string[];
+  } | null>(null);
+  if (record && record.owner !== adminId) {
+    setRecord(null);
+  }
+  const handleAddRecord = useCallback(
+    (id: string) => {
+      if (adminId) {
+        setRecord({ owner: adminId, shopIds: [id] });
+      }
+    },
+    [adminId],
+  );
+  const handleRecordClose = useCallback(() => setRecord(null), []);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
+  const [sidebarCover, setSidebarCover] = useState<HTMLElement | null>(null);
+  const [detailCover, setDetailCover] = useState<HTMLDivElement | null>(null);
   const [mapBounds, setMapBounds] = useState<MapBounds | null>(null);
 
   const mapRef = useRef<MapHandle>(null);
@@ -663,17 +698,49 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     handleFilterChange("openAt", null);
   }, [handleFilterChange]);
 
-  const { selectedId, selectedShop, select, clear, clearIfSelected } =
-    useShopSelection({
-      active,
-      shops,
-      // A shop added since this device saved its list is missing from it.
-      partial: !!partialShops || fromSavedCopy,
-      mapReady,
-      mapRef,
-      zoom: mapView.zoom,
-      handleMapViewChange,
-    });
+  const handleSelectionPan = useCallback(
+    (
+      center: [number, number],
+      { animate, fromMap }: { animate: boolean; fromMap: boolean },
+    ) => {
+      const host = mapControlsHostRef.current;
+      if (host) {
+        mapRef.current?.panTo(center, {
+          animate,
+          selection: {
+            fromMap,
+            padding: uncoveredMapPadding(host, true),
+            onSettled: saveMapView,
+          },
+        });
+      }
+    },
+    [saveMapView],
+  );
+
+  const readListDetent = useCallback(
+    () =>
+      detailCover?.querySelector<HTMLElement>("[data-detent]")?.dataset.detent,
+    [detailCover],
+  );
+
+  const {
+    selectedId,
+    selectedShop,
+    listDetent,
+    select,
+    clear,
+    clearIfSelected,
+  } = useShopSelection({
+    active,
+    shops,
+    // A shop added since this device saved its list is missing from it.
+    partial: !!partialShops || fromSavedCopy,
+    // Lazy panels can mount after the map, especially on a shared URL.
+    mapReady: mapReady && !!detailCover && (!isPc || !!sidebarCover),
+    onPan: handleSelectionPan,
+    readListDetent,
+  });
   useDocumentTitle(selectedShop?.name, undefined, active);
   useHomeScreenHint(
     active && !isPc && mapReady,
@@ -753,6 +820,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       {isPc && (
         <LazyBoundary>
           <LazySidebar
+            coverRef={setSidebarCover}
             allShops={shops}
             sortedShops={listShops}
             distanceFromLocation={fromLocation}
@@ -802,8 +870,10 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
         {isPc && selectedShop && (
           <LazyBoundary>
             <LazyDetailPanel
+              coverRef={setDetailCover}
               shop={selectedShop}
               onAdminEdit={catalog ? handleEditOpen : undefined}
+              onAddRecord={handleAddRecord}
               onClose={clear}
             />
           </LazyBoundary>
@@ -813,7 +883,9 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       {!isPc && (
         <LazyBoundary>
           <LazyMobileSheet
+            coverRef={setDetailCover}
             hidden={!active}
+            listDetent={listDetent}
             shop={selectedShop}
             sortedShops={listShops}
             distanceFromLocation={fromLocation}
@@ -825,6 +897,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             inViewport={inViewport}
             onInViewportChange={handleInViewportChange}
             onAdminEdit={catalog ? handleEditOpen : undefined}
+            onAddRecord={handleAddRecord}
             onSelect={select}
             onClose={clear}
             mapControlsHostRef={mapControlsHostRef}
@@ -910,6 +983,15 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
         </DrawerRoot>
       )}
 
+      {record && (
+        <LazyBoundary>
+          <LazyAddMealRecordDialog
+            open
+            initialPrefill={record}
+            onClose={handleRecordClose}
+          />
+        </LazyBoundary>
+      )}
       {active && editShop && (
         <LazyBoundary>
           <LazyShopEditModal

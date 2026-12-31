@@ -43,7 +43,27 @@ it("ignores inactive pages before resetting an empty selection", () => {
   });
   expect(decideSelectionCamera(applied, empty)).toEqual({
     action: "none",
-    state: { ...applied, appliedSelectedId: null },
+    state: {
+      handledLocationKey: "next",
+      appliedSelectedId: null,
+      pending: null,
+    },
+  });
+});
+
+it("handles forward to the same history key again after returning to the list", () => {
+  const first = decideSelectionCamera(initial, input);
+  const list = decideSelectionCamera(first.state, {
+    ...input,
+    selectedId: null,
+    selectedShop: undefined,
+    locationKey: "list",
+  });
+  expect(list.action).toBe("none");
+  expect(decideSelectionCamera(list.state, input)).toMatchObject({
+    action: "pan",
+    animate: true,
+    fromMap: false,
   });
 });
 
@@ -82,6 +102,7 @@ it("jumps to a deep link, then animates later navigations without a pending clic
     action: "pan",
     center: [35, 139],
     animate: false,
+    fromMap: false,
     state: {
       handledLocationKey: "next",
       appliedSelectedId: shop.id,
@@ -94,24 +115,25 @@ it("jumps to a deep link, then animates later navigations without a pending clic
 });
 
 it.each([
-  [pending, [36, 140]],
-  [{ ...pending, id: "different" }, [35, 139]],
+  [pending, true],
+  [{ ...pending, id: "different" }, false],
   [
     {
       ...pending,
       details: { source: "external", latlng: [36, 140] as [number, number] },
     },
-    [35, 139],
+    false,
   ],
-  [{ ...pending, details: { source: "map" } }, [35, 139]],
+  [{ ...pending, details: { source: "map" } }, true],
 ] as const)(
-  "animates pending selections and uses coordinates only for the matching map pin (%j)",
-  (choice, center) => {
+  "targets the shop and recognizes only a matching map selection (%j)",
+  (choice, fromMap) => {
     expect(
       decideSelectionCamera({ ...initial, pending: choice }, input),
     ).toEqual({
       action: "pan",
-      center,
+      center: [35, 139],
+      fromMap,
       animate: true,
       state: {
         handledLocationKey: "next",

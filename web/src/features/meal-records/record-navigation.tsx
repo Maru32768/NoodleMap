@@ -1,6 +1,6 @@
 import {
-  restoresSearchCamera,
   searchLocationIn,
+  shopHistory,
   useReturnToSearch,
 } from "@/features/search/search-navigation.tsx";
 import { MEAL_RECORDS_PATH, SEARCH_PATH, SHOP_PARAM } from "@/utils/path.ts";
@@ -93,20 +93,22 @@ export function RecordShopLink({
   children: ReactNode;
 } & Omit<LinkProps, "to" | "state" | "children">) {
   const location = useLocation();
-  const source =
-    location.pathname === SEARCH_PATH
-      ? location
-      : searchLocationIn(location.state);
+  const onSearch = location.pathname === SEARCH_PATH;
+  const source = onSearch ? location : searchLocationIn(location.state);
   const params = new URLSearchParams(source?.search);
+  const sameShop =
+    onSearch && params.get(SHOP_PARAM)?.toLowerCase() === shopId.toLowerCase();
+  const { shopDepth, listDetent } = shopHistory(location.state);
   params.set(SHOP_PARAM, shopId);
   return (
     <Link
       {...rest}
       to={{ pathname: SEARCH_PATH, search: `?${params}`, hash: source?.hash }}
+      replace={sameShop}
       state={
-        restoresSearchCamera(source?.state)
-          ? searchLocationIn(source?.state)?.state
-          : source?.state
+        onSearch
+          ? { shopDepth: sameShop ? shopDepth : shopDepth + 1, listDetent }
+          : undefined
       }
     >
       {children}

@@ -54,6 +54,8 @@ const LazyShopMealRecordHistory = lazy(() =>
 );
 
 export interface MobileSheetProps {
+  coverRef?: React.Ref<HTMLDivElement>;
+  listDetent?: "full" | "half";
   /** Kept mounted but hidden behind another page, so it keeps its height. */
   hidden?: boolean;
   shop: Shop | undefined;
@@ -69,6 +71,7 @@ export interface MobileSheetProps {
   inViewport?: boolean;
   onInViewportChange?: (value: boolean) => void;
   onAdminEdit?: (id: string) => void;
+  onAddRecord?: (id: string) => void;
   onSelect: (id: string) => void;
   onClose: () => void;
   /** Map viewport wrapper containing leaf controls that ride above the sheet. */
@@ -192,6 +195,8 @@ const MobileListItem = memo(function MobileListItem({
 
 export const MobileSheet = memo(function MobileSheet({
   hidden = false,
+  coverRef,
+  listDetent,
   shop,
   sortedShops,
   distanceFromLocation = false,
@@ -203,11 +208,13 @@ export const MobileSheet = memo(function MobileSheet({
   inViewport = false,
   onInViewportChange,
   onAdminEdit,
+  onAddRecord,
   onSelect,
   onClose,
   mapControlsHostRef,
 }: MobileSheetProps) {
   const currentUser = useCurrentUser();
+  const addRecord = currentUser.type === "admin" ? onAddRecord : undefined;
   const isPc = useIsPc();
   const mapsUrl = shop ? buildGoogleMapsUrl(shop) : "";
   const copyNameProps = useLongPressCopy(shop?.name);
@@ -216,6 +223,14 @@ export const MobileSheet = memo(function MobileSheet({
   // Skip mounting the virtualized list while the sheet starts collapsed so
   // startup and immediate search typing pay zero list/row rendering cost.
   const [listRevealed, setListRevealed] = useState(() => shop !== undefined);
+  const [lastShopId, setLastShopId] = useState(shop?.id);
+  if (shop && lastShopId !== shop.id) {
+    setLastShopId(shop.id);
+  }
+  const returnIndex =
+    !shop && lastShopId
+      ? sortedShops.findIndex(({ shop }) => shop.id === lastShopId)
+      : -1;
 
   const revealList = useCallback(() => {
     setListRevealed(true);
@@ -234,6 +249,7 @@ export const MobileSheet = memo(function MobileSheet({
   } = useMobileSheetController({
     mode: shop ? "detail" : "list",
     shopId: shop?.id,
+    returnDetent: listDetent,
     hidden,
     enabled: !isPc,
     mapControlsHostRef,
@@ -268,7 +284,8 @@ export const MobileSheet = memo(function MobileSheet({
     () => ({
       flex: 1,
       minHeight: 0,
-      overflowY: (isFull ? "auto" : "clip") as "auto" | "clip",
+      // Virtuoso can position the returning row inside a half-open list only if it can scroll programmatically.
+      overflowY: (isFull ? "auto" : "hidden") as "auto" | "hidden",
       overscrollBehaviorY: "none" as const,
     }),
     [isFull],
@@ -296,6 +313,7 @@ export const MobileSheet = memo(function MobileSheet({
       />
       {/* clip (not hidden) prevents browser scrollIntoView from scrolling this wrapper and desyncing translate3d */}
       <Box
+        ref={coverRef}
         position="fixed"
         inset="0"
         zIndex={800}
@@ -583,10 +601,13 @@ export const MobileSheet = memo(function MobileSheet({
                   ))}
                 </Box>
 
-                {shop.eaten && (
+                {(shop.eaten || addRecord) && (
                   <Box mt="1rem">
                     <LazyBoundary>
-                      <LazyShopMealRecordHistory shopId={shop.id} />
+                      <LazyShopMealRecordHistory
+                        shopId={shop.id}
+                        onAdd={addRecord}
+                      />
                     </LazyBoundary>
                   </Box>
                 )}
@@ -598,7 +619,11 @@ export const MobileSheet = memo(function MobileSheet({
               minH="0"
               display="flex"
               flexDirection="column"
-              pb="var(--nm-footer-h)"
+              pb={
+                currentDetent === "half"
+                  ? "calc(var(--nm-footer-h) + var(--nm-list-overhang, 0px))"
+                  : "var(--nm-footer-h)"
+              }
             >
               <ShopsLoadState allowPartial>
                 <Box
@@ -754,6 +779,7 @@ export const MobileSheet = memo(function MobileSheet({
                     scrollerRef={setVirtuosoScroller}
                     style={virtuosoStyle}
                     data={sortedShops}
+                    initialTopMostItemIndex={Math.max(0, returnIndex)}
                     defaultItemHeight={84}
                     increaseViewportBy={160}
                     computeItemKey={computeShopKey}

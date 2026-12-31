@@ -11,7 +11,6 @@ import { useState } from "react";
 
 const ALL: RecordScope = { kind: "all" };
 
-/** The admin adds a 食べた記録 with no shop or venue preset, e.g. at a 催事 that has no page yet. */
 export function AddMealRecordDialog({
   open,
   initialPrefill,

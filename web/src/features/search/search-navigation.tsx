@@ -40,6 +40,24 @@ export function searchLocationIn(state: unknown): SearchLocation | undefined {
   };
 }
 
+export function shopHistory(state: unknown): {
+  shopDepth: number;
+  listDetent?: "half" | "full";
+} {
+  if (!state || typeof state !== "object" || !("shopDepth" in state)) {
+    return { shopDepth: 0 };
+  }
+  const depth = state.shopDepth;
+  const detent = "listDetent" in state ? state.listDetent : undefined;
+  return {
+    shopDepth:
+      typeof depth === "number" && Number.isSafeInteger(depth) && depth > 0
+        ? depth
+        : 0,
+    listDetent: detent === "half" || detent === "full" ? detent : undefined,
+  };
+}
+
 export function restoresSearchCamera(state: unknown): boolean {
   return (
     typeof state === "object" &&

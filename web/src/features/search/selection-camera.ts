@@ -25,6 +25,7 @@ type CameraDecision =
       state: SelectionCameraState;
       center: MapCenter;
       animate: boolean;
+      fromMap: boolean;
     };
 
 export function queueSelectionPending(
@@ -51,7 +52,14 @@ export function decideSelectionCamera(
     return { action: "none", state };
   }
   if (!selectedId) {
-    return { action: "none", state: { ...state, appliedSelectedId: null } };
+    return {
+      action: "none",
+      state: {
+        handledLocationKey: locationKey,
+        appliedSelectedId: null,
+        pending: null,
+      },
+    };
   }
   if (!shopsLoaded) {
     return { action: "none", state };
@@ -74,12 +82,8 @@ export function decideSelectionCamera(
   }
 
   const { pending } = state;
-  const center: MapCenter =
-    pending?.id === selectedId &&
-    pending.details.source === "map" &&
-    pending.details.latlng
-      ? pending.details.latlng
-      : [selectedShop.lat, selectedShop.lng];
+  const fromMap =
+    pending?.id === selectedId && pending.details.source === "map";
   return {
     action: "pan",
     state: {
@@ -87,7 +91,8 @@ export function decideSelectionCamera(
       appliedSelectedId: selectedId,
       pending: null,
     },
-    center,
+    center: [selectedShop.lat, selectedShop.lng],
+    fromMap,
     animate: pending !== null || state.handledLocationKey !== null,
   };
 }

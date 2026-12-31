@@ -22,7 +22,12 @@ function mount(
     [
       {
         path: "/search",
-        element: <RecordVenueLink venueId="one">会場へ</RecordVenueLink>,
+        element: (
+          <>
+            <RecordVenueLink venueId="one">会場へ</RecordVenueLink>
+            <RecordShopLink shopId="b">提供店B</RecordShopLink>
+          </>
+        ),
       },
       {
         path: "/venues/:id",
@@ -79,6 +84,28 @@ describe("record navigation", () => {
       "href",
       "/search?shop=a&custom=one#details",
     );
+  });
+
+  it("counts provider links only within the current chain of shop details", async () => {
+    const router = mount([
+      {
+        pathname: "/search",
+        search: "?shop=a",
+        state: { shopDepth: 1, listDetent: "half" },
+      },
+    ]);
+    const provider = () => screen.getByRole("link", { name: "提供店B" });
+    await userEvent.click(provider());
+    expect(router.state.location.state).toEqual({
+      shopDepth: 2,
+      listDetent: "half",
+    });
+    await userEvent.click(provider());
+    expect(router.state.historyAction).toBe("REPLACE");
+    expect(router.state.location.state.shopDepth).toBe(2);
+    await userEvent.click(screen.getByRole("link", { name: "会場へ" }));
+    await userEvent.click(provider());
+    expect(router.state.location.state).toBeNull();
   });
 
   it("uses the app search route for a direct venue URL", async () => {

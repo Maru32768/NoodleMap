@@ -91,13 +91,22 @@ function isSwipeStart(event: MouseEvent<HTMLElement>): boolean {
 }
 
 export interface DetailPanelProps {
+  coverRef?: React.Ref<HTMLDivElement>;
   shop: Shop;
   onAdminEdit?: (id: string) => void;
+  onAddRecord?: (id: string) => void;
   onClose: () => void;
 }
 
-export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
+export function DetailPanel({
+  shop,
+  coverRef,
+  onAdminEdit,
+  onAddRecord,
+  onClose,
+}: DetailPanelProps) {
   const currentUser = useCurrentUser();
+  const addRecord = currentUser.type === "admin" ? onAddRecord : undefined;
   const showTags = shop.tags.length > 0;
   const mapsUrl = buildGoogleMapsUrl(shop);
   const heroBg = HERO_BG[shop.category];
@@ -171,6 +180,7 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
 
   return (
     <MotionPanel
+      ref={coverRef}
       drag="x"
       dragControls={dragControls}
       dragListener={false}
@@ -489,10 +499,10 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
           ))}
         </Box>
 
-        {shop.eaten && (
+        {(shop.eaten || addRecord) && (
           <Box mt="1.375rem">
             <LazyBoundary>
-              <LazyShopMealRecordHistory shopId={shop.id} />
+              <LazyShopMealRecordHistory shopId={shop.id} onAdd={addRecord} />
             </LazyBoundary>
           </Box>
         )}

@@ -397,6 +397,11 @@ describe("MobileSheet", () => {
 
     rerender(renderSheet(SHOPS[0]));
     settleSpring();
+    expect(
+      document.querySelector('[data-mobile-sheet="container"]'),
+    ).toHaveAttribute("data-detent", "peek");
+    fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
+    settleSpring();
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
     settleSpring();
 
@@ -416,6 +421,12 @@ describe("MobileSheet", () => {
     ]);
     expect(upwardScroll.defaultPrevented).toBe(false);
     expect(parseTranslateY(sheet)).toBe(0);
+    rerender(renderSheet(SHOPS[1]));
+    settleSpring();
+    expect(sheet).toHaveAttribute("data-detent", "peek");
+    rerender(renderSheet(undefined));
+    settleSpring();
+    expect(sheet).toHaveAttribute("data-detent", "half");
   });
 
   it("falls back to pan-y on browsers without touch-action pan-down support instead of staying stuck on none", () => {

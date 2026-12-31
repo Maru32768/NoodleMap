@@ -162,6 +162,7 @@ type ScrollerOwner = "detail" | "list";
 export interface UseMobileSheetControllerOptions {
   mode: SheetMode;
   shopId: string | undefined;
+  returnDetent?: "half" | "full";
   hidden: boolean;
   enabled: boolean;
   mapControlsHostRef?: RefObject<HTMLDivElement | null>;
@@ -171,6 +172,7 @@ export interface UseMobileSheetControllerOptions {
 export function useMobileSheetController({
   mode,
   shopId,
+  returnDetent,
   hidden,
   enabled,
   mapControlsHostRef,
@@ -190,13 +192,15 @@ export function useMobileSheetController({
   const [trackedShopId, setTrackedShopId] = useState<string | undefined>(
     shopId,
   );
+  const [listDetent, setListDetent] = useState<SheetDetentName>(
+    returnDetent ?? "collapsed",
+  );
   if (trackedShopId !== shopId) {
     setTrackedShopId(shopId);
-    if (shopId !== undefined && currentDetent === "collapsed") {
-      setCurrentDetent("peek");
-    } else if (shopId === undefined) {
-      setCurrentDetent("collapsed");
+    if (trackedShopId === undefined) {
+      setListDetent(returnDetent ?? currentDetent);
     }
+    setCurrentDetent(shopId === undefined ? listDetent : "peek");
   }
 
   const modeRef = useRef<SheetMode>(mode);
@@ -429,7 +433,11 @@ export function useMobileSheetController({
       if (sheetRef.current) {
         sheetRef.current.dataset.detent = name;
       }
-      if (name !== "full" && scrollerElRef.current) {
+      if (
+        name !== "full" &&
+        scrollerOwnerRef.current === "detail" &&
+        scrollerElRef.current
+      ) {
         scrollerElRef.current.scrollTop = 0;
       }
       syncScrollerTouchAction();
@@ -698,6 +706,10 @@ export function useMobileSheetController({
         typeof window === "undefined" ? sheetHeight : window.innerHeight;
       geometryRef.current = { sheetHeight, viewportHeight, footerHeight };
       const detents = computeSheetDetents(targetMode, geometryRef.current);
+      if (targetMode === "list") {
+        const half = detents.find((detent) => detent.name === "half");
+        sheetEl.style.setProperty("--nm-list-overhang", `${half?.y ?? 0}px`);
+      }
       detentsRef.current = detents;
       return detents;
     },
@@ -827,7 +839,7 @@ export function useMobileSheetController({
     const shopChanged = prevShopId !== shopId;
     if (shopChanged) {
       detentNameRef.current = currentDetent;
-      if (scrollerElRef.current) {
+      if (shopId && scrollerElRef.current) {
         scrollerElRef.current.scrollTop = 0;
       }
     }
@@ -849,6 +861,10 @@ export function useMobileSheetController({
     let cancelled = false;
     const desiredName = shopChanged ? currentDetent : detentNameRef.current;
     const target = findDetentByName(detents, desiredName);
+    // The animated transform can still show the list when the map positions a pin.
+    if (sheetRef.current) {
+      sheetRef.current.dataset.mapCoverHeight = String(target.visibleHeight);
+    }
     if (target.name !== currentDetent && activeSpringRef.current === null) {
       queueMicrotask(() => {
         if (!cancelled) {
@@ -1042,7 +1058,8 @@ export function useMobileSheetController({
       time: number,
     ) => {
       const detents = detentsRef.current;
-      const rawY = active.dragAnchorSheetY + (pointerY - active.dragAnchorFingerY);
+      const rawY =
+        active.dragAnchorSheetY + (pointerY - active.dragAnchorFingerY);
       const nextY = applyDragBounds(
         rawY,
         detents[0].y,
@@ -1297,7 +1314,11 @@ export function useMobileSheetController({
         return;
       }
       activeTouchRef.current = null;
-      settleGesture(active, resolveEventTime(event), event.type === "touchcancel");
+      settleGesture(
+        active,
+        resolveEventTime(event),
+        event.type === "touchcancel",
+      );
     };
 
     // Mouse / pen dragging for desktop emulation and Playwright mouse drags.

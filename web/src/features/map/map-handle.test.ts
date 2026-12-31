@@ -8,6 +8,58 @@ import {
 } from "./map-handle.ts";
 import { createMapInteractionController } from "./map-interaction.ts";
 
+it.each([
+  [false, 13.99, 100, 15],
+  [false, 14, 100, 14],
+  [false, 16, 100, 16],
+  [true, 13, 99, 13],
+  [true, 13, 100, null],
+  [true, 15, 601, 15],
+] as const)(
+  "places a selection with fromMap=%s zoom=%s x=%s",
+  (fromMap, zoom, x, expected) => {
+    const events = new Evented();
+    const easeTo = vi.fn();
+    const tracking = vi.fn();
+    const begin = vi.fn();
+    const settled = vi.fn();
+    const map = {
+      getZoom: () => zoom,
+      getContainer: () => ({ clientWidth: 800, clientHeight: 600 }),
+      project: () => ({ x, y: 200 }),
+      once: events.once.bind(events),
+      stop: () => events.fire("moveend"),
+      easeTo,
+    } as unknown as MapLibreMap;
+    const handle = createMapHandle(map, { current: null }, tracking, begin);
+    handle.panTo([35, 139], {
+      selection: {
+        fromMap,
+        padding: { left: 100, right: 200, top: 50, bottom: 200 },
+        onSettled: settled,
+      },
+    });
+    if (expected === null) {
+      expect(easeTo).not.toHaveBeenCalled();
+      expect(tracking).not.toHaveBeenCalled();
+      expect(begin).not.toHaveBeenCalled();
+      return;
+    }
+    expect(easeTo).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        center: [139, 35],
+        zoom: expected,
+        offset: [-50, -75],
+      }),
+    );
+    expect(tracking).toHaveBeenCalledWith("off");
+    expect(begin).toHaveBeenCalledOnce();
+    expect(settled).not.toHaveBeenCalled();
+    events.fire("moveend").fire("moveend");
+    expect(settled).toHaveBeenCalledOnce();
+  },
+);
+
 it("reads coordinates, dispatches animated and instant pans, and tracks user location once", () => {
   const easeTo = vi.fn();
   const jumpTo = vi.fn();

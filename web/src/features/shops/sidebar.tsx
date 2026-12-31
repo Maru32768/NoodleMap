@@ -40,9 +40,9 @@ import { UnknownHoursNotice } from "@/features/shops/unknown-hours-notice.tsx";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { Box, chakra, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
-import { memo, useCallback, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { LuSlidersHorizontal, LuX } from "react-icons/lu";
-import { Virtuoso } from "react-virtuoso";
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 
 const STATUS_PILL: Record<
   ShopEatenStatus,
@@ -365,6 +365,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 
 export interface SidebarProps {
   // undefined until the shop list has loaded.
+  coverRef?: React.Ref<HTMLElement>;
   allShops: Shop[] | undefined;
   sortedShops: RankedShop[];
   /** Distances count from the user's location rather than the map's center. */
@@ -752,6 +753,7 @@ const SidebarSearchInput = memo(function SidebarSearchInput({
 });
 
 export const Sidebar = memo(function Sidebar({
+  coverRef,
   allShops,
   sortedShops,
   distanceFromLocation = false,
@@ -770,6 +772,18 @@ export const Sidebar = memo(function Sidebar({
   onSelect,
 }: SidebarProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const listRef = useRef<VirtuosoHandle>(null);
+  const previousId = useRef(selectedId);
+  useLayoutEffect(() => {
+    const last = previousId.current;
+    previousId.current = selectedId;
+    if (last && !selectedId) {
+      const index = sortedShops.findIndex(({ shop }) => shop.id === last);
+      if (index >= 0) {
+        listRef.current?.scrollIntoView({ index });
+      }
+    }
+  }, [selectedId, sortedShops]);
   const activeFilterCount = countActiveFilters(filters);
 
   const renderShopItem = useCallback(
@@ -789,6 +803,7 @@ export const Sidebar = memo(function Sidebar({
   return (
     <Box
       as="aside"
+      ref={coverRef}
       data-map-cover="left"
       bg="nm.paper"
       borderRight="1px solid"
@@ -1061,6 +1076,7 @@ export const Sidebar = memo(function Sidebar({
             </Box>
           ) : (
             <Virtuoso
+              ref={listRef}
               style={SIDEBAR_VIRTUOSO_STYLE}
               data={sortedShops}
               computeItemKey={computeSidebarShopKey}

@@ -48,6 +48,11 @@ export function readMapBounds(map: MapLibreMap): MapBounds | null {
 export interface MapPanOptions {
   animate?: boolean;
   duration?: number;
+  selection?: {
+    padding: Required<PaddingOptions>;
+    fromMap: boolean;
+    onSettled: () => void;
+  };
 }
 
 export interface MapFitBoundsOptions {
@@ -109,6 +114,38 @@ export function createMapHandle(
     getZoom: () => map.getZoom(),
     getBounds: () => readMapBounds(map),
     panTo: (center, options) => {
+      if (options?.selection) {
+        const { padding, fromMap, onSettled } = options.selection;
+        const { left, right, top, bottom } = padding;
+        const target = toLngLat(center);
+        if (fromMap) {
+          const { x, y } = map.project(target);
+          const { clientWidth, clientHeight } = map.getContainer();
+          if (
+            x >= left &&
+            x <= clientWidth - right &&
+            y >= top &&
+            y <= clientHeight - bottom
+          ) {
+            return;
+          }
+        }
+        const zoom = map.getZoom();
+        setLocationTrackingMode("off");
+        beginProgrammaticMove();
+        // Finish the previous ease before listening: stop also fires moveend.
+        map.stop();
+        map.once("moveend", onSettled);
+        map.easeTo({
+          center: target,
+          offset: [(left - right) / 2, (top - bottom) / 2],
+          zoom: !fromMap && zoom < 14 ? 15 : zoom,
+          duration: options.animate === false ? 0 : DEFAULT_PAN_DURATION_MS,
+          easing: EASE_OUT_CUBIC,
+          essential: true,
+        });
+        return;
+      }
       beginProgrammaticMove();
       if (options?.animate === false) {
         map.jumpTo({ center: toLngLat(center) });
