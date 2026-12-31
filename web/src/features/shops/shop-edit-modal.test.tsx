@@ -117,6 +117,17 @@ async function confirmDelete() {
   );
 }
 
+describe("ShopEditModal header", () => {
+  it("draws the category icon in the header's text color", async () => {
+    await renderModal(() => new HttpResponse(null, { status: 204 }));
+
+    const icon = within(screen.getByRole("dialog"))
+      .getAllByLabelText("ラーメン")
+      .find((element) => element.tagName === "svg");
+    expect(icon).toHaveAttribute("stroke", "currentColor");
+  });
+});
+
 describe("ShopEditModal delete", () => {
   it("deletes the shop after confirmation and closes", async () => {
     const { onClose, onDeleted } = await renderModal(

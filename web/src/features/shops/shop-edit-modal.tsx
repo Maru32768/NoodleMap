@@ -498,7 +498,6 @@ export function ShopEditModal({
             category={shop.category}
             size={18}
             strokeWidth={1.4}
-            color="nm.onAccent"
           />
         }
         iconBg={shop.category === "udon" ? "nm.kincha" : "nm.shu"}
