@@ -42,6 +42,7 @@ export async function shareShop(shop: Pick<Shop, "id" | "name">) {
 }
 
 export const shopHeaderButtonProps = {
+  position: "relative",
   w: "30px",
   h: "30px",
   minW: "30px",
@@ -52,6 +53,26 @@ export const shopHeaderButtonProps = {
   display: "grid",
   placeItems: "center",
   flexShrink: 0,
+  css: {
+    "&::after": {
+      content: '""',
+      position: "absolute",
+      top: "0",
+      bottom: "-14px",
+      left: "-4px",
+      right: "-4px",
+    },
+    "&:first-of-type::after": {
+      left: "-10px",
+    },
+    "&:last-of-type::after": {
+      right: "-10px",
+    },
+    "&:only-of-type::after": {
+      left: "-7px",
+      right: "-7px",
+    },
+  },
 } as const;
 
 export function ShopActions({

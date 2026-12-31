@@ -76,16 +76,26 @@ const MobileListItem = memo(function MobileListItem({
   const displaySystemTags = shopDisplaySystemTags(shop);
   const thumbUrl = shop.coverThumbUrl ?? shop.coverPhotoUrl;
   return (
-    <Box
+    <chakra.button
+      type="button"
+      w="100%"
       display="flex"
       gap="0.75rem"
       px="1.125rem"
       py="0.75rem"
+      bg="transparent"
+      border="none"
       borderBottom="1px solid"
       borderBottomColor="nm.lineFaint"
+      textAlign="left"
       opacity={shop.lifecycleStatus === "closed" ? 0.55 : 1}
       cursor="pointer"
       _active={{ bg: "nm.bg" }}
+      _focusVisible={{
+        outline: "2px solid",
+        outlineColor: "nm.shu",
+        outlineOffset: "-2px",
+      }}
       onClick={() => onSelect(shop.id)}
     >
       <ShopThumb
@@ -134,7 +144,7 @@ const MobileListItem = memo(function MobileListItem({
           </Box>
         )}
       </Box>
-    </Box>
+    </chakra.button>
   );
 });
 
@@ -259,11 +269,11 @@ export const MobileSheet = memo(function MobileSheet({
           boxShadow="0 -2px 14px rgba(26,22,20,0.12), 0 -1px 0 rgba(26,22,20,0.06)"
           display="flex"
           flexDirection="column"
-          overflow="hidden"
+          overflow="visible"
           pointerEvents={hidden ? "none" : "auto"}
           willChange="transform"
           css={{
-            contain: "layout paint style",
+            contain: "layout style",
           }}
         >
           <Box
@@ -275,6 +285,8 @@ export const MobileSheet = memo(function MobileSheet({
           >
             <chakra.button
               type="button"
+              className="nm-sheet-handle"
+              position="relative"
               w="100%"
               display="flex"
               justifyContent="center"
@@ -285,6 +297,14 @@ export const MobileSheet = memo(function MobileSheet({
               border="none"
               cursor="grab"
               _active={{ cursor: "grabbing" }}
+              _after={{
+                content: '""',
+                position: "absolute",
+                top: "-22px",
+                bottom: "0",
+                left: "72px",
+                right: "72px",
+              }}
               aria-label={isFull ? "パネルを下げる" : "パネルを広げる"}
               onClick={handleStepToggle}
             >
@@ -581,6 +601,7 @@ export const MobileSheet = memo(function MobileSheet({
                     {onInViewportChange && (
                       <Button
                         variant="plain"
+                        position="relative"
                         minW="auto"
                         minH="auto"
                         h="auto"
@@ -594,6 +615,14 @@ export const MobileSheet = memo(function MobileSheet({
                         border="1px solid"
                         borderColor={inViewport ? "nm.lineStrong" : "nm.line"}
                         color={inViewport ? "nm.ink" : "nm.inkMuted"}
+                        _after={{
+                          content: '""',
+                          position: "absolute",
+                          top: "0",
+                          left: "0",
+                          right: "0",
+                          h: "44px",
+                        }}
                         aria-pressed={inViewport}
                         onClick={() => onInViewportChange(!inViewport)}
                       >

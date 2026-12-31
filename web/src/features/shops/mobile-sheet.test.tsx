@@ -7,6 +7,7 @@ import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
 import { act, fireEvent, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { createRef } from "react";
 import { MemoryRouter } from "react-router";
@@ -1052,5 +1053,58 @@ describe("MobileSheet", () => {
     } finally {
       cleanupAnimate();
     }
+  });
+
+  it("renders mobile list rows as keyboard-accessible buttons without breaking post-drag click suppression", async () => {
+    stubSheetLayout(828, 56);
+    const onSelect = vi.fn();
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={["/search"]}>
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 800, itemHeight: 96 }}
+        >
+          <MobileSheet
+            shop={undefined}
+            sortedShops={SHOPS}
+            onAdminEdit={() => {}}
+            onSelect={onSelect}
+            onClose={() => {}}
+          />
+        </VirtuosoMockContext.Provider>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText(/件 \/ SHOPS/);
+    fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    settleSpring();
+
+    const firstRow = await screen.findByRole("button", {
+      name: /中華そば むぎすけ/,
+    });
+    const secondRow = screen.getByRole("button", {
+      name: /煮干しラーメン 二番/,
+    });
+    expect(firstRow.tagName).toBe("BUTTON");
+    expect(firstRow).toHaveAttribute("type", "button");
+    expect(firstRow.querySelector("button, a")).toBeNull();
+
+    firstRow.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenLastCalledWith(SHOPS[0].id);
+
+    secondRow.focus();
+    await userEvent.keyboard(" ");
+    expect(onSelect).toHaveBeenLastCalledWith(SHOPS[1].id);
+
+    // Dragging the sheet from a row suppresses the trailing click.
+    onSelect.mockClear();
+    act(() => {
+      dispatchTouch(firstRow, "touchstart", [{ id: 1, x: 180, y: 500 }]);
+      dispatchTouch(firstRow, "touchmove", [{ id: 1, x: 180, y: 420 }]);
+      dispatchTouch(firstRow, "touchend", []);
+    });
+    fireEvent.click(firstRow);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

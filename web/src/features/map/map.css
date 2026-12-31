@@ -110,6 +110,11 @@
     right: 3.75rem;
     will-change: transform;
   }
+
+  /* Yield the upward hit area while expanded attribution sits just above the sheet. */
+  .nm-search:has(.maplibregl-compact-show) .nm-sheet-handle::after {
+    top: 0;
+  }
 }
 
 @media (width < 48em) and (height < 24em) {

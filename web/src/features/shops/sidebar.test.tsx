@@ -156,4 +156,60 @@ describe("Sidebar quick lenses, viewport sync, and thumbnails", () => {
     );
     expect(onInViewportChange).toHaveBeenCalledWith(false);
   });
+
+  it("renders sidebar shop cards as keyboard-accessible buttons supporting Enter and Space", async () => {
+    const onSelect = vi.fn();
+    const first = makeShop({ name: "中華そば 壱" });
+    const second = makeShop({ name: "つけ麺 弐" });
+    server.use(
+      http.get("/api/v1/shops", () =>
+        HttpResponse.json({ shops: [first, second] }),
+      ),
+      http.get("/api/v1/tags", () => HttpResponse.json({ tags: [] })),
+    );
+
+    const { container } = renderWithProviders(
+      <MemoryRouter initialEntries={["/search"]}>
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 800, itemHeight: 100 }}
+        >
+          <Sidebar
+            allShops={[first, second]}
+            sortedShops={[first, second]}
+            query=""
+            onQueryChange={vi.fn()}
+            filters={DEFAULT_FILTERS}
+            onFilterChange={vi.fn()}
+            selectedId={first.id}
+            onSelect={onSelect}
+          />
+        </VirtuosoMockContext.Provider>
+      </MemoryRouter>,
+    );
+
+    // jsdom ignores media queries so Sidebar's `display={{ base: "none", md: "flex" }}` hides it.
+    container.querySelector<HTMLElement>("aside")!.style.display = "flex";
+
+    const firstCard = await screen.findByRole("button", {
+      name: /中華そば 壱/,
+    });
+    const secondCard = screen.getByRole("button", {
+      name: /つけ麺 弐/,
+    });
+    expect(firstCard.tagName).toBe("BUTTON");
+    expect(firstCard).toHaveAttribute("type", "button");
+    expect(firstCard).toHaveAttribute("aria-current", "true");
+    expect(secondCard).not.toHaveAttribute("aria-current");
+    expect(firstCard.querySelector("button, a")).toBeNull();
+
+    firstCard.focus();
+    expect(firstCard).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenLastCalledWith(first.id);
+
+    await userEvent.tab();
+    expect(secondCard).toHaveFocus();
+    await userEvent.keyboard(" ");
+    expect(onSelect).toHaveBeenLastCalledWith(second.id);
+  });
 });

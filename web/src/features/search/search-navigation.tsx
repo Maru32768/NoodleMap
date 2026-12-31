@@ -70,7 +70,22 @@ export function useReturnToSearch(): SearchLocation | undefined {
 export function AboutLink() {
   const returnToSearch = useReturnToSearch();
   return (
-    <UnderlineLink to={ABOUT_PATH} state={{ returnToSearch }}>
+    <UnderlineLink
+      to={ABOUT_PATH}
+      state={{ returnToSearch }}
+      position="relative"
+      display="inline-flex"
+      alignItems="center"
+      _after={{
+        content: '""',
+        position: "absolute",
+        left: "0",
+        right: "0",
+        h: "44px",
+        top: { base: "-4px", md: "auto" },
+        bottom: { base: "auto", md: "-8px" },
+      }}
+    >
       このサイトについて
     </UnderlineLink>
   );
