@@ -56,6 +56,7 @@ export function TagChips({
           display="inline-flex"
           alignItems="center"
           gap="5px"
+          maxW="100%"
           minH={size === "xs" ? "18px" : "22px"}
           px={size === "xs" ? "6px" : "8px"}
           py="1px"
@@ -66,8 +67,12 @@ export function TagChips({
           fontWeight={600}
           lineHeight="1"
           whiteSpace="nowrap"
+          title={tag.label}
         >
-          {tag.label}
+          {/* A flex container cannot show an ellipsis itself; its text needs a block of its own. */}
+          <Box as="span" overflow="hidden" textOverflow="ellipsis" lineHeight="1.2">
+            {tag.label}
+          </Box>
         </Box>
       ))}
       {rest > 0 && (
