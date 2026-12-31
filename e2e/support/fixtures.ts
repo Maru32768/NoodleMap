@@ -23,6 +23,17 @@ export function uid(): string {
   return `e2e${Date.now().toString(36)}${randomBytes(2).toString("hex")}`;
 }
 
+// Random ~10m-spaced slot near Shinjuku so seeded shops without explicit coordinates never collide, even across worker restarts.
+function nextDefaultShopCoords(): { lat: number; lng: number } {
+  const bytes = randomBytes(4);
+  const row = bytes.readUInt16BE(0) % 100;
+  const col = bytes.readUInt16BE(2) % 100;
+  return {
+    lat: Number((35.69 + row * 0.0001).toFixed(6)),
+    lng: Number((139.701 + col * 0.0001).toFixed(6)),
+  };
+}
+
 async function expectOkJson<T>(res: APIResponse): Promise<T> {
   expect(res.ok(), `${res.url()} -> ${res.status()} ${await res.text()}`).toBe(true);
   return (await res.json()) as T;
@@ -64,10 +75,11 @@ export class Api {
         rate?: number;
       },
   ): Promise<Shop> {
+    const defaults = spec.lat === undefined || spec.lng === undefined ? nextDefaultShopCoords() : undefined;
     const add: AddShopRequest = {
       name: spec.name,
-      lat: spec.lat ?? 35.6895,
-      lng: spec.lng ?? 139.7005,
+      lat: spec.lat ?? defaults!.lat,
+      lng: spec.lng ?? defaults!.lng,
       address: spec.address ?? "東京都新宿区新宿3丁目",
       googlePlaceId: `e2e-place-${uid()}`,
       category: spec.category ?? "ramen",

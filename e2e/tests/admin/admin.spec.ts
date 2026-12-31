@@ -686,7 +686,7 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
     geocodeQueries.push(new URL(route.request().url()).searchParams.get("q"));
     return route.fulfill({
       json: {
-        candidates: [{ title: "東京都千代田区丸の内一丁目", lat: 35.6812, lng: 139.7671 }],
+        candidates: [{ title: "東京都千代田区丸の内一丁目", lat: 35.6822, lng: 139.7681 }],
       },
     });
   });
@@ -728,8 +728,8 @@ test("admin fills Place ID from Google autocomplete and coordinates from GSI geo
 
   await dialog.locator('label:has-text("住所") + input').fill("東京都千代田区丸の内1");
   await dialog.getByRole("button", { name: "住所から座標を取得" }).click();
-  await expect(dialog.locator('label:has-text("緯度") + input')).toHaveValue("35.6812");
-  await expect(dialog.locator('label:has-text("経度") + input')).toHaveValue("139.7671");
+  await expect(dialog.locator('label:has-text("緯度") + input')).toHaveValue("35.6822");
+  await expect(dialog.locator('label:has-text("経度") + input')).toHaveValue("139.7681");
   await expect(dialog.getByText("取得:東京都千代田区丸の内一丁目(CSISシンプルジオコーディング実験を利用)")).toBeVisible();
   // Google's address for the picked place must never be geocoded: only the typed address is.
   expect(geocodeQueries).toEqual(["東京都千代田区丸の内1"]);
@@ -944,6 +944,37 @@ test("admin table keeps a minimum width on the shop name column and shows a tool
   expect(noteTooltipBox).not.toBeNull();
   expect(noteTooltipBox!.y).toBeGreaterThanOrEqual(0);
   expect(noteTooltipBox!.y + noteTooltipBox!.height).toBeLessThanOrEqual(768);
+});
+
+test("add form auto-shifts a pin overlapping an existing shop and names the avoided shop", async ({ page, api }) => {
+  const id = uid();
+  const existing = await api.createShop({ name: `${id} 既存ビル1F店`, lat: 35.6751, lng: 139.7551 });
+  const newName = `${id} 既存ビル2F店`;
+  await page.route("**/api/v1/auth/geocode?*", (route) =>
+    route.fulfill({
+      json: {
+        candidates: [{ title: "東京都港区虎ノ門1-1-1", lat: existing.lat, lng: existing.lng }],
+      },
+    }),
+  );
+
+  await openAdmin(page);
+  await page.getByRole("button", { name: "店舗追加" }).click();
+  await page.getByRole("button", { name: /フォームから追加/ }).click();
+  const dialog = page.getByRole("dialog").filter({ hasText: "新しい店舗を追加" });
+  await dialog.getByRole("radio", { name: "ラーメン", exact: true }).click();
+  await dialog.locator('label:has-text("店名") + input').fill(newName);
+  await dialog.locator('label:has-text("住所") + input').fill("東京都港区虎ノ門1-1-1");
+  await dialog.getByRole("button", { name: "住所から座標を取得" }).click();
+
+  await expect(dialog.getByText(`｢${existing.name}｣と重なるため、ピンを6mずらしました`)).toBeVisible();
+  await dialog.getByRole("button", { name: "追加", exact: true }).click();
+  await expect(page.getByText("店舗を追加しました")).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  const added = (await api.listShops()).find((s) => s.name === newName);
+  expect(added).toBeDefined();
+  expect(added!.lat !== existing.lat || added!.lng !== existing.lng).toBe(true);
 });
 
 test.describe("logout", () => {
