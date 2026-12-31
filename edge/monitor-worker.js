@@ -112,7 +112,12 @@ async function probe(origin) {
 
 async function check(url) {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS), redirect: "manual" });
+    const res = await fetch(url, {
+      // The server leaves requests with this User-Agent out of its request counts (stats/RequestCounts.kt).
+      headers: { "user-agent": "noodle-map-monitor" },
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      redirect: "manual",
+    });
     await res.body?.cancel();
     return res.status === 200 ? null : `HTTP ${res.status}`;
   } catch (error) {

@@ -63,6 +63,7 @@ type ApiErrorType<TBody> = TBody extends { type: infer TType }
 
 type ListResponses = Schema["SessionsResponse"] &
   Schema["ApiTokensResponse"] &
+  Schema["RequestCountsResponse"] &
   Schema["ShopsResponse"] &
   Schema["TagsResponse"] &
   Schema["GeocodeResponse"] &

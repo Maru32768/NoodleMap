@@ -57,6 +57,23 @@ describe("useSearchState", () => {
     });
   });
 
+  it("clears the filters back to their defaults and keeps the query and この地図の範囲内", () => {
+    const { result } = renderHook(() => useSearchState());
+
+    act(() => {
+      result.current.handleQueryChange("味噌");
+      result.current.handleInViewportChange(false);
+      result.current.handleFilterChange("udon", false);
+      result.current.handleFilterChange("openAt", "now");
+      result.current.handleFilterChange("tagIds", ["tag-picked"]);
+    });
+    act(() => result.current.handleFiltersReset());
+
+    expect(result.current.filters).toEqual(DEFAULT_FILTERS);
+    expect(result.current.query).toBe("味噌");
+    expect(result.current.inViewport).toBe(false);
+  });
+
   it("prunes deleted user tags only once the full tags list has loaded", () => {
     const saved = {
       query: "",

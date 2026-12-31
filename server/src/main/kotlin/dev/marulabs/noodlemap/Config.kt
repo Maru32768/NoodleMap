@@ -29,6 +29,9 @@ data class Config(
     val dbSeedPath: String? = null,
     val adminGoogleSub: String? = null,
 ) {
+    /** The request counts' own SQLite file (stats/RequestCounts.kt). */
+    val requestCountsPath: String = requestCountsPath(dbPath)
+
     data class BackupConfig(
         val snapshotPath: String,
         val r2: BackupR2Config? = null,
@@ -172,6 +175,8 @@ data class Config(
         private fun required(env: (String) -> String?, key: String): String =
             env(key)?.takeIf { it.isNotBlank() } ?: error("$key is missing")
 
+        private fun requestCountsPath(dbPath: String) = Path.of(dbPath).resolveSibling("request_counts.db").toString()
+
         private fun checkDatabasePaths(dbPath: String, snapshotPath: String, seedPath: String?) {
             fun files(path: String): List<Path> {
                 val main = Path.of(path).toFile().canonicalFile.toPath()
@@ -184,11 +189,16 @@ data class Config(
             val snapshot = files(snapshotPath)
             val live = files(dbPath)
             check(!overlap(snapshot, live)) { "BACKUP_PATH must be separate from DB_PATH and its SQLite sidecars" }
-            if (seedPath != null) {
-                val seed = files(seedPath)
+            val seed = seedPath?.let(::files)
+            if (seed != null) {
                 check(!overlap(seed, snapshot) && !overlap(seed, live)) {
                     "DB_SEED_PATH and its SQLite sidecars must be separate from DB_PATH and BACKUP_PATH"
                 }
+            }
+            val counts = files(requestCountsPath(dbPath))
+            check(listOfNotNull(live, snapshot, seed).none { overlap(counts, it) }) {
+                "DB_PATH, BACKUP_PATH and DB_SEED_PATH must be separate from request_counts.db beside DB_PATH " +
+                    "and its SQLite sidecars"
             }
         }
 

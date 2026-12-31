@@ -3,8 +3,7 @@ import { filterShops, type SearchFilters } from "@/features/search/utils.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { MobileSheet } from "@/features/shops/mobile-sheet.tsx";
 import { Sidebar } from "@/features/shops/sidebar.tsx";
-import { makeShop, makeTag } from "@/test/fixtures.ts";
-import { renderWithProviders } from "@/test/render.tsx";
+import { makeShop, makeTag, rankShops } from "@/test/fixtures.ts";
 import {
   assertMounted,
   expectZeroRenders,
@@ -12,6 +11,7 @@ import {
   measureRenders,
   mountedComponents,
 } from "@/test/render-counts.ts";
+import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
@@ -28,7 +28,11 @@ const SAMPLE_TAGS = [
 const SAMPLE_SHOPS: Shop[] = [
   makeShop({ name: "中華そば 一番", tags: [SAMPLE_TAGS[0]] }),
   makeShop({ name: "煮干しラーメン 二番", tags: [SAMPLE_TAGS[0]] }),
-  makeShop({ name: "讃岐うどん 三番", category: "udon", tags: [SAMPLE_TAGS[1]] }),
+  makeShop({
+    name: "讃岐うどん 三番",
+    category: "udon",
+    tags: [SAMPLE_TAGS[1]],
+  }),
   makeShop({ name: "家系ラーメン 四番" }),
   makeShop({ name: "つけ麺 五番" }),
 ];
@@ -46,7 +50,7 @@ function SidebarHarness() {
   );
 
   const sortedShops = useMemo(
-    () => filterShops(SAMPLE_SHOPS, { query, filters }),
+    () => rankShops(filterShops(SAMPLE_SHOPS, { query, filters })),
     [query, filters],
   );
 
@@ -73,7 +77,9 @@ function SidebarHarness() {
 describe("search component render-count contracts", () => {
   beforeEach(() => {
     server.use(
-      http.get("/api/v1/shops", () => HttpResponse.json({ shops: SAMPLE_SHOPS })),
+      http.get("/api/v1/shops", () =>
+        HttpResponse.json({ shops: SAMPLE_SHOPS }),
+      ),
       http.get("/api/v1/tags", () => HttpResponse.json({ tags: SAMPLE_TAGS })),
     );
     vi.stubGlobal(
@@ -98,9 +104,8 @@ describe("search component render-count contracts", () => {
       "ShopCard",
     ]);
 
-    const input = screen.getByPlaceholderText(
-      "店名・読み・エリア・タグで検索...",
-    );
+    const input =
+      screen.getByPlaceholderText("店名・読み・エリア・タグで検索...");
     const report = await measureRenders(() => {
       act(() => {
         fireEvent.change(input, { target: { value: "煮干し" } });
@@ -164,7 +169,7 @@ describe("search component render-count contracts", () => {
         >
           <MobileSheet
             shop={undefined}
-            sortedShops={SAMPLE_SHOPS}
+            sortedShops={rankShops(SAMPLE_SHOPS)}
             onAdminEdit={() => {}}
             onSelect={() => {}}
             onClose={() => {}}

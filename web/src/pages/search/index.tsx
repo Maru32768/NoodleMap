@@ -5,6 +5,7 @@ import {
   DrawerBody,
   DrawerCloseTrigger,
   DrawerContent,
+  DrawerFooter,
   DrawerHeader,
   DrawerRoot,
   DrawerTitle,
@@ -18,21 +19,34 @@ import type {
   MapEventHandler,
   MapHandle,
   MapSelectDetails,
+  UserLocation,
 } from "@/features/map/map.tsx";
+import { useListOrigin } from "@/features/search/use-list-origin.ts";
 import { useSearchState } from "@/features/search/use-search-state.ts";
 import { useShopSelection } from "@/features/search/use-shop-selection.ts";
 import {
+  boundsOf,
+  countActiveFilters,
   countExcludedUnknownHoursShops,
   filterShops,
-  isInBounds,
+  fitPadding,
+  scopeToMap,
+  SearchFilters,
   sortShops,
 } from "@/features/search/utils.ts";
 import { useShops, useTags } from "@/features/shops/api/use-shops.ts";
+import { QuickFilterChips } from "@/features/shops/filter-chips.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
-import { Box, Input, useBreakpointValue } from "@chakra-ui/react";
+import {
+  Box,
+  type BoxProps,
+  Input,
+  useBreakpointValue,
+} from "@chakra-ui/react";
 import dayjs from "dayjs";
+import type { PaddingOptions } from "maplibre-gl";
 import {
   lazy,
   memo,
@@ -80,20 +94,29 @@ import { LuX } from "react-icons/lu";
 const MobileSearchBar = memo(function MobileSearchBar({
   query,
   onQueryChange,
+  filters,
+  onFilterChange,
   onFilterClick,
 }: {
   query: string;
   onQueryChange: (q: string) => void;
+  filters: SearchFilters;
+  onFilterChange: <K extends keyof SearchFilters>(
+    key: K,
+    value: SearchFilters[K],
+  ) => void;
   onFilterClick: () => void;
 }) {
   const [localQuery, handleLocalQueryChange] = useTransitionInput(
     query,
     onQueryChange,
   );
+  const activeFilterCount = countActiveFilters(filters);
 
   return (
     <Box
       className="nm-mobile-search"
+      data-map-cover="top"
       position="absolute"
       top="14px"
       left="14px"
@@ -186,13 +209,130 @@ const MobileSearchBar = memo(function MobileSearchBar({
           right: "-11px",
         }}
         onClick={onFilterClick}
-        aria-label="フィルター"
+        aria-label={
+          activeFilterCount > 0
+            ? `フィルター(${activeFilterCount}件適用中)`
+            : "フィルター"
+        }
       >
         <CiFilter style={{ width: 22, height: 22 }} />
+        {activeFilterCount > 0 && (
+          <Box
+            as="span"
+            aria-hidden
+            position="absolute"
+            top="-1px"
+            right="-1px"
+            minW="16px"
+            h="16px"
+            px="4px"
+            borderRadius="8px"
+            bg="nm.shu"
+            color="white"
+            fontSize="10px"
+            fontWeight={700}
+            lineHeight="16px"
+            textAlign="center"
+          >
+            {activeFilterCount}
+          </Box>
+        )}
       </Button>
+      <Box
+        className="nm-quick-filters"
+        role="group"
+        aria-label="クイックフィルター"
+        data-map-cover="top"
+        // Hangs below the bar, so it follows the bar's height on short screens.
+        position="absolute"
+        top="100%"
+        left="-14px"
+        right="-14px"
+        display="flex"
+        gap="6px"
+        px="14px"
+        // Room inside the scroller for the chips' enlarged tap areas.
+        pt="4px"
+        pb="14px"
+        overflowX="auto"
+        pointerEvents="none"
+        css={{
+          scrollbarWidth: "none",
+          "&::-webkit-scrollbar": { display: "none" },
+        }}
+      >
+        <QuickFilterChips
+          filters={filters}
+          onFilterChange={onFilterChange}
+          overMap
+        />
+      </Box>
     </Box>
   );
 });
+
+const LEGEND_ITEMS: {
+  label: string;
+  bg: string;
+  radius: string;
+  border?: string;
+  glyph?: string;
+}[] = [
+  { label: "ラーメン", bg: "nm.shu", radius: "full" },
+  { label: "うどん", bg: "nm.kincha", radius: "3px" },
+  {
+    label: "未訪問",
+    bg: "nm.paper",
+    border: "nm.inkSoft",
+    radius: "full",
+  },
+  { label: "閉店", bg: "nm.ink", radius: "full" },
+  { label: "臨時休業", bg: "#3f4c59", glyph: "休", radius: "full" },
+];
+
+function MapLegend(props: BoxProps) {
+  return (
+    <Box
+      role="group"
+      aria-label="地図の凡例"
+      display="flex"
+      flexWrap="wrap"
+      alignItems="center"
+      fontSize="11px"
+      {...props}
+    >
+      {LEGEND_ITEMS.map(({ label, bg, border, glyph, radius }) => (
+        <Box
+          key={label}
+          display="flex"
+          alignItems="center"
+          gap="6px"
+          whiteSpace="nowrap"
+          color="nm.inkSoft"
+        >
+          <Box
+            w={glyph ? "14px" : "10px"}
+            h={glyph ? "14px" : "10px"}
+            borderRadius={radius}
+            bg={bg}
+            border={border ? "2px solid" : glyph ? "0" : "2px solid white"}
+            borderColor={border ?? "white"}
+            boxShadow={`0 0 0 1px var(--chakra-colors-nm-line-strong)`}
+            display="grid"
+            placeItems="center"
+            color="white"
+            fontSize="8px"
+            fontWeight={700}
+            lineHeight={1}
+          >
+            {glyph}
+          </Box>
+          {label}
+        </Box>
+      ))}
+    </Box>
+  );
+}
 
 const BELOW_XL = { base: true, xl: false };
 // Chakra otherwise renders the base value first, which would add a throwaway compact control on wide screens.
@@ -209,6 +349,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
   selectedId,
   onSelect,
   onMoveEnd,
+  onTrackingModeChange,
 }: {
   isPc: boolean;
   mapHandleRef: React.RefObject<MapHandle | null>;
@@ -220,10 +361,21 @@ const SearchMapViewport = memo(function SearchMapViewport({
   selectedId: string | null;
   onSelect: (id: string, details: MapSelectDetails) => void;
   onMoveEnd: MapEventHandler;
+  onTrackingModeChange: (
+    mode: LocationTrackingMode,
+    location: UserLocation | null,
+  ) => void;
 }) {
-  // Kept local so GPS tracking toggles only re-render FlyToLocationButton, not SearchPage.
+  // Kept local so locating only re-renders FlyToLocationButton; SearchPage re-renders only when its list origin changes.
   const [locationTrackingMode, setLocationTrackingMode] =
     useState<LocationTrackingMode>("off");
+  const handleTrackingModeChange = useCallback(
+    (mode: LocationTrackingMode, location: UserLocation | null) => {
+      setLocationTrackingMode(mode);
+      onTrackingModeChange(mode, location);
+    },
+    [onTrackingModeChange],
+  );
   // Below xl, or beside an open detail panel, the full credits wrap into the legend.
   const narrowMap = useBreakpointValue(BELOW_XL, CLIENT_ONLY);
 
@@ -259,75 +411,28 @@ const SearchMapViewport = memo(function SearchMapViewport({
           selectedId={selectedId}
           onSelect={onSelect}
           onMoveEnd={onMoveEnd}
-          onLocationTrackingModeChange={setLocationTrackingMode}
+          onLocationTrackingModeChange={handleTrackingModeChange}
           aboveMobileSheet
           compactCredits={isPc && (selectedId !== null || narrowMap === true)}
         />
       </LazyBoundary>
 
-      {/* Map legend */}
       {isPc && (
-        <Box
+        <MapLegend
           className="nm-map-legend"
+          data-map-cover="bottom"
           position="absolute"
-          role="group"
-          aria-label="地図の凡例"
           bottom="28px"
           left="calc(var(--nm-map-left, 23.75rem) + 1rem)"
           maxW="calc(100% - var(--nm-map-left, 23.75rem) - var(--nm-map-right, 0px) - 5.5rem)"
-          flexWrap="wrap"
           zIndex={500}
           bg="nm.paper"
           borderRadius="nmMd"
           px="14px"
           py="10px"
           boxShadow="nmMd"
-          fontSize="11px"
-          display="flex"
-          alignItems="center"
           gap="14px"
-        >
-          {[
-            { label: "ラーメン", bg: "nm.shu", radius: "full" },
-            { label: "うどん", bg: "nm.kincha", radius: "3px" },
-            {
-              label: "未訪問",
-              bg: "nm.paper",
-              border: "nm.inkSoft",
-              radius: "full",
-            },
-            { label: "閉店", bg: "nm.ink", radius: "full" },
-            { label: "臨時休業", bg: "#3f4c59", glyph: "休", radius: "full" },
-          ].map(({ label, bg, border, glyph, radius }) => (
-            <Box
-              key={label}
-              display="flex"
-              alignItems="center"
-              gap="6px"
-              whiteSpace="nowrap"
-              color="nm.inkSoft"
-            >
-              <Box
-                w={glyph ? "14px" : "10px"}
-                h={glyph ? "14px" : "10px"}
-                borderRadius={radius}
-                bg={bg}
-                border={border ? "2px solid" : glyph ? "0" : "2px solid white"}
-                borderColor={border ?? "white"}
-                boxShadow={`0 0 0 1px var(--chakra-colors-nm-line-strong)`}
-                display="grid"
-                placeItems="center"
-                color="white"
-                fontSize="8px"
-                fontWeight={700}
-                lineHeight={1}
-              >
-                {glyph}
-              </Box>
-              {label}
-            </Box>
-          ))}
-        </Box>
+        />
       )}
 
       <Box
@@ -354,8 +459,46 @@ const SearchMapViewport = memo(function SearchMapViewport({
   );
 });
 
-function formatMapCoordinate(n: number) {
-  return n.toFixed(6);
+function savedCenter(lat: number, lng: number): [number, number] {
+  return [Number(lat.toFixed(6)), Number(lng.toFixed(6))];
+}
+
+// The map runs under the search UI, so a fit keeps the shops clear of what covers it.
+function uncoveredMapPadding(map: HTMLElement): PaddingOptions {
+  const box = map.getBoundingClientRect();
+  const edge = {
+    top: box.top,
+    bottom: box.bottom,
+    left: box.left,
+    right: box.right,
+  };
+  for (const el of document.querySelectorAll<HTMLElement>("[data-map-cover]")) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || getComputedStyle(el).visibility === "hidden") {
+      continue;
+    }
+    const side = el.dataset.mapCover;
+    if (side === "top") {
+      edge.top = Math.max(edge.top, rect.bottom);
+    } else if (side === "bottom") {
+      edge.bottom = Math.min(edge.bottom, rect.top);
+    } else if (side === "left") {
+      edge.left = Math.max(edge.left, rect.right);
+    } else if (side === "right") {
+      edge.right = Math.min(edge.right, rect.left);
+    }
+  }
+  const [top, bottom] = fitPadding(
+    box.height,
+    edge.top - box.top,
+    box.bottom - edge.bottom,
+  );
+  const [left, right] = fitPadding(
+    box.width,
+    edge.left - box.left,
+    box.right - edge.right,
+  );
+  return { top, bottom, left, right };
 }
 
 /** `active` is false while the page stays mounted, hidden, behind another page. */
@@ -367,6 +510,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const {
     filters,
     handleFilterChange,
+    handleFiltersReset,
     handleInViewportChange,
     handleMapViewChange,
     handleQueryChange,
@@ -393,6 +537,36 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
 
   const mapRef = useRef<MapHandle>(null);
   const mapControlsHostRef = useRef<HTMLDivElement>(null);
+  const {
+    origin: listOrigin,
+    fromLocation,
+    handleTrackingModeChange: followOrigin,
+  } = useListOrigin(mapView.center);
+  const followingRef = useRef(false);
+  const fitInFlightRef = useRef(false);
+
+  const saveMapView = useCallback(() => {
+    const map = mapRef.current;
+    if (map) {
+      const { lat, lng } = map.getCenter();
+      handleMapViewChange({
+        center: savedCenter(lat, lng),
+        zoom: map.getZoom(),
+      });
+    }
+  }, [handleMapViewChange]);
+
+  const handleTrackingModeChange = useCallback(
+    (mode: LocationTrackingMode, at: UserLocation | null) => {
+      // Following moved the map without saving it, so the saved center is still where the user left it before.
+      if (followingRef.current && mode !== "follow") {
+        saveMapView();
+      }
+      followingRef.current = mode === "follow";
+      followOrigin(mode, at);
+    },
+    [followOrigin, saveMapView],
+  );
 
   const handleMapReady = useCallback(() => {
     setMapReady(true);
@@ -405,23 +579,19 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const handleMoveEnd: MapEventHandler = useCallback(
     (map, source) => {
       const bounds = map.getBounds?.() ?? null;
-      const center = source === "programmatic" ? null : map.getCenter();
-      const zoom = source === "programmatic" ? null : map.getZoom();
+      // A fit the user asked for is saved where it really ended: a touch can cut it short.
+      const byUser = source !== "programmatic" || fitInFlightRef.current;
+      fitInFlightRef.current = false;
       startTransition(() => {
         if (bounds) {
           setMapBounds(bounds);
         }
-        if (center && zoom !== null) {
-          const lat = formatMapCoordinate(center.lat);
-          const lng = formatMapCoordinate(center.lng);
-          handleMapViewChange({
-            center: [Number(lat), Number(lng)],
-            zoom,
-          });
+        if (byUser) {
+          saveMapView();
         }
       });
     },
-    [handleMapViewChange],
+    [saveMapView],
   );
 
   // 今営業中 follows the clock: the current minute, read on every render, while it is chosen.
@@ -453,20 +623,29 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     });
   }, [shops, deferredQuery, deferredFilters, now]);
 
-  const centerLat = mapView.center[0];
-  const centerLng = mapView.center[1];
   const sortedShops = useMemo(
-    () => sortShops(filteredShops, { lat: centerLat, lng: centerLng }),
-    [filteredShops, centerLat, centerLng],
+    () => sortShops(filteredShops, listOrigin),
+    [filteredShops, listOrigin],
   );
 
   const hasQuery = deferredQuery.trim().length > 0;
-  const listShops = useMemo(() => {
-    if (!inViewport || !mapBounds || hasQuery) {
-      return sortedShops;
+  const { listed: listShops, outside: outsideCount } = useMemo(
+    () => scopeToMap(sortedShops, { inViewport, mapBounds, hasQuery }),
+    [sortedShops, inViewport, mapBounds, hasQuery],
+  );
+
+  // Moves the map only on this press, never as the query or filters change.
+  const handleShowOutside = useCallback(() => {
+    const bounds = boundsOf(filteredShops);
+    const host = mapControlsHostRef.current;
+    if (!bounds || !host) {
+      return;
     }
-    return sortedShops.filter((shop) => isInBounds(shop, mapBounds));
-  }, [sortedShops, inViewport, mapBounds, hasQuery]);
+    fitInFlightRef.current =
+      mapRef.current?.fitBounds?.(bounds, {
+        padding: uncoveredMapPadding(host),
+      }) ?? false;
+  }, [filteredShops]);
 
   const unknownHoursCount = useMemo(
     () =>
@@ -576,9 +755,12 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           <LazySidebar
             allShops={shops}
             sortedShops={listShops}
+            distanceFromLocation={fromLocation}
             totalFilteredCount={filteredShops.length}
             unknownHoursCount={unknownHoursCount}
             onClearOpenAt={handleClearOpenAt}
+            outsideCount={outsideCount}
+            onShowOutside={handleShowOutside}
             inViewport={inViewport}
             onInViewportChange={handleInViewportChange}
             query={query}
@@ -597,6 +779,8 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           <MobileSearchBar
             query={query}
             onQueryChange={handleQueryChange}
+            filters={filters}
+            onFilterChange={handleFilterChange}
             onFilterClick={handleMobileFiltersOpen}
           />
         )}
@@ -612,6 +796,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           selectedId={selectedId}
           onSelect={select}
           onMoveEnd={handleMoveEnd}
+          onTrackingModeChange={handleTrackingModeChange}
         />
 
         {isPc && selectedShop && (
@@ -631,9 +816,12 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             hidden={!active}
             shop={selectedShop}
             sortedShops={listShops}
+            distanceFromLocation={fromLocation}
             totalFilteredCount={filteredShops.length}
             unknownHoursCount={unknownHoursCount}
             onClearOpenAt={handleClearOpenAt}
+            outsideCount={outsideCount}
+            onShowOutside={handleShowOutside}
             inViewport={inViewport}
             onInViewportChange={handleInViewportChange}
             onAdminEdit={catalog ? handleEditOpen : undefined}
@@ -659,6 +847,15 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             </DrawerHeader>
             <DrawerCloseTrigger />
             <DrawerBody px="0">
+              <MapLegend
+                mx="1.25rem"
+                px="10px"
+                py="8px"
+                columnGap="12px"
+                rowGap="6px"
+                bg="nm.bg"
+                borderRadius="nmMd"
+              />
               <LazyBoundary>
                 <LazyShopFilters
                   filters={filters}
@@ -666,6 +863,49 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
                 />
               </LazyBoundary>
             </DrawerBody>
+            <DrawerFooter
+              px="1.25rem"
+              py="0.625rem"
+              borderTop="1px solid"
+              borderTopColor="nm.line"
+            >
+              <Button
+                variant="plain"
+                position="relative"
+                minW="auto"
+                minH="auto"
+                h="auto"
+                px="14px"
+                py="7px"
+                border="1px solid"
+                borderColor="nm.lineStrong"
+                borderRadius="8px"
+                bg="nm.paper"
+                fontSize="0.75rem"
+                fontWeight={600}
+                lineHeight={1.3}
+                color="nm.inkSoft"
+                _disabled={{ opacity: 0.45, cursor: "not-allowed" }}
+                // Stays inside the footer's padding.
+                _after={{
+                  content: '""',
+                  position: "absolute",
+                  top: "calc((100% - 44px) / 2)",
+                  bottom: "calc((100% - 44px) / 2)",
+                  left: "0",
+                  right: "0",
+                }}
+                // Not `disabled`: the press itself empties the count, and a disabled button would drop the focus.
+                aria-disabled={countActiveFilters(filters) === 0}
+                onClick={
+                  countActiveFilters(filters) === 0
+                    ? undefined
+                    : handleFiltersReset
+                }
+              >
+                条件をクリア
+              </Button>
+            </DrawerFooter>
           </DrawerContent>
         </DrawerRoot>
       )}

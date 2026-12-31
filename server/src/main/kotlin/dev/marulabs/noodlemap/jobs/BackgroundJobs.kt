@@ -8,6 +8,7 @@ import dev.marulabs.noodlemap.mealrecords.MealRecordImageStore
 import dev.marulabs.noodlemap.mealrecords.createThumbnailJpeg
 import dev.marulabs.noodlemap.mealrecords.deleteStoredMealRecordImages
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageThumbKey
+import dev.marulabs.noodlemap.stats.RequestCounts
 import io.ktor.server.application.Application
 import java.time.Duration
 import java.util.UUID
@@ -24,6 +25,7 @@ private val log = LoggerFactory.getLogger("BackgroundJobs")
 private val SESSION_CLEANUP_INTERVAL = Duration.ofHours(6)
 private val BACKUP_INTERVAL = Duration.ofMinutes(30)
 private val THUMB_BACKFILL_INTERVAL = Duration.ofMinutes(5)
+private val REQUEST_COUNT_FLUSH_INTERVAL = Duration.ofMinutes(5)
 private const val THUMB_BACKFILL_BATCH_SIZE = 20L
 private const val THUMB_BACKFILL_PAUSE_MS = 100L
 private val THUMB_BACKFILL_RETRY_COOLDOWN_MS = Duration.ofHours(6).toMillis()
@@ -116,7 +118,22 @@ fun Application.startBackgroundJobs(
     db: NoodleMapDb? = null,
     mealRecordImages: MealRecordImageStore? = null,
     bitmapWork: BitmapWorkGate? = null,
+    requestCounts: RequestCounts? = null,
 ) {
+    if (requestCounts != null) {
+        launch {
+            while (isActive) {
+                delay(REQUEST_COUNT_FLUSH_INTERVAL.toMillis())
+                try {
+                    withContext(Dispatchers.IO) { requestCounts.flush() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    log.warn("request count flush failed", e)
+                }
+            }
+        }
+    }
     launch {
         while (isActive) {
             try {

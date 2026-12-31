@@ -12,6 +12,7 @@ import {
   ACCOUNT_PATH,
   ADMIN_ACCOUNT_PATH,
   ADMIN_PATH,
+  ADMIN_REQUESTS_PATH,
   LOGIN_PATH,
   loginReturnPath,
   MEAL_RECORDS_PATH,
@@ -152,6 +153,18 @@ function App() {
               }
             />
             <Route
+              path={ADMIN_REQUESTS_PATH}
+              element={
+                <ProtectedRoute
+                  permissionPredicate={(user) => {
+                    return user.type === "admin";
+                  }}
+                >
+                  <LazyAdminRequestsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path={`${ADMIN_PATH}/*`}
               element={
                 <ProtectedRoute
@@ -221,6 +234,9 @@ const LazySearchPage = React.lazy(() => {
   return import("./pages/search");
 });
 const LazyAdminPage = React.lazy(() => import("./pages/admin"));
+const LazyAdminRequestsPage = React.lazy(
+  () => import("./pages/admin/requests.tsx"),
+);
 const LazyLoginPage = React.lazy(() => import("./pages/login"));
 const LazyAccountPage = React.lazy(() => import("./pages/account"));
 const LazyVenuePage = React.lazy(() => import("./pages/venue"));
