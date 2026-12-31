@@ -38,7 +38,12 @@ import { QuickFilterChips } from "@/features/shops/filter-chips.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
-import { Box, Input, useBreakpointValue } from "@chakra-ui/react";
+import {
+  Box,
+  type BoxProps,
+  Input,
+  useBreakpointValue,
+} from "@chakra-ui/react";
 import dayjs from "dayjs";
 import type { PaddingOptions } from "maplibre-gl";
 import {
@@ -264,6 +269,69 @@ const MobileSearchBar = memo(function MobileSearchBar({
   );
 });
 
+const LEGEND_ITEMS: {
+  label: string;
+  bg: string;
+  radius: string;
+  border?: string;
+  glyph?: string;
+}[] = [
+  { label: "ラーメン", bg: "nm.shu", radius: "full" },
+  { label: "うどん", bg: "nm.kincha", radius: "3px" },
+  {
+    label: "未訪問",
+    bg: "nm.paper",
+    border: "nm.inkSoft",
+    radius: "full",
+  },
+  { label: "閉店", bg: "nm.ink", radius: "full" },
+  { label: "臨時休業", bg: "#3f4c59", glyph: "休", radius: "full" },
+];
+
+function MapLegend(props: BoxProps) {
+  return (
+    <Box
+      role="group"
+      aria-label="地図の凡例"
+      display="flex"
+      flexWrap="wrap"
+      alignItems="center"
+      fontSize="11px"
+      {...props}
+    >
+      {LEGEND_ITEMS.map(({ label, bg, border, glyph, radius }) => (
+        <Box
+          key={label}
+          display="flex"
+          alignItems="center"
+          gap="6px"
+          whiteSpace="nowrap"
+          color="nm.inkSoft"
+        >
+          <Box
+            w={glyph ? "14px" : "10px"}
+            h={glyph ? "14px" : "10px"}
+            borderRadius={radius}
+            bg={bg}
+            border={border ? "2px solid" : glyph ? "0" : "2px solid white"}
+            borderColor={border ?? "white"}
+            boxShadow={`0 0 0 1px var(--chakra-colors-nm-line-strong)`}
+            display="grid"
+            placeItems="center"
+            color="white"
+            fontSize="8px"
+            fontWeight={700}
+            lineHeight={1}
+          >
+            {glyph}
+          </Box>
+          {label}
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
 const BELOW_XL = { base: true, xl: false };
 // Chakra otherwise renders the base value first, which would add a throwaway compact control on wide screens.
 const CLIENT_ONLY = { ssr: false };
@@ -347,70 +415,22 @@ const SearchMapViewport = memo(function SearchMapViewport({
         />
       </LazyBoundary>
 
-      {/* Map legend */}
       {isPc && (
-        <Box
+        <MapLegend
           className="nm-map-legend"
           data-map-cover="bottom"
           position="absolute"
-          role="group"
-          aria-label="地図の凡例"
           bottom="28px"
           left="calc(var(--nm-map-left, 23.75rem) + 1rem)"
           maxW="calc(100% - var(--nm-map-left, 23.75rem) - var(--nm-map-right, 0px) - 5.5rem)"
-          flexWrap="wrap"
           zIndex={500}
           bg="nm.paper"
           borderRadius="nmMd"
           px="14px"
           py="10px"
           boxShadow="nmMd"
-          fontSize="11px"
-          display="flex"
-          alignItems="center"
           gap="14px"
-        >
-          {[
-            { label: "ラーメン", bg: "nm.shu", radius: "full" },
-            { label: "うどん", bg: "nm.kincha", radius: "3px" },
-            {
-              label: "未訪問",
-              bg: "nm.paper",
-              border: "nm.inkSoft",
-              radius: "full",
-            },
-            { label: "閉店", bg: "nm.ink", radius: "full" },
-            { label: "臨時休業", bg: "#3f4c59", glyph: "休", radius: "full" },
-          ].map(({ label, bg, border, glyph, radius }) => (
-            <Box
-              key={label}
-              display="flex"
-              alignItems="center"
-              gap="6px"
-              whiteSpace="nowrap"
-              color="nm.inkSoft"
-            >
-              <Box
-                w={glyph ? "14px" : "10px"}
-                h={glyph ? "14px" : "10px"}
-                borderRadius={radius}
-                bg={bg}
-                border={border ? "2px solid" : glyph ? "0" : "2px solid white"}
-                borderColor={border ?? "white"}
-                boxShadow={`0 0 0 1px var(--chakra-colors-nm-line-strong)`}
-                display="grid"
-                placeItems="center"
-                color="white"
-                fontSize="8px"
-                fontWeight={700}
-                lineHeight={1}
-              >
-                {glyph}
-              </Box>
-              {label}
-            </Box>
-          ))}
-        </Box>
+        />
       )}
 
       <Box
@@ -817,6 +837,15 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             </DrawerHeader>
             <DrawerCloseTrigger />
             <DrawerBody px="0">
+              <MapLegend
+                mx="1.25rem"
+                px="10px"
+                py="8px"
+                columnGap="12px"
+                rowGap="6px"
+                bg="nm.bg"
+                borderRadius="nmMd"
+              />
               <LazyBoundary>
                 <LazyShopFilters
                   filters={filters}
