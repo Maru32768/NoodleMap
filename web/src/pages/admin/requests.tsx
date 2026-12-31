@@ -38,7 +38,11 @@ function formatCount(value: number) {
   return value.toLocaleString("ja-JP");
 }
 
-function formatMs(ms: number) {
+/** Undefined is the latency of hours and endpoints without a response. */
+function formatMs(ms: number | undefined) {
+  if (ms === undefined) {
+    return "–";
+  }
   return Math.round(ms) < 1000
     ? `${Math.round(ms)}ms`
     : `${Math.round(ms / 100) / 10}s`;
@@ -140,8 +144,6 @@ function Charts({
   const total = buckets.reduce((sum, bucket) => sum + tallyTotal(bucket), 0);
   const sum = (key: "clientErrors" | "serverErrors") =>
     buckets.reduce((count, bucket) => count + bucket[key], 0);
-  const ms = (value: number | undefined) =>
-    value === undefined ? "–" : formatMs(value);
   const pointing = {
     active: pointed?.range === data.range ? pointed.index : undefined,
     onActive: (index: number) => setPointed({ range: data.range, index }),
@@ -246,7 +248,7 @@ function Charts({
         unit={unit}
         tiles={QUANTILES.map(({ label, quantile }) => ({
           label,
-          value: ms(percentile(latency, data.latencyBoundsMs, quantile)),
+          value: formatMs(percentile(latency, data.latencyBoundsMs, quantile)),
         }))}
         columns={buckets}
         series={QUANTILES.map(({ label, quantile, color }) => ({

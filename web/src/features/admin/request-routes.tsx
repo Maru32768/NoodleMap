@@ -37,7 +37,7 @@ export function RequestRoutes({
   selected: string | undefined;
   onSelect: (route: string | undefined) => void;
   formatCount: (value: number) => string;
-  formatMs: (value: number) => string;
+  formatMs: (value: number | undefined) => string;
 }) {
   const rows = useMemo(
     () =>
@@ -151,9 +151,9 @@ export function RequestRoutes({
               <td>{formatCount(row.total)}</td>
               <td>{formatCount(row.clientErrors)}</td>
               <td>{formatCount(row.serverErrors)}</td>
-              <td>{row.p50 === undefined ? "–" : formatMs(row.p50)}</td>
-              <td>{row.p90 === undefined ? "–" : formatMs(row.p90)}</td>
-              <td>{row.p99 === undefined ? "–" : formatMs(row.p99)}</td>
+              <td>{formatMs(row.p50)}</td>
+              <td>{formatMs(row.p90)}</td>
+              <td>{formatMs(row.p99)}</td>
             </Box>
           ))}
         </tbody>
