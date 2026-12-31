@@ -478,7 +478,7 @@ test("guest copies a shop's share URL", async ({ page, api, baseURL }) => {
   await sidebar.getByText(shop.name, { exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/search\\?shop=${shop.id}$`));
 
-  await page.locator("#root").getByRole("button", { name: "共有" }).click();
+  await page.locator("#root").getByRole("button", { name: "共有", exact: true }).click();
   await expect(page.getByText("URLをコピーしました")).toBeVisible();
   expect(
     await page.evaluate(() => (window as unknown as { copied: string }).copied),
