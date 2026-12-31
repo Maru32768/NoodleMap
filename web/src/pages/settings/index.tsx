@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { ProgressBar, ProgressRoot } from "@/components/ui/progress.tsx";
 import {
   promptInstall,
+  SHARE_MENU_STEP,
   useHomeScreenWay,
 } from "@/features/home-screen/home-screen.ts";
 import { basemapArchiveUrl } from "@/features/map/basemap-archive.ts";
@@ -83,7 +84,7 @@ function HomeScreenNote() {
       <p>
         ホーム画面に追加したアプリから保存すると、地図が消えにくくなります。
         {way === "share" &&
-          "共有メニューから｢ホーム画面に追加｣を選んでください。Safariで保存した地図は、アプリには引き継がれません。"}
+          `${SHARE_MENU_STEP}Safariで保存した地図は、アプリには引き継がれません。`}
       </p>
       {way === "prompt" && (
         <Button size="sm" variant="outline" onClick={promptInstall}>

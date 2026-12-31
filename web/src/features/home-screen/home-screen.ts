@@ -3,12 +3,14 @@ import { ADMIN_PATH } from "@/utils/path.ts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 /** How this browser adds the app to the home screen: its own dialog, or the share menu. */
-export type HomeScreenWay = "prompt" | "share";
+type HomeScreenWay = "prompt" | "share";
 
 interface InstallPromptEvent extends Event {
   prompt(): Promise<unknown>;
 }
 
+export const SHARE_MENU_STEP =
+  "共有メニューから｢ホーム画面に追加｣を選んでください。";
 const HINT_KEY = "nm:home-screen-hint";
 // Apps' built-in browsers made on WKWebView (LINE, Instagram...) lack Safari's `Version/` and cannot add to
 // the home screen. SFSafariViewController sends Safari's user agent, so it gets the steps it lacks too.
@@ -34,6 +36,21 @@ function subscribe(listener: () => void) {
   };
 }
 
+function handleInstallPrompt(event: Event) {
+  const { pathname } = location;
+  // The admin pages' event installs the admin app, which the map's buttons must not offer.
+  if (pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`)) {
+    return;
+  }
+  // Keeps Chrome's own install bar off the first visit; the hint comes later.
+  event.preventDefault();
+  setInstallPrompt(event as InstallPromptEvent);
+}
+
+function handleAppInstalled() {
+  setInstallPrompt(null);
+}
+
 /**
  * Call once per page load, before rendering. Chrome fires `beforeinstallprompt` once, maybe before React
  * mounts, and the search page can unmount and mount again, so a first visit is told apart here.
@@ -44,17 +61,8 @@ export function startHomeScreenHint() {
   if (!returning) {
     writeHint("visited");
   }
-  window.addEventListener("beforeinstallprompt", (event) => {
-    const { pathname } = location;
-    // The admin pages' event installs the admin app, which the map's buttons must not offer.
-    if (pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`)) {
-      return;
-    }
-    // Keeps Chrome's own install bar off the first visit; the hint comes later.
-    event.preventDefault();
-    setInstallPrompt(event as InstallPromptEvent);
-  });
-  window.addEventListener("appinstalled", () => setInstallPrompt(null));
+  window.addEventListener("beforeinstallprompt", handleInstallPrompt);
+  window.addEventListener("appinstalled", handleAppInstalled);
 }
 
 export function promptInstall() {
@@ -130,10 +138,7 @@ export function useHomeScreenHint(
       id: HINT_KEY,
       type: "info",
       title: "ホーム画面に追加すると、地図をアプリのように開けます",
-      description:
-        way === "share"
-          ? "共有メニューから｢ホーム画面に追加｣を選んでください。"
-          : undefined,
+      description: way === "share" ? SHARE_MENU_STEP : undefined,
       action:
         way === "prompt"
           ? { label: "追加する", onClick: promptInstall }
