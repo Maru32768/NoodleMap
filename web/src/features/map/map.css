@@ -118,6 +118,11 @@
     padding-block: 0;
   }
 
+  /* The chips would cover the credits above the sheet; the filter drawer has the same filters. */
+  .nm-search .nm-quick-filters {
+    display: none;
+  }
+
   .nm-maplibre--above-sheet .maplibregl-ctrl-attrib.maplibregl-compact-show {
     margin-bottom: 4px;
   }

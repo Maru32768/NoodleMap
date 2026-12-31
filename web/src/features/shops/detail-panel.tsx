@@ -195,6 +195,7 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
         }
       }}
       style={{ x }}
+      data-map-cover="right"
       position="absolute"
       top="0.875rem"
       right="0.875rem"

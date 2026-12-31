@@ -2,12 +2,19 @@ import {
   matchesSearchTokens,
   tokenizeSearchQuery,
 } from "@/features/search/normalize.ts";
+import { DEFAULT_FILTERS } from "@/features/search/search-state-storage.ts";
 import {
+  boundsOf,
+  countActiveFilters,
   countExcludedUnknownHoursShops,
   createQueryMatcher,
+  distanceLabel,
   filterShops,
+  fitPadding,
+  formatDistance,
   isInBounds,
   normalizeForSearch,
+  scopeToMap,
   SearchFilters,
   sortShops,
   sortShopsByDistance,
@@ -15,7 +22,7 @@ import {
 } from "@/features/search/utils.ts";
 import { favToHearts, stationLabel } from "@/features/shops/shop-display.ts";
 import { SYSTEM_TAGS } from "@/features/shops/status.ts";
-import { makeShop, makeTag } from "@/test/fixtures.ts";
+import { makeShop, makeTag, rankShops } from "@/test/fixtures.ts";
 import dayjs from "dayjs";
 import { describe, expect, it } from "vitest";
 
@@ -35,6 +42,10 @@ const showEverything: SearchFilters = {
 
 function names(shops: { name: string }[]) {
   return shops.map((shop) => shop.name);
+}
+
+function rankedNames(ranked: { shop: { name: string } }[]) {
+  return names(ranked.map(({ shop }) => shop));
 }
 
 function filterNames(
@@ -453,14 +464,20 @@ describe("sortShops", () => {
     const far = makeShop({ name: "far", lat: 35.1, lng: 139, rate: 100 });
     const near = makeShop({ name: "near", lat: 35.001, lng: 139, rate: 10 });
 
-    expect(names(sortShops([far, near], center))).toEqual(["near", "far"]);
+    expect(rankedNames(sortShops([far, near], center))).toEqual([
+      "near",
+      "far",
+    ]);
   });
 
   it("orders by お気に入り度 when shops are within 1 km of each other", () => {
     const low = makeShop({ name: "low", lat: 35.001, lng: 139, rate: 40 });
     const high = makeShop({ name: "high", lat: 35.004, lng: 139, rate: 90 });
 
-    expect(names(sortShops([low, high], center))).toEqual(["high", "low"]);
+    expect(rankedNames(sortShops([low, high], center))).toEqual([
+      "high",
+      "low",
+    ]);
   });
 
   it("does not mutate the input array", () => {
@@ -472,6 +489,40 @@ describe("sortShops", () => {
     sortShops(shops, center);
 
     expect(names(shops)).toEqual(["far", "near"]);
+  });
+
+  it("returns each shop's great-circle distance from the origin", () => {
+    // Near Sapporo (43°N), 0.01° east is about 813 m.
+    const sapporo = { lat: 43.0621, lng: 141.3544 };
+    const east = makeShop({ lat: sapporo.lat, lng: sapporo.lng + 0.01 });
+
+    const [ranked] = sortShops([east], sapporo);
+
+    expect(ranked.shop).toBe(east);
+    expect(ranked.distanceM).toBeCloseTo(813, -1);
+  });
+});
+
+describe("formatDistance", () => {
+  it.each([
+    [0, "0m"],
+    [344, "340m"],
+    [345, "350m"],
+    [994, "990m"],
+    [995, "1.0km"],
+    [1234, "1.2km"],
+    [9949, "9.9km"],
+    [9950, "10km"],
+    [12_345, "12km"],
+  ])("formats %d m as %s", (meters, label) => {
+    expect(formatDistance(meters)).toBe(label);
+  });
+});
+
+describe("distanceLabel", () => {
+  it("names where the distance counts from", () => {
+    expect(distanceLabel(350, true)).toBe("現在地から350m");
+    expect(distanceLabel(1234, false)).toBe("中心から1.2km");
   });
 });
 
@@ -600,6 +651,129 @@ describe("isInBounds", () => {
   });
 });
 
+describe("scopeToMap", () => {
+  const mapBounds = { north: 35.7, south: 35.68, east: 139.72, west: 139.69 };
+  const inside = makeShop({ name: "地図の中", lat: 35.69, lng: 139.7 });
+  const outside = makeShop({ name: "地図の外", lat: 34.7, lng: 135.5 });
+  const ranked = rankShops([inside, outside]);
+
+  it("keeps every shop while この地図の範囲内 is off or the map has no bounds yet", () => {
+    for (const opts of [
+      { inViewport: false, mapBounds, hasQuery: true },
+      { inViewport: true, mapBounds: null, hasQuery: true },
+    ]) {
+      expect(scopeToMap(ranked, opts)).toEqual({ listed: ranked, outside: 0 });
+    }
+  });
+
+  it("keeps only the shops on the map even with a query, and counts the rest", () => {
+    const { listed, outside: count } = scopeToMap(ranked, {
+      inViewport: true,
+      mapBounds,
+      hasQuery: true,
+    });
+
+    expect(rankedNames(listed)).toEqual(["地図の中"]);
+    expect(count).toBe(1);
+  });
+
+  it("does not count the shops off the map without a query", () => {
+    const { listed, outside: count } = scopeToMap(ranked, {
+      inViewport: true,
+      mapBounds,
+      hasQuery: false,
+    });
+
+    expect(rankedNames(listed)).toEqual(["地図の中"]);
+    expect(count).toBe(0);
+  });
+});
+
+describe("boundsOf", () => {
+  it("spans every point", () => {
+    expect(
+      boundsOf([
+        { lat: 35.69, lng: 139.7 },
+        { lat: 34.7, lng: 135.5 },
+        { lat: 43.06, lng: 141.35 },
+      ]),
+    ).toEqual({ north: 43.06, south: 34.7, east: 141.35, west: 135.5 });
+  });
+
+  it("has nothing to span without points", () => {
+    expect(boundsOf([])).toBeNull();
+  });
+
+  it("takes the short way across the antimeridian", () => {
+    const bounds = boundsOf([
+      { lat: 35, lng: 179.99 },
+      { lat: 36, lng: -179.99 },
+    ]);
+
+    expect(bounds?.west).toBe(179.99);
+    expect(bounds?.east).toBeCloseTo(180.01, 6);
+  });
+
+  it("is a point for one shop, and for shops that share a spot", () => {
+    const spot = { lat: 35.69, lng: 139.7 };
+
+    expect(boundsOf([spot, spot])).toEqual({
+      north: 35.69,
+      south: 35.69,
+      east: 139.7,
+      west: 139.7,
+    });
+  });
+});
+
+describe("fitPadding", () => {
+  it("adds the full margin past each cover when there is room", () => {
+    expect(fitPadding(844, 104, 200)).toEqual([152, 248]);
+  });
+
+  it("shrinks the margin before it gives up a cover", () => {
+    // 160px of map between the search bar and a half-open sheet on a low screen.
+    expect(fitPadding(540, 104, 276)).toEqual([144, 316]);
+  });
+
+  it("ignores the far cover, then the near one, when they leave no room", () => {
+    expect(fitPadding(540, 104, 500)).toEqual([152, 48]);
+    expect(fitPadding(100, 60, 60)).toEqual([10, 10]);
+  });
+});
+
+describe("countActiveFilters", () => {
+  it("counts nothing at the defaults, closed shops still hidden", () => {
+    expect(countActiveFilters(DEFAULT_FILTERS)).toBe(0);
+  });
+
+  it("counts each changed group once", () => {
+    expect(
+      countActiveFilters({
+        ...DEFAULT_FILTERS,
+        // One group: カテゴリ.
+        ramen: false,
+        // One group: 記録の有無 and its 気になる度 are separate.
+        eaten: false,
+        wishLevels: ["high", "low"],
+        openAt: "now",
+      }),
+    ).toBe(4);
+    expect(
+      countActiveFilters({ ...DEFAULT_FILTERS, favMin: 80, walkMax: 10 }),
+    ).toBe(2);
+    expect(countActiveFilters({ ...DEFAULT_FILTERS, tagIds: [] })).toBe(1);
+  });
+
+  it("counts nothing once a tag is taken off and put back, which moves it to the end", () => {
+    const [first, ...rest] = DEFAULT_FILTERS.tagIds;
+
+    expect(
+      countActiveFilters({ ...DEFAULT_FILTERS, tagIds: [...rest, first] }),
+    ).toBe(0);
+  });
+});
+
 describe("countExcludedUnknownHoursShops", () => {
   const weeklyHours = {
     kind: "weekly" as const,
@@ -633,5 +807,27 @@ describe("countExcludedUnknownHoursShops", () => {
         inViewport: false,
       }),
     ).toBe(2);
+  });
+
+  it("counts only the shops on the map while この地図の範囲内 is on, with or without a query", () => {
+    const onMap = makeShop({ name: "麺 地図の中", businessHours: undefined });
+    const offMap = makeShop({
+      name: "麺 地図の外",
+      lat: 34.7,
+      lng: 135.5,
+      businessHours: undefined,
+    });
+    const mapBounds = { north: 35.7, south: 35.68, east: 139.72, west: 139.69 };
+
+    for (const query of ["", "麺"]) {
+      expect(
+        countExcludedUnknownHoursShops([onMap, offMap], {
+          query,
+          filters: { ...showEverything, openAt: "now" },
+          mapBounds,
+          inViewport: true,
+        }),
+      ).toBe(1);
+    }
   });
 });

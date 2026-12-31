@@ -44,6 +44,10 @@ export function useSearchState(tags?: readonly { id: string }[]) {
     [],
   );
 
+  const handleFiltersReset = useCallback(() => {
+    setFilters(DEFAULT_FILTERS);
+  }, []);
+
   const handleMapViewChange = useCallback((view: MapView) => {
     setMapView(view);
   }, []);
@@ -51,6 +55,7 @@ export function useSearchState(tags?: readonly { id: string }[]) {
   return {
     filters: effectiveFilters,
     handleFilterChange,
+    handleFiltersReset,
     handleInViewportChange: setInViewport,
     handleMapViewChange,
     handleQueryChange: setQuery,

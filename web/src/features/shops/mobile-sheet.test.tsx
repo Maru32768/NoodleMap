@@ -3,7 +3,7 @@ import {
   REDUCED_MOTION_SPRING_CONFIG,
 } from "@/features/shops/mobile-sheet-physics.ts";
 import { MobileSheet } from "@/features/shops/mobile-sheet.tsx";
-import { makeShop } from "@/test/fixtures.ts";
+import { makeShop, rankShops } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
 import { act, fireEvent, screen } from "@testing-library/react";
@@ -18,6 +18,7 @@ const SHOPS = [
   makeShop({ name: "中華そば むぎすけ", eaten: true, rate: 80 }),
   makeShop({ name: "煮干しラーメン 二番" }),
 ];
+const RANKED_SHOPS = rankShops(SHOPS);
 
 interface SheetLayoutStub {
   setHeights: (sheetHeight: number, footerHeight?: number) => void;
@@ -30,7 +31,10 @@ function stubSheetLayout(
   let sheetHeight = initialSheetHeight;
   let footerHeight = initialFooterHeight;
 
-  const setHeights = (nextSheetHeight: number, nextFooterHeight = footerHeight) => {
+  const setHeights = (
+    nextSheetHeight: number,
+    nextFooterHeight = footerHeight,
+  ) => {
     sheetHeight = nextSheetHeight;
     footerHeight = nextFooterHeight;
     Object.defineProperty(window, "innerHeight", {
@@ -172,7 +176,7 @@ describe("MobileSheet", () => {
           </div>
           <MobileSheet
             shop={undefined}
-            sortedShops={SHOPS}
+            sortedShops={RANKED_SHOPS}
             inViewport={false}
             onInViewportChange={onInViewportChange}
             onAdminEdit={() => {}}
@@ -220,6 +224,57 @@ describe("MobileSheet", () => {
     expect(list).toHaveAttribute("inert");
   });
 
+  it("offers the matches off the map from the count bar of a collapsed sheet, in place of the about link", async () => {
+    stubSheetLayout(828, 56);
+    const onShowOutside = vi.fn();
+    const hostRef = createRef<HTMLDivElement>();
+    const sheetWith = (outsideCount: number) => (
+      <MemoryRouter initialEntries={["/search"]}>
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 800, itemHeight: 96 }}
+        >
+          <div ref={hostRef} />
+          <MobileSheet
+            shop={undefined}
+            sortedShops={RANKED_SHOPS}
+            outsideCount={outsideCount}
+            onShowOutside={onShowOutside}
+            inViewport
+            onInViewportChange={() => {}}
+            onAdminEdit={() => {}}
+            onSelect={() => {}}
+            onClose={() => {}}
+            mapControlsHostRef={hostRef}
+          />
+        </VirtuosoMockContext.Provider>
+      </MemoryRouter>
+    );
+
+    const { rerender } = renderWithProviders(sheetWith(3));
+    const sheet = document.querySelector('[data-mobile-sheet="container"]')!;
+    expect(sheet).toHaveAttribute("data-detent", "collapsed");
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "地図の外に3件、地図を動かして表示",
+      }),
+    );
+    expect(onShowOutside).toHaveBeenCalledOnce();
+    // The press moves the map, not the sheet.
+    expect(sheet).toHaveAttribute("data-detent", "collapsed");
+    expect(
+      screen.queryByRole("link", { name: "このサイトについて" }),
+    ).not.toBeInTheDocument();
+
+    rerender(sheetWith(0));
+    expect(
+      screen.queryByRole("button", { name: /地図の外に/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "このサイトについて" }),
+    ).toBeInTheDocument();
+  });
+
   it("uses peek, half, and full detents in detail mode without collapsed slicing", () => {
     stubSheetLayout(828, 56);
     const onClose = vi.fn();
@@ -228,7 +283,7 @@ describe("MobileSheet", () => {
       <MemoryRouter initialEntries={["/search"]}>
         <MobileSheet
           shop={SHOPS[0]}
-          sortedShops={SHOPS}
+          sortedShops={RANKED_SHOPS}
           onAdminEdit={() => {}}
           onSelect={() => {}}
           onClose={onClose}
@@ -275,7 +330,7 @@ describe("MobileSheet", () => {
         >
           <MobileSheet
             shop={undefined}
-            sortedShops={manyShops}
+            sortedShops={rankShops(manyShops)}
             onAdminEdit={() => {}}
             onSelect={() => {}}
             onClose={() => {}}
@@ -325,7 +380,7 @@ describe("MobileSheet", () => {
         >
           <MobileSheet
             shop={shop}
-            sortedShops={SHOPS}
+            sortedShops={RANKED_SHOPS}
             onAdminEdit={() => {}}
             onSelect={() => {}}
             onClose={() => {}}
@@ -373,7 +428,7 @@ describe("MobileSheet", () => {
       <MemoryRouter initialEntries={["/search"]}>
         <MobileSheet
           shop={SHOPS[0]}
-          sortedShops={SHOPS}
+          sortedShops={RANKED_SHOPS}
           onAdminEdit={() => {}}
           onSelect={() => {}}
           onClose={() => {}}
@@ -400,7 +455,7 @@ describe("MobileSheet", () => {
       <MemoryRouter initialEntries={["/search"]}>
         <MobileSheet
           shop={undefined}
-          sortedShops={SHOPS}
+          sortedShops={RANKED_SHOPS}
           onAdminEdit={() => {}}
           onSelect={() => {}}
           onClose={() => {}}
@@ -452,7 +507,7 @@ describe("MobileSheet", () => {
       <MemoryRouter initialEntries={["/search"]}>
         <MobileSheet
           shop={undefined}
-          sortedShops={SHOPS}
+          sortedShops={RANKED_SHOPS}
           onAdminEdit={() => {}}
           onSelect={() => {}}
           onClose={() => {}}
@@ -489,7 +544,7 @@ describe("MobileSheet", () => {
         >
           <MobileSheet
             shop={shop}
-            sortedShops={SHOPS}
+            sortedShops={RANKED_SHOPS}
             onAdminEdit={() => {}}
             onSelect={() => {}}
             onClose={() => {}}
@@ -538,7 +593,7 @@ describe("MobileSheet", () => {
       <MemoryRouter initialEntries={["/search"]}>
         <MobileSheet
           shop={undefined}
-          sortedShops={SHOPS}
+          sortedShops={RANKED_SHOPS}
           onAdminEdit={() => {}}
           onSelect={() => {}}
           onClose={() => {}}
@@ -726,7 +781,7 @@ describe("MobileSheet", () => {
         <MobileSheet
           hidden={hidden}
           shop={undefined}
-          sortedShops={SHOPS}
+          sortedShops={RANKED_SHOPS}
           onAdminEdit={() => {}}
           onSelect={() => {}}
           onClose={() => {}}
@@ -780,7 +835,7 @@ describe("MobileSheet", () => {
       <MemoryRouter initialEntries={["/search"]}>
         <MobileSheet
           shop={SHOPS[0]}
-          sortedShops={SHOPS}
+          sortedShops={RANKED_SHOPS}
           onAdminEdit={() => {}}
           onSelect={() => {}}
           onClose={() => {}}
@@ -843,7 +898,7 @@ describe("MobileSheet", () => {
         >
           <MobileSheet
             shop={undefined}
-            sortedShops={SHOPS}
+            sortedShops={RANKED_SHOPS}
             onAdminEdit={() => {}}
             onSelect={() => {}}
             onClose={() => {}}
@@ -949,7 +1004,7 @@ describe("MobileSheet", () => {
           </div>
           <MobileSheet
             shop={undefined}
-            sortedShops={SHOPS}
+            sortedShops={RANKED_SHOPS}
             onAdminEdit={() => {}}
             onSelect={() => {}}
             onClose={() => {}}
@@ -1070,7 +1125,7 @@ describe("MobileSheet", () => {
         >
           <MobileSheet
             shop={undefined}
-            sortedShops={SHOPS}
+            sortedShops={RANKED_SHOPS}
             onAdminEdit={() => {}}
             onSelect={onSelect}
             onClose={() => {}}
@@ -1153,7 +1208,7 @@ describe("MobileSheet", () => {
         <MemoryRouter initialEntries={["/search"]}>
           <MobileSheet
             shop={shop}
-            sortedShops={[shop]}
+            sortedShops={rankShops([shop])}
             onAdminEdit={() => {}}
             onSelect={() => {}}
             onClose={() => {}}

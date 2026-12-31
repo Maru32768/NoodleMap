@@ -176,23 +176,29 @@ it("attaches interaction listeners before flushing a queued instant pan so the n
 
 it("dispatches fitBounds with [west,south]/[east,north] coordinates and marks the move programmatic", () => {
   const fitBounds = vi.fn();
+  const cameraForBounds = vi.fn(() => ({
+    center: { lat: 35.65, lng: 139.75 },
+    zoom: 11.5,
+  }));
   const beginProgrammaticMove = vi.fn();
+  const setTrackingMode = vi.fn();
   const map = {
     getCenter: () => ({ lat: 35.6, lng: 139.7 }),
     getZoom: () => 12,
     easeTo: vi.fn(),
     jumpTo: vi.fn(),
     fitBounds,
+    cameraForBounds,
   } as unknown as MapLibreMap;
 
   const handle = createMapHandle(
     map,
     { current: null },
-    vi.fn(),
+    setTrackingMode,
     beginProgrammaticMove,
   );
 
-  handle.fitBounds?.(
+  const moved = handle.fitBounds?.(
     { north: 35.8, south: 35.5, east: 139.9, west: 139.6 },
     { padding: 44, maxZoom: 14, animate: false },
   );
@@ -204,6 +210,43 @@ it("dispatches fitBounds with [west,south]/[east,north] coordinates and marks th
     ],
     { padding: 44, maxZoom: 14, animate: false, duration: 0 },
   );
+  expect(cameraForBounds).toHaveBeenCalledWith(
+    [
+      [139.6, 35.5],
+      [139.9, 35.8],
+    ],
+    { padding: 44, maxZoom: 14 },
+  );
+  expect(moved).toBe(true);
+  expect(setTrackingMode).toHaveBeenCalledWith("off");
+});
+
+it("leaves the camera, the tracking mode and the move count alone when the bounds cannot fit", () => {
+  const fitBounds = vi.fn();
+  const beginProgrammaticMove = vi.fn();
+  const setTrackingMode = vi.fn();
+  const map = {
+    getCenter: () => ({ lat: 35.6, lng: 139.7 }),
+    getZoom: () => 12,
+    easeTo: vi.fn(),
+    jumpTo: vi.fn(),
+    fitBounds,
+    cameraForBounds: () => undefined,
+  } as unknown as MapLibreMap;
+
+  const handle = createMapHandle(
+    map,
+    { current: null },
+    setTrackingMode,
+    beginProgrammaticMove,
+  );
+
+  expect(
+    handle.fitBounds?.({ north: 35.8, south: 35.5, east: 139.9, west: 139.6 }),
+  ).toBe(false);
+  expect(fitBounds).not.toHaveBeenCalled();
+  expect(beginProgrammaticMove).not.toHaveBeenCalled();
+  expect(setTrackingMode).not.toHaveBeenCalled();
 });
 
 it("queues fitBounds before mount and keeps the latest move when panTo and fitBounds interleave", () => {

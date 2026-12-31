@@ -702,3 +702,105 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
     )
     .toBeGreaterThan(beforePostInterruptDrag.lng + 0.0002);
 });
+
+test("a query keeps この地図の範囲内, and only pressing 地図の外に moves the map to the other matches", async ({
+  page,
+  api,
+}) => {
+  const id = uid();
+  const near = await api.createShop({ name: `${id} 近所` });
+  const osaka = await api.createShop({ name: `${id} 大阪`, lat: 34.7025, lng: 135.4959 });
+  const fukuoka = await api.createShop({ name: `${id} 福岡`, lat: 33.5902, lng: 130.4017 });
+  await page.goto("/search");
+  const sidebar = page.getByRole("complementary");
+  await expect(sidebar.getByRole("button", { name: "この地図の範囲内" })).toHaveAttribute("aria-pressed", "true");
+  await exposeMap(page);
+  const camera = () =>
+    page.evaluate(() => {
+      const map = (window as unknown as Record<string, any>).__testMap;
+      const { lat, lng } = map.getCenter();
+      return { lat, lng, zoom: map.getZoom() as number };
+    });
+  const before = await camera();
+  const savedBefore = await readSavedView(page);
+
+  await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
+  await expect(sidebar.getByText(/^1\s*件 \/ SHOPS/)).toBeVisible();
+  await expect(sidebar.getByText(near.name, { exact: true })).toBeVisible();
+  const outside = sidebar.getByRole("button", { name: /^地図の外に2件/ });
+  await expect(outside).toContainText("地図を動かして表示");
+  await sidebar.getByRole("group", { name: "クイックフィルター" }).getByRole("button", { name: "未食" }).click();
+  await sidebar.getByRole("group", { name: "クイックフィルター" }).getByRole("button", { name: "未食" }).click();
+  await nextFrames(page, 3);
+  expect(await camera()).toEqual(before);
+  expect(await readSavedView(page)).toEqual(savedBefore);
+
+  await outside.click();
+  await expect(sidebar.getByText(/^3\s*件 \/ SHOPS/)).toBeVisible();
+  for (const shop of [near, osaka, fukuoka]) {
+    await expect(sidebar.getByText(shop.name, { exact: true })).toBeVisible();
+  }
+  await expect(outside).toHaveCount(0);
+  // The fit counts as the user's own move: it is saved, and the list measures from its center.
+  await expect.poll(async () => (await camera()).zoom).toBeLessThan(before.zoom);
+  await expect
+    .poll(async () => {
+      const [saved, now] = [await readSavedView(page), await camera()];
+      return saved !== null && Math.abs(saved.zoom - now.zoom) < 0.01 && Math.abs(saved.lat - now.lat) < 0.001;
+    })
+    .toBe(true);
+  await expect(sidebar.getByRole("button", { name: new RegExp(id) }).first()).toContainText(/中心から\d+km/);
+});
+
+test("the list measures from the user's location while following it, and from the map's center otherwise", async ({
+  page,
+  context,
+  api,
+}) => {
+  const id = uid();
+  const tokyo = await api.createShop({ name: `${id} 東京の店` });
+  const osaka = await api.createShop({ name: `${id} 大阪の店`, lat: 34.7025, lng: 135.4959 });
+  // Measured from where the shop landed: the fixture moves it off a spot an earlier test took.
+  const northOfOsaka = (degrees: number) => ({ latitude: osaka.lat + degrees, longitude: osaka.lng });
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation(northOfOsaka(0.0005));
+  await page.goto("/search");
+  const sidebar = page.getByRole("complementary");
+  await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
+  await sidebar.getByRole("button", { name: "この地図の範囲内" }).click();
+  const rows = sidebar.getByRole("button", { name: new RegExp(id) });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText(tokyo.name);
+  await expect(rows.nth(0)).toContainText(/中心から[\d.]+k?m/);
+
+  await page.getByRole("button", { name: "現在地を表示" }).click();
+  await expect(rows.nth(0)).toContainText(osaka.name);
+  await expect(rows.nth(0)).toContainText("現在地から60m");
+  await expect(rows.nth(1)).toContainText(/現在地から\d+km/);
+
+  // A fix a few meters off is GPS jitter: the map follows it, the list keeps its distances.
+  await exposeMap(page);
+  const mapLat = () => page.evaluate(() => (window as unknown as Record<string, any>).__testMap.getCenter().lat);
+  await context.setGeolocation(northOfOsaka(0.0007));
+  await expect.poll(mapLat).toBeCloseTo(osaka.lat + 0.0007, 4);
+  await expect(rows.nth(0)).toContainText("現在地から60m");
+  // A walk down the street is not.
+  await context.setGeolocation(northOfOsaka(0.002));
+  await expect(rows.nth(0)).toContainText("現在地から220m");
+
+  // Dragging the map ends following, and the list measures from where the map stopped.
+  const startX = (await sidebar.boundingBox())!.width + 150;
+  const startY = page.viewportSize()!.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX - 40, startY, { steps: 6 });
+  await page.mouse.up();
+  await expect(rows.nth(0)).toContainText(osaka.name);
+  await expect(rows.nth(0)).toContainText(/中心から\d+m/);
+
+  // A selection moves the map to the shop, so the list measures from that shop.
+  await rows.nth(1).click();
+  await expect(page.getByRole("heading", { name: tokyo.name })).toBeVisible();
+  await expect(rows.nth(0)).toContainText(tokyo.name);
+  await expect(rows.nth(0)).toContainText("中心から0m");
+});
