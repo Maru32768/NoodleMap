@@ -13,6 +13,22 @@
       media="(prefers-color-scheme: dark)"
       content="#1d1a16"
     />
+    <!-- next-themes adds the dark class in an effect, after the first paint, so a dark OS would flash the light palette. This mirrors next-themes' "theme" storage key and its "system" default. -->
+    <script>
+      (function () {
+        var theme = "system";
+        try {
+          theme = localStorage.getItem("theme") || theme;
+        } catch (error) {}
+        if (
+          theme === "dark" ||
+          (theme === "system" &&
+            matchMedia("(prefers-color-scheme: dark)").matches)
+        ) {
+          document.documentElement.classList.add("dark");
+        }
+      })();
+    </script>
     <title>Maru's Noodle Map</title>
     <meta
       name="description"

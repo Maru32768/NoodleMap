@@ -60,3 +60,22 @@ test("the search page follows the OS color scheme while it stays open, keeping t
   await expect.poll(async () => (await mapState()).background).toBe(DARK.map);
   await expect.poll(() => background(panel)).toBe(DARK.paper);
 });
+
+test("a dark OS gets the dark ground from React's first commit", async ({ page }) => {
+  await page.addInitScript(() => {
+    // The observer runs before the browser paints the first commit, ahead of next-themes' effect.
+    new MutationObserver((_, observer) => {
+      if (document.getElementById("root")?.firstChild) {
+        (window as unknown as Record<string, unknown>).__firstBodyBackground = getComputedStyle(
+          document.body,
+        ).backgroundColor;
+        observer.disconnect();
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto("/search");
+
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as Record<string, unknown>).__firstBodyBackground))
+    .toBe(DARK.bg);
+});
