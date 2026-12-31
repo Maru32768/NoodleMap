@@ -1,0 +1,14 @@
+[Unit]
+Description=Copy the NoodleMap database and images to Google Cloud Storage
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+RequiresMountsFor=/mnt/disks/data
+
+[Service]
+Type=oneshot
+EnvironmentFile=/srv/noodle-map/server.common.env
+EnvironmentFile=/etc/noodle-map/server.env
+ExecStart=/srv/noodle-map/backup.sh
+TimeoutStartSec=2h
+Nice=19

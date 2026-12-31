@@ -1,0 +1,10 @@
+[Unit]
+Description=Run noodle-map-backup.service every day
+
+[Timer]
+# 03:30 in Japan
+OnCalendar=*-*-* 18:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -163,6 +163,10 @@ objects are not migrated by Terraform or by the application. See
 [`sqlite-remote-access.md`](../docs/sqlite-remote-access.md) for manual backups
 and restore commands.
 
+`module.gcp_host` also creates two private Cloud Storage buckets in Tokyo. The GCE VM copies the
+database and the images there every day; see
+[`sqlite-remote-access.md`](../docs/sqlite-remote-access.md#google-cloud-storageへの複製).
+
 ## Meal record images
 
 `module.meal_record_images_r2` creates the `noodle-map-meal-record-images` bucket served at

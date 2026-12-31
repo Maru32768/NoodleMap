@@ -9,6 +9,7 @@ NoodleMapのエッジ(Cloudflare Proxy / OGP Worker)とストレージ(Cloudflar
 * **ディスク**: ブートPD(`pd-balanced` 15GiB)とSQLiteデータ用PD(`pd-balanced` 10GiB、`/mnt/disks/data`にUUIDマウント、`prevent_destroy = true`)を分離
 * **ネットワーク**: 専用VPC(`noodle-map-vpc`)。TCP 22はGCP IAP(`35.235.240.0/20`)のみ、TCP 443はCloudflare公開IPv4帯のみ許可
 * **TLS･配信**: ホストの`nginx-light`がCloudflare Origin CA証明書とAuthenticated Origin Pulls(mTLS)を終端し、`/srv/noodle-map/web/current`からフロントを無停止シンボリックリンク配信、`/api/*`を`127.0.0.1:8888`のKtorコンテナへ中継
+* **バックアップ**: DBと写真を毎日Google Cloud Storageの非公開バケット2つへ複製(`docs/sqlite-remote-access.md`参照)
 
 ---
 
@@ -143,11 +144,11 @@ curl -fsS -H "Host: noodle-map.marulabs.dev" http://127.0.0.1:8080/api/v1/shops 
 ストレージ(R2)･エッジ(Cloudflare)･非秘密の共通設定(`deploy/server.common.env`)･DB移行形式(R2の`.db.gz` + `RestoreKt install-new`)を共通化しているため、ホスティング先は次の手順で切り替えられます。
 
 ### Renderへ戻す場合
-1. GCEで書き込みを止めて手動バックアップ(`POST /api/v1/auth/admin/backups`)を取得し、GCEのKtorコンテナを停止します(`docker compose -f /srv/noodle-map/compose.yml stop`)。
+1. GCEで書き込みを止めて手動バックアップ(`POST /api/v1/auth/admin/backups`)を取得し、GCEのKtorコンテナを停止します(`docker compose -f /srv/noodle-map/compose.yml stop`)。Google Cloud Storageへの複製も`systemctl disable --now noodle-map-backup.timer`で止めます。Renderで動かす間、写真の複製は作られません。
 2. `render.yaml`はスタンバイ定義としてそのまま残っています。Render側で新規ディスクから始める場合(または起動中に旧DBが本番R2バックアップへ送信されないよう`BACKUP_R2_BUCKET`を一時的に外して起動し、Render Shell経由で取得･検証後にサービス停止状態で`replace-stopped`、もしくは新規ディスクへ`install-new`で導入)は、`docs/sqlite-remote-access.md`の手順でR2スナップショットを復元してから`BACKUP_R2_BUCKET=noodle-map-backups`を戻して再開します。
 3. Cloudflare DNSをRenderへ戻し、Environment `terraform`の`BACKEND_ORIGIN`を`https://noodle-map-backend.onrender.com`へ、Repository Variableの`DEPLOY_TARGET`を`render`へ変更して`workflow_dispatch`(`force_deploy: true`)を実行します。
 
 ### Fly.io等の別コンテナ基盤へ移す場合
 1. **バックエンド**: `server/Dockerfile`をそのまま使い、`deploy/server.common.env`の非秘密設定を`fly.toml`の`[env]`へ、`deploy/server.env.example`の秘密値を`fly secrets`へ転記します。永続ボリュームを`/work/db-data`にマウントし、初回起動前に`RestoreKt install-new`でR2最新スナップショットを導入してから`BACKUP_R2_BUCKET=noodle-map-backups`を有効化します。
 2. **フロント**: `deploy/nginx/noodle-map-routes.conf`のルーティング規則をそのままコンテナまたはエッジ設定に転用するか、同一Machine内のNginxから配信します。
-3. **CI切替**: `scripts/deploy-target.mjs`の`runners`に新しいターゲット関数を1つ追加し、`DEPLOY_TARGET`を切り替えます。不要になったGCPリソースはデータPDの`prevent_destroy`を解除したうえで`terraform apply -var="enable_gcp=false"`によりCloudflare資産に影響を与えず撤去できます。
+3. **CI切替**: `scripts/deploy-target.mjs`の`runners`に新しいターゲット関数を1つ追加し、`DEPLOY_TARGET`を切り替えます。不要になったGCPリソースはデータPDと複製用バケット2つの`prevent_destroy`を解除したうえで`terraform apply -var="enable_gcp=false"`によりCloudflare資産に影響を与えず撤去できます。

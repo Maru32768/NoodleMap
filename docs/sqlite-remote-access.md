@@ -92,6 +92,33 @@ curl --fail-with-body -X POST \
 別のバックアップが実行中なら待機せず `503` を返します。バックアップ用バケットの
 公開アクセスは無効にしてください。
 
+## Google Cloud Storageへの複製
+
+R2での誤削除やCloudflareアカウントの喪失に備え、GCEのVMが毎日3時30分(日本時間)に、DBと写真をGoogle Cloud Storage(東京)の非公開バケットへ複製します。処理は[`deploy/backup/backup.sh`](../deploy/backup/backup.sh)、バケットと権限は[`terraform/modules/gcp-host/backups.tf`](../terraform/modules/gcp-host/backups.tf)で定義しています。本番をGCE以外で動かしている間は複製されません。
+
+| 対象 | 複製先 | 残る期間 |
+|---|---|---|
+| DBのローカルスナップショット | `gs://noodle-map-db-backups/db-backup/` | 複製から88日 |
+| 公開した写真 | `gs://noodle-map-image-backups/public/` | R2にある間と、R2から消えたあとの複製から89日 |
+| 下書きの写真 | `gs://noodle-map-image-backups/draft/` | 同上 |
+
+R2から消えた写真は、次の複製で論理削除(soft delete)になります。期限までは復元でき、早めに完全に消す方法はありません。OGP画像と地図データは作り直せるので複製しません。
+
+**失敗しても通知は届きません。** ときどき次のコマンドで確かめます。最後の行が`database=0 public=0 draft=0`なら成功です。
+
+```sh
+gcloud compute ssh noodle-map-vm \
+  --project=alpine-keep-446207-e3 \
+  --zone=asia-northeast1-a \
+  --tunnel-through-iap \
+  --command='sudo journalctl -u noodle-map-backup.service -n 40 --no-pager'
+```
+
+すぐに複製するときは、VMで`sudo systemctl start noodle-map-backup.service`を実行します。
+
+- `database`が0以外: スナップショットが26時間以上更新されていないか、送信に失敗しています。前者ならサーバーのログで`backup:`の行を確かめます。
+- `--max-delete threshold reached`: 1回に複製先から消すファイルは、公開と下書きのそれぞれで200個までです。原寸とサムネイルを別々に数えます。残りは翌日以降に消えます。まとめて削除した覚えがなければ、`sudo systemctl stop noodle-map-backup.timer`で複製を止めてから、R2の写真が消えた原因を調べます。
+
 ## 開示･削除依頼への対応
 
 1. 依頼はGitHub IssuesかX(@Maru32768)に届きます。公開Issueやログに個人情報を転記しません。ログインできるのは管理者だけなので、アカウントの削除が要るのは、管理者を設定する前に作られたアカウントが残っている場合に限られます。
@@ -115,7 +142,7 @@ PRAGMA foreign_key_check;
 3. 最後の削除件数が1件で外部キー違反が0件なら`COMMIT`、それ以外なら`ROLLBACK`します。サービス再開後に新しいバックアップを確認します。
 4. 写真や食事記録の削除依頼では、対象の画像ID、食事記録ID、関連店舗IDを先に控え、管理画面で対象を削除します。元画像･サムネイルと、OGPバケットの`og/meal-records/<記録ID>/`･`og/shops/<店舗ID>/`配下にある該当写真入りの旧カードを確認し、残存分を削除します。該当URLのCDNキャッシュをパージし、旧URLから写真が取得できないことを確認します。SNS側のキャッシュは必要に応じて各社に更新を依頼します。
 
-復元時の再適用に備え、削除日時と対象の種類、必要なID(アカウントならユーザーID、写真･食事記録なら上記の該当ID)だけをDBとは別に非公開で管理します。作業用コピーは対応後すぐに削除し、削除前の復元用コピーがすべて失効したら再適用用の記録も消します。
+復元時の再適用に備え、削除日時と対象の種類、必要なID(アカウントならユーザーID、写真･食事記録なら上記の該当ID)だけをDBとは別に非公開で管理します。Google Cloud Storageの複製は手で消さず、期限で消えるのを待ちます。作業用コピーは対応後すぐに削除し、R2とGoogle Cloud Storageの両方で削除前の復元用コピーがすべて失効したら再適用用の記録も消します。
 
 ### 削除記録を保管する
 
@@ -247,3 +274,72 @@ SQLiteのページ数とページサイズから計算した長さが展開後�
 Renderダッシュボード → **Resume Service**
 
 `/health`と復元データを確認したら、今回の退避先とダウンロードに使った非公開の作業ディレクトリを削除します。途中で失敗した場合も不要なコピーはすぐに削除します。復旧のために退避分の保管を続ける場合は、保管場所と削除期限を非公開で記録し、復旧完了時か退避から90日後の早い方までに手動で削除します。永続ディスクにはR2の自動削除が適用されません。
+
+## R2の写真やCloudflareを失ったときの復元
+
+[Google Cloud Storageへの複製](#google-cloud-storageへの複製)から戻します。管理者のGoogleアカウントでログインした`gcloud`と、[rclone](https://rclone.org/)、`sqlite3`を使います。
+
+### 1. DBを用意する
+
+R2の写真だけを失い、本番のDBが無事なら、そのコピーを`restored.db`として使います。DBも失ったときは、複製を1つ選んで取得します。
+
+```sh
+gcloud storage ls -l gs://noodle-map-db-backups/db-backup/
+gcloud storage cp gs://noodle-map-db-backups/db-backup/noodle_map-20270101T183000Z.db.gz snapshot.db.gz
+```
+
+[破損時のリストア](#破損時のリストア)の3と同じく、最新の削除記録を付けて`verify`と`install-new`を実行し、できたDBを`restored.db`として使います。
+
+### 2. 戻す写真を決める
+
+複製には、削除を依頼された写真が残っていることがあります。バケットを丸ごと戻さず、削除記録を適用したDBにある写真だけを戻します。
+
+```sh
+sqlite3 restored.db "SELECT storage_key FROM meal_record_images
+  UNION SELECT thumb_storage_key FROM meal_record_images WHERE thumb_storage_key IS NOT NULL" > public-keys.txt
+sqlite3 restored.db "SELECT storage_key FROM meal_record_draft_images
+  UNION SELECT thumb_storage_key FROM meal_record_draft_images WHERE thumb_storage_key IS NOT NULL" > draft-keys.txt
+```
+
+### 3. 複製先で消えた写真を復元する
+
+R2から消えたあとに複製が動いていると、写真は複製先でも論理削除になっています。VMで`sudo systemctl stop noodle-map-backup.timer`を実行して複製を止め、必要な写真だけを復元します。バケット全体を復元すると、削除を依頼された写真も戻り、その保管期間が延びます。
+
+```sh
+gcloud storage ls --soft-deleted 'gs://noodle-map-image-backups/public/**' \
+  | sed 's|^gs://noodle-map-image-backups/public/||; s|#[0-9]*$||' | sort -u > deleted-keys.txt
+sort -u public-keys.txt | comm -12 - deleted-keys.txt \
+  | sed 's|^|gs://noodle-map-image-backups/public/|' | gcloud storage restore --read-paths-from-stdin
+```
+
+下書きの写真は、`public`を`draft`に、`public-keys.txt`を`draft-keys.txt`に読み替えます。R2に戻し終えたら、`sudo systemctl start noodle-map-backup.timer`で複製を再開します。
+
+### 4. R2に戻す
+
+戻し先は、元のR2か、S3互換の新しいストレージです。`Cache-Control`は複製に残らないので、送るときに付けます。
+
+```sh
+export RCLONE_CONFIG_GCS_TYPE='google cloud storage'
+export RCLONE_CONFIG_GCS_BUCKET_POLICY_ONLY=true
+export RCLONE_CONFIG_GCS_ACCESS_TOKEN="$(gcloud auth print-access-token)"
+export RCLONE_CONFIG_R2_TYPE=s3
+export RCLONE_CONFIG_R2_PROVIDER=Cloudflare
+export RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
+export RCLONE_CONFIG_R2_ENDPOINT="$R2_ENDPOINT"
+export RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+
+rclone copy gcs:noodle-map-image-backups/public r2:noodle-map-meal-record-images \
+  --files-from public-keys.txt --checksum --header-upload 'Cache-Control: public, max-age=86400'
+rclone copy gcs:noodle-map-image-backups/draft r2:noodle-map-meal-record-draft-images \
+  --files-from draft-keys.txt --checksum --header-upload 'Cache-Control: private, no-store'
+```
+
+`copy`は、複製にない写真があっても失敗しません。戻した数が一覧の行数と同じか確かめます。
+
+```sh
+wc -l < public-keys.txt
+rclone lsf -R --files-only --files-from public-keys.txt r2:noodle-map-meal-record-images | wc -l
+```
+
+別のストレージに移したときは、`deploy/server.common.env`の`R2_ENDPOINT`とバケット名、`MEAL_RECORD_IMAGES_R2_PUBLIC_BASE_URL`、VMの`/etc/noodle-map/server.env`にある認証情報を変えます。Cloudflareのアカウントごと失ったときは、DNS、CDN、OGP Worker、Terraformのstateも作り直しが要ります。

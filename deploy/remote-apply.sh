@@ -232,6 +232,13 @@ deploy_backend() {
   fi
 
   docker image prune -f >/dev/null || true
+
+  install -m 0755 "$BUNDLE_DIR/backup/backup.sh" /srv/noodle-map/backup.sh
+  install -m 0644 "$BUNDLE_DIR/backup/noodle-map-backup.service" "$BUNDLE_DIR/backup/noodle-map-backup.timer" /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl enable noodle-map-backup.timer
+  # `enable --now` would leave a running timer on its old schedule.
+  systemctl restart noodle-map-backup.timer
 }
 
 shift 2
