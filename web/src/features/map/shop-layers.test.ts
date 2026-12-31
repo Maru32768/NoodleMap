@@ -1,7 +1,9 @@
 import { makeShop } from "@/test/fixtures.ts";
 import type {
+  LayerSpecification,
   MapLayerMouseEvent,
   Map as MapLibreMap,
+  SourceSpecification,
   StyleSpecification,
 } from "maplibre-gl";
 import { afterEach, expect, it, vi } from "vitest";
@@ -252,31 +254,26 @@ it("populates immediately from zero shops, coalesces subsequent updates, and can
 });
 
 it("carries the shop sources, layers and selection into a style for another color mode", () => {
-  const shops = toShopsGeoJson([makeShop({ id: "a", name: "店" })]);
+  const fake = createFakeMap();
+  createShopLayersController(fake.map, vi.fn()).install({
+    shops: [makeShop({ id: "a", name: "店" })],
+    draft: { lat: 35.6, lng: 139.7 },
+    userLocation: { lat: 35.7, lng: 139.8 },
+    selectedId: "a",
+  });
+  const installedSources = Object.fromEntries(
+    fake.addSource.mock.calls as unknown as [string, SourceSpecification][],
+  );
+  const installedLayers = (
+    fake.addLayer.mock.calls as unknown as [LayerSpecification][]
+  ).map(([layer]) => layer);
   const previous: StyleSpecification = {
     version: 8,
     sources: {
       base: { type: "vector", url: "pmtiles://old" },
-      shops: { type: "geojson", data: shops },
-      "draft-shop": { type: "geojson", data: toPointGeoJson(null) },
-      "user-location": { type: "geojson", data: toPointGeoJson(null) },
+      ...installedSources,
     },
-    layers: [
-      { id: "old-background", type: "background" },
-      {
-        id: "shop-selected",
-        type: "circle",
-        source: "shops",
-        filter: selectedShopFilter("a"),
-      },
-      {
-        id: "shop-labels",
-        type: "symbol",
-        source: "shops",
-        paint: { "text-color": "#000000", "text-halo-width": 1.5 },
-      },
-      { id: "user-location-dot", type: "circle", source: "user-location" },
-    ],
+    layers: [{ id: "old-background", type: "background" }, ...installedLayers],
   };
   const next: StyleSpecification = {
     version: 8,
@@ -288,21 +285,31 @@ it("carries the shop sources, layers and selection into a style for another colo
 
   expect(kept.sources).toEqual({
     base: { type: "vector", url: "pmtiles://new" },
-    shops: { type: "geojson", data: shops },
-    "draft-shop": previous.sources["draft-shop"],
-    "user-location": previous.sources["user-location"],
+    ...installedSources,
+  });
+  expect(kept.sources["user-location"]).toMatchObject({
+    data: toPointGeoJson({ lat: 35.7, lng: 139.8 }),
   });
   expect(kept.layers.map((layer) => layer.id)).toEqual([
     "background",
     "shop-selected",
+    "shop-pins",
     "shop-labels",
+    "draft-shop-pin",
+    "user-location-halo",
     "user-location-dot",
   ]);
-  expect(kept.layers[1]).toEqual(previous.layers[1]);
-  expect(kept.layers[2]).toMatchObject({
-    paint: {
-      "text-halo-color": "rgba(29,26,22,0.92)",
-      "text-halo-width": 1.5,
-    },
-  });
+  expect(kept.layers.slice(1)).toEqual(
+    installedLayers.map((layer) =>
+      layer.id === "shop-labels"
+        ? {
+            ...layer,
+            paint: expect.objectContaining({
+              "text-halo-color": "rgba(29,26,22,0.92)",
+            }),
+          }
+        : layer,
+    ),
+  );
+  expect(kept.layers[1]).toMatchObject({ filter: selectedShopFilter("a") });
 });

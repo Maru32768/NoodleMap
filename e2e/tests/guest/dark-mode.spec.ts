@@ -27,38 +27,51 @@ test("the search page follows the OS color scheme while it stays open, keeping t
 
   await expect(page.locator(".maplibregl-canvas")).toBeVisible();
   await exposeMap(page);
+  // getFilter and getPaintProperty throw for a layer the style does not have yet, and expect.poll does not retry a callback that throws.
   const mapState = () =>
     page.evaluate((id) => {
       const map = (window as unknown as Record<string, any>).__testMap;
-      const pins = map.querySourceFeatures("shops");
+      const ready = Boolean(map.getLayer("shop-pins") && map.getLayer("shop-selected"));
+      const pin = ready
+        ? map.querySourceFeatures("shops").find((feature: any) => feature.properties.id === id)
+        : undefined;
       return {
-        background: map.getPaintProperty("background", "background-color"),
-        selected: JSON.stringify(map.getFilter("shop-selected")).includes(id),
-        pinImage: pins.length > 0 && map.hasImage(String(pins[0].properties.icon)),
-        center: map.getCenter().toArray(),
-        zoom: map.getZoom(),
+        background: map.getLayer("background") && map.getPaintProperty("background", "background-color"),
+        selected: ready && JSON.stringify(map.getFilter("shop-selected")).includes(id),
+        pinImage: pin !== undefined && map.hasImage(String(pin.properties.icon)),
+        center: map.getCenter().toArray() as [number, number],
+        zoom: map.getZoom() as number,
       };
     }, shop.id);
-  await expect.poll(async () => (await mapState()).background).toBe(DARK.map);
-  await expect.poll(async () => (await mapState()).pinImage).toBe(true);
-  const before = await mapState();
-  expect(before.selected).toBe(true);
+  const expectMap = async (background: string, camera?: { center: [number, number]; zoom: number }) => {
+    await expect
+      .poll(async () => {
+        const state = await mapState();
+        return { background: state.background, selected: state.selected, pinImage: state.pinImage };
+      })
+      .toEqual({ background, selected: true, pinImage: true });
+    if (camera) {
+      const state = await mapState();
+      expect(state.zoom).toBe(camera.zoom);
+      expect(state.center[0]).toBeCloseTo(camera.center[0], 6);
+      expect(state.center[1]).toBeCloseTo(camera.center[1], 6);
+    }
+  };
+
+  await expectMap(DARK.map);
+  const camera = await mapState();
 
   await page.emulateMedia({ colorScheme: "light" });
   await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
   await expect.poll(() => background(page.locator("body"))).toBe(LIGHT.bg);
   await expect.poll(() => background(sidebar)).toBe(LIGHT.paper);
-  await expect.poll(async () => (await mapState()).background).toBe(LIGHT.map);
-  const after = await mapState();
-  expect(after).toMatchObject({ selected: true, pinImage: true, zoom: before.zoom });
-  expect(after.center[0]).toBeCloseTo(before.center[0], 6);
-  expect(after.center[1]).toBeCloseTo(before.center[1], 6);
+  await expectMap(LIGHT.map, camera);
   await expect(heading).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`shop=${shop.id}`));
 
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect.poll(async () => (await mapState()).background).toBe(DARK.map);
   await expect.poll(() => background(panel)).toBe(DARK.paper);
+  await expectMap(DARK.map, camera);
 });
 
 test("a dark OS gets the dark ground from React's first commit", async ({ page }) => {
