@@ -78,32 +78,51 @@ export function transactionDone(transaction: IDBTransaction): Promise<void> {
   });
 }
 
-export async function readKv<T>(key: string): Promise<T | undefined> {
+/**
+ * Runs `work` in one transaction over `stores` and resolves with its result once the transaction commits;
+ * if `work` throws, nothing it wrote is kept. `work` may wait only for this transaction's requests,
+ * as the transaction ends once none is pending. Resolves to undefined without running `work` where there is no store.
+ */
+export async function inTransaction<T>(
+  stores: string | string[],
+  mode: IDBTransactionMode,
+  work: (transaction: IDBTransaction) => T | Promise<T>,
+): Promise<T | undefined> {
   const db = await openDeviceStore();
   if (!db) {
     return undefined;
   }
-  return requestResult<T | undefined>(
-    db.transaction("kv").objectStore("kv").get(key),
+  const transaction = db.transaction(stores, mode);
+  const done = transactionDone(transaction);
+  try {
+    const result = await work(transaction);
+    await done;
+    return result;
+  } catch (error) {
+    done.catch(() => {});
+    try {
+      transaction.abort();
+    } catch {
+      // It has already committed or aborted.
+    }
+    throw error;
+  }
+}
+
+export function readKv<T>(key: string): Promise<T | undefined> {
+  return inTransaction("kv", "readonly", (transaction) =>
+    requestResult<T | undefined>(transaction.objectStore("kv").get(key)),
   );
 }
 
 export async function writeKv(key: string, value: unknown): Promise<void> {
-  const db = await openDeviceStore();
-  if (!db) {
-    return;
-  }
-  const transaction = db.transaction("kv", "readwrite");
-  transaction.objectStore("kv").put(value, key);
-  await transactionDone(transaction);
+  await inTransaction("kv", "readwrite", (transaction) => {
+    transaction.objectStore("kv").put(value, key);
+  });
 }
 
 export async function deleteKv(key: string): Promise<void> {
-  const db = await openDeviceStore();
-  if (!db) {
-    return;
-  }
-  const transaction = db.transaction("kv", "readwrite");
-  transaction.objectStore("kv").delete(key);
-  await transactionDone(transaction);
+  await inTransaction("kv", "readwrite", (transaction) => {
+    transaction.objectStore("kv").delete(key);
+  });
 }
