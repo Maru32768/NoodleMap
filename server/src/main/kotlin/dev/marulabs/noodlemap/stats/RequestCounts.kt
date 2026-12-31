@@ -53,8 +53,22 @@ class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) :
     fun flush() = synchronized(flushing) {
         // One flush at a time, so a read that follows its own flush also sees the batch an earlier
         // flush took and has yet to write. `record` never waits for the file.
-        // shortcut: a batch whose write fails is lost; put it back into `pending` if the counts must be exact.
         val batch = synchronized(this) { pending.also { pending = HashMap() } }
+        try {
+            write(batch)
+        } catch (e: Exception) {
+            // The file may only be busy, so the next flush writes these counts again.
+            synchronized(this) {
+                for ((hour, counts) in batch) {
+                    val kept = pending.getOrPut(hour) { IntArray(3) }
+                    counts.forEachIndexed { column, count -> kept[column] += count }
+                }
+            }
+            throw e
+        }
+    }
+
+    private fun write(batch: Map<Long, IntArray>) {
         DriverManager.getConnection(url).use { connection ->
             connection.autoCommit = false
             connection.prepareStatement(

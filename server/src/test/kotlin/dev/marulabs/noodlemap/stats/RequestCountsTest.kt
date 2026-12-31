@@ -6,6 +6,7 @@ import dev.marulabs.noodlemap.generated.models.RequestCountsResponse
 import dev.marulabs.noodlemap.session
 import dev.marulabs.noodlemap.testApp
 import io.kotest.assertions.nondeterministic.eventually
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -13,6 +14,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import java.nio.file.Files
 import java.nio.file.Path
+import java.sql.DriverManager
+import java.sql.SQLException
 import java.time.Duration
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
@@ -55,6 +58,23 @@ class RequestCountsTest {
 
         restarted.recent() shouldBe listOf(
             RequestCount(hour = "2027-01-01T05:00:00Z", succeeded = 2, clientErrors = 0, serverErrors = 1),
+        )
+    }
+
+    @Test
+    fun `counts that could not be written stay for the next flush`() = withFile { file ->
+        fun sql(statement: String) = DriverManager.getConnection("jdbc:sqlite:$file").use { connection ->
+            connection.createStatement().use { it.execute(statement) }
+        }
+        val counts = RequestCounts(file) { clock }
+        counts.record(200)
+        sql("ALTER TABLE request_counts RENAME TO elsewhere")
+        shouldThrow<SQLException> { counts.flush() }
+        counts.record(500)
+        sql("ALTER TABLE elsewhere RENAME TO request_counts")
+
+        counts.recent() shouldBe listOf(
+            RequestCount(hour = "2027-01-01T05:00:00Z", succeeded = 1, clientErrors = 0, serverErrors = 1),
         )
     }
 
