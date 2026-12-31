@@ -1,7 +1,5 @@
-import type {
-  RegionDownloadState,
-  SavedRegion,
-} from "@/features/map/offline-region.ts";
+import type { SavedRegion } from "@/features/map/offline-region.ts";
+import type { RegionDownloadState } from "@/features/map/region-download.ts";
 import { describe, expect, it } from "vitest";
 import { type RegionChoice, regionView } from "./region-view.ts";
 

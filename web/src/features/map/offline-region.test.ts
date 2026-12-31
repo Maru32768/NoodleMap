@@ -1,14 +1,16 @@
 import {
   batchRanges,
   type ByteRange,
-  deleteSavedRegion,
   OFFLINE_REGIONS,
   planRegion,
   readSavedRegion,
-  regionDownloadState,
-  saveRegion,
   tileIdsIn,
 } from "@/features/map/offline-region.ts";
+import {
+  deleteSavedRegion,
+  regionDownloadState,
+  saveRegion,
+} from "@/features/map/region-download.ts";
 import { readStoredRange } from "@/features/map/tile-cache.ts";
 import { server } from "@/test/server.ts";
 import "fake-indexeddb/auto";

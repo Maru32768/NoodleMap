@@ -8,14 +8,16 @@ import { Button } from "@/components/ui/button.tsx";
 import { ProgressBar, ProgressRoot } from "@/components/ui/progress.tsx";
 import { basemapArchiveUrl } from "@/features/map/basemap-archive.ts";
 import {
-  cancelRegionDownload,
-  deleteSavedRegion,
   OFFLINE_REGIONS,
   readSavedRegion,
+} from "@/features/map/offline-region.ts";
+import {
+  cancelRegionDownload,
+  deleteSavedRegion,
   regionDownloadState,
   saveRegion,
   subscribeRegionDownload,
-} from "@/features/map/offline-region.ts";
+} from "@/features/map/region-download.ts";
 import {
   clearViewedTiles,
   VIEWED_TILES_LIMIT_BYTES,

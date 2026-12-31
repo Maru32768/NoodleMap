@@ -1,9 +1,9 @@
 import {
   OFFLINE_REGIONS,
   type OfflineRegionId,
-  type RegionDownloadState,
   type SavedRegion,
 } from "@/features/map/offline-region.ts";
+import type { RegionDownloadState } from "@/features/map/region-download.ts";
 
 export const NONE = "none";
 export type RegionChoice = OfflineRegionId | typeof NONE;
