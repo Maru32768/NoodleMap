@@ -1,5 +1,7 @@
 const DB_NAME = "noodle-map";
 const DB_VERSION = 1;
+// An open request that never settles, as some Safari versions leave it, would hold up the shop list and the map.
+const OPEN_TIMEOUT_MS = 3_000;
 
 let opening: Promise<IDBDatabase | undefined> | undefined;
 
@@ -21,6 +23,11 @@ export function openDeviceStore(): Promise<IDBDatabase | undefined> {
       resolve(undefined);
       return;
     }
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      resolve(undefined);
+    }, OPEN_TIMEOUT_MS);
     request.onupgradeneeded = () => {
       const db = request.result;
       db.createObjectStore("kv");
@@ -29,14 +36,22 @@ export function openDeviceStore(): Promise<IDBDatabase | undefined> {
       db.createObjectStore("regionTiles");
     };
     request.onsuccess = () => {
+      clearTimeout(timer);
       const db = request.result;
+      if (timedOut) {
+        db.close();
+        return;
+      }
       db.onversionchange = () => {
         db.close();
         opening = undefined;
       };
       resolve(db);
     };
-    request.onerror = () => resolve(undefined);
+    request.onerror = () => {
+      clearTimeout(timer);
+      resolve(undefined);
+    };
   });
   return opening;
 }
