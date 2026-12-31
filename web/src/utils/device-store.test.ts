@@ -34,8 +34,9 @@ it("rejects a failed transaction with the request's error", async () => {
 });
 
 it("keeps nothing that a failing transaction wrote", async () => {
+  const { IDBFactory } = await import("fake-indexeddb");
+  vi.stubGlobal("indexedDB", new IDBFactory());
   vi.resetModules();
-  await import("fake-indexeddb/auto");
   const { inTransaction, readKv } = await import("@/utils/device-store.ts");
 
   await expect(
