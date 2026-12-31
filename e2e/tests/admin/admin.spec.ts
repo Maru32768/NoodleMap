@@ -294,7 +294,11 @@ test("admin deletes a shop from the edit modal", async ({ page, api }) => {
 test("admin deletes a shop from the search page and keeps using the page", async ({ page, api }) => {
   const id = uid();
   const shop = await api.createShop({ name: `${id} 検索から削除する店` });
-  const other = await api.createShop({ name: `${id} 残る店` });
+  const other = await api.createShop({
+    name: `${id} 残る店`,
+    lat: shop.lat,
+    lng: shop.lng + 0.001,
+  });
 
   await page.goto(`/search?shop=${shop.id}`);
   await page.locator("#root").getByRole("button", { name: "編集", exact: true }).filter({ visible: true }).click();
