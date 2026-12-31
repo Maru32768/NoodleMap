@@ -1,9 +1,6 @@
+import { DARK, LIGHT } from "../../support/color-scheme.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
 import { exposeMap } from "../../support/map.ts";
-
-// web/src/theme.ts: nm.bg and nm.paper, and the offline basemap's background.
-const LIGHT = { bg: "rgb(244, 237, 224)", paper: "rgb(250, 246, 236)", map: "#f5efe6" };
-const DARK = { bg: "rgb(29, 26, 22)", paper: "rgb(40, 36, 32)", map: "#1f1b17" };
 
 test.use({ colorScheme: "dark" });
 

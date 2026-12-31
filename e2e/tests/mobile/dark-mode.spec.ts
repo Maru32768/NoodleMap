@@ -1,8 +1,5 @@
+import { DARK, LIGHT } from "../../support/color-scheme.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
-
-// web/src/theme.ts: nm.bg and nm.paper.
-const LIGHT = { bg: "rgb(244, 237, 224)", paper: "rgb(250, 246, 236)" };
-const DARK = { bg: "rgb(29, 26, 22)", paper: "rgb(40, 36, 32)" };
 
 test.use({ colorScheme: "dark" });
 
