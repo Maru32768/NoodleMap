@@ -6,6 +6,10 @@
 const REPORT_PATH = "/_monitor/report";
 const STALE_MS = 15 * 60 * 1000;
 const PROBE_TIMEOUT_MS = 8000;
+// Far below the 20 seconds monitor.sh waits for an answer, so that its retry cannot overlap this request.
+const DISCORD_TIMEOUT_MS = 5000;
+// Discord refuses a message over 2000 characters, and a line is at most 310.
+const LINES_PER_MESSAGE = 5;
 // `/` is served by Nginx alone; the tag list goes through the server and its database.
 const PROBE_PATHS = ["/", "/api/v1/tags"];
 
@@ -38,8 +42,9 @@ export default {
     const [vm, previous] = await Promise.all([load(env, VM_STATE), load(env, EDGE_STATE)]);
     const failure = await probe(env.SITE_ORIGIN);
     const problems = {};
-    // A deploy restarts the server for a few seconds, so one failed check alone is not an outage.
-    if (failure && previous?.suspect) problems.site = failure;
+    // A deploy restarts the server for a few seconds, so one failed check alone does not start an
+    // outage. One that was announced lasts until a check succeeds.
+    if (failure && (previous?.suspect || previous?.problems.site)) problems.site = failure;
     // Nothing to miss before the VM's first report.
     if (vm && now - vm.at > STALE_MS) problems.heartbeat = "VMからの報告が15分以上届いていない";
     const sent = await notify(env, changes(previous?.problems ?? {}, problems));
@@ -75,23 +80,28 @@ function changes(before, after) {
  * that the next run finds the same changes and sends them again.
  */
 async function notify(env, lines) {
-  if (lines.length === 0) return true;
   try {
-    const res = await fetch(env.DISCORD_WEBHOOK_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        content: lines.join("\n").slice(0, 1900),
-        allowed_mentions: { parse: [] },
-      }),
-    });
-    await res.body?.cancel();
-    if (res.ok) return true;
-    console.error(`Discord answered ${res.status}`);
+    for (let i = 0; i < lines.length; i += LINES_PER_MESSAGE) {
+      const res = await fetch(env.DISCORD_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          content: lines.slice(i, i + LINES_PER_MESSAGE).join("\n"),
+          allowed_mentions: { parse: [] },
+        }),
+        signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS),
+      });
+      await res.body?.cancel();
+      if (!res.ok) {
+        console.error(`Discord answered ${res.status}`);
+        return false;
+      }
+    }
+    return true;
   } catch (error) {
     console.error(`Discord request failed: ${error}`);
+    return false;
   }
-  return false;
 }
 
 async function probe(origin) {

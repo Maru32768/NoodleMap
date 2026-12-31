@@ -67,8 +67,10 @@ check_restarts() {
 }
 
 check_server() {
-  # A deploy restarts the server within a few seconds. The retries keep that from looking like an outage.
-  if [ "$(curl -fsS --max-time 5 --retry 4 --retry-delay 5 --retry-connrefused \
+  # A deploy restarts the server, and until it listens again the port refuses or drops connections.
+  # The retries keep that from looking like an outage. --retry-all-errors, because curl alone does
+  # not retry a connection that was accepted and then reset.
+  if [ "$(curl -fsS --max-time 5 --retry 8 --retry-delay 5 --retry-all-errors \
     http://127.0.0.1:8888/health 2>/dev/null)" != "ok" ]; then
     problem server "サーバーが/healthに応答しない"
   fi
@@ -79,9 +81,10 @@ check_backups() {
   if [ -n "$(find "$SNAPSHOT" -mmin +1560 2>&1)" ]; then
     problem backup-snapshot "DBのスナップショットが26時間以上更新されていない"
   fi
-  # While an upload keeps failing, the server tries again and logs this every 30 minutes.
+  # While its snapshot or the upload to R2 keeps failing, the server tries again and logs this every
+  # 30 minutes. A scheduled run that met a manual backup logs it once as well.
   if docker logs --since 40m "$CONTAINER" 2>&1 | grep -q "backup failed"; then
-    problem backup-r2 "サーバーからR2へのバックアップが失敗している"
+    problem backup-server "サーバーの定期バックアップが40分以内に失敗した"
   fi
   # backup.sh runs once a day and prints this line when all three copies succeeded.
   if [ ! -e "$BACKUP_PAUSED" ] && ! journalctl -u noodle-map-backup.service -q --no-pager --since "-26h" \

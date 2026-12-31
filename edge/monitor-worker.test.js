@@ -116,6 +116,27 @@ test("the site is reported down on the second failed check in a row, and up agai
   assert.deepEqual(messages().slice(1), ["🟢 解消: サイトが応答しない: /api/v1/tags → HTTP 502"]);
 });
 
+test("a site that fails again before its recovery was announced is still down", async () => {
+  siteStatus = { "/": 500 };
+  await cron();
+  await cron();
+  siteStatus = {};
+  discordStatus = 500;
+  await cron();
+  siteStatus = { "/": 500 };
+  discordStatus = 204;
+  await cron();
+  assert.deepEqual(messages().filter((message) => message.startsWith("🟢")).length, 1, "only the refused one");
+  assert.deepEqual(Object.keys((await stored("edge.json")).problems), ["site"]);
+});
+
+test("many changes are split over messages that Discord accepts, and none is dropped", async () => {
+  const lines = Array.from({ length: 12 }, (_, i) => `p${i}\t${String(i).padStart(2, "0")}${"あ".repeat(298)}`);
+  assert.equal((await report(lines.join("\n") + "\n")).status, 200);
+  assert.ok(messages().every((message) => message.length <= 2000), "Discord refuses longer messages");
+  assert.deepEqual(messages().join("\n").split("\n"), lines.map((line) => "🔴 " + line.split("\t")[1]));
+});
+
 test("one failed check between good ones is not reported", async () => {
   siteStatus = { "/": 521 };
   await cron();

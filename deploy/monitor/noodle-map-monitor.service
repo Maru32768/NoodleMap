@@ -6,4 +6,4 @@ After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/srv/noodle-map/monitor.sh
-TimeoutStartSec=2min
+TimeoutStartSec=4min

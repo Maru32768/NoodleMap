@@ -19,12 +19,15 @@ printf 'Use%%\\n %s%%\\n' "$used"`,
   inspect) echo "\${RESTARTS:-0} \${STARTED:-2020-01-01T00:00:00.123456789Z}" ;;
   logs) echo "\${SERVER_LOG:-INFO  Backup - backup: no changes since last backup, skipping}" ;;
 esac`,
+  // Like the real one, prints only the lines that match the pattern after -g.
   journalctl: `case " $* " in
-  *" -k "*) printf '%s' "\${KERNEL_LOG:-}" ;;
-  *) printf '%s' "\${BACKUP_LOG-backup.sh[1]: backup finished: database=0 public=0 draft=0}" ;;
-esac`,
+  *" -k "*) log="\${KERNEL_LOG:-}" ;;
+  *) log="\${BACKUP_LOG-backup.sh[1]: backup finished: database=0 public=0 draft=0}" ;;
+esac
+while [ "$1" != -g ]; do shift; done
+printf '%s\\n' "$log" | grep -iE -- "$2"`,
   curl: `case "$*" in
-  *127.0.0.1:8888/health) printf '%s' "\${HEALTH-ok}"; exit 0 ;;
+  *127.0.0.1:8888/health) echo "curl $*" >> "$LOG.health"; printf '%s' "\${HEALTH-ok}"; exit 0 ;;
 esac
 echo "curl $*" >> "$LOG"
 cat > "$LOG.report"
@@ -67,6 +70,7 @@ function runMonitor({ env = {}, snapshotAgeHours = 1, swapFreeKb = 1500000, upti
       stdout,
       stderr,
       calls: (read(log) ?? "").trim().split("\n"),
+      healthCall: read(`${log}.health`),
       report,
       ids: report?.split("\n").filter(Boolean).map((line) => line.split("\t")[0]),
     };
@@ -118,7 +122,7 @@ test("every kind of problem is reported as one line of id, tab and message", opt
     "oom\tカーネルが10分以内にメモリ不足でプロセスを止めた",
     "server\tサーバーが/healthに応答しない",
     "backup-snapshot\tDBのスナップショットが26時間以上更新されていない",
-    "backup-r2\tサーバーからR2へのバックアップが失敗している",
+    "backup-server\tサーバーの定期バックアップが40分以内に失敗した",
     "backup-gcs\tGCSへの複製が26時間以上成功していない",
   ]);
 });
@@ -144,6 +148,27 @@ test("a container is reported only when it restarted by itself, and recently", o
 test("a missing snapshot and a machine without swap are problems", options, () => {
   assert.deepEqual(runMonitor({ env: { DATA_MOUNT: "/nonexistent" } }).ids, ["backup-snapshot"]);
   assert.deepEqual(runMonitor({ swapFreeKb: 0, env: { PROC: "/nonexistent" } }).ids, ["swap"]);
+});
+
+test("only the line of a fully successful copy counts as a copy to Cloud Storage", options, () => {
+  for (const line of ["backup finished: database=1 public=0 draft=0", "backup finished: database=0 public=0 draft=7", "backup started"]) {
+    assert.deepEqual(runMonitor({ env: { BACKUP_LOG: `backup.sh[1]: ${line}` } }).ids, ["backup-gcs"], line);
+  }
+});
+
+test("kernel and server log lines about other things are not problems", options, () => {
+  const { ids } = runMonitor({
+    env: {
+      KERNEL_LOG: "kernel: EXT4-fs (sda): mounted filesystem with ordered data mode",
+      SERVER_LOG: "INFO  Backup - backup: uploaded to R2 bucket noodle-map-backups/db-backup/x.db.gz",
+    },
+  });
+  assert.deepEqual(ids, []);
+});
+
+test("the health check rides out a server that accepts and drops connections while it starts", options, () => {
+  // Without --retry-all-errors curl retries a refused connection, but not one that was reset.
+  assert.match(runMonitor().healthCall, / --retry-all-errors .*http:\/\/127\.0\.0\.1:8888\/health$/m);
 });
 
 test("paused copies to Cloud Storage are not reported as failing", options, () => {

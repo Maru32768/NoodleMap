@@ -66,7 +66,8 @@ only `master` can use:
 - `CLOUDFLARE_API_TOKEN`: a token for CI only, with the permissions listed under Setup.
 - `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`: an R2 API token for CI only, with Object
   Read & Write on `noodle-map-terraform-state` alone.
-- `DISCORD_WEBHOOK_URL`: the Discord webhook that receives alerts.
+- `DISCORD_WEBHOOK_URL`: the Discord webhook that receives alerts. Without it the job fails, which
+  holds back every deploy.
 
 The repository is public, and so are the job's logs, including the plan. Do not put secret
 values in this module unless Terraform marks them sensitive.
