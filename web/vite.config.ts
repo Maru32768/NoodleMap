@@ -99,7 +99,14 @@ export default defineConfig(({ command, mode }) => {
       thirdPartyLicenses(rootDir),
     ],
     resolve: {
-      alias: [{ find: "@", replacement: "/src" }],
+      alias: [
+        { find: "@", replacement: "/src" },
+        // The default build also carries the worker code, which the map loads separately (pmtiles-protocol.ts).
+        {
+          find: /^maplibre-gl$/,
+          replacement: "maplibre-gl/dist/maplibre-gl-csp.js",
+        },
+      ],
     },
     server: {
       https: useHttps

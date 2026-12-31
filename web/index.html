@@ -38,9 +38,12 @@
       href="https://fonts.gstatic.com"
       crossorigin="anonymous"
     />
+    <!-- This CSS is about 210 KB of @font-face rules; as print media it no longer holds back the first paint. -->
     <link
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;600;700&family=Shippori+Mincho:wght@500;600;700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
   </head>
   <body>
