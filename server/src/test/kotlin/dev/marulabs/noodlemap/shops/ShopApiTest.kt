@@ -64,6 +64,11 @@ class ShopApiTest {
     private val invalidTagIds = ErrorBody(ErrorType.INVALID_REQUEST, "invalid tag ids", listOf(FieldError("tagIds", FieldErrorType.UNKNOWN)))
     private val duplicatePlaceId =
         ErrorBody(ErrorType.INVALID_REQUEST, "duplicate google place id", listOf(FieldError("googlePlaceId", FieldErrorType.DUPLICATE)))
+    private val tooClose = ErrorBody(
+        ErrorType.INVALID_REQUEST,
+        "another shop is within 5 meters",
+        listOf(FieldError("lat", FieldErrorType.DUPLICATE), FieldError("lng", FieldErrorType.DUPLICATE)),
+    )
 
     @Test
     fun `admin adds a shop and it is listed with its tags`() = testApp { t ->
@@ -158,11 +163,13 @@ class ShopApiTest {
             for (lng in listOf(-180.0, 180.0)) {
                 val edge = req.copy(lat = lat, lng = lng)
                 val added = client.postJson(path, encode(edge), admin).body<Shop>()
+                added.lat shouldBe lat
+                added.lng shouldBe lng
+                client.deleteWithSession("$path/${added.id}", admin).status shouldBe HttpStatusCode.NoContent
                 val updated = client.putJson("$path/${existing.id}", encode(edge.toUpdate()), admin).body<Shop>()
-                for (shop in listOf(added, updated)) {
-                    shop.lat shouldBe lat
-                    shop.lng shouldBe lng
-                }
+                updated.lat shouldBe lat
+                updated.lng shouldBe lng
+                client.putJson("$path/${existing.id}", encode(req.toUpdate()), admin).status shouldBe HttpStatusCode.OK
             }
         }
     }
@@ -262,7 +269,7 @@ class ShopApiTest {
             .status shouldBe HttpStatusCode.OK
         client.shops().single().publicNote shouldBe null
 
-        client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null).copy(publicNote = " ")), admin)
+        client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null, lat = 35.001).copy(publicNote = " ")), admin)
             .body<Shop>().publicNote shouldBe null
         client.shops().map { it.publicNote } shouldBe listOf(null, null)
     }
@@ -398,7 +405,7 @@ class ShopApiTest {
     fun `updating to another shop's google place id is a field error and rolls back`() = testApp { t ->
         val admin = t.adminToken()
         client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = "taken")), admin)
-        val req = addShopRequest(placeId = "mine")
+        val req = addShopRequest(placeId = "mine", lat = 35.001)
         val id = client.postJson("/api/v1/auth/shops", encode(req), admin).body<Shop>().id
 
         val res = client.putJson("/api/v1/auth/shops/$id", encode(req.toUpdate().copy(googlePlaceId = "taken", wishLevel = "high")), admin)
@@ -416,8 +423,8 @@ class ShopApiTest {
     @Test
     fun `any number of shops can be added without a google place id`() = testApp { t ->
         val admin = t.adminToken()
-        val added = listOf(null, "", "   ").map { placeId ->
-            client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = placeId)), admin).let {
+        val added = listOf(null, "", "   ").mapIndexed { i, placeId ->
+            client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = placeId, lat = 35.0 + i * 0.001)), admin).let {
                 it.status shouldBe HttpStatusCode.OK
                 it.body<Shop>()
             }
@@ -449,9 +456,9 @@ class ShopApiTest {
         client.shops().single().googlePlaceId shouldBe null
 
         // A cleared place id does not collide with another shop that has none.
-        client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null)), admin).status shouldBe HttpStatusCode.OK
+        client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null, lat = 35.001)), admin).status shouldBe HttpStatusCode.OK
         // A padded copy of a taken id is still a duplicate.
-        client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = "taken")), admin)
+        client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = "taken", lat = 35.002)), admin)
         client.putJson("/api/v1/auth/shops/${added.id}", encode(req.toUpdate().copy(googlePlaceId = " taken ")), admin)
             .body<ErrorBody>() shouldBe duplicatePlaceId
     }
@@ -855,7 +862,7 @@ class ShopApiTest {
         val admin = t.adminToken()
         val req = addShopRequest(tagIds = listOf(SHOYU, MISO)).copy(links = listOf(ShopLinkInput(ShopLinkType.OFFICIAL, url = "https://a.example")))
         val id = client.postJson("/api/v1/auth/shops", encode(req), admin).body<Shop>().id
-        val kept = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = "kept", tagIds = listOf(SHOYU))), admin).body<Shop>()
+        val kept = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = "kept", tagIds = listOf(SHOYU), lat = 35.001)), admin).body<Shop>()
         t.countRows("shops_tags", id) shouldBe 2L
         t.countRows("shop_links", id) shouldBe 1L
 
@@ -960,5 +967,66 @@ class ShopApiTest {
         val updateJson = """{"name":"麺屋2","lat":35.6,"lng":139.7,"postalCode":"100-0001","address":"東京都千代田区","category":"ramen","tagIds":[]}"""
         client.putJson("/api/v1/auth/shops/${shop.id}", updateJson, admin).status shouldBe HttpStatusCode.OK
         client.shops().single().address shouldBe "東京都千代田区"
+    }
+
+    @Test
+    fun `adding a shop within 5 meters of another shop is rejected, including closed shops, while 5 meters or more is allowed`() = testApp { t ->
+        val admin = t.adminToken()
+        val baseLat = 35.6812
+        val baseLng = 139.7671
+        // 1 degree of latitude is ~111,195 m, so 0.000040 deg is ~4.45 m (< 5 m) and 0.000046 deg is ~5.11 m (>= 5 m).
+        val closedReq = addShopRequest(placeId = "closed-shop", closedAt = "2024-01-01").copy(lat = baseLat, lng = baseLng)
+        val closed = client.postJson("/api/v1/auth/shops", encode(closedReq), admin).let {
+            it.status shouldBe HttpStatusCode.OK
+            it.body<Shop>()
+        }
+
+        for (offset in listOf(0.0, 0.000040)) {
+            val near = addShopRequest(placeId = "near-$offset", tagIds = listOf(SHOYU)).copy(lat = baseLat + offset, lng = baseLng)
+            val res = client.postJson("/api/v1/auth/shops", encode(near), admin)
+            res.status shouldBe HttpStatusCode.BadRequest
+            res.body<ErrorBody>() shouldBe tooClose
+        }
+        client.shops() shouldContainExactly listOf(closed)
+
+        val far = addShopRequest(placeId = "far-shop").copy(lat = baseLat + 0.000046, lng = baseLng)
+        client.postJson("/api/v1/auth/shops", encode(far), admin).status shouldBe HttpStatusCode.OK
+        client.shops().size shouldBe 2
+    }
+
+    @Test
+    fun `updating coordinates checks other shops only when coordinates change and excludes the shop itself`() = testApp { t ->
+        val admin = t.adminToken()
+        // Seed two legacy overlapping shops directly so we can verify updates that keep existing coordinates.
+        val idA = UUID.randomUUID()
+        val idB = UUID.randomUUID()
+        t.db.shopsQueries.insertShop(idA, "Legacy A", null, 35.6812, 139.7671, "Tokyo", null, null, null, "ramen", null, null)
+        t.db.shopsQueries.insertShop(idB, "Legacy B", null, 35.6812, 139.7671, "Tokyo", null, null, null, "ramen", null, null)
+
+        // Keeping unchanged coordinates on an already-overlapping shop succeeds.
+        val keepCoords = addShopRequest(placeId = null).copy(name = "Legacy A Renamed", lat = 35.6812, lng = 139.7671).toUpdate()
+        client.putJson("/api/v1/auth/shops/$idA", encode(keepCoords), admin).status shouldBe HttpStatusCode.OK
+        client.shops().single { it.id == idA.toString() }.name shouldBe "Legacy A Renamed"
+
+        // Moving coordinates to still be within 5 m of Legacy B is rejected and rolls back.
+        val stillTooClose = keepCoords.copy(name = "Should Roll Back", lat = 35.68122, tagIds = listOf(SHOYU))
+        client.putJson("/api/v1/auth/shops/$idA", encode(stillTooClose), admin).let {
+            it.status shouldBe HttpStatusCode.BadRequest
+            it.body<ErrorBody>() shouldBe tooClose
+        }
+        client.shops().single { it.id == idA.toString() }.let {
+            it.name shouldBe "Legacy A Renamed"
+            it.lat shouldBe 35.6812
+            it.tags.shouldBeEmpty()
+        }
+
+        // Moving Legacy A far away succeeds.
+        val separated = keepCoords.copy(lat = 35.6820, lng = 139.7671)
+        client.putJson("/api/v1/auth/shops/$idA", encode(separated), admin).status shouldBe HttpStatusCode.OK
+
+        // Moving Legacy A by ~1 m (within 5 m of its own previous position, far from Legacy B) succeeds.
+        val nudgeSelf = separated.copy(lat = 35.68201)
+        client.putJson("/api/v1/auth/shops/$idA", encode(nudgeSelf), admin).status shouldBe HttpStatusCode.OK
+        client.shops().single { it.id == idA.toString() }.lat shouldBe 35.68201
     }
 }

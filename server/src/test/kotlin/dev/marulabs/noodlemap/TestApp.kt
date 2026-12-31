@@ -215,8 +215,10 @@ fun addShopRequest(
     tagIds: List<String> = emptyList(),
     openedAt: String? = null,
     closedAt: String? = null,
+    lat: Double = 35.0,
+    lng: Double = 139.0,
 ) = AddShopRequest(
-    name = "Ramen Taro", lat = 35.0, lng = 139.0, address = "Tokyo",
+    name = "Ramen Taro", lat = lat, lng = lng, address = "Tokyo",
     openedAt = openedAt, closedAt = closedAt, googlePlaceId = placeId, category = CategorySlug.RAMEN, tagIds = tagIds,
 )
 
