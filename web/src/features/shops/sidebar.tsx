@@ -999,7 +999,7 @@ export const Sidebar = memo(function Sidebar({
           <Box
             as="span"
             fontFamily="mono"
-            fontSize="0.6875rem"
+            fontSize="0.75rem"
             color="nm.inkMuted"
           >
             / {totalFilteredCount ?? allShops?.length ?? "–"}

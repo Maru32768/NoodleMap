@@ -74,7 +74,7 @@ export function Chip({
       border="1px solid"
       borderColor={active ? activeBg : "nm.line"}
       borderRadius="full"
-      fontSize={compact ? "0.6875rem" : "0.75rem"}
+      fontSize="0.75rem"
       fontWeight={500}
       color={active ? "nm.paper" : "nm.inkMuted"}
       transition="all 0.15s"
