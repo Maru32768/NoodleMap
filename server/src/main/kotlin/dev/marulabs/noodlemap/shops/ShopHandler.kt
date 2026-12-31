@@ -40,8 +40,9 @@ class ShopHandler(
     private val writer = ShopWriter(db)
 
     override suspend fun listShops(call: TypedApplicationCall<ShopsResponse>) {
+        val shops = catalog.list().map { it.shop }
         call.allowRevalidation()
-        call.respondTyped(ShopsResponse(shops = catalog.list().map { it.shop }))
+        call.respondTyped(ShopsResponse(shops = shops))
     }
 
     override suspend fun listTags(call: TypedApplicationCall<TagsResponse>) {

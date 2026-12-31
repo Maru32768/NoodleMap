@@ -45,7 +45,7 @@ import dev.marulabs.noodlemap.generated.controllers.ApiV1ShopsController.Compani
 import dev.marulabs.noodlemap.generated.controllers.ApiV1ShopsMealRecordsController.Companion.apiV1ShopsMealRecordsRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1TagsController.Companion.apiV1TagsRoutes
 import dev.marulabs.noodlemap.http.NoCache
-import dev.marulabs.noodlemap.http.installRevalidation
+import dev.marulabs.noodlemap.http.Revalidation
 import dev.marulabs.noodlemap.http.installRequestBodyLimits
 import dev.marulabs.noodlemap.backup.BackupService
 import dev.marulabs.noodlemap.backup.BackupHandler
@@ -140,7 +140,7 @@ fun Application.installApp(
     }
     install(CallLogging)
     install(NoCache)
-    installRevalidation()
+    install(Revalidation)
     installStatusPages()
 
     // NOTE: do NOT install ForwardedHeaders/XForwardedHeaders — we trust no proxy

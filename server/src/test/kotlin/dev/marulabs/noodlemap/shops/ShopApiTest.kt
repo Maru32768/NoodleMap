@@ -33,6 +33,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldNotContainIgnoringCase
+import io.kotest.matchers.string.shouldStartWith
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -83,14 +84,17 @@ class ShopApiTest {
         val first = client.get("/api/v1/shops")
         first.headers[HttpHeaders.CacheControl] shouldBe "no-cache"
         val etag = checkNotNull(first.headers[HttpHeaders.ETag])
+        etag shouldStartWith "W/\""
 
-        // Nginx weakens the ETag when it gzips the body, so browsers send it back as W/"...".
-        for (sent in listOf(etag, "W/$etag")) {
+        for (sent in listOf(etag, etag.removePrefix("W/"), "\"other\", $etag", "*")) {
             client.get("/api/v1/shops") { header(HttpHeaders.IfNoneMatch, sent) }.let {
                 it.status shouldBe HttpStatusCode.NotModified
                 it.bodyAsText() shouldBe ""
+                it.headers[HttpHeaders.ETag] shouldBe etag
             }
         }
+        client.get("/api/v1/shops") { header(HttpHeaders.IfNoneMatch, "W/\"other\"") }.status shouldBe HttpStatusCode.OK
+        client.get("/api/v1/shops") { header(HttpHeaders.IfMatch, etag) }.status shouldBe HttpStatusCode.PreconditionFailed
 
         client.postJson("/api/v1/auth/shops", encode(addShopRequest()), t.adminToken()).status shouldBe HttpStatusCode.OK
         client.get("/api/v1/shops") { header(HttpHeaders.IfNoneMatch, etag) }.let {

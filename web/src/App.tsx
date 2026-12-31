@@ -213,7 +213,8 @@ function keepsSearchAlive(pathname: string) {
 
 const LazySearchPage = React.lazy(() => {
   // The map is the largest download on the first screen, so fetch it alongside the page, not after it.
-  void import("@/features/map/map.tsx");
+  // The page's own import of the map reports a failed load.
+  import("@/features/map/map.tsx").catch(() => {});
   return import("./pages/search");
 });
 const LazyAdminPage = React.lazy(() => import("./pages/admin"));
