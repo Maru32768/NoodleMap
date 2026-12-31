@@ -54,23 +54,24 @@ export const shopHeaderButtonProps = {
   placeItems: "center",
   flexShrink: 0,
   css: {
+    // Chakra Button carries a 1px transparent border, so the padding box is 28x28.
     "&::after": {
       content: '""',
       position: "absolute",
-      top: "0",
-      bottom: "-14px",
-      left: "-4px",
-      right: "-4px",
+      top: "-1px",
+      bottom: "-15px",
+      left: "-5px",
+      right: "-5px",
     },
     "&:first-of-type::after": {
-      left: "-10px",
+      left: "-11px",
     },
     "&:last-of-type::after": {
-      right: "-10px",
+      right: "-11px",
     },
     "&:only-of-type::after": {
-      left: "-7px",
-      right: "-7px",
+      left: "-8px",
+      right: "-8px",
     },
   },
 } as const;

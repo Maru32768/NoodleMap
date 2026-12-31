@@ -151,10 +151,10 @@ const MobileSearchBar = memo(function MobileSearchBar({
           _after={{
             content: '""',
             position: "absolute",
-            top: "-8px",
-            bottom: "-8px",
-            left: "-12px",
-            right: "-4px",
+            top: "-9px",
+            bottom: "-9px",
+            left: "-13px",
+            right: "-5px",
           }}
           // Keeps the keyboard up: the input keeps focus.
           onPointerDown={(e) => e.preventDefault()}
@@ -179,10 +179,10 @@ const MobileSearchBar = memo(function MobileSearchBar({
         _after={{
           content: '""',
           position: "absolute",
-          top: "-5px",
-          bottom: "-5px",
-          left: "-4px",
-          right: "-6px",
+          top: "-6px",
+          bottom: "-6px",
+          left: "-5px",
+          right: "-7px",
         }}
         onClick={onFilterClick}
         aria-label="フィルター"
