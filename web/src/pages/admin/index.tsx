@@ -177,7 +177,9 @@ const AdminSearchBox = memo(function AdminSearchBox({
 export default function AdminPage() {
   useDocumentTitle(undefined, `${SITE_TITLE} Admin`);
   const isPc = useIsPc();
-  const { shops, mutate: mutateShops } = useShops();
+  const { shops: loadedShops, fromSavedCopy, mutate: mutateShops } = useShops();
+  // Edits start from these rows, and a list saved on this device may predate edits made elsewhere.
+  const shops = fromSavedCopy ? undefined : loadedShops;
   const {
     data: drafts,
     error: draftsError,
@@ -814,7 +816,7 @@ export default function AdminPage() {
               <Box display={mapPaneDisplay} bg="nm.bgSoft">
                 {/* On lg+ the list pane beside it already shows the load state. */}
                 <Box hideFrom="lg">
-                  <ShopsLoadState />
+                  <ShopsLoadState latestOnly />
                 </Box>
               </Box>
             )}
@@ -858,7 +860,7 @@ export default function AdminPage() {
                   setWishLevels([]);
                 }}
               />
-              <ShopsLoadState>
+              <ShopsLoadState latestOnly>
                 <Box h="100%" minH="0" overflow="hidden">
                   {isPc ? (
                     <AdminTable

@@ -7,16 +7,20 @@ import { ReactNode } from "react";
 
 // Renders `children` once the shop list has loaded; until then shows a spinner,
 // or a retryable error when the fetch failed. Shares the SWR cache with the page.
+// `latestOnly` waits for the server's list over the one saved on this device.
 export function ShopsLoadState({
   children,
   allowPartial = false,
+  latestOnly = false,
 }: {
   children?: ReactNode;
   allowPartial?: boolean;
+  latestOnly?: boolean;
 }) {
-  const { shops, partialShops, error, isValidating, mutate } = useShops();
+  const { shops, fromSavedCopy, partialShops, error, isValidating, mutate } =
+    useShops();
 
-  if (shops) {
+  if (shops && !(latestOnly && fromSavedCopy)) {
     return children;
   }
 

@@ -340,7 +340,7 @@ function formatMapCoordinate(n: number) {
 /** `active` is false while the page stays mounted, hidden, behind another page. */
 export default function SearchPage({ active = true }: { active?: boolean }) {
   const isPc = useIsPc();
-  const { shops: catalog, partialShops } = useShops();
+  const { shops: catalog, partialShops, fromSavedCopy } = useShops();
   const shops = catalog ?? partialShops;
   const { tags } = useTags();
   const {
@@ -467,7 +467,8 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     useShopSelection({
       active,
       shops,
-      partial: !!partialShops,
+      // A shop added since this device saved its list is missing from it.
+      partial: !!partialShops || fromSavedCopy,
       mapReady,
       mapRef,
       zoom: mapView.zoom,

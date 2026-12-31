@@ -149,3 +149,29 @@ it("shows the saved tags without a toast when their refresh fails", async () => 
   await delay(50);
   expect(screen.queryByText("タグ一覧を読み込めませんでした")).toBeNull();
 });
+
+it("marks the saved tags until the server answers, even when they did not change", async () => {
+  const tag = makeTag();
+  await writeKv(
+    "snapshot:tags",
+    new TextEncoder().encode(JSON.stringify({ tags: [tag] })).buffer,
+  );
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.use(
+    http.get("/api/v1/tags", async () => {
+      await released;
+      return HttpResponse.json({ tags: [tag] });
+    }),
+  );
+
+  const { result } = renderHookWithProviders(() => useTags());
+
+  await waitFor(() => expect(result.current.tags).toEqual([tag]));
+  expect(result.current.fromSavedCopy).toBe(true);
+  release();
+  await waitFor(() => expect(result.current.fromSavedCopy).toBe(false));
+  expect(result.current.tags).toEqual([tag]);
+});

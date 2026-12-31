@@ -66,7 +66,9 @@ export function requestResult<T>(request: IDBRequest<T>): Promise<T> {
 export function transactionDone(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
+    // The failed request's error: the transaction's own is set only once it aborts.
+    transaction.onerror = (event) =>
+      reject((event.target as IDBRequest | null)?.error ?? transaction.error);
     transaction.onabort = () =>
       reject(transaction.error ?? new DOMException("Aborted", "AbortError"));
   });

@@ -89,7 +89,8 @@ export default defineConfig(({ command, mode }) => {
           // Pages open from the cached shell without waiting for the network; a deploy shows on the visit after.
           navigateFallback: "index.html",
           navigateFallbackDenylist: [
-            /^\/(api|admin|r|maps|health)(\/|$)/,
+            // Workbox matches the path with its query.
+            /^\/(api|admin|r|maps|health)([/?]|$)/,
             /\/[^/?]+\.[^/]+$/,
           ],
           runtimeCaching: [

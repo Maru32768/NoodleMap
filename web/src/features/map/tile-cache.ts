@@ -106,6 +106,8 @@ export async function trimViewedTiles(limit = VIEWED_TILES_LIMIT_BYTES) {
     const tiles = transaction.objectStore("viewedTiles");
     const uses = transaction.objectStore("viewedUse");
     const keys = await requestResult(tiles.getAllKeys());
+    // A recency record can outlive its tile, as when a read races a clear.
+    const stored = new Set(keys.map((key) => (key as RangeKey).join("|")));
     let total = storedBytes(keys);
     if (total > limit) {
       const cursorRequest = uses.index("usedAt").openKeyCursor();
@@ -117,7 +119,9 @@ export async function trimViewedTiles(limit = VIEWED_TILES_LIMIT_BYTES) {
         const key = cursor.primaryKey as RangeKey;
         tiles.delete(key);
         uses.delete(key);
-        total -= key[2];
+        if (stored.has(key.join("|"))) {
+          total -= key[2];
+        }
         cursor.continue();
       };
     }

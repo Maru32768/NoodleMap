@@ -1,7 +1,6 @@
 import type { RangeKey } from "@/features/map/tile-cache.ts";
 import { forEachConcurrently } from "@/utils/concurrency.ts";
 import {
-  deleteKv,
   openDeviceStore,
   readKv,
   requestResult,
@@ -235,15 +234,6 @@ async function storedRegionRanges(archive: string): Promise<Set<string>> {
   return new Set(keys.map((key) => (key as RangeKey).slice(1).join(":")));
 }
 
-async function clearRegionTiles() {
-  const transaction = (await regionStore()).transaction(
-    "regionTiles",
-    "readwrite",
-  );
-  transaction.objectStore("regionTiles").clear();
-  await transactionDone(transaction);
-}
-
 /** Stores the region's tiles that are not stored yet; returns the bytes the region takes. */
 async function downloadRegion(
   archive: string,
@@ -292,6 +282,49 @@ export interface SavedRegion {
 }
 
 const SAVED_REGION_KEY = "offlineRegion";
+const REGION_LOCK = "noodle-map:offline-region";
+
+// Tabs share the stored region, so a save in one and a delete in another must not interleave.
+function withRegionLock<T>(
+  task: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  return navigator.locks
+    ? navigator.locks.request(REGION_LOCK, { signal }, task)
+    : task();
+}
+
+// The tiles and the record change in one transaction, so a failure cannot leave a record over missing tiles.
+async function beginRegion(archive: string, regionId: OfflineRegionId) {
+  const saved = await readSavedRegion();
+  const transaction = (await regionStore()).transaction(
+    ["kv", "regionTiles"],
+    "readwrite",
+  );
+  if (saved?.id !== regionId || saved.archive !== archive) {
+    transaction.objectStore("regionTiles").clear();
+  }
+  transaction.objectStore("kv").put(
+    {
+      id: regionId,
+      archive,
+      complete: false,
+      bytes: 0,
+    } satisfies SavedRegion,
+    SAVED_REGION_KEY,
+  );
+  await transactionDone(transaction);
+}
+
+async function removeRegion() {
+  const transaction = (await regionStore()).transaction(
+    ["kv", "regionTiles"],
+    "readwrite",
+  );
+  transaction.objectStore("regionTiles").clear();
+  transaction.objectStore("kv").delete(SAVED_REGION_KEY);
+  await transactionDone(transaction);
+}
 
 export const readSavedRegion = () =>
   readKv<SavedRegion>(SAVED_REGION_KEY).then((saved) => saved ?? null);
@@ -361,29 +394,22 @@ export function saveRegion(archive: string, regionId: OfflineRegionId) {
     try {
       // Without this, iOS may clear script storage of a site left unused for a week.
       navigator.storage?.persist?.().catch(() => {});
-      const saved = await readSavedRegion();
-      if (saved?.id !== regionId || saved.archive !== archive) {
-        await clearRegionTiles();
-      }
-      await writeKv(SAVED_REGION_KEY, {
-        id: regionId,
-        archive,
-        complete: false,
-        bytes: 0,
-      } satisfies SavedRegion);
-      const bytes = await downloadRegion(
-        archive,
-        region,
-        signal,
-        (done, total) =>
-          setDownloadState({ status: "downloading", regionId, done, total }),
-      );
-      await writeKv(SAVED_REGION_KEY, {
-        id: regionId,
-        archive,
-        complete: true,
-        bytes,
-      } satisfies SavedRegion);
+      await withRegionLock(async () => {
+        await beginRegion(archive, regionId);
+        const bytes = await downloadRegion(
+          archive,
+          region,
+          signal,
+          (done, total) =>
+            setDownloadState({ status: "downloading", regionId, done, total }),
+        );
+        await writeKv(SAVED_REGION_KEY, {
+          id: regionId,
+          archive,
+          complete: true,
+          bytes,
+        } satisfies SavedRegion);
+      }, signal);
       setDownloadState({ status: "idle" });
     } catch (error) {
       setDownloadState(
@@ -407,7 +433,6 @@ export async function deleteSavedRegion() {
   controller?.abort();
   // A batch still being written would land after the clear.
   await running;
-  await clearRegionTiles();
-  await deleteKv(SAVED_REGION_KEY);
+  await withRegionLock(removeRegion);
   setDownloadState({ status: "idle" });
 }

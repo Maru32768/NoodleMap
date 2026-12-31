@@ -118,6 +118,28 @@ it("drops the least recently read ranges once the limit is passed", async () => 
   expect(await readStoredRange(newest)).toBeDefined();
 });
 
+it("counts only stored tiles when a recency record outlived its tile", async () => {
+  const orphan: RangeKey = [ARCHIVE, 0, 100];
+  const older: RangeKey = [ARCHIVE, 100, 100];
+  const newer: RangeKey = [ARCHIVE, 200, 100];
+  await writeStores({
+    viewedTiles: [
+      [older, filled(100, 1)],
+      [newer, filled(100, 1)],
+    ],
+    viewedUse: [
+      [orphan, { usedAt: 1 }],
+      [older, { usedAt: 2 }],
+      [newer, { usedAt: 3 }],
+    ],
+  });
+
+  await trimViewedTiles(150);
+
+  expect(await viewedTilesBytes()).toBe(100);
+  expect(await readStoredRange(newer)).toBeDefined();
+});
+
 it("keeps only the current archive's ranges", async () => {
   const others = [
     "https://tiles.example/a.pmtiles",

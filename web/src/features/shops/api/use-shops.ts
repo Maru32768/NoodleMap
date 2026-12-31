@@ -24,7 +24,12 @@ import {
   WISH_LEVELS,
 } from "@/features/shops/status.ts";
 import type { components } from "@/generated/api.ts";
-import { loadWithSnapshot, saveSnapshot } from "@/utils/device-snapshot.ts";
+import {
+  compareWithSavedCopy,
+  isSavedCopy,
+  loadWithSnapshot,
+  saveSnapshot,
+} from "@/utils/device-snapshot.ts";
 import {
   apiClient,
   ApiError,
@@ -225,6 +230,9 @@ function createShopsReturn<TActions extends Record<string, unknown>>(
     get shops() {
       return resp.data;
     },
+    get fromSavedCopy() {
+      return isSavedCopy(resp.data);
+    },
     get partialShops() {
       return resp.data ? undefined : resp.error?.partialShops;
     },
@@ -246,6 +254,9 @@ function createTagsReturn<TActions extends Record<string, unknown>>(
     get tags() {
       return resp.data;
     },
+    get fromSavedCopy() {
+      return isSavedCopy(resp.data);
+    },
     get isLoading() {
       return resp.isLoading;
     },
@@ -266,6 +277,7 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
       onRefreshError: toastShopsRevalidateError,
     });
   const resp = useSWR(SHOPS_KEY, loadShops, {
+    compare: compareWithSavedCopy,
     revalidateIfStale: false,
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
@@ -447,6 +459,7 @@ export function useTags(config?: SWRConfiguration<Tag[]>) {
         throw err;
       }),
     {
+      compare: compareWithSavedCopy,
       revalidateIfStale: false,
       revalidateOnFocus: false,
       revalidateOnReconnect: false,

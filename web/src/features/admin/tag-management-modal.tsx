@@ -234,9 +234,10 @@ export function TagManagementModal({
   onClose: () => void;
   onShopsChanged: () => void;
 }) {
-  const { tags, saveTags } = useTags();
+  const { tags, fromSavedCopy, saveTags } = useTags();
 
-  if (!tags) {
+  // Saving sends the whole set, so starting from an old copy would delete tags added elsewhere.
+  if (!tags || fromSavedCopy) {
     return (
       <ModalDialog
         open={open}
