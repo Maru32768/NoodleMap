@@ -113,7 +113,13 @@ export default defineConfig(({ command, mode }) => {
               options: {
                 cacheName: "shop-thumbnails",
                 // <img> asks without CORS, and an opaque response counts several MB against the storage quota.
-                fetchOptions: { mode: "cors", credentials: "omit" },
+                // Chrome hands a CORS request the copy an <img> cached without CORS headers, despite Vary: Origin;
+                // revalidating it gets a 304 that carries them.
+                fetchOptions: {
+                  mode: "cors",
+                  credentials: "omit",
+                  cache: "no-cache",
+                },
                 expiration: {
                   maxEntries: 1000,
                   maxAgeSeconds: 30 * 24 * 60 * 60,
@@ -121,7 +127,7 @@ export default defineConfig(({ command, mode }) => {
                 },
                 plugins: [
                   {
-                    // A copy the browser cached without CORS headers fails the CORS request; show it uncached.
+                    // Offline, or where the CORS request fails, show what the browser can give, uncached.
                     handlerDidError: ({ request }) => fetch(request),
                   },
                 ],
