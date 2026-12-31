@@ -1,4 +1,5 @@
 import {
+  AXIS_LINES,
   axisStep,
   bucketTotal,
   MIN_SHARE,
@@ -16,7 +17,6 @@ const SERIES = [
   { key: "serverErrors", label: "5xx", color: "nm.shu" },
 ] as const;
 
-const AXIS_LINES = 4;
 const PLOT_HEIGHT = "180px";
 
 function format(count: number) {

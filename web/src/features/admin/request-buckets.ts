@@ -115,11 +115,14 @@ export function stackShares(bucket: RequestBucket, ceiling: number) {
   return shares;
 }
 
-/** The gap between axis lines, so that four of them reach the tallest column. */
+/** The lines above the baseline; the top one is the plot's ceiling. */
+export const AXIS_LINES = 4;
+
+/** The gap between axis lines, so that the top one reaches the tallest column. */
 export function axisStep(max: number) {
   for (let magnitude = 1; ; magnitude *= 10) {
     for (const step of [1, 2, 5]) {
-      if (step * magnitude * 4 >= max) {
+      if (step * magnitude * AXIS_LINES >= max) {
         return step * magnitude;
       }
     }
