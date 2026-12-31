@@ -1389,8 +1389,10 @@ export interface operations {
     listRequestCounts: {
         parameters: {
             query?: {
-                /** @description How many hours to cover, ending with the current one. Everything kept when omitted. */
-                hours?: number;
+                /** @description Start of the first hour to cover, as an ISO 8601 UTC instant. From the oldest hour kept when omitted. */
+                since?: string;
+                /** @description Start of the last hour to cover, as an ISO 8601 UTC instant. Up to the current hour when omitted. */
+                until?: string;
                 /** @description Limits `requestCounts` to one route, named as in `routes`. */
                 route?: string;
             };

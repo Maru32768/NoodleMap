@@ -11,6 +11,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.post
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import java.nio.file.Files
@@ -83,15 +84,21 @@ class RequestCountsTest {
         }
 
     @Test
-    fun `a number of hours and a route narrow the hours, and the routes stay those of the hours asked for`() =
+    fun `the first and last hour and a route narrow the hours, and the routes stay those of the hours asked for`() =
         withFile { file ->
             val counts = twoRoutesOverTwoHours(file)
 
-            val lastHour = counts.recent(hours = 1)
+            val lastHour = counts.recent(since = start.plusSeconds(3600))
             lastHour.requestCounts.map { it.hour } shouldBe listOf("2027-01-01T06:00:00Z")
             lastHour.routes.map { it.route } shouldBe listOf("POST /b")
 
-            val oneRoute = counts.recent(hours = 2, route = "GET /a")
+            val firstHour = counts.recent(until = start)
+            firstHour.requestCounts.map { it.hour } shouldBe listOf("2027-01-01T05:00:00Z")
+            firstHour.routes.map { it.succeeded } shouldBe listOf(3, 1)
+
+            counts.recent(since = start.plusSeconds(1), until = start.plusSeconds(3599)).routes shouldBe emptyList()
+
+            val oneRoute = counts.recent(since = start, until = start.plusSeconds(3600), route = "GET /a")
             oneRoute.requestCounts shouldBe listOf(
                 RequestCount(
                     hour = "2027-01-01T05:00:00Z", succeeded = 3, clientErrors = 1, serverErrors = 2,
@@ -148,31 +155,42 @@ class RequestCountsTest {
 
     @Test
     fun `the endpoint is for admins and reports the API calls by route and final status`() = testApp { t ->
+        val path = "/api/v1/auth/admin/request-counts"
         // None is a visitor's API call: outside the API, the monitor's check, and reads of the counts.
         client.get("/health").status shouldBe HttpStatusCode.OK
         client.get("/api/v1/tags") { header(HttpHeaders.UserAgent, MONITOR_USER_AGENT) }.status shouldBe HttpStatusCode.OK
-        client.get(REQUEST_COUNTS_PATH).status shouldBe HttpStatusCode.Unauthorized
-        client.get(REQUEST_COUNTS_PATH) { session(t.userToken()) }.status shouldBe HttpStatusCode.Forbidden
+        client.get(path).status shouldBe HttpStatusCode.Unauthorized
+        client.get(path) { session(t.userToken()) }.status shouldBe HttpStatusCode.Forbidden
+        // The same route under another spelling of its path.
+        client.get("/api/v1/auth/admin/request%2Dcounts").status shouldBe HttpStatusCode.Unauthorized
 
         client.get("/api/v1/no-such-route").status shouldBe HttpStatusCode.NotFound
+        // Not a read of the counts, so it is counted like any request that no route took.
+        client.post(path).status shouldBe HttpStatusCode.MethodNotAllowed
         val etag = checkNotNull(client.get("/api/v1/shops").headers[HttpHeaders.ETag])
         client.get("/api/v1/shops") { header(HttpHeaders.IfNoneMatch, etag) }.status shouldBe HttpStatusCode.NotModified
 
         val admin = t.adminToken()
-        client.get("$REQUEST_COUNTS_PATH?hours=soon") { session(admin) }.status shouldBe HttpStatusCode.BadRequest
+        client.get("$path?since=soon") { session(admin) }.status shouldBe HttpStatusCode.BadRequest
+        client.get("$path?until=2027-01-01") { session(admin) }.status shouldBe HttpStatusCode.BadRequest
         // A response is counted after it is sent, so the last ones may still be on their way in.
+        // The hours are summed: the calls above may have been sent on either side of a full hour.
         eventually(5.seconds) {
-            val recent = client.get(REQUEST_COUNTS_PATH) { session(admin) }.body<RequestCountsResponse>()
+            val recent = client.get(path) { session(admin) }.body<RequestCountsResponse>()
             recent.routes.associate { it.route to listOf(it.succeeded, it.clientErrors, it.serverErrors) } shouldBe mapOf(
                 "GET /api/v1/shops" to listOf(2, 0, 0),
-                UNMATCHED_ROUTE to listOf(0, 1, 0),
+                UNMATCHED_ROUTE to listOf(0, 2, 0),
             )
-            recent.requestCounts.single().latency.sum() shouldBe 3
+            recent.requestCounts.sumOf { it.latency.sum() } shouldBe 4
         }
-        val unmatched = client.get("$REQUEST_COUNTS_PATH?hours=0&route=$UNMATCHED_ROUTE") { session(admin) }
+        val unmatched = client.get("$path?since=2000-01-01T00:00:00Z&route=$UNMATCHED_ROUTE") { session(admin) }
             .body<RequestCountsResponse>()
-        unmatched.requestCounts.single().clientErrors shouldBe 1
-        unmatched.requestCounts.single().succeeded shouldBe 0
+        unmatched.requestCounts.sumOf { it.clientErrors } shouldBe 2
+        unmatched.requestCounts.sumOf { it.succeeded } shouldBe 0
         unmatched.routes.size shouldBe 2
+
+        val before = client.get("$path?until=2000-01-01T00:00:00Z") { session(admin) }.body<RequestCountsResponse>()
+        before.requestCounts shouldBe emptyList()
+        before.routes shouldBe emptyList()
     }
 }

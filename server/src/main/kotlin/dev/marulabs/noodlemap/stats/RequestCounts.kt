@@ -122,14 +122,17 @@ class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) :
     }
 
     /**
-     * The last [hours] hours up to the response sent just before this call, everything kept when
-     * null: the hours that had a request, of [route] alone when given, and each route's total.
+     * The hours that began from [since] to [until], up to the response sent just before this call
+     * and without a bound where null: the hours that had a request, of [route] alone when given,
+     * and each route's total over the same hours.
      */
-    fun recent(hours: Int? = null, route: String? = null): RequestCountsResponse {
+    fun recent(since: Instant? = null, until: Instant? = null, route: String? = null): RequestCountsResponse {
         flush()
-        val since = hours?.let { now().truncatedTo(ChronoUnit.HOURS).minus(Duration.ofHours(it - 1L)).epochSecond }
-            ?: Long.MIN_VALUE
+        val hours = arrayOf<Any>(since?.epochSecond ?: Long.MIN_VALUE, until?.epochSecond ?: Long.MAX_VALUE)
         return DriverManager.getConnection(url).use { connection ->
+            // One transaction, so that a flush between the two reads cannot make the routes' totals
+            // differ from the hours'.
+            connection.autoCommit = false
             fun <T> rows(select: String, vararg values: Any, row: (ResultSet, IntArray) -> T) =
                 connection.prepareStatement(select).use { statement ->
                     values.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
@@ -144,9 +147,10 @@ class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) :
             RequestCountsResponse(
                 latencyBoundsMs = LATENCY_BOUNDS_MS,
                 requestCounts = rows(
-                    "SELECT hour, $SUMS FROM route_counts WHERE hour >= ?" +
+                    "SELECT hour, $SUMS FROM route_counts WHERE hour BETWEEN ? AND ?" +
                         (if (route == null) "" else " AND route = ?") + " GROUP BY hour ORDER BY hour",
-                    *listOfNotNull(since, route).toTypedArray(),
+                    *hours,
+                    *listOfNotNull(route).toTypedArray(),
                 ) { result, counts ->
                     RequestCount(
                         hour = Instant.ofEpochSecond(result.getLong(1)).toString(),
@@ -157,8 +161,8 @@ class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) :
                     )
                 },
                 routes = rows(
-                    "SELECT route, $SUMS FROM route_counts WHERE hour >= ? GROUP BY route ORDER BY route",
-                    since,
+                    "SELECT route, $SUMS FROM route_counts WHERE hour BETWEEN ? AND ? GROUP BY route ORDER BY route",
+                    *hours,
                 ) { result, counts ->
                     RouteRequestCount(
                         route = result.getString(1),
@@ -186,7 +190,7 @@ class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) :
 const val MONITOR_USER_AGENT = "noodle-map-monitor"
 
 /** Reading the counts is left out of them: a dashboard that refreshes would draw its own traffic. */
-const val REQUEST_COUNTS_PATH = "/api/v1/auth/admin/request-counts"
+const val REQUEST_COUNTS_ROUTE = "GET /api/v1/auth/admin/request-counts"
 
 /** A request that no route took. Its path is not kept: anyone can send any number of them. */
 const val UNMATCHED_ROUTE = "unmatched"
@@ -212,12 +216,12 @@ val RequestCounting = createApplicationPlugin("RequestCounting", ::RequestCounti
         call.attributes.put(MatchedRoute, METHOD_SELECTOR.replace(route, "$2 $1"))
     }
     on(ResponseSent) { call ->
-        val path = call.request.path()
-        if (path.startsWith("/api/v1/") && path != REQUEST_COUNTS_PATH &&
+        val route = call.attributes.getOrNull(MatchedRoute) ?: UNMATCHED_ROUTE
+        if (call.request.path().startsWith("/api/v1/") && route != REQUEST_COUNTS_ROUTE &&
             call.request.userAgent() != MONITOR_USER_AGENT
         ) {
             counts.record(
-                call.attributes.getOrNull(MatchedRoute) ?: UNMATCHED_ROUTE,
+                route,
                 call.response.status()?.value ?: 200,
                 (System.nanoTime() - call.attributes[StartedAt]) / 1_000_000.0,
             )

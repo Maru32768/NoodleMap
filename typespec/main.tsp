@@ -1070,9 +1070,13 @@ op forceBackup(): NoContentResponse | BadRequestResponse<InvalidRequestErrorBody
 @get
 @route("/auth/admin/request-counts")
 op listRequestCounts(
-  @doc("How many hours to cover, ending with the current one. Everything kept when omitted.")
+  @doc("Start of the first hour to cover, as an ISO 8601 UTC instant. From the oldest hour kept when omitted.")
   @query
-  hours?: int32,
+  since?: string,
+
+  @doc("Start of the last hour to cover, as an ISO 8601 UTC instant. Up to the current hour when omitted.")
+  @query
+  until?: string,
 
   @doc("Limits `requestCounts` to one route, named as in `routes`.")
   @query

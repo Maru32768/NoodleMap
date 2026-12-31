@@ -2,7 +2,7 @@ import {
   axisStep,
   mergedLatency,
   percentile,
-  rangeHours,
+  rangeWindow,
   requestBuckets,
   validRequestCounts,
 } from "@/features/admin/request-buckets.ts";
@@ -132,15 +132,20 @@ describe("requestBuckets", () => {
   });
 });
 
-describe("rangeHours", () => {
+describe("rangeWindow", () => {
   it.each([
-    ["day", 24],
-    ["week", 7 * 24],
-    // From the start of December 2 to the hour of the read.
-    ["month", 29 * 24 + 16],
-  ] as const)("asks for the hours the columns of %s cover", (range, hours) => {
-    expect(rangeHours(range, now)).toBe(hours);
-  });
+    ["day", new Date(2026, 11, 30, 16)],
+    ["week", new Date(2026, 11, 24, 16)],
+    ["month", new Date(2026, 11, 2)],
+  ] as const)(
+    "asks for the hours the columns of %s take in",
+    (range, since) => {
+      expect(rangeWindow(range, now)).toEqual({
+        since: since.toISOString(),
+        until: new Date(2026, 11, 31, 15).toISOString(),
+      });
+    },
+  );
 });
 
 describe("percentile", () => {

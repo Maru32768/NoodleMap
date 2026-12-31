@@ -58,9 +58,17 @@ function firstStart(range: RequestRange, now: number) {
         .subtract(columns - 1, "day");
 }
 
-/** How many hours to ask the server for, so that its routes cover exactly the columns of `range`. */
-export function rangeHours(range: RequestRange, now: number) {
-  return Math.floor((now - firstStart(range, now).valueOf()) / HOUR_MS) + 1;
+/**
+ * The first and last hour to ask the server for: the hours that the columns of `range` take in, so
+ * that its routes add up to what the columns show whatever the server's clock says.
+ */
+export function rangeWindow(range: RequestRange, now: number) {
+  const hour = (time: number) => new Date(time * HOUR_MS).toISOString();
+  return {
+    // The server counts by the UTC hour, and a column takes an hour in by its start.
+    since: hour(Math.ceil(firstStart(range, now).valueOf() / HOUR_MS)),
+    until: hour(Math.floor(now / HOUR_MS)),
+  };
 }
 
 function isCount(value: unknown) {

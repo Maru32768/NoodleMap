@@ -13,7 +13,6 @@ import io.ktor.util.converters.ConversionService
 import io.ktor.util.converters.DefaultConversionService
 import io.ktor.util.reflect.typeInfo
 import kotlin.Any
-import kotlin.Int
 import kotlin.String
 
 public interface ApiV1AuthAdminRequestCountsController {
@@ -25,13 +24,16 @@ public interface ApiV1AuthAdminRequestCountsController {
    * Use [dev.marulabs.noodlemap.generated.controllers.TypedApplicationCall.respondTyped] to send
    * the response.
    *
-   * @param hours How many hours to cover, ending with the current one. Everything kept when
-   * omitted.
+   * @param since Start of the first hour to cover, as an ISO 8601 UTC instant. From the oldest hour
+   * kept when omitted.
+   * @param until Start of the last hour to cover, as an ISO 8601 UTC instant. Up to the current
+   * hour when omitted.
    * @param route Limits `requestCounts` to one route, named as in `routes`.
    * @param call Decorated ApplicationCall with additional typed respond methods
    */
   public suspend fun listRequestCounts(
-    hours: Int?,
+    since: String?,
+    until: String?,
     route: String?,
     call: TypedApplicationCall<RequestCountsResponse>,
   )
@@ -46,9 +48,10 @@ public interface ApiV1AuthAdminRequestCountsController {
     public
         fun Route.apiV1AuthAdminRequestCountsRoutes(controller: ApiV1AuthAdminRequestCountsController) {
       `get`("/api/v1/auth/admin/request-counts") {
-        val hours = call.request.queryParameters.getTyped<kotlin.Int>("hours")
+        val since = call.request.queryParameters.getTyped<kotlin.String>("since")
+        val until = call.request.queryParameters.getTyped<kotlin.String>("until")
         val route = call.request.queryParameters.getTyped<kotlin.String>("route")
-        controller.listRequestCounts(hours, route, TypedApplicationCall(call))
+        controller.listRequestCounts(since, until, route, TypedApplicationCall(call))
       }
     }
 

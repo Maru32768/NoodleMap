@@ -1,5 +1,5 @@
 import {
-  rangeHours,
+  rangeWindow,
   RequestCountsResponse,
   RequestRange,
   validRequestCounts,
@@ -32,7 +32,7 @@ export function useRequestCounts(
         // The columns end at the hour and day of the read, not of a later render.
         const readAt = Date.now();
         const res = await apiClient.GET(PATH, {
-          params: { query: { hours: rangeHours(range, readAt), route } },
+          params: { query: { ...rangeWindow(range, readAt), route } },
           parseAs: "arrayBuffer",
         });
         if (res.error || !res.response.ok) {

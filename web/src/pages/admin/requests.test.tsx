@@ -96,6 +96,11 @@ function serveCounts() {
   return queries;
 }
 
+/** The query for the hours from `since` to the hour of the read. */
+function hoursFrom(since: Date) {
+  return `?since=${since.toISOString()}&until=${new Date(2026, 11, 31, 15).toISOString()}`;
+}
+
 function tiles(chart: HTMLElement) {
   return within(chart)
     .getAllByRole("definition")
@@ -152,7 +157,11 @@ describe("AdminRequestsPage", () => {
       within(month).getByRole("row", { name: "12/31 25 2 1" }),
     ).toBeInTheDocument();
     expect(within(month).getAllByRole("row")).toHaveLength(31);
-    expect(queries).toEqual(["?hours=24", "?hours=168", "?hours=712"]);
+    expect(queries).toEqual([
+      hoursFrom(new Date(2026, 11, 30, 16)),
+      hoursFrom(new Date(2026, 11, 24, 16)),
+      hoursFrom(new Date(2026, 11, 2)),
+    ]);
   });
 
   it("shows a column's numbers beside the legend once it is pointed at", async () => {
@@ -229,10 +238,8 @@ describe("AdminRequestsPage", () => {
     expect(
       within(routes).getByRole("button", { name: "GET /shops/{id}" }),
     ).toHaveAttribute("aria-pressed", "true");
-    expect(queries).toEqual([
-      "?hours=24",
-      "?hours=24&route=GET /api/v1/shops/{id}",
-    ]);
+    const day = hoursFrom(new Date(2026, 11, 30, 16));
+    expect(queries).toEqual([day, `${day}&route=GET /api/v1/shops/{id}`]);
 
     await user.click(screen.getByRole("button", { name: "絞り込みを解除" }));
 

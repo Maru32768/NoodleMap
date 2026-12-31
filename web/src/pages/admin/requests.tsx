@@ -128,6 +128,11 @@ function Charts({
   refreshing: boolean;
   onRefresh: () => void;
 }) {
+  // Both charts mark the column pointed at in either. Another range has other columns.
+  const [pointed, setPointed] = useState<{
+    range: RequestRange;
+    index: number;
+  }>();
   // The charts follow the answer on screen, which trails the pickers while the next one loads.
   const { span, unit } = RANGES.find((option) => option.id === data.range)!;
   const buckets = requestBuckets(data, data.range, data.readAt);
@@ -137,11 +142,6 @@ function Charts({
     buckets.reduce((count, bucket) => count + bucket[key], 0);
   const ms = (value: number | undefined) =>
     value === undefined ? "–" : formatMs(value);
-  // Both charts mark the column pointed at in either. Another range has other columns.
-  const [pointed, setPointed] = useState<{
-    range: RequestRange;
-    index: number;
-  }>();
   const pointing = {
     active: pointed?.range === data.range ? pointed.index : undefined,
     onActive: (index: number) => setPointed({ range: data.range, index }),
