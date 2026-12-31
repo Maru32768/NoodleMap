@@ -140,7 +140,7 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  # The terraform job deploys edge/og-worker.js straight from the checkout.
+  # The terraform job deploys the Workers in edge/ straight from the checkout.
   edge:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -261,6 +261,7 @@ jobs:
           TF_VAR_enable_gcp: ${{ vars.ENABLE_GCP == 'true' && 'true' || 'false' }}
           TF_VAR_gcp_project_id: ${{ vars.GCP_PROJECT_ID || 'alpine-keep-446207-e3' }}
           TF_VAR_backend_origin: ${{ vars.BACKEND_ORIGIN || 'https://noodle-map-backend.onrender.com' }}
+          TF_VAR_discord_webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
 
   deploy:
     if: github.ref == 'refs/heads/master'

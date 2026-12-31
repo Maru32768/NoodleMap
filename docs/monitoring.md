@@ -1,0 +1,85 @@
+# 監視と通知
+
+NoodleMapに異常が起きると、Discordに通知が届きます。VMの中と外の2か所で見張り、片方が黙ったときはもう片方が知らせます。本番をGCEで動かしているときの仕組みです。
+
+## 仕組み
+
+| 見張り | 動く場所 | すること |
+|---|---|---|
+| [`deploy/monitor/monitor.sh`](../deploy/monitor/monitor.sh) | VM(systemdのタイマーで5分ごと) | VMの状態を調べ、見つけた異常の一覧をWorkerへ送る。異常がなくても送る |
+| [`edge/monitor-worker.js`](../edge/monitor-worker.js) | Cloudflare Worker(5分ごとのcron) | サイトを外から確かめる。VMの報告を受け取り、Discordへ通知する |
+
+Discordへ通知するのはWorkerだけです。Workerは前回の状態をR2のバケット`noodle-map-monitor`に置き、異常が始まったとき(🔴)と解消したとき(🟢)にだけ通知します。同じ異常が続いている間は繰り返しません。
+
+VMの報告は、VMの固定IPアドレスから届いたものだけを受け付けます。
+
+## 通知される異常
+
+VMが報告するもの:
+
+| 通知の文 | 条件 |
+|---|---|
+| データディスクが…にマウントされていない | `/mnt/disks/data`がマウントされていない |
+| ディスク使用率が…% | `/`か`/mnt/disks/data`の使用率が85%以上 |
+| スワップ使用率が…% | スワップの使用率が50%以上(ふだんは5%ほど) |
+| VMが10分以内に起動した | VMが再起動した |
+| サーバーのコンテナが10分以内に再起動した | コンテナが自分で再起動した。デプロイによる作り直しは含まない |
+| カーネルが10分以内にメモリ不足でプロセスを止めた | カーネルのログにOOM killerの記録がある |
+| サーバーが/healthに応答しない | `127.0.0.1:8888/health`が、20秒ほど再試行しても`ok`を返さない |
+| DBのスナップショットが26時間以上更新されていない | サーバーの定期バックアップが動いていない |
+| サーバーからR2へのバックアップが失敗している | サーバーのログに、直近40分の`backup failed`がある |
+| GCSへの複製が26時間以上成功していない | [Google Cloud Storageへの複製](sqlite-remote-access.md#google-cloud-storageへの複製)が成功していない。複製を止めている間は調べない |
+
+Workerが自分で見つけるもの:
+
+| 通知の文 | 条件 |
+|---|---|
+| サイトが応答しない: … | `/`か`/api/v1/tags`が、2回続けて200を返さない。気づくまでに5〜10分かかる |
+| VMからの報告が15分以上届いていない | VMが止まっているか、VMからCloudflareへ送れない |
+| Workerの定期チェックが15分以上動いていない | Workerのcronが止まっている。VMの報告を受け取ったときに気づく |
+
+再起動とメモリ不足の通知は、起きたことの記録です。10分ほどあとに解消の通知が届きます。
+
+## 通知先を設定する
+
+通知先はDiscordのウェブフックです。URLはGitHubのEnvironment `terraform`のsecret `DISCORD_WEBHOOK_URL`に置き、CIの`terraform`ジョブがWorkerのsecretとして渡します。
+
+1. Discordで、サーバー設定 › 連携サービス › ウェブフックを開き、通知したいチャンネルにウェブフックを作ってURLをコピーします。
+2. URLを登録します。値は、表示される入力待ちに貼り付けます。
+
+   ```sh
+   gh secret set DISCORD_WEBHOOK_URL --env terraform
+   ```
+
+3. CIを手動で実行して、Workerに反映します。
+
+   ```sh
+   gh workflow run CI --ref master -f force_deploy=true
+   ```
+
+## 動いているかを確かめる
+
+VMの直近の実行を見ます。`reported 0 problems`の行には、Workerのcronが最後に確かめた時刻と結果(`edge`)も出ます。
+
+```sh
+gcloud compute ssh noodle-map-vm \
+  --project=alpine-keep-446207-e3 \
+  --zone=asia-northeast1-a \
+  --tunnel-through-iap \
+  --command='sudo journalctl -u noodle-map-monitor.service -n 20 --no-pager'
+```
+
+通知が届くかを試すには、VMで存在しないデータディスクを調べさせます。異常が3件通知され、次の定期実行(5分以内)で解消が届きます。
+
+```sh
+sudo DATA_MOUNT=/nonexistent /srv/noodle-map/monitor.sh
+```
+
+Discordに送れなかったときのエラーは、Cloudflareのダッシュボードで`noodle-map-monitor`のログに残ります。
+
+## 限界
+
+- Workerが報告の受け取りもcronも止めたときは、何も通知されません。
+- Discordが受け取らなかった通知は、次の実行(5分後)に送り直します。
+- VMを意図して止めたときも、｢VMからの報告が15分以上届いていない｣が1回届きます。
+- しきい値は[`monitor.sh`](../deploy/monitor/monitor.sh)の先頭で決めています。

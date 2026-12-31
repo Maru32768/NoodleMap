@@ -10,6 +10,7 @@ NoodleMapのエッジ(Cloudflare Proxy / OGP Worker)とストレージ(Cloudflar
 * **ネットワーク**: 専用VPC(`noodle-map-vpc`)。TCP 22はGCP IAP(`35.235.240.0/20`)のみ、TCP 443はCloudflare公開IPv4帯のみ許可
 * **TLS･配信**: ホストの`nginx-light`がCloudflare Origin CA証明書とAuthenticated Origin Pulls(mTLS)を終端し、`/srv/noodle-map/web/current`からフロントを無停止シンボリックリンク配信、`/api/*`を`127.0.0.1:8888`のKtorコンテナへ中継
 * **バックアップ**: DBと写真を毎日Google Cloud Storageの非公開バケット2つへ複製(`docs/sqlite-remote-access.md`参照)
+* **監視**: VMのタイマーとCloudflare Workerが5分ごとに見張り、異常をDiscordへ通知(`docs/monitoring.md`参照)
 
 ---
 

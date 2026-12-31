@@ -1,0 +1,9 @@
+[Unit]
+Description=Report the NoodleMap VM's problems to the monitor Worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/srv/noodle-map/monitor.sh
+TimeoutStartSec=2min

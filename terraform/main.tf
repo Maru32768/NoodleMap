@@ -44,6 +44,16 @@ module "og_worker" {
   script                = file("${path.root}/../edge/og-worker.js")
 }
 
+module "monitor_worker" {
+  source = "./modules/cloudflare-worker-monitor"
+
+  cloudflare_account_id = "27f0188849b71a6222f1aa078299a54a"
+  cloudflare_zone_id    = "724b74db75b1a43f6253f8a50d384a26"
+  script                = file("${path.root}/../edge/monitor-worker.js")
+  vm_ip                 = var.enable_gcp ? module.gcp_host[0].external_ip : ""
+  discord_webhook_url   = var.discord_webhook_url
+}
+
 module "meal_record_images_r2" {
   source = "./modules/cloudflare-r2-meal-record-images"
 

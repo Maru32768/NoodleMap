@@ -145,7 +145,7 @@ test("nginx routes preserve CSP across static locations and Linux shell scripts 
   }
   assert.equal(routesText.includes("proxy_pass http://127.0.0.1:8888;"), true);
 
-  for (const rel of ["deploy/backup/backup.sh", "deploy/remote-apply.sh", "terraform/modules/gcp-host/startup.sh"]) {
+  for (const rel of ["deploy/backup/backup.sh", "deploy/monitor/monitor.sh", "deploy/remote-apply.sh", "terraform/modules/gcp-host/startup.sh"]) {
     const raw = readFileSync(join(repoRoot, rel), "utf8");
     assert.equal(raw.includes("\r"), false, `${rel} contains CR characters`);
   }

@@ -1,0 +1,122 @@
+// Tells Discord when NoodleMap breaks and when it recovers (terraform/modules/cloudflare-worker-monitor).
+// Every five minutes the VM posts its problems to `/_monitor/report` (deploy/monitor/monitor.sh), and a
+// cron run here checks the site from outside. Each side also notices when the other goes quiet: a VM
+// that is down cannot report itself, and a cron that stopped cannot either.
+
+const REPORT_PATH = "/_monitor/report";
+const STALE_MS = 15 * 60 * 1000;
+const PROBE_TIMEOUT_MS = 8000;
+// `/` is served by Nginx alone; the tag list goes through the server and its database.
+const PROBE_PATHS = ["/", "/api/v1/tags"];
+
+// One object per writer, so that a report and a cron run that overlap cannot undo each other's write.
+const VM_STATE = "vm.json";
+const EDGE_STATE = "edge.json";
+
+export default {
+  async fetch(request, env) {
+    if (request.method !== "POST" || new URL(request.url).pathname !== REPORT_PATH) {
+      return new Response(null, { status: 404 });
+    }
+    // Cloudflare sets this header itself, so a client cannot claim the VM's address.
+    if (!env.VM_IP || request.headers.get("cf-connecting-ip") !== env.VM_IP) {
+      return new Response(null, { status: 403 });
+    }
+    const problems = parseReport(await request.text());
+    if (!problems) return new Response(null, { status: 400 });
+
+    const now = Date.now();
+    const [previous, edge] = await Promise.all([load(env, VM_STATE), load(env, EDGE_STATE)]);
+    if (edge && now - edge.at > STALE_MS) problems.cron = "Workerの定期チェックが15分以上動いていない";
+    const sent = await notify(env, changes(previous?.problems ?? {}, problems));
+    await save(env, VM_STATE, { at: now, problems: sent ? problems : previous?.problems ?? {} });
+    return Response.json({ edge }, { status: sent ? 200 : 502 });
+  },
+
+  async scheduled(_controller, env) {
+    const now = Date.now();
+    const [vm, previous] = await Promise.all([load(env, VM_STATE), load(env, EDGE_STATE)]);
+    const failure = await probe(env.SITE_ORIGIN);
+    const problems = {};
+    // A deploy restarts the server for a few seconds, so one failed check alone is not an outage.
+    if (failure && previous?.suspect) problems.site = failure;
+    // Nothing to miss before the VM's first report.
+    if (vm && now - vm.at > STALE_MS) problems.heartbeat = "VMからの報告が15分以上届いていない";
+    const sent = await notify(env, changes(previous?.problems ?? {}, problems));
+    await save(env, EDGE_STATE, {
+      at: now,
+      problems: sent ? problems : previous?.problems ?? {},
+      suspect: failure,
+    });
+  },
+};
+
+/** One problem per line, as an id, a tab and a message. Returns null for anything else. */
+function parseReport(text) {
+  const problems = {};
+  for (const line of text.split("\n")) {
+    if (line === "") continue;
+    const match = /^([a-z0-9-]{1,40})\t(.{1,300})$/u.exec(line);
+    if (!match) return null;
+    problems[match[1]] = match[2];
+  }
+  return Object.keys(problems).length <= 30 ? problems : null;
+}
+
+function changes(before, after) {
+  return [
+    ...Object.keys(after).filter((id) => !Object.hasOwn(before, id)).map((id) => `🔴 ${after[id]}`),
+    ...Object.keys(before).filter((id) => !Object.hasOwn(after, id)).map((id) => `🟢 解消: ${before[id]}`),
+  ];
+}
+
+/**
+ * False when Discord did not take the message. The caller then keeps the problems it had stored, so
+ * that the next run finds the same changes and sends them again.
+ */
+async function notify(env, lines) {
+  if (lines.length === 0) return true;
+  try {
+    const res = await fetch(env.DISCORD_WEBHOOK_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        content: lines.join("\n").slice(0, 1900),
+        allowed_mentions: { parse: [] },
+      }),
+    });
+    await res.body?.cancel();
+    if (res.ok) return true;
+    console.error(`Discord answered ${res.status}`);
+  } catch (error) {
+    console.error(`Discord request failed: ${error}`);
+  }
+  return false;
+}
+
+async function probe(origin) {
+  for (const path of PROBE_PATHS) {
+    const failure = await check(origin + path);
+    if (failure) return `サイトが応答しない: ${path} → ${failure}`;
+  }
+  return null;
+}
+
+async function check(url) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS), redirect: "manual" });
+    await res.body?.cancel();
+    return res.status === 200 ? null : `HTTP ${res.status}`;
+  } catch (error) {
+    return error?.name === "TimeoutError" ? "タイムアウト" : "接続エラー";
+  }
+}
+
+async function load(env, key) {
+  const object = await env.STATE.get(key);
+  return object ? object.json() : null;
+}
+
+function save(env, key, value) {
+  return env.STATE.put(key, JSON.stringify(value));
+}
