@@ -85,7 +85,7 @@ export function createMapHandle(
   setLocationTrackingMode: (mode: LocationTrackingMode) => void,
   beginProgrammaticMove: () => void,
   onFollowStarted?: (location: UserLocation) => void,
-  onLocationUnavailable?: () => void,
+  onLocationMissing?: () => void,
 ): MapHandle {
   const easeToCenter = (center: [number, number], duration?: number) => {
     map.easeTo({
@@ -130,7 +130,7 @@ export function createMapHandle(
     requestUserLocationTracking: () => {
       const location = userLocationRef.current;
       if (!location) {
-        onLocationUnavailable?.();
+        onLocationMissing?.();
         return false;
       }
 

@@ -80,72 +80,61 @@ export function useUserGeolocation({
         return;
       }
 
-      if (watchPosition) {
-        if (watchRef.current) {
+      if (watchPosition && watchRef.current) {
+        return;
+      }
+      // A cleared watch can still deliver a callback; it must not touch the watch that replaced it.
+      const watch: { id: number | null } | null = watchPosition
+        ? { id: null }
+        : null;
+      if (watch) {
+        watchRef.current = watch;
+      }
+      const isCurrent = () =>
+        mountedRef.current && (!watch || watchRef.current === watch);
+      const handleSuccess: PositionCallback = (position) => {
+        if (!isCurrent()) {
           return;
         }
-        // A cleared watch can still deliver a callback; it must not touch the watch that replaced it.
-        const watch: { id: number | null } = { id: null };
-        watchRef.current = watch;
-        const isCurrent = () => mountedRef.current && watchRef.current === watch;
-        const handleSuccess: PositionCallback = (position) => {
-          if (!isCurrent()) {
-            return;
-          }
-          hasCoordsRef.current = true;
-          setCoords(position.coords);
-          callbacksRef.current.onPosition?.(position.coords);
-        };
-        const handleError: PositionErrorCallback = (error) => {
-          if (!isCurrent()) {
-            return;
-          }
-          const reason = toErrorReason(error);
-          if (reason === "permission_denied") {
-            hasCoordsRef.current = false;
-            setCoords(undefined);
-            clearWatch();
-          } else if (!hasCoordsRef.current) {
-            clearWatch();
-          }
-          callbacksRef.current.onError?.(reason);
-        };
-        const id = navigator.geolocation.watchPosition(
+        hasCoordsRef.current = true;
+        setCoords(position.coords);
+        callbacksRef.current.onPosition?.(position.coords);
+      };
+      const handleError: PositionErrorCallback = (error) => {
+        if (!isCurrent()) {
+          return;
+        }
+        const reason = toErrorReason(error);
+        if (reason === "permission_denied") {
+          hasCoordsRef.current = false;
+          setCoords(undefined);
+        }
+        // A watch without a fix stops, so the next request starts a new one.
+        if (watch && !hasCoordsRef.current) {
+          clearWatch();
+        }
+        callbacksRef.current.onError?.(reason);
+      };
+
+      if (!watch) {
+        navigator.geolocation.getCurrentPosition(
           handleSuccess,
           handleError,
           GEOLOCATION_POSITION_OPTIONS,
         );
-        if (watchRef.current === watch) {
-          watch.id = id;
-        } else {
-          // An error delivered during the call dropped this watch before it had an id.
-          navigator.geolocation.clearWatch?.(id);
-        }
         return;
       }
-
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          if (!mountedRef.current) {
-            return;
-          }
-          hasCoordsRef.current = true;
-          setCoords(position.coords);
-          callbacksRef.current.onPosition?.(position.coords);
-        },
-        (error) => {
-          if (!mountedRef.current) {
-            return;
-          }
-          const reason = toErrorReason(error);
-          if (reason === "permission_denied") {
-            hasCoordsRef.current = false;
-            setCoords(undefined);
-          }
-          callbacksRef.current.onError?.(reason);
-        },
+      const id = navigator.geolocation.watchPosition(
+        handleSuccess,
+        handleError,
         GEOLOCATION_POSITION_OPTIONS,
       );
+      if (watchRef.current === watch) {
+        watch.id = id;
+      } else {
+        // An error delivered during the call dropped this watch before it had an id.
+        navigator.geolocation.clearWatch?.(id);
+      }
     },
     [watchPosition, clearWatch],
   );
