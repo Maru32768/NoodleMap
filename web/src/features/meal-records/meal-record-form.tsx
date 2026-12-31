@@ -732,6 +732,7 @@ export function MealRecordForm({
               )}
               placeholder="店名･読みで検索"
               noOptionsMessage={() => "該当する店舗がありません"}
+              loadingMessage={() => "読み込み中"}
               onChange={(selected) => {
                 const ids = selected.map((option) => option.value);
                 // The photos' shop keys the imported meal record, so it stays.

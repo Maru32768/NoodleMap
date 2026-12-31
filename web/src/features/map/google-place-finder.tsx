@@ -178,6 +178,11 @@ export function GooglePlaceFinder({ onSelect, pin, onMapClick, near }: Props) {
       {view === "search" && !notConfigured && (
         <Select
           aria-label="Google Place IDを検索"
+          placeholder="店名や住所で検索"
+          loadingMessage={() => "検索中"}
+          noOptionsMessage={({ inputValue }) =>
+            inputValue.trim() ? "該当する場所がありません" : "店名や住所を入力してください"
+          }
           isLoading={isLoading}
           options={options}
           components={{ Menu: MenuWithGoogleAttribution }}
