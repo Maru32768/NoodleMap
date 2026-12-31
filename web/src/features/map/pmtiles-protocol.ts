@@ -1,6 +1,8 @@
 import maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-csp-worker.js?url";
-import { Protocol } from "pmtiles";
+import { PMTiles, Protocol } from "pmtiles";
+import { basemapArchiveUrl } from "./basemap-archive.ts";
+import { DeviceCachedSource, tidyTileCache } from "./tile-cache.ts";
 
 const PMTILES_PROTOCOL_KEY = "__noodleMapPmtilesProtocolAdded";
 
@@ -20,6 +22,11 @@ export function initializeMapLibreRuntime() {
   }
 
   const protocol = new Protocol();
+  const archive = basemapArchiveUrl();
+  if (archive) {
+    protocol.add(new PMTiles(new DeviceCachedSource(archive)));
+    void tidyTileCache(archive);
+  }
   maplibregl.addProtocol("pmtiles", protocol.tile);
   window[PMTILES_PROTOCOL_KEY] = true;
 }

@@ -1,9 +1,9 @@
 import { type Flavor, layers, namedFlavor } from "@protomaps/basemaps";
 import { LayerSpecification, StyleSpecification } from "maplibre-gl";
+import { basemapArchiveUrl, basemapSourceUrl } from "./basemap-archive.ts";
 import { MAP_ATTRIBUTION } from "./map-attribution.ts";
 
 const PROTOMAPS_SOURCE_ID = "protomaps";
-const PMTILES_PROTOCOL_PREFIX = "pmtiles://";
 const PROTOMAPS_ASSETS_BASE = "https://protomaps.github.io/basemaps-assets";
 const PMTILES_MAX_ZOOM = 15;
 // The basemap file holds no buildings, no POIs but stations, and only the
@@ -23,12 +23,6 @@ const EXCLUDED_LAYER_ID_PATTERNS = [
   /^landcover/u,
   /^landuse_(hospital|industrial|school|zoo|aerodrome|pedestrian|pier|runway)$/u,
 ];
-
-function toPmTilesUrl(url: string) {
-  return url.startsWith(PMTILES_PROTOCOL_PREFIX)
-    ? url
-    : `${PMTILES_PROTOCOL_PREFIX}${url}`;
-}
 
 function isLightweightLayer(layer: LayerSpecification) {
   return !EXCLUDED_LAYER_ID_PATTERNS.some((pattern) => pattern.test(layer.id));
@@ -84,8 +78,8 @@ const WARM_WASHI_FLAVOR: Flavor = {
 };
 
 export function createBasemapStyle(): StyleSpecification {
-  const pmTilesUrl = import.meta.env.VITE_BASEMAP_PMTILES_URL?.trim();
-  if (pmTilesUrl) {
+  const archive = basemapArchiveUrl();
+  if (archive) {
     return {
       version: 8,
       glyphs: `${PROTOMAPS_ASSETS_BASE}/fonts/{fontstack}/{range}.pbf`,
@@ -93,7 +87,7 @@ export function createBasemapStyle(): StyleSpecification {
       sources: {
         [PROTOMAPS_SOURCE_ID]: {
           type: "vector",
-          url: toPmTilesUrl(pmTilesUrl),
+          url: basemapSourceUrl(archive),
           maxzoom: PMTILES_MAX_ZOOM,
           attribution: MAP_ATTRIBUTION,
         },

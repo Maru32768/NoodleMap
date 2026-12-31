@@ -82,8 +82,30 @@ export default defineConfig(({ command, mode }) => {
         registerType: "autoUpdate",
         workbox: {
           cleanupOutdatedCaches: true,
-          globPatterns: ["**/*.{js,wasm,css,png,svg,ico,webp,woff,woff2}"],
-          navigateFallback: null,
+          globPatterns: [
+            "**/*.{js,wasm,css,png,svg,ico,webp,woff,woff2}",
+            "index.html",
+          ],
+          // Pages open from the cached shell without waiting for the network; a deploy shows on the visit after.
+          navigateFallback: "index.html",
+          navigateFallbackDenylist: [
+            /^\/(api|admin|r|maps|health)(\/|$)/,
+            /\/[^/?]+\.[^/]+$/,
+          ],
+          runtimeCaching: [
+            {
+              urlPattern: /^https:\/\/protomaps\.github\.io\/basemaps-assets\//,
+              handler: "CacheFirst",
+              options: {
+                cacheName: "basemap-assets",
+                expiration: {
+                  maxEntries: 2000,
+                  maxAgeSeconds: 30 * 24 * 60 * 60,
+                  purgeOnQuotaError: true,
+                },
+              },
+            },
+          ],
         },
         includeAssets: [
           "favicon.png",

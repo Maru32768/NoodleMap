@@ -24,11 +24,12 @@ import {
   WISH_LEVELS,
 } from "@/features/shops/status.ts";
 import type { components } from "@/generated/api.ts";
+import { loadWithSnapshot, saveSnapshot } from "@/utils/device-snapshot.ts";
 import {
-  ApiError,
-  ApiErrorBodyFor,
   apiClient,
+  ApiError,
   apiError,
+  ApiErrorBodyFor,
   apiOk,
   isApiNotFound,
   responseJson,
@@ -109,6 +110,7 @@ export type SaveTagsErrorBody = ApiErrorBodyFor<"/api/v1/auth/tags", "put">;
 
 // Exported so other mutations (e.g. meal records) can revalidate the shop list.
 export const SHOPS_KEY = ["/api/v1/shops"];
+const TAGS_KEY = ["/api/v1/tags"];
 
 /** Production's shops as they are now. Throws `ApiError`. */
 export const fetchShops = () =>
@@ -123,19 +125,35 @@ export const fetchShops = () =>
     }
 
     const rows = responseList(res.data, "shops");
-    if (res.response.status !== 200 || !Array.isArray(rows)) {
+    if (res.response.status !== 200 || !res.data || !Array.isArray(rows)) {
       throwApiError("/api/v1/shops", res.response, undefined);
     }
-    const now = dayjs();
-    const shops = readableShops(rows).map((shop) => decorateShop(shop, now));
+    const shops = decorateRows(rows);
     if (shops.length !== rows.length) {
       // Editors and batch jobs need the entire catalog. Keep the map's
       // fallback on the error so it never replaces a complete SWR result.
       const error = toApiError("/api/v1/shops", res.response, undefined);
-      throw shops.length ? Object.assign(error, { partialShops: shops }) : error;
+      throw shops.length
+        ? Object.assign(error, { partialShops: shops })
+        : error;
     }
+    saveSnapshot("shops", res.data);
     return shops;
   });
+
+function decorateRows(rows: ApiShop[]) {
+  const now = dayjs();
+  return readableShops(rows).map((shop) => decorateShop(shop, now));
+}
+
+function shopsFromSnapshot(body: ArrayBuffer) {
+  const rows = responseList(body, "shops");
+  if (!Array.isArray(rows)) {
+    return undefined;
+  }
+  const shops = decorateRows(rows);
+  return shops.length === rows.length ? shops : undefined;
+}
 
 /** Production's tags as they are now. Throws `ApiError`. */
 export const fetchTags = () =>
@@ -146,10 +164,23 @@ export const fetchTags = () =>
     }
 
     const tags = responseList(res.data, "tags");
-    if (res.response.status !== 200 || !validTags(tags)) {
+    if (res.response.status !== 200 || !res.data || !validTags(tags)) {
       throwApiError("/api/v1/tags", res.response, undefined);
     }
+    saveSnapshot("tags", res.data);
     return tags;
+  });
+
+function tagsFromSnapshot(body: ArrayBuffer) {
+  const tags = responseList(body, "tags");
+  return validTags(tags) ? tags : undefined;
+}
+
+const toastShopsRevalidateError = (err: ApiError) =>
+  // Fixed id so SWR's automatic retries replace the toast, not stack it.
+  toastApiError(err, {
+    id: "shops-revalidate-error",
+    fallbackTitle: "店舗一覧を読み込めませんでした",
   });
 
 /** Sends one update and leaves the SWR cache alone, for callers that update many shops. */
@@ -223,8 +254,18 @@ function createTagsReturn<TActions extends Record<string, unknown>>(
 }
 
 export function useShops(config?: SWRConfiguration<Shop[]>) {
-  const { cache } = useSWRConfig();
-  const resp = useSWR(SHOPS_KEY, fetchShops, {
+  const { cache, mutate: mutateCache } = useSWRConfig();
+  const loadShops = () =>
+    loadWithSnapshot({
+      key: SHOPS_KEY,
+      name: "shops",
+      parse: shopsFromSnapshot,
+      fetchFresh: fetchShops,
+      cache,
+      mutate: mutateCache,
+      onRefreshError: toastShopsRevalidateError,
+    });
+  const resp = useSWR(SHOPS_KEY, loadShops, {
     revalidateIfStale: false,
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
@@ -232,11 +273,7 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
     // a revalidation fails behind stale data that stays on screen.
     onError: (err: ApiError, key: string) => {
       if (cache.get(key)?.data) {
-        // Fixed id so SWR's automatic retries replace the toast, not stack it.
-        toastApiError(err, {
-          id: "shops-revalidate-error",
-          fallbackTitle: "店舗一覧を読み込めませんでした",
-        });
+        toastShopsRevalidateError(err);
       }
     },
     ...config,
@@ -390,16 +427,25 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
 }
 
 export function useTags(config?: SWRConfiguration<Tag[]>) {
+  const { cache, mutate: mutateCache } = useSWRConfig();
   const resp = useSWR(
-    ["/api/v1/tags"],
-    () => {
-      return fetchTags().catch((err: ApiError) => {
+    TAGS_KEY,
+    () =>
+      loadWithSnapshot({
+        key: TAGS_KEY,
+        name: "tags",
+        parse: tagsFromSnapshot,
+        fetchFresh: fetchTags,
+        cache,
+        mutate: mutateCache,
+        // The shop list's toast already says the saved copy may be old.
+        onRefreshError: () => {},
+      }).catch((err: ApiError) => {
         toastApiError(err, {
           fallbackTitle: "タグ一覧を読み込めませんでした",
         });
         throw err;
-      });
-    },
+      }),
     {
       revalidateIfStale: false,
       revalidateOnFocus: false,

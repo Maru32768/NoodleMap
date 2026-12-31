@@ -5,6 +5,7 @@ export const LOGIN_PATH = "/login";
 export const ACCOUNT_PATH = "/account";
 export const MEAL_RECORDS_PATH = "/meal-records";
 export const ABOUT_PATH = "/about";
+export const SETTINGS_PATH = "/settings";
 export const PRIVACY_POLICY_ID = "privacy-policy";
 export const PRIVACY_POLICY_PATH = `${ABOUT_PATH}#${PRIVACY_POLICY_ID}`;
 

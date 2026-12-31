@@ -4,11 +4,16 @@ import {
   useBackToMapTarget,
   useReturnToSearch,
 } from "@/features/search/search-navigation.tsx";
-import { ACCOUNT_PATH, MEAL_RECORDS_PATH, SEARCH_PATH } from "@/utils/path.ts";
+import {
+  ACCOUNT_PATH,
+  MEAL_RECORDS_PATH,
+  SEARCH_PATH,
+  SETTINGS_PATH,
+} from "@/utils/path.ts";
 import { Box, chakra } from "@chakra-ui/react";
 import type { ReactNode } from "react";
 import type { IconType } from "react-icons";
-import { LuBookOpen, LuMap, LuUser } from "react-icons/lu";
+import { LuBookOpen, LuMap, LuSettings, LuUser } from "react-icons/lu";
 import { Link, type LinkProps, useMatch } from "react-router";
 
 const ChakraLink = chakra(Link);
@@ -62,7 +67,7 @@ function FooterTab({
 }
 
 /**
- * The phone-width tab bar: 地図 / 食べた記録, plus マイページ when signed in.
+ * The phone-width tab bar: 地図 / 食べた記録 / 設定, plus マイページ when signed in.
  * Guests get no ログイン tab while user features are not public.
  * Fixed above everything but dialogs; pages leave `--nm-footer-h` free at the bottom.
  */
@@ -70,6 +75,7 @@ export function MobileFooter() {
   const onSearch = !!useMatch(SEARCH_PATH);
   const onMealRecords = !!useMatch(MEAL_RECORDS_PATH);
   const onAccount = !!useMatch(ACCOUNT_PATH);
+  const onSettings = !!useMatch(SETTINGS_PATH);
   const currentUser = useCurrentUser();
   const returnToSearch = useReturnToSearch();
   const backToMap = useBackToMapTarget();
@@ -118,6 +124,14 @@ export function MobileFooter() {
           マイページ
         </FooterTab>
       )}
+      <FooterTab
+        to={SETTINGS_PATH}
+        state={{ returnToSearch }}
+        icon={LuSettings}
+        active={onSettings}
+      >
+        設定
+      </FooterTab>
     </Box>
   );
 }

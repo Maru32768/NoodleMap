@@ -2,14 +2,16 @@ import { ShopThumb } from "@/components/shop-thumb.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { AccountLink } from "@/features/auth/account-link.tsx";
 import { MealRecordsPageLink } from "@/features/meal-records/record-navigation.tsx";
-import { AboutLink } from "@/features/search/search-navigation.tsx";
+import {
+  AboutLink,
+  SettingsLink,
+} from "@/features/search/search-navigation.tsx";
 import { SearchFilters, toggleWishLevel } from "@/features/search/utils.ts";
 import { Shop, Tag, useTags } from "@/features/shops/api/use-shops.ts";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
 import { stationLabel } from "@/features/shops/shop-display.ts";
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
-import { UnknownHoursNotice } from "@/features/shops/unknown-hours-notice.tsx";
 import {
   DEFAULT_SYSTEM_TAG_SELECTION,
   shopDisplaySystemTags,
@@ -25,6 +27,7 @@ import {
   SystemTagChips,
   TagChips,
 } from "@/features/shops/tag-chips.tsx";
+import { UnknownHoursNotice } from "@/features/shops/unknown-hours-notice.tsx";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { Box, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
@@ -139,7 +142,12 @@ const ShopCard = memo(function ShopCard({
             {shop.category === "udon" ? "うどん" : "ラーメン"}
           </Box>
           <Box as="span" w="3px" h="3px" borderRadius="full" bg="nm.inkFaint" />
-          <Box as="span" overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap">
+          <Box
+            as="span"
+            overflow="hidden"
+            textOverflow="ellipsis"
+            whiteSpace="nowrap"
+          >
             {stationLabel(shop) ?? `${shop.address.slice(0, 10)}...`}
           </Box>
         </Box>
@@ -1164,8 +1172,11 @@ export const Sidebar = memo(function Sidebar({
         fontSize="0.6875rem"
         color="nm.inkMuted"
         flexShrink={0}
+        display="flex"
+        gap="1rem"
       >
         <AboutLink />
+        <SettingsLink />
       </Box>
     </Box>
   );

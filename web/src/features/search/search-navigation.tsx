@@ -1,5 +1,5 @@
 import { UnderlineLink } from "@/components/underline-link.tsx";
-import { ABOUT_PATH, SEARCH_PATH } from "@/utils/path.ts";
+import { ABOUT_PATH, SEARCH_PATH, SETTINGS_PATH } from "@/utils/path.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Button } from "@chakra-ui/react";
 import { LuArrowLeft } from "react-icons/lu";
@@ -72,6 +72,16 @@ export function AboutLink() {
   return (
     <UnderlineLink to={ABOUT_PATH} state={{ returnToSearch }}>
       このサイトについて
+    </UnderlineLink>
+  );
+}
+
+/** Link to the settings page; 地図に戻る there returns to this map view. */
+export function SettingsLink() {
+  const returnToSearch = useReturnToSearch();
+  return (
+    <UnderlineLink to={SETTINGS_PATH} state={{ returnToSearch }}>
+      設定
     </UnderlineLink>
   );
 }
