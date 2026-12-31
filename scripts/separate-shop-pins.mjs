@@ -6,13 +6,26 @@ import { createApiClient, DEFAULT_ORIGIN, readResponseJson } from '../mcp/src/cl
 import { catalogShops } from '../mcp/src/shop-catalog.mjs';
 import { buildPatchShopPayload } from '../mcp/src/shop-patch.mjs';
 
-// Mirrors server/src/main/kotlin/dev/marulabs/noodlemap/shops/PinSeparation.kt (checked against shop-limits.json).
+// Mirrors server/src/main/kotlin/dev/marulabs/noodlemap/shops/PinSeparation.kt and
+// web/src/features/map/pin-separation.ts (both checked against shop-limits.json).
 export const MIN_PIN_SEPARATION_METERS = 5;
 export const TARGET_PIN_SEPARATION_METERS = 6;
 
 const EARTH_RADIUS_M = 6_371_008.8;
 const METERS_PER_DEG_LAT = (EARTH_RADIUS_M * Math.PI) / 180;
-const RING_ANGLES = 72;
+// Rings this close to the pin are sampled every degree: the free space between three shops can be a sliver.
+const FINE_RING_MAX_METERS = 15;
+
+const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+export function todayInJapan(now = new Date()) {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(now);
+}
+
+/** Closed once the closing date has come, as the app shows it; a later date is still open (閉店予定). */
+export function isClosedAsOf(shop, today) {
+  return Boolean(shop.closedAt) && shop.closedAt <= today;
+}
 
 export function roundCoordinate(value) {
   return Number(value.toFixed(6));
@@ -59,38 +72,39 @@ function localOffsetMeters(origin, target) {
   return { dx, dy };
 }
 
-function buildRingRadii() {
-  const radii = [];
-  for (let r = 0.5; r < 6; r += 0.5) radii.push(r);
-  radii.push(6.05, 6.15, 6.25, 6.5);
-  for (let r = 7; r <= 30; r += 0.5) radii.push(r);
+function buildRingRadii(targetDistanceMeters) {
+  // A pin on top of another has no direction to push along, so the rings just outside the target radius find its spot.
+  const radii = [0.05, 0.15].map((pad) => targetDistanceMeters + pad);
+  for (let r = 0.25; r <= FINE_RING_MAX_METERS; r += 0.25) radii.push(r);
+  for (let r = FINE_RING_MAX_METERS + 0.5; r <= 30; r += 0.5) radii.push(r);
   for (let r = 31; r <= 100; r += 1) radii.push(r);
   for (let r = 105; r <= 1000; r += 5) radii.push(r);
-  return radii;
+  return radii.sort((a, b) => a - b);
 }
-
-const RING_RADII = buildRingRadii();
 
 /**
  * Anchor selection priority:
- * (1) open shop (no closedAt) first,
+ * (1) a shop that is not closed as of `today` first,
  * (2) higher mealRecordCount first,
  * (3) smaller id first.
  */
-export function compareAnchorPriority(a, b) {
-  const closedDiff = (a.closedAt ? 1 : 0) - (b.closedAt ? 1 : 0);
+export function compareAnchorPriority(a, b, today = todayInJapan()) {
+  const closedDiff = (isClosedAsOf(a, today) ? 1 : 0) - (isClosedAsOf(b, today) ? 1 : 0);
   if (closedDiff !== 0) return closedDiff;
   const mealDiff = (b.mealRecordCount ?? 0) - (a.mealRecordCount ?? 0);
   if (mealDiff !== 0) return mealDiff;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  return byId(a, b);
 }
 
 /**
  * Groups shops into connected components where an edge exists between any two shops
  * closer than `minDistanceMeters`. Only groups with 2 or more shops are returned.
  */
-export function findOverlapGroups(shops, { minDistanceMeters = MIN_PIN_SEPARATION_METERS } = {}) {
-  const sorted = [...shops].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+export function findOverlapGroups(
+  shops,
+  { minDistanceMeters = MIN_PIN_SEPARATION_METERS, today = todayInJapan() } = {},
+) {
+  const sorted = [...shops].sort(byId);
   const n = sorted.length;
   const parent = Array.from({ length: n }, (_, i) => i);
 
@@ -127,10 +141,10 @@ export function findOverlapGroups(shops, { minDistanceMeters = MIN_PIN_SEPARATIO
   const groups = [];
   for (const members of byRoot.values()) {
     if (members.length < 2) continue;
-    members.sort(compareAnchorPriority);
+    members.sort((a, b) => compareAnchorPriority(a, b, today));
     groups.push(members);
   }
-  groups.sort((a, b) => (a[0].id < b[0].id ? -1 : a[0].id > b[0].id ? 1 : 0));
+  groups.sort((a, b) => byId(a[0], b[0]));
   return groups;
 }
 
@@ -164,8 +178,9 @@ export function findNearestClearCoordinate(
     if (len > 1e-6) {
       const ux = dx / len;
       const uy = dy / len;
-      for (const pad of [6.05, 6.15, 6.25, 6.4]) {
-        tryCandidate(offsetMeters(obs, ux * pad, uy * pad));
+      for (const pad of [0.05, 0.15, 0.25, 0.4]) {
+        const reach = targetDistanceMeters + pad;
+        tryCandidate(offsetMeters(obs, ux * reach, uy * reach));
       }
     }
   }
@@ -177,7 +192,8 @@ export function findNearestClearCoordinate(
       const dy = localXY[j].dy - localXY[i].dy;
       const d = Math.hypot(dx, dy);
       if (d <= 1e-6) continue;
-      for (const radius of [6.15, 6.25]) {
+      for (const pad of [0.05, 0.15, 0.25]) {
+        const radius = targetDistanceMeters + pad;
         if (d >= 2 * radius) continue;
         const h = Math.sqrt(Math.max(0, radius * radius - (d * d) / 4));
         const mx = (localXY[i].dx + localXY[j].dx) / 2;
@@ -190,10 +206,12 @@ export function findNearestClearCoordinate(
     }
   }
 
-  for (const radius of RING_RADII) {
-    if (best !== null && radius > best.dist + 0.5) break;
-    for (let step = 0; step < RING_ANGLES; step += 1) {
-      const angle = (step * 2 * Math.PI) / RING_ANGLES;
+  for (const radius of buildRingRadii(targetDistanceMeters)) {
+    // Rounding to 6 decimals moves a candidate by up to ~0.1 m, so a ring slightly farther out can still win.
+    if (best !== null && radius > best.dist + 0.15) break;
+    const angles = radius <= FINE_RING_MAX_METERS ? 360 : 72;
+    for (let step = 0; step < angles; step += 1) {
+      const angle = (step * 2 * Math.PI) / angles;
       tryCandidate(offsetMeters(point, radius * Math.cos(angle), radius * Math.sin(angle)));
     }
   }
@@ -215,9 +233,12 @@ export function buildSeparationPlan(
     minDistanceMeters = MIN_PIN_SEPARATION_METERS,
     targetDistanceMeters = TARGET_PIN_SEPARATION_METERS,
     origin = null,
+    today = todayInJapan(),
   } = {},
 ) {
-  const groups = findOverlapGroups(shops, { minDistanceMeters });
+  // The API's order is not part of the input: ties between equally near spots go to the first candidate tried.
+  const ordered = [...shops].sort(byId);
+  const groups = findOverlapGroups(ordered, { minDistanceMeters, today });
   const plannedDestinations = [];
   const planGroups = [];
 
@@ -228,7 +249,7 @@ export function buildSeparationPlan(
 
     for (const shop of movers) {
       const obstacles = [
-        ...shops.filter((s) => s.id !== shop.id).map((s) => ({ lat: s.lat, lng: s.lng })),
+        ...ordered.filter((s) => s.id !== shop.id).map((s) => ({ lat: s.lat, lng: s.lng })),
         ...plannedDestinations,
       ];
       const next = findNearestClearCoordinate(
@@ -240,7 +261,7 @@ export function buildSeparationPlan(
       moves.push({
         id: shop.id,
         name: shop.name,
-        closedAt: shop.closedAt ?? null,
+        closed: isClosedAsOf(shop, today),
         mealRecordCount: shop.mealRecordCount ?? 0,
         before: { lat: shop.lat, lng: shop.lng },
         after: { lat: next.lat, lng: next.lng },
@@ -257,7 +278,7 @@ export function buildSeparationPlan(
       anchor: {
         id: anchor.id,
         name: anchor.name,
-        closedAt: anchor.closedAt ?? null,
+        closed: isClosedAsOf(anchor, today),
         mealRecordCount: anchor.mealRecordCount ?? 0,
         lat: anchor.lat,
         lng: anchor.lng,
@@ -268,6 +289,7 @@ export function buildSeparationPlan(
 
   return {
     origin,
+    asOf: today,
     minDistanceMeters,
     targetDistanceMeters,
     totalShops: shops.length,
@@ -301,9 +323,9 @@ export function formatPlanMarkdown(plan) {
   lines.push('| --- | --- | --- | --- | --- | ---: |');
 
   for (const group of plan.groups) {
-    const anchorLabel = `${escapeMarkdownCell(group.anchor.name)}${group.anchor.closedAt ? '(閉店)' : ''}`;
+    const anchorLabel = `${escapeMarkdownCell(group.anchor.name)}${group.anchor.closed ? '(閉店)' : ''}`;
     for (const move of group.moves) {
-      const moveLabel = `${escapeMarkdownCell(move.name)}${move.closedAt ? '(閉店)' : ''}`;
+      const moveLabel = `${escapeMarkdownCell(move.name)}${move.closed ? '(閉店)' : ''}`;
       lines.push(
         `| #${group.groupIndex}(${group.size}店) | ${anchorLabel} | ${moveLabel} | \`${formatCoord(move.before)}\` | \`${formatCoord(move.after)}\` | ${move.movedMeters.toFixed(2)}m |`,
       );
@@ -331,48 +353,103 @@ export async function fetchPublicShops({ origin = DEFAULT_ORIGIN, fetchImpl = fe
   return catalogShops(body.shops);
 }
 
-/**
- * Applies a separation plan via PUT /api/v1/auth/shops/{id}.
- * Before writing any shop, verifies every target shop's coordinates still match `before`.
- * After writing, re-reads all shops and verifies no pairs remain within `minDistanceMeters`.
- */
-export async function applySeparationPlan(api, plan) {
-  const [freshShops, allTags] = await Promise.all([api.listShops(), api.listTags()]);
-  const freshById = new Map(freshShops.map((s) => [s.id.toLowerCase(), s]));
+const normalizeOrigin = (origin) => String(origin ?? '').replace(/\/+$/, '');
+const sameCoordinates = (a, b) => a.lat === b.lat && a.lng === b.lng;
 
-  const moves = plan.groups.flatMap((g) => g.moves);
-  const drifts = [];
+/**
+ * Checks a plan against the live shops before anything is written: it must be for this origin and these
+ * thresholds, every shop it moves must still be where the plan found it (or already at its destination,
+ * after an apply that stopped half way), and every destination must still be clear.
+ * Returns the moves still to write.
+ */
+export function pendingMoves(plan, shops, { origin }) {
+  if (normalizeOrigin(plan.origin) !== normalizeOrigin(origin)) {
+    throw new Error(`Aborting apply: the plan was built for ${plan.origin}, not ${origin}`);
+  }
+  if (
+    plan.minDistanceMeters !== MIN_PIN_SEPARATION_METERS ||
+    plan.targetDistanceMeters !== TARGET_PIN_SEPARATION_METERS
+  ) {
+    throw new Error(
+      `Aborting apply: the plan keeps pins ${plan.minDistanceMeters}m/${plan.targetDistanceMeters}m apart, this script ${MIN_PIN_SEPARATION_METERS}m/${TARGET_PIN_SEPARATION_METERS}m`,
+    );
+  }
+
+  const byShopId = new Map(shops.map((shop) => [shop.id.toLowerCase(), shop]));
+  const moves = plan.groups.flatMap((group) => group.moves);
+  const problems = [];
+  const pending = [];
   for (const move of moves) {
-    const latest = freshById.get(move.id.toLowerCase());
+    const latest = byShopId.get(move.id.toLowerCase());
     if (!latest) {
-      drifts.push(`${move.id} (${move.name}): shop deleted`);
-    } else if (latest.lat !== move.before.lat || latest.lng !== move.before.lng) {
-      drifts.push(
+      problems.push(`${move.id} (${move.name}): shop deleted`);
+    } else if (sameCoordinates(latest, move.after)) {
+      continue;
+    } else if (!sameCoordinates(latest, move.before)) {
+      problems.push(
         `${move.id} (${move.name}): coordinates changed from (${move.before.lat}, ${move.before.lng}) to (${latest.lat}, ${latest.lng})`,
       );
+    } else {
+      pending.push(move);
     }
   }
-  if (drifts.length > 0) {
-    throw new Error(`Aborting apply because target coordinates changed:\n${drifts.join('\n')}`);
+
+  for (const move of moves) {
+    const tooClose = [
+      ...shops.filter((shop) => shop.id.toLowerCase() !== move.id.toLowerCase()),
+      ...moves.filter((other) => other !== move).map((other) => ({ ...other.after, name: `${other.name} (planned)` })),
+    ].find(
+      (other) =>
+        haversineMeters(move.after.lat, move.after.lng, other.lat, other.lng) < TARGET_PIN_SEPARATION_METERS,
+    );
+    if (tooClose) {
+      problems.push(`${move.id} (${move.name}): destination is within ${TARGET_PIN_SEPARATION_METERS}m of ${tooClose.name}`);
+    }
   }
 
+  if (problems.length > 0) {
+    throw new Error(`Aborting apply because the plan no longer fits the shops:\n${problems.join('\n')}`);
+  }
+  return pending;
+}
+
+/**
+ * Applies a separation plan via PUT /api/v1/auth/shops/{id}; `pendingMoves` guards it before the first write.
+ * After writing, re-reads all shops and verifies no pairs remain within the minimum distance.
+ * A run that stops half way can be repeated with the same plan: moves already written are skipped.
+ */
+export async function applySeparationPlan(api, plan, { origin }) {
+  const [shops, allTags] = await Promise.all([api.listShops(), api.listTags()]);
+  const pending = pendingMoves(plan, shops, { origin });
+
   let updated = 0;
-  for (const move of moves) {
-    const latest = freshById.get(move.id.toLowerCase());
-    const { payload } = buildPatchShopPayload(
-      latest,
-      { lat: move.after.lat, lng: move.after.lng, allowOverwrite: true },
-      allTags,
-    );
-    await api.updateShop(latest.id, payload);
+  for (const move of pending) {
+    try {
+      // PUT replaces the whole shop, so build it from a read made just before, not from the first one.
+      // shortcut: an edit landing between this read and the PUT is still overwritten; closing that needs a conditional update on the server.
+      const latest = (await api.listShops()).find((shop) => shop.id.toLowerCase() === move.id.toLowerCase());
+      if (!latest || !sameCoordinates(latest, move.before)) {
+        throw new Error('the shop was edited or deleted while applying');
+      }
+      const { payload } = buildPatchShopPayload(
+        latest,
+        { lat: move.after.lat, lng: move.after.lng, allowOverwrite: true },
+        allTags,
+      );
+      await api.updateShop(latest.id, payload);
+    } catch (error) {
+      throw new Error(
+        `Stopped after ${updated} of ${pending.length} updates at ${move.id} (${move.name}): ${error.message}`,
+        { cause: error },
+      );
+    }
     updated += 1;
   }
 
-  const afterShops = await api.listShops();
-  const remaining = findOverlapGroups(afterShops, { minDistanceMeters: plan.minDistanceMeters });
+  const remaining = findOverlapGroups(await api.listShops());
   if (remaining.length > 0) {
     throw new Error(
-      `Verification failed after apply: ${remaining.length} overlap group(s) remain within ${plan.minDistanceMeters}m`,
+      `Verification failed after apply: ${remaining.length} overlap group(s) remain within ${MIN_PIN_SEPARATION_METERS}m`,
     );
   }
 
@@ -413,7 +490,7 @@ export async function runSeparateShopPins({
   }
 
   const api = createClient({ origin, token, fetchImpl });
-  const result = await applySeparationPlan(api, plan);
+  const result = await applySeparationPlan(api, plan, { origin });
   log(`Applied separation plan: updated=${result.updated}, remainingGroups=${result.remainingGroups}`);
   return { plan, applied: true, ...result };
 }

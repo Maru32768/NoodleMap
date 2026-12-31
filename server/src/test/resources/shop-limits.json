@@ -6,5 +6,6 @@
   "linksMax": 10,
   "linkUrlMaxLength": 2048,
   "linkLabelMaxLength": 100,
-  "minPinSeparationMeters": 5
+  "minPinSeparationMeters": 5,
+  "pinShiftDistanceMeters": 6
 }

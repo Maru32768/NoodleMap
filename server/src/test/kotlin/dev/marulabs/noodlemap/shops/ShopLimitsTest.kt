@@ -25,6 +25,8 @@ private data class ShopLimits(
     val linkUrlMaxLength: Int,
     val linkLabelMaxLength: Int,
     val minPinSeparationMeters: Int,
+    // Only the Web form and scripts/separate-shop-pins.mjs shift pins; listed because the decoder rejects unknown keys.
+    val pinShiftDistanceMeters: Int,
 )
 
 class ShopLimitsTest {
