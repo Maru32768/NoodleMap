@@ -1,3 +1,4 @@
+import { toaster } from "@/components/ui/toaster.tsx";
 import {
   AuthenticatedUser,
   CurrentUserProvider,
@@ -50,6 +51,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  // The toaster store is global; clear it so one test's toast never leaks into the next.
+  toaster.remove();
 });
 
 function renderPage(user = admin) {
@@ -158,6 +161,33 @@ describe("AdminRequestsPage", () => {
     expect(
       await screen.findByRole("region", { name: "直近24時間のリクエスト数" }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the chart and says so when 更新 fails", async () => {
+    const user = userEvent.setup();
+    let down = false;
+    server.use(
+      http.get("/api/v1/auth/admin/request-counts", () =>
+        down
+          ? HttpResponse.json(
+              { type: "internal_error", message: "boom" },
+              { status: 500 },
+            )
+          : HttpResponse.json({ requestCounts: counts }),
+      ),
+    );
+    renderPage();
+    const chart = await screen.findByRole("region", {
+      name: "直近24時間のリクエスト数",
+    });
+
+    down = true;
+    await user.click(screen.getByRole("button", { name: "更新" }));
+
+    expect(
+      await screen.findByText("リクエスト数を更新できませんでした"),
+    ).toBeInTheDocument();
+    expect(totals(chart)).toEqual(["28", "2", "1"]);
   });
 
   it("returns to this page through the login page once the session has ended", async () => {

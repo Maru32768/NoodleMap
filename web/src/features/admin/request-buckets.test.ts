@@ -32,6 +32,7 @@ describe("requestBuckets", () => {
 
     expect(buckets).toHaveLength(24);
     expect(buckets[0]).toEqual({
+      start: new Date(2026, 11, 30, 16).getTime(),
       label: "12/30 16:00",
       tick: undefined,
       succeeded: 7,
@@ -93,7 +94,7 @@ describe("stackShares", () => {
     succeeded: number,
     clientErrors: number,
     serverErrors: number,
-  ) => ({ label: "", succeeded, clientErrors, serverErrors });
+  ) => ({ start: 0, label: "", succeeded, clientErrors, serverErrors });
 
   it("keeps a few errors visible without making the column taller than its total", () => {
     const shares = stackShares(bucket(1960, 30, 10), 2000);
@@ -103,12 +104,36 @@ describe("stackShares", () => {
     expect(shares.succeeded).toBeCloseTo(0.94);
   });
 
-  it("takes the height back from whichever series is the largest", () => {
+  it("takes the height from the larger series in proportion, whichever they are", () => {
     const shares = stackShares(bucket(1, 190, 9), 200);
 
     expect(shares.succeeded).toBe(0.03);
-    expect(shares.serverErrors).toBe(0.045);
-    expect(shares.clientErrors).toBeCloseTo(1 - 0.03 - 0.045);
+    expect(shares.serverErrors).toBeCloseTo((9 / 199) * 0.97);
+    expect(shares.clientErrors).toBeCloseTo((190 / 199) * 0.97);
+  });
+
+  it("never draws a column with fewer requests taller", () => {
+    const height = (...counts: [number, number, number]) =>
+      Object.values(stackShares(bucket(...counts), 4000)).reduce(
+        (sum, share) => sum + share,
+        0,
+      );
+
+    expect(height(1, 1, 1)).toBeCloseTo(0.03);
+    expect(height(40, 35, 1)).toBeCloseTo(0.03);
+    expect(height(200, 0, 0)).toBeCloseTo(0.05);
+    expect(stackShares(bucket(1, 1, 1), 4000).serverErrors).toBeCloseTo(0.01);
+  });
+
+  it("keeps a larger series at least as tall as a smaller one", () => {
+    const shares = stackShares(bucket(40, 35, 1), 1000);
+
+    expect(shares.serverErrors).toBeCloseTo(0.076 / 3);
+    expect(shares.clientErrors).toBeGreaterThanOrEqual(shares.serverErrors);
+    expect(shares.succeeded).toBeGreaterThanOrEqual(shares.clientErrors);
+    expect(
+      shares.succeeded + shares.clientErrors + shares.serverErrors,
+    ).toBeCloseTo(0.076);
   });
 
   it("draws nothing for a series without a request, and a lone request at the least height", () => {

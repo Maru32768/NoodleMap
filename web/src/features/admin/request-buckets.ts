@@ -5,6 +5,8 @@ export type RequestCount = components["schemas"]["RequestCount"];
 export type RequestRange = "day" | "month";
 
 export interface RequestBucket {
+  /** Start of the hour or day. Two hours can share a label when the clocks go back. */
+  start: number;
   label: string;
   /** Set on the columns that carry an axis label. */
   tick?: string;
@@ -55,6 +57,7 @@ export function requestBuckets(
         ? dayjs(Math.floor(now / HOUR_MS) * HOUR_MS).subtract(back, "hour")
         : dayjs(now).startOf("day").subtract(back, "day");
     const bucket: RequestBucket = {
+      start: start.valueOf(),
       label: start.format(range === "day" ? "M/D H:mm" : "M/D"),
       tick:
         back % tickEvery === 0
@@ -67,6 +70,8 @@ export function requestBuckets(
     totals.set(keyOf(start.valueOf()), bucket);
     return bucket;
   });
+  // shortcut: the server counts by the UTC hour, so where local time is offset by a part of an hour
+  // a day's column takes up to that part from its neighbour; count by the quarter hour if that matters.
   for (const count of counts) {
     const bucket = totals.get(keyOf(Date.parse(count.hour)));
     if (bucket) {
@@ -82,34 +87,30 @@ export function bucketTotal(bucket: RequestBucket) {
   return bucket.succeeded + bucket.clientErrors + bucket.serverErrors;
 }
 
-const MIN_SHARE = 0.03;
+const SERIES = ["succeeded", "clientErrors", "serverErrors"] as const;
+
+/** The least share of the plot height a series is drawn at, where its column has the room. */
+export const MIN_SHARE = 0.03;
 
 /**
  * Each series' share of the plot height in one column. A few errors among thousands of requests
- * would round down to nothing, so a series is never thinner than `MIN_SHARE`; the largest series
- * gives that height back, so the column still ends at its total.
+ * would round down to nothing, so a small series is drawn at a least height and the larger ones
+ * share what is left. The column itself keeps the height of its total, so a taller column always
+ * has more requests.
  */
 export function stackShares(bucket: RequestBucket, ceiling: number) {
   const shares = { succeeded: 0, clientErrors: 0, serverErrors: 0 };
-  let largest: keyof typeof shares = "succeeded";
-  for (const key of ["succeeded", "clientErrors", "serverErrors"] as const) {
-    if (bucket[key]) {
-      shares[key] = Math.max(bucket[key] / ceiling, MIN_SHARE);
-    }
-    if (bucket[key] > bucket[largest]) {
-      largest = key;
-    }
-  }
-  if (bucket[largest]) {
-    const others =
-      shares.succeeded +
-      shares.clientErrors +
-      shares.serverErrors -
-      shares[largest];
-    shares[largest] = Math.max(
-      MIN_SHARE,
-      bucketTotal(bucket) / ceiling - others,
-    );
+  const drawn = SERIES.filter((key) => bucket[key]).sort(
+    (a, b) => bucket[a] - bucket[b],
+  );
+  let count = bucketTotal(bucket);
+  let height = count && Math.max(count / ceiling, MIN_SHARE);
+  const least = Math.min(MIN_SHARE, height / drawn.length);
+  // Smallest first, so that what a small series gains comes out of the larger ones.
+  for (const key of drawn) {
+    shares[key] = Math.max(least, (bucket[key] / count) * height);
+    height -= shares[key];
+    count -= bucket[key];
   }
   return shares;
 }

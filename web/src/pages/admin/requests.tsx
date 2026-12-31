@@ -50,7 +50,7 @@ export default function AdminRequestsPage() {
         リクエスト数
       </Heading>
       <Text color="nm.inkSoft" fontSize="14px">
-        サーバーが応答したAPIリクエストの数です。監視からの確認は数えません。
+        サーバーが応答したAPIリクエストの数です。サーバーに届かなかったリクエストと、監視からの確認は数えません。
       </Text>
 
       {data ? (

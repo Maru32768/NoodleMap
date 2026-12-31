@@ -8,11 +8,13 @@ import {
   throwApiError,
   withApiError,
 } from "@/utils/request.ts";
-import useSWR from "swr";
+import { toastApiError } from "@/utils/toast.ts";
+import useSWR, { useSWRConfig } from "swr";
 
 const PATH = "/api/v1/auth/admin/request-counts";
 
 export function useRequestCounts() {
+  const { cache } = useSWRConfig();
   const currentUser = useCurrentUser();
   return useSWR(
     currentUser.type === "admin" ? ([PATH, currentUser.id] as const) : null,
@@ -30,14 +32,24 @@ export function useRequestCounts() {
         return { counts, readAt: Date.now() };
       }),
     {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
       shouldRetryOnError: (err) =>
         !(
           err instanceof ApiError &&
           (err.status === 401 || err.status === 403)
         ),
-      onError: (err: ApiError) => {
+      onError: (err: ApiError, cacheKey: string) => {
         if (err.status === 401) {
           window.location.replace(loginPathFor(ADMIN_REQUESTS_PATH));
+          return;
+        }
+        // The page keeps showing the counts it has, so only a toast tells that 更新 failed.
+        if (cache.get(cacheKey)?.data) {
+          toastApiError(err, {
+            id: "request-counts-revalidate-error",
+            fallbackTitle: "リクエスト数を更新できませんでした",
+          });
         }
       },
     },

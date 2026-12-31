@@ -169,7 +169,7 @@ fun testApp(
                 dev.marulabs.noodlemap.backup.BackupHandler(t.sessions, backups),
                 dev.marulabs.noodlemap.stats.RequestCountsHandler(
                     t.sessions,
-                    dev.marulabs.noodlemap.stats.RequestCounts(java.nio.file.Path.of(t.config.dbPath).resolveSibling("request_counts.db")),
+                    dev.marulabs.noodlemap.stats.RequestCounts(java.nio.file.Path.of(t.config.requestCountsPath)),
                 ),
                 maxPendingJsonBodies,
                 jsonReceiveTimeoutMillis,

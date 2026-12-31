@@ -1,15 +1,17 @@
 import {
   axisStep,
   bucketTotal,
+  MIN_SHARE,
   RequestBucket,
   stackShares,
 } from "@/features/admin/request-buckets.ts";
 import { Box } from "@chakra-ui/react";
 import { useState } from "react";
 
-// Bottom of the stack first. The quiet gray keeps the two error colors for what needs a look.
+// Bottom of the stack first. The errors sit on the darkest ink, which they differ from in
+// lightness as well as hue; a mid gray is as dark as nm.shu.
 const SERIES = [
-  { key: "succeeded", label: "成功", color: "nm.inkMuted" },
+  { key: "succeeded", label: "成功", color: "nm.ink" },
   { key: "clientErrors", label: "4xx", color: "nm.kincha" },
   { key: "serverErrors", label: "5xx", color: "nm.shu" },
 ] as const;
@@ -155,7 +157,7 @@ export function RequestChart({
               const shares = stackShares(bucket, ceiling);
               return (
                 <Box
-                  key={bucket.label}
+                  key={bucket.start}
                   role="img"
                   aria-label={[
                     bucket.label,
@@ -182,8 +184,12 @@ export function RequestChart({
                       maxW="24px"
                       h={`${shares[series.key] * 100}%`}
                       bg={series.color}
-                      // The surface shows through between two series.
-                      borderBottom={position ? "2px solid" : undefined}
+                      // The surface shows through between two series, unless that would hide a sliver.
+                      borderBottom={
+                        position && shares[series.key] >= MIN_SHARE
+                          ? "2px solid"
+                          : undefined
+                      }
                       borderBottomColor="nm.paper"
                       borderTopRadius={
                         position === segments.length - 1 ? "4px" : undefined
@@ -204,7 +210,7 @@ export function RequestChart({
             color="nm.inkMuted"
           >
             {buckets.map((bucket) => (
-              <Box key={bucket.label} position="relative" flex="1" minW="0">
+              <Box key={bucket.start} position="relative" flex="1" minW="0">
                 {bucket.tick && (
                   <Box
                     position="absolute"
@@ -259,7 +265,7 @@ export function RequestChart({
           </thead>
           <tbody>
             {buckets.map((bucket) => (
-              <tr key={bucket.label}>
+              <tr key={bucket.start}>
                 <th scope="row">{bucket.label}</th>
                 {SERIES.map((series) => (
                   <td key={series.key}>{format(bucket[series.key])}</td>

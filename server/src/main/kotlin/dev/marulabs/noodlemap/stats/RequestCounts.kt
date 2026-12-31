@@ -20,6 +20,7 @@ import java.time.temporal.ChronoUnit
 class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) : Closeable {
     private val url = "jdbc:sqlite:$file"
     private var pending = HashMap<Long, IntArray>()
+    private val flushing = Any()
 
     init {
         DriverManager.getConnection(url).use { connection ->
@@ -49,7 +50,9 @@ class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) :
     }
 
     /** Moves what [record] collected into the file, and drops the hours that are no longer kept. */
-    fun flush() {
+    fun flush() = synchronized(flushing) {
+        // One flush at a time, so a read that follows its own flush also sees the batch an earlier
+        // flush took and has yet to write. `record` never waits for the file.
         // shortcut: a batch whose write fails is lost; put it back into `pending` if the counts must be exact.
         val batch = synchronized(this) { pending.also { pending = HashMap() } }
         DriverManager.getConnection(url).use { connection ->

@@ -111,7 +111,7 @@ fun Application.module(config: Config) {
 
     val backups = BackupService(dataSource, config.backup)
     monitor.subscribe(ApplicationStopped) { backups.close() }
-    val requestCounts = RequestCounts(Path.of(config.dbPath).resolveSibling("request_counts.db"))
+    val requestCounts = RequestCounts(Path.of(config.requestCountsPath))
     monitor.subscribe(ApplicationStopped) { requestCounts.close() }
     startBackgroundJobs(sessions, backups, db, mealRecordImageStore, bitmapWork, requestCounts)
     installApp(
