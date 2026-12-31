@@ -158,7 +158,7 @@ const ShopCard = memo(function ShopCard({
           color="nm.inkMuted"
           mb="0.25rem"
         >
-          <Box as="span">
+          <Box as="span" flexShrink={0} whiteSpace="nowrap">
             {shop.category === "udon" ? "うどん" : "ラーメン"}
           </Box>
           <Box
