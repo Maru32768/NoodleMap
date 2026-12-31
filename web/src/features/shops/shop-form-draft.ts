@@ -23,7 +23,7 @@ import {
   shopLinkProblemMessage,
   toastError,
 } from "@/utils/toast.ts";
-import { type FocusEvent, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 
 export interface ShopBaseDraft {
   name: string;
@@ -167,25 +167,8 @@ export function useShopFormDraft<
     [applySeparatedCoordinates],
   );
 
-  const handleCoordinatesBlur = useCallback(
-    (e: FocusEvent<HTMLInputElement>) => {
-      // Wait until focus leaves both coordinate inputs so editing lat does not shift before lng is typed.
-      if (
-        e.relatedTarget instanceof HTMLElement &&
-        e.relatedTarget.dataset.coordInput === "true"
-      ) {
-        return;
-      }
-      const shift = shiftFor(draft);
-      if (shift) {
-        clearErrors(["lat", "lng"] as F[]);
-        setPinShiftNotice(formatPinShiftNotice(shift));
-        setDraft((d) => ({ ...d, lat: shift.lat, lng: shift.lng }));
-      }
-    },
-    [shiftFor, draft, clearErrors],
-  );
-
+  // Hand-typed coordinates wait for the save: a notice appearing as focus leaves the input would
+  // move the fields below from under the press that took the focus, and that click would be lost.
   const ensureSeparatedBeforeSave = useCallback(() => {
     const shift = shiftFor(draft);
     if (!shift) {
@@ -213,7 +196,6 @@ export function useShopFormDraft<
     pinShiftNotice,
     applySeparatedCoordinates,
     handleGeocodeApply,
-    handleCoordinatesBlur,
     ensureSeparatedBeforeSave,
   };
 }

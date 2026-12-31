@@ -34,33 +34,27 @@ export function FieldLabel({
 export function FormInput({
   value,
   onChange,
-  onBlur,
   mono,
   type,
   step,
   placeholder,
   maxLength,
   ariaLabel,
-  coordInput,
 }: {
   value: string | number;
   onChange: (v: string) => void;
-  onBlur?: (e: React.FocusEvent<HTMLInputElement>) => void;
   mono?: boolean;
   type?: string;
   step?: number;
   placeholder?: string;
   maxLength?: number;
   ariaLabel?: string;
-  coordInput?: boolean;
 }) {
   const input = (
     <Input
       aria-label={ariaLabel}
-      data-coord-input={coordInput ? "true" : undefined}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      onBlur={onBlur}
       type={type}
       step={step}
       placeholder={placeholder}

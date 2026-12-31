@@ -130,12 +130,10 @@ export function ShopIdentityFields({
   errorOf,
   mode,
   onGeocodeApply,
-  onCoordinatesBlur,
   pinShiftNotice,
 }: FieldsProps<Identity> & {
   mode: "add" | "edit";
   onGeocodeApply: (candidate: GeocodeCandidate) => void;
-  onCoordinatesBlur?: (e: React.FocusEvent<HTMLInputElement>) => void;
   pinShiftNotice?: string | null;
 }) {
   const coordinateValue = (value: number) =>
@@ -200,8 +198,6 @@ export function ShopIdentityFields({
         <FormInput
           value={coordinateValue(draft.lat)}
           onChange={(v) => set("lat", parseFloat(v))}
-          onBlur={onCoordinatesBlur}
-          coordInput
           mono
           type="number"
           step={0.000001}
@@ -218,8 +214,6 @@ export function ShopIdentityFields({
         <FormInput
           value={coordinateValue(draft.lng)}
           onChange={(v) => set("lng", parseFloat(v))}
-          onBlur={onCoordinatesBlur}
-          coordInput
           mono
           type="number"
           step={0.000001}

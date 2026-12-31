@@ -294,7 +294,6 @@ export function ShopEditModal({
     setCategory,
     pinShiftNotice,
     handleGeocodeApply,
-    handleCoordinatesBlur,
     ensureSeparatedBeforeSave,
   } = useShopFormDraft<ShopEditState, UpdateShopField>({
     initialDraft,
@@ -625,7 +624,6 @@ export function ShopEditModal({
                   errorOf={errorOf}
                   mode="edit"
                   onGeocodeApply={handleGeocodeApply}
-                  onCoordinatesBlur={handleCoordinatesBlur}
                   pinShiftNotice={pinShiftNotice}
                 />
                 <FormField

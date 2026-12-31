@@ -108,7 +108,6 @@ export function AddModal({
     pinShiftNotice: draftPinShiftNotice,
     applySeparatedCoordinates,
     handleGeocodeApply: applyGeocode,
-    handleCoordinatesBlur,
     ensureSeparatedBeforeSave,
   } = useShopFormDraft<AddDraft, AddShopField>({
     initialDraft: {
@@ -433,7 +432,6 @@ export function AddModal({
                 errorOf={errorOf}
                 mode="add"
                 onGeocodeApply={handleGeocodeApply}
-                onCoordinatesBlur={handleCoordinatesBlur}
                 pinShiftNotice={pinShiftNotice}
               />
               <ShopHoursAndLinksFields

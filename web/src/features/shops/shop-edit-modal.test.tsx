@@ -1415,37 +1415,19 @@ describe("ShopEditModal geocode", () => {
     return { lat, lng };
   };
 
-  it("shifts hand-typed coordinates only once focus has left both inputs", async () => {
-    const target = makeShop({ name: "編集対象店", lat: 35.65, lng: 139.69 });
-    const neighbor = makeShop({ name: "隣の店", lat: 35.6581, lng: 139.7002 });
-    await renderEditor(target, { otherShops: [neighbor] });
-
-    const { lat, lng } = await typedOnto(neighbor);
-    expect(lat).toHaveValue(neighbor.lat);
-    expect(screen.queryByText(/ピンを6mずらしました/)).not.toBeInTheDocument();
-
-    await userEvent.tab();
-
-    expect(
-      await screen.findByText("｢隣の店｣と重なるため、ピンを6mずらしました"),
-    ).toBeInTheDocument();
-    expect(
-      distanceM(
-        { lat: Number(lat.getAttribute("value")), lng: Number(lng.getAttribute("value")) },
-        neighbor,
-      ),
-    ).toBeGreaterThanOrEqual(6);
-  });
-
-  it("shifts coordinates still overlapping at save and says so in a toast", async () => {
+  it("leaves hand-typed coordinates alone until the save, then shifts them and says so in a toast", async () => {
     const target = makeShop({ name: "編集対象店", lat: 35.65, lng: 139.69 });
     const neighbor = makeShop({ name: "隣の店", lat: 35.6581, lng: 139.7002 });
     const { requests } = await renderEditor(target, { otherShops: [neighbor] });
     const toast = vi.spyOn(toaster, "create");
 
-    await typedOnto(neighbor);
-    // fireEvent leaves focus in the input, as pressing Enter there does: no blur runs before the save.
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    const { lat, lng } = await typedOnto(neighbor);
+    await userEvent.tab();
+    expect(lat).toHaveValue(neighbor.lat);
+    expect(lng).toHaveValue(neighbor.lng);
+    expect(screen.queryByText(/ピンを6mずらしました/)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(
