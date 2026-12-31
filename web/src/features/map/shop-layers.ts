@@ -1,6 +1,7 @@
 import type { ColorMode } from "@/features/map/basemap-style.ts";
 import { buildNearestKmMap } from "@/features/map/nearest-km.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
+import { NM_COLORS } from "@/theme.ts";
 import type {
   FilterSpecification,
   MapLayerMouseEvent,
@@ -8,7 +9,11 @@ import type {
   StyleSpecification,
   SymbolLayerSpecification,
 } from "maplibre-gl";
-import { DRAFT_IMAGE_ID, getPinImageId } from "./shop-pin-images.ts";
+import {
+  DRAFT_IMAGE_ID,
+  getPinImageId,
+  PIN_COLORS,
+} from "./shop-pin-images.ts";
 
 const SHOPS_SOURCE_ID = "shops";
 export const SHOP_PINS_LAYER_ID = "shop-pins";
@@ -104,14 +109,15 @@ function shopLabelPaint(
   colorMode: ColorMode,
 ): SymbolLayerSpecification["paint"] {
   const dark = colorMode === "dark";
+  const mode = dark ? "_dark" : "_light";
   return {
     "text-color": [
       "case",
       ["==", ["get", "state"], "closed"],
-      dark ? "#cfc6b6" : "#1a1614",
+      NM_COLORS.sysClosed[mode],
       ["==", ["get", "catType"], "udon"],
-      dark ? "#d6a865" : "#8c6332",
-      dark ? "#e88674" : "#b54a3c",
+      NM_COLORS.kinchaDeep[mode],
+      dark ? NM_COLORS.shu._dark : PIN_COLORS.ramen,
     ],
     "text-halo-color": dark ? "rgba(29,26,22,0.92)" : "rgba(255,255,255,0.92)",
     "text-halo-width": 1.5,
