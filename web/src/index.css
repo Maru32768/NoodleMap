@@ -129,11 +129,9 @@ input[type="datetime-local"]::-webkit-date-and-time-value {
   min-height: 1.4em;
 }
 
-/* react-select's colors (select-theme.ts) and the Google attribution above its menu. */
-.dark {
-  --nm-select-neutral0: var(--chakra-colors-nm-field);
-  --nm-select-neutral5: var(--chakra-colors-nm-bg-soft);
-  --nm-select-neutral10: var(--chakra-colors-nm-bg-soft);
+/* react-select's colors (select-theme.ts) and the Google attribution above its menu.
+   Its default border, placeholder and selected option fall short of WCAG AA. */
+:root {
   --nm-select-neutral20: var(--chakra-colors-nm-ink-faint);
   --nm-select-neutral30: var(--chakra-colors-nm-ink-muted);
   --nm-select-neutral40: var(--chakra-colors-nm-ink-muted);
@@ -146,6 +144,12 @@ input[type="datetime-local"]::-webkit-date-and-time-value {
   --nm-select-primary75: var(--chakra-colors-nm-shu-soft);
   --nm-select-primary50: var(--chakra-colors-nm-line-strong);
   --nm-select-primary25: var(--chakra-colors-nm-bg-soft);
+}
+
+.dark {
+  --nm-select-neutral0: var(--chakra-colors-nm-field);
+  --nm-select-neutral5: var(--chakra-colors-nm-bg-soft);
+  --nm-select-neutral10: var(--chakra-colors-nm-bg-soft);
   --nm-select-danger: var(--chakra-colors-nm-shu);
   --nm-select-dangerLight: var(--chakra-colors-nm-shu-tint);
   --nm-google-attribution: #ffffff;

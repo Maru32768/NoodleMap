@@ -1,7 +1,7 @@
 import { mapValues } from "es-toolkit";
 import type { Theme } from "react-select";
 
-// Each color reads a CSS variable that only dark mode sets (index.css), so light mode keeps react-select's defaults.
+// Each color reads a CSS variable from index.css and falls back to react-select's default where none is set.
 export function selectTheme(theme: Theme): Theme {
   return {
     ...theme,

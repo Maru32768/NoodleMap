@@ -151,11 +151,15 @@ const config = defineConfig({
           muted: chakraDark("gray.100", "bgSoft"),
           emphasized: chakraDark("gray.200", "bgSoft"),
           panel: chakraDark("white", "paper"),
+          inverted: chakraDark("black", "ink"),
         },
         fg: {
           DEFAULT: chakraDark("black", "ink"),
           muted: chakraDark("gray.600", "inkMuted"),
           subtle: chakraDark("gray.400", "inkFaint"),
+          inverted: chakraDark("gray.50", "bg"),
+          // Chakra's red.500 reaches only 3.5:1 on paper.
+          error: { value: "{colors.nm.shuDeep}" },
         },
         border: {
           DEFAULT: chakraDark("gray.200", "line"),

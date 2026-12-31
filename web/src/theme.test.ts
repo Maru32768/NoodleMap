@@ -85,6 +85,8 @@ const PAIRS: [foreground: string, background: string, min: number][] = [
   ["nm.linkHover", "nm.paper", 4.5],
   ["nm.shu", "nm.shuTint", 4.5],
   ["nm.matchaDeep", "nm.matchaTint", 4.5],
+  // Tooltips print bg on ink in dark mode (fg.inverted on bg.inverted).
+  ["nm.bg", "nm.ink", 4.5],
   // System tag chips print their label in the tag's color.
   ...SYSTEM_TAGS.filter((tag) => tag.showOnShop).flatMap((tag) =>
     ["nm.bg", "nm.paper"].map((bg): [string, string, number] => [
