@@ -318,7 +318,7 @@ sqlite3 restored.db "SELECT storage_key FROM meal_record_draft_images
 R2から消えたあとに複製が動いていると、写真は複製先でも論理削除になっています。[複製を止めて](#google-cloud-storageへの複製)から、必要な写真だけを復元します。バケット全体を復元すると、削除を依頼された写真も戻り、その保管期間が延びます。
 
 ```sh
-gcloud storage ls --soft-deleted 'gs://noodle-map-image-backups/public/**' \
+gcloud storage ls --soft-deleted --exhaustive 'gs://noodle-map-image-backups/public/**' \
   | sed 's|^gs://noodle-map-image-backups/public/||; s|#[0-9]*$||' | sort -u > deleted-keys.txt
 sort -u public-keys.txt legacy-keys.txt | comm -12 - deleted-keys.txt \
   | sed 's|^|gs://noodle-map-image-backups/public/|' \
