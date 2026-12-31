@@ -30,6 +30,8 @@ gcloud auth application-default login
 
 cd terraform
 terraform init
+# 通知先のDiscordのウェブフック(docs/monitoring.md)。無いとplanが失敗する
+export TF_VAR_discord_webhook_url="https://discord.com/api/webhooks/..."
 terraform apply -var="enable_gcp=true"
 ```
 
@@ -40,6 +42,8 @@ terraform apply -var="enable_gcp=true"
 * `GCP_WIF_PROVIDER=<gcp_wif_provider_name>`
 * `GCP_TERRAFORM_SERVICE_ACCOUNT=<gcp_terraform_service_account_email>`
 * `BACKEND_ORIGIN=https://noodle-map-backend.onrender.com`
+
+同じEnvironmentのsecretには、通知先のDiscordのウェブフックを`DISCORD_WEBHOOK_URL`として登録します(`docs/monitoring.md`参照)。無いとCIの`terraform`ジョブが失敗し、デプロイも止まります。
 
 ### 1-2. VMへのTLS証明書･秘密環境変数と復元用イメージの事前準備
 
@@ -124,6 +128,7 @@ rm -rf "$WORK_DIR"
      * `GCP_DEPLOY_SERVICE_ACCOUNT=<gcp_deploy_service_account_email>`
      * `VITE_BASEMAP_PMTILES_URL=https://tiles.noodle-map.marulabs.dev/maps/japan-light-20251201-v1.pmtiles`
    * GitHub Actionsの`CI`ワークフローを`master`で`workflow_dispatch`(`force_deploy: true`)実行します(`terraform`ジョブでOGP Workerの`BACKEND_ORIGIN`更新も同時適用されます)。
+   * 配備が終わると、VMの監視が5分ごとに動き始めます。GCSへの複製が一度も成功していない間は｢GCSへの複製が26時間以上成功していない｣が通知されるので、VMで`sudo systemctl start noodle-map-backup.service`を実行して最初の複製を済ませます。
 6. **切替前のローカル疎通確認**: GCE VM上でループバック検証リスナー(`127.0.0.1:8080`)とKtor(`127.0.0.1:8888`)を確かめます。
 
 ```sh
@@ -145,7 +150,7 @@ curl -fsS -H "Host: noodle-map.marulabs.dev" http://127.0.0.1:8080/api/v1/shops 
 ストレージ(R2)･エッジ(Cloudflare)･非秘密の共通設定(`deploy/server.common.env`)･DB移行形式(R2の`.db.gz` + `RestoreKt install-new`)を共通化しているため、ホスティング先は次の手順で切り替えられます。
 
 ### Renderへ戻す場合
-1. GCEで書き込みを止めて手動バックアップ(`POST /api/v1/auth/admin/backups`)を取得し、GCEのKtorコンテナを停止します(`docker compose -f /srv/noodle-map/compose.yml stop`)。Google Cloud Storageへの写真の複製は、VMを動かしている間は続きます(DBはスナップショットが古くなるので送られず、毎回の実行は失敗になります)。VMを止めるときは、あとで削除する写真が複製先に残り続けないよう、`gcloud storage rm "gs://noodle-map-image-backups/**"`で論理削除にします。
+1. GCEで書き込みを止めて手動バックアップ(`POST /api/v1/auth/admin/backups`)を取得し、GCEのKtorコンテナを停止します(`docker compose -f /srv/noodle-map/compose.yml stop`)。Google Cloud Storageへの写真の複製は、VMを動かしている間は続きます(DBはスナップショットが古くなるので送られず、毎回の実行は失敗になります)。VMを止めるときは、あとで削除する写真が複製先に残り続けないよう、`gcloud storage rm "gs://noodle-map-image-backups/**"`で論理削除にします。VMを動かしておくなら、`sudo systemctl disable --now noodle-map-monitor.timer`でVMの監視を止めます。止めないと、サーバーとバックアップの異常が通知され続けます。どちらの場合も｢VMからの報告が15分以上届いていない｣が1回届き、サイトを外から確かめる監視はそのまま続きます。
 2. `render.yaml`はスタンバイ定義としてそのまま残っています。Render側で新規ディスクから始める場合(または起動中に旧DBが本番R2バックアップへ送信されないよう`BACKUP_R2_BUCKET`を一時的に外して起動し、Render Shell経由で取得･検証後にサービス停止状態で`replace-stopped`、もしくは新規ディスクへ`install-new`で導入)は、`docs/sqlite-remote-access.md`の手順でR2スナップショットを復元してから`BACKUP_R2_BUCKET=noodle-map-backups`を戻して再開します。
 3. Cloudflare DNSをRenderへ戻し、Environment `terraform`の`BACKEND_ORIGIN`を`https://noodle-map-backend.onrender.com`へ、Repository Variableの`DEPLOY_TARGET`を`render`へ変更して`workflow_dispatch`(`force_deploy: true`)を実行します。
 
