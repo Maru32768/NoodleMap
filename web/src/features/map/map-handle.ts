@@ -127,12 +127,19 @@ export function createMapHandle(
     getBounds: () => readMapBounds(map),
     panTo: (center, options) => {
       if (options?.selection) {
+        // The search page can reappear before ResizeObserver has updated MapLibre's center point.
+        const { clientWidth, clientHeight } = map.getContainer();
+        if (
+          clientWidth !== map.transform.width ||
+          clientHeight !== map.transform.height
+        ) {
+          map.resize();
+        }
         const { padding, fromMap, onSettled } = options.selection;
         const { left, right, top, bottom } = padding;
         const target = toLngLat(center);
         if (fromMap) {
           const { x, y } = map.project(target);
-          const { clientWidth, clientHeight } = map.getContainer();
           if (
             x >= left &&
             x <= clientWidth - right &&

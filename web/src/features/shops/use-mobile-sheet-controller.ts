@@ -200,7 +200,11 @@ export function useMobileSheetController({
     if (trackedShopId === undefined) {
       setListDetent(returnDetent ?? currentDetent);
     }
-    setCurrentDetent(shopId === undefined ? listDetent : "peek");
+    if (shopId === undefined) {
+      setCurrentDetent(listDetent);
+    } else if (currentDetent === "collapsed") {
+      setCurrentDetent("peek");
+    }
   }
 
   const modeRef = useRef<SheetMode>(mode);

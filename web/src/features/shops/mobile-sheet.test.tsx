@@ -399,9 +399,7 @@ describe("MobileSheet", () => {
     settleSpring();
     expect(
       document.querySelector('[data-mobile-sheet="container"]'),
-    ).toHaveAttribute("data-detent", "peek");
-    fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
-    settleSpring();
+    ).toHaveAttribute("data-detent", "half");
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
     settleSpring();
 
@@ -423,7 +421,7 @@ describe("MobileSheet", () => {
     expect(parseTranslateY(sheet)).toBe(0);
     rerender(renderSheet(SHOPS[1]));
     settleSpring();
-    expect(sheet).toHaveAttribute("data-detent", "peek");
+    expect(sheet).toHaveAttribute("data-detent", "full");
     rerender(renderSheet(undefined));
     settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "half");

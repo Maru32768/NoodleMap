@@ -552,6 +552,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const [record, setRecord] = useState<{
     owner: string;
     shopIds: string[];
+    open: boolean;
   } | null>(null);
   if (record && record.owner !== adminId) {
     setRecord(null);
@@ -559,12 +560,14 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const handleAddRecord = useCallback(
     (id: string) => {
       if (adminId) {
-        setRecord({ owner: adminId, shopIds: [id] });
+        setRecord({ owner: adminId, shopIds: [id], open: true });
       }
     },
     [adminId],
   );
-  const handleRecordClose = useCallback(() => setRecord(null), []);
+  const handleRecordClose = useCallback(() => {
+    setRecord((current) => current && { ...current, open: false });
+  }, []);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [sidebarCover, setSidebarCover] = useState<HTMLElement | null>(null);
@@ -739,6 +742,10 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             onSettled: () => saveMapView(padding),
           },
         });
+        // Starting the pan can synchronously settle the previous move. Reorder after that, before this ease ends.
+        if (!fromMap) {
+          setListCenter(savedCenter(...center));
+        }
       }
     },
     [saveMapView],
@@ -1012,7 +1019,9 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       {record && (
         <LazyBoundary>
           <LazyAddMealRecordDialog
-            open
+            key={record.shopIds[0]}
+            open={active && record.open}
+            keepMounted={record.open}
             initialPrefill={record}
             onClose={handleRecordClose}
           />

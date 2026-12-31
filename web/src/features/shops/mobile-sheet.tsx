@@ -40,12 +40,14 @@ import {
   lazy,
   memo,
   useCallback,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type MouseEvent,
   type RefObject,
 } from "react";
-import { Virtuoso } from "react-virtuoso";
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 
 const LazyShopMealRecordHistory = lazy(() =>
   import("@/features/meal-records/shop-meal-record-history.tsx").then((m) => ({
@@ -79,6 +81,11 @@ export interface MobileSheetProps {
 }
 
 const computeShopKey = (_index: number, { shop }: RankedShop) => shop.id;
+
+// Leave room to scroll the last row above the footer without shrinking the viewport during a drag.
+const listComponents = {
+  Footer: () => <div style={{ height: "var(--nm-list-overhang, 0px)" }} />,
+};
 
 function getPeekHoursHeadline(shop: Shop | undefined) {
   if (!shop || shop.lifecycleStatus === "closed") {
@@ -223,14 +230,8 @@ export const MobileSheet = memo(function MobileSheet({
   // Skip mounting the virtualized list while the sheet starts collapsed so
   // startup and immediate search typing pay zero list/row rendering cost.
   const [listRevealed, setListRevealed] = useState(() => shop !== undefined);
+  const listRef = useRef<VirtuosoHandle>(null);
   const [lastShopId, setLastShopId] = useState(shop?.id);
-  if (shop && lastShopId !== shop.id) {
-    setLastShopId(shop.id);
-  }
-  const returnIndex =
-    !shop && lastShopId
-      ? sortedShops.findIndex(({ shop }) => shop.id === lastShopId)
-      : -1;
 
   const revealList = useCallback(() => {
     setListRevealed(true);
@@ -255,6 +256,25 @@ export const MobileSheet = memo(function MobileSheet({
     mapControlsHostRef,
     onRevealList: revealList,
   });
+
+  const returning =
+    !shop &&
+    lastShopId &&
+    currentDetent !== "collapsed" &&
+    sortedShops.length > 0;
+  if (!returning && lastShopId !== shop?.id) {
+    setLastShopId(shop?.id);
+  }
+  const returnIndex = returning
+    ? sortedShops.findIndex(({ shop }) => shop.id === lastShopId)
+    : -1;
+  const consumeReturn = useCallback(() => setLastShopId(undefined), []);
+
+  useLayoutEffect(() => {
+    if (currentDetent !== "full") {
+      listRef.current?.scrollTo({ top: 0 });
+    }
+  }, [currentDetent, sortedShops]);
 
   const handleCountBarClick = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
@@ -619,7 +639,7 @@ export const MobileSheet = memo(function MobileSheet({
               minH="0"
               display="flex"
               flexDirection="column"
-              pb="calc(var(--nm-footer-h) + var(--nm-list-overhang, 0px))"
+              pb="var(--nm-footer-h)"
             >
               <ShopsLoadState allowPartial>
                 <Box
@@ -767,7 +787,7 @@ export const MobileSheet = memo(function MobileSheet({
                         : "条件を変えて再度お試しください"}
                     </Box>
                   </Box>
-                ) : listRevealed ? (
+                ) : listRevealed || currentDetent !== "collapsed" ? (
                   <Virtuoso
                     data-mobile-sheet="scroller"
                     // The rows sit below the screen edge here, and Tab would still reach them.
@@ -775,7 +795,10 @@ export const MobileSheet = memo(function MobileSheet({
                     scrollerRef={setVirtuosoScroller}
                     style={virtuosoStyle}
                     data={sortedShops}
+                    ref={listRef}
+                    components={listComponents}
                     initialTopMostItemIndex={Math.max(0, returnIndex)}
+                    rangeChanged={returning ? consumeReturn : undefined}
                     defaultItemHeight={84}
                     increaseViewportBy={160}
                     computeItemKey={computeShopKey}

@@ -13,10 +13,12 @@ const ALL: RecordScope = { kind: "all" };
 
 export function AddMealRecordDialog({
   open,
+  keepMounted,
   initialPrefill,
   onClose,
 }: {
   open: boolean;
+  keepMounted?: boolean;
   initialPrefill?: MealRecordFormPrefill;
   onClose: () => void;
 }) {
@@ -28,6 +30,7 @@ export function AddMealRecordDialog({
   return (
     <ModalDialog
       open={open}
+      keepMounted={keepMounted}
       // A backdrop click or Esc leaves an edited draft open; キャンセル discards it.
       onOpenChange={(isOpen) => !isOpen && !dirty && !busy && onClose()}
       width="100%"

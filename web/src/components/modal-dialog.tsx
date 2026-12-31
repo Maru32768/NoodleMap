@@ -35,6 +35,7 @@ interface Props
   icon?: ReactNode;
   iconBg?: string;
   open: boolean;
+  keepMounted?: boolean;
   onOpenChange: (open: boolean) => void;
   showCloseButton?: boolean;
   subtitle?: ReactNode;
@@ -63,6 +64,7 @@ export function ModalDialog({
   closeOnEscapeOrOutside = true,
   footer,
   open,
+  keepMounted,
   onOpenChange,
   height,
   maxHeight,
@@ -101,6 +103,7 @@ export function ModalDialog({
     <DialogRoot
       placement="center"
       open={open}
+      unmountOnExit={!keepMounted}
       closeOnEscape={closeOnEscapeOrOutside}
       closeOnInteractOutside={closeOnEscapeOrOutside}
       onOpenChange={(x) => {

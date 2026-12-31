@@ -25,6 +25,8 @@ it.each([
     const settled = vi.fn();
     const map = {
       getZoom: () => zoom,
+      transform: { width: fromMap ? 800 : 400, height: fromMap ? 600 : 300 },
+      resize: vi.fn(),
       getContainer: () => ({ clientWidth: 800, clientHeight: 600 }),
       project: () => ({ x, y: 200 }),
       once: events.once.bind(events),
@@ -39,6 +41,11 @@ it.each([
         onSettled: settled,
       },
     });
+    if (fromMap) {
+      expect(map.resize).not.toHaveBeenCalled();
+    } else {
+      expect(map.resize).toHaveBeenCalledBefore(begin);
+    }
     if (expected === null) {
       expect(easeTo).not.toHaveBeenCalled();
       expect(tracking).not.toHaveBeenCalled();
