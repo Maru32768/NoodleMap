@@ -25,6 +25,18 @@ window.addEventListener("vite:preloadError", (event) => {
   window.location.reload();
 });
 
+// Trackpad pinches arrive as Ctrl+wheel, and in Safari as gesture events; let only the map zoom.
+window.addEventListener(
+  "wheel",
+  (event) => {
+    if (event.ctrlKey) {
+      event.preventDefault();
+    }
+  },
+  { passive: false },
+);
+document.addEventListener("gesturestart", (event) => event.preventDefault());
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>

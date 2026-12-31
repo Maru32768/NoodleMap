@@ -13,6 +13,11 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* iOS Safari ignores user-scalable=no, but honors this for pinch and double-tap zoom. */
+html {
+  touch-action: pan-x pan-y;
+}
+
 #root {
   height: 100%;
   overflow: hidden;
