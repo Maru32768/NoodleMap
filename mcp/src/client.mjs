@@ -27,7 +27,10 @@ function errorDetails(body, token) {
   const fields = Array.isArray(body?.fieldErrors)
     ? body.fieldErrors.filter((f) => code(f?.field) && code(f?.type)).map((f) => `${f.field}=${f.type}`)
     : [];
-  return fields.length ? `${type}: ${fields.join(', ')}` : type;
+  const tooClose = fields.includes('lat=duplicate') || fields.includes('lng=duplicate')
+    ? ' (another shop is within 5m)'
+    : '';
+  return fields.length ? `${type}: ${fields.join(', ')}${tooClose}` : type;
 }
 
 /**
