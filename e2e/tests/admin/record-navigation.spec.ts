@@ -9,8 +9,8 @@ test("provider links move the map and venue return preserves the route and camer
   const prefix = uid();
   const a = await api.createShop({
     name: `${prefix} 東京の提供店`,
-    lat: 35.6895,
-    lng: 139.7005,
+    lat: 35.6896,
+    lng: 139.7006,
   });
   const b = await api.createShop({
     name: `${prefix} 大阪の提供店`,

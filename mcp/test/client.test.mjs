@@ -186,6 +186,18 @@ test('unreadable bodies and malformed error fields preserve HTTP status without 
   const error = { type: 'invalid_request', fieldErrors: [null, { field: 'name', type: 'too_long' }] };
   await assert.rejects(clientWith(() => Response.json(error, { status: 400 })).addShop({}),
     /400 \(invalid_request\): name=too_long/);
+
+  const tooCloseError = {
+    type: 'invalid_request',
+    fieldErrors: [
+      { field: 'lat', type: 'duplicate' },
+      { field: 'lng', type: 'duplicate' },
+    ],
+  };
+  await assert.rejects(
+    clientWith(() => Response.json(tooCloseError, { status: 400 })).updateShop(id, {}),
+    /400 \(invalid_request\): lat=duplicate, lng=duplicate \(another shop is within 5m\)/,
+  );
 });
 
 test('authenticated requests reject redirects, have a deadline and keep the query out of errors', async () => {

@@ -1,5 +1,12 @@
+import { toaster } from "@/components/ui/toaster.tsx";
 import type { CategorySlug } from "@/features/categories/categories.ts";
 import type { GeocodeCandidate } from "@/features/map/geocode.ts";
+import { isValidLatLng } from "@/features/map/lat-lng.ts";
+import {
+  formatPinShiftNotice,
+  type PinNeighbor,
+  separateShopPin,
+} from "@/features/map/pin-separation.ts";
 import type { Tag } from "@/features/shops/api/use-shops.ts";
 import type { BusinessHours } from "@/features/shops/business-hours.ts";
 import type { UpdateShopField } from "@/features/shops/shop-field-errors.ts";
@@ -11,7 +18,11 @@ import {
 } from "@/features/shops/shop-links.ts";
 import { tagFitsCategory } from "@/features/shops/shop-tags.ts";
 import { useShopFieldErrors } from "@/features/shops/use-shop-field-errors.ts";
-import { shopLinkProblemMessage, toastError } from "@/utils/toast.ts";
+import {
+  SHOP_PIN_TOO_CLOSE_ERROR,
+  shopLinkProblemMessage,
+  toastError,
+} from "@/utils/toast.ts";
 import { useCallback, useState } from "react";
 
 export interface ShopBaseDraft {
@@ -61,15 +72,22 @@ export function useShopFormDraft<
 >({
   initialDraft,
   tags,
+  shops,
+  excludeShopId,
+  skipSeparationWhen,
   fieldsWithInput,
   errorTitle,
 }: {
   initialDraft: D;
   tags: readonly Tag[] | undefined;
+  shops?: readonly PinNeighbor[];
+  excludeShopId?: string;
+  skipSeparationWhen?: (coords: { lat: number; lng: number }) => boolean;
   fieldsWithInput: readonly F[];
   errorTitle: string;
 }) {
   const [draft, setDraft] = useState<D>(initialDraft);
+  const [pinShiftNotice, setPinShiftNotice] = useState<string | null>(null);
   const {
     formRef,
     errorOf,
@@ -85,6 +103,16 @@ export function useShopFormDraft<
 
   const set = <K extends keyof D>(k: K, v: D[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
+    if (k === "lat" || k === "lng") {
+      setPinShiftNotice(null);
+      if (
+        errorOf("lat" as F) === SHOP_PIN_TOO_CLOSE_ERROR ||
+        errorOf("lng" as F) === SHOP_PIN_TOO_CLOSE_ERROR
+      ) {
+        clearErrors(["lat", "lng"] as F[]);
+        return;
+      }
+    }
     if ((fieldsWithInput as readonly string[]).includes(String(k))) {
       clearErrors([k as unknown as F]);
     }
@@ -108,14 +136,51 @@ export function useShopFormDraft<
     [tags, draftTagIds, clearErrors],
   );
 
-  const handleGeocodeApply = (candidate: GeocodeCandidate) => {
-    clearErrors(["lat", "lng"] as F[]);
-    setDraft((d) => ({
-      ...d,
-      lat: candidate.lat,
-      lng: candidate.lng,
-    }));
-  };
+  /** The shift a pin at `coords` needs, or null when it can stay or cannot be judged yet. */
+  const shiftFor = useCallback(
+    (coords: { lat: number; lng: number }) => {
+      if (!shops || !isValidLatLng(coords) || skipSeparationWhen?.(coords)) {
+        return null;
+      }
+      const separated = separateShopPin(coords, shops, { excludeShopId });
+      return separated.shifted ? separated : null;
+    },
+    [shops, excludeShopId, skipSeparationWhen],
+  );
+
+  const applySeparatedCoordinates = useCallback(
+    (coords: { lat: number; lng: number }) => {
+      clearErrors(["lat", "lng"] as F[]);
+      const shift = shiftFor(coords);
+      const next = shift ? { lat: shift.lat, lng: shift.lng } : coords;
+      setPinShiftNotice(shift ? formatPinShiftNotice(shift) : null);
+      setDraft((d) => ({ ...d, ...next }));
+      return next;
+    },
+    [shiftFor, clearErrors],
+  );
+
+  const handleGeocodeApply = useCallback(
+    (candidate: GeocodeCandidate) => {
+      applySeparatedCoordinates({ lat: candidate.lat, lng: candidate.lng });
+    },
+    [applySeparatedCoordinates],
+  );
+
+  // Hand-typed coordinates wait for the save: a notice appearing as focus leaves the input would
+  // move the fields below from under the press that took the focus, and that click would be lost.
+  const ensureSeparatedBeforeSave = useCallback(() => {
+    const shift = shiftFor(draft);
+    if (!shift) {
+      return { lat: draft.lat, lng: draft.lng };
+    }
+    const notice = formatPinShiftNotice(shift);
+    setPinShiftNotice(notice);
+    // A save that succeeds closes the form, and the notice in it would go unread.
+    toaster.create({ type: "info", title: notice });
+    setDraft((d) => ({ ...d, lat: shift.lat, lng: shift.lng }));
+    return { lat: shift.lat, lng: shift.lng };
+  }, [shiftFor, draft]);
 
   return {
     draft,
@@ -128,6 +193,9 @@ export function useShopFormDraft<
     revealFirstError,
     set,
     setCategory,
+    pinShiftNotice,
+    applySeparatedCoordinates,
     handleGeocodeApply,
+    ensureSeparatedBeforeSave,
   };
 }

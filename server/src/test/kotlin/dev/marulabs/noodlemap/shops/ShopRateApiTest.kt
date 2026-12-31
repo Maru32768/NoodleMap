@@ -51,7 +51,7 @@ class ShopRateApiTest {
     fun `a meal record sets the rate of only the shops it names, and deleting it keeps the rate`() = testApp { t ->
         val admin = t.adminToken()
         val a = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null).copy(name = "A")), admin).body<Shop>()
-        val b = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null).copy(name = "B")), admin).body<Shop>()
+        val b = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null, lat = 35.001).copy(name = "B")), admin).body<Shop>()
         suspend fun rates() = client.shops().associate { it.name to it.rate }
 
         // A collaboration rated for shop A only.

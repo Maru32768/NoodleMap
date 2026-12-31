@@ -26,7 +26,7 @@ class SharedRecordsApiTest {
     fun `one record belongs to multiple shops and a reusable venue and detaches and deletes atomically`() = testApp { t ->
         val admin = t.adminToken()
         val a = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null).copy(name = "A")), admin).body<Shop>()
-        val b = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null).copy(name = "B")), admin).body<Shop>()
+        val b = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null, lat = 35.001).copy(name = "B")), admin).body<Shop>()
         val input = MealRecordInput(shopIds = listOf(a.id, b.id), eatenOn = "2024-01-02", venueName = " ラーメンWalkerキッチン ", rate = 90.0,
             menuItems = listOf(MenuItemInput("コラボそば", true, 1500)), publicNote = "公開", privateNote = "秘密")
         val shared = client.postJson("/api/v1/auth/meal-records", encode(input), admin).body<MealRecord>()
@@ -76,7 +76,7 @@ class SharedRecordsApiTest {
     fun `every meal record is listed newest first with the undated last and privateNote only for the admin`() = testApp { t ->
         val admin = t.adminToken()
         val a = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null).copy(name = "A")), admin).body<Shop>()
-        val b = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null).copy(name = "B")), admin).body<Shop>()
+        val b = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null, lat = 35.001).copy(name = "B")), admin).body<Shop>()
         suspend fun add(shopIds: List<String>, eatenOn: String?) = client.postJson(
             "/api/v1/auth/meal-records", encode(MealRecordInput(shopIds = shopIds, eatenOn = eatenOn, privateNote = "秘密")), admin,
         ).body<MealRecord>().id

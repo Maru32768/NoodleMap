@@ -99,5 +99,17 @@ UPDATE shops SET rate = :rate WHERE id = :id;
 shopExists:
 SELECT EXISTS (SELECT 1 FROM shops WHERE id = ?);
 
+findShopCoordinatesById:
+SELECT lat, lng FROM shops WHERE id = ?;
+
+findOtherShopCoordinatesInLatRange:
+SELECT id, lat, lng
+FROM shops
+WHERE id != :excludeId
+  AND lat BETWEEN :minLat AND :maxLat;
+
+touchShop:
+UPDATE shops SET name = name WHERE id = :id;
+
 deleteShop:
 DELETE FROM shops WHERE id = ?;

@@ -61,7 +61,7 @@ class OgApiTest {
         testApp(mealRecordImageStore = images, maxPendingBitmapWork = 1) { t ->
             val admin = t.adminToken()
             val first = addShop("First", admin)
-            val second = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = "second")), admin).body<Shop>()
+            val second = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = "second", lat = 35.001)), admin).body<Shop>()
             val firstKey = addCover(first.id, admin).url.removePrefix("https://images.example/")
             val secondKey = addCover(second.id, admin).url.removePrefix("https://images.example/")
             val firstPath = client.imagePath(first.id)
