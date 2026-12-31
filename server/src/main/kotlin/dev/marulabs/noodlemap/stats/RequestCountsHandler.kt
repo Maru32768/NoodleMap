@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 
 class RequestCountsHandler(
     private val sessions: SessionService,
-    val counts: RequestCounts,
+    private val counts: RequestCounts,
 ) : ApiV1AuthAdminRequestCountsController {
     override suspend fun listRequestCounts(call: TypedApplicationCall<RequestCountsResponse>) {
         sessions.requireAdmin(call)
