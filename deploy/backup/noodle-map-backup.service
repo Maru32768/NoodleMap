@@ -4,6 +4,8 @@ Wants=network-online.target
 After=network-online.target docker.service
 Requires=docker.service
 RequiresMountsFor=/mnt/disks/data
+# Pauses the copies. Unlike a stopped timer, the file survives reboots and deploys.
+ConditionPathExists=!/etc/noodle-map/backup-paused
 
 [Service]
 Type=oneshot

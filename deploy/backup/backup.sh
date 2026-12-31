@@ -60,7 +60,7 @@ mirror_images() {
 }
 
 # Subshells, because `set -e` is ignored inside a function called with `||`. The database goes first,
-# so every image it refers to is still in R2 or already copied.
+# so images added during the run are copied without their record rather than the other way around.
 set +e
 (set -e; copy_database)
 database=$?
