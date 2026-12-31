@@ -1,6 +1,7 @@
 import { AppErrorBoundary } from "@/components/app-error-boundary.tsx";
 import { Provider } from "@/components/ui/provider.tsx";
 import { Toaster } from "@/components/ui/toaster.tsx";
+import { listenForInstallPrompt } from "@/features/home-screen/home-screen.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
@@ -36,6 +37,8 @@ window.addEventListener(
   { passive: false },
 );
 document.addEventListener("gesturestart", (event) => event.preventDefault());
+
+listenForInstallPrompt();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

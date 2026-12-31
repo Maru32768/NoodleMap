@@ -10,6 +10,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
+import { useHomeScreenHint } from "@/features/home-screen/home-screen.ts";
 import { FlyToLocationButton } from "@/features/map/fly-to-location-button.tsx";
 import type {
   LocationTrackingMode,
@@ -475,6 +476,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       handleMapViewChange,
     });
   useDocumentTitle(selectedShop?.name, undefined, active);
+  useHomeScreenHint(active && !isPc && mapReady, selectedId !== null);
   // Keep the selected shop's pin even when the filters would hide it.
   const mapShops = useMemo(
     () =>

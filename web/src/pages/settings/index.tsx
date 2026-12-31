@@ -6,6 +6,10 @@ import {
 } from "@/components/segmented-picker.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { ProgressBar, ProgressRoot } from "@/components/ui/progress.tsx";
+import {
+  promptInstall,
+  useHomeScreenWay,
+} from "@/features/home-screen/home-screen.ts";
 import { basemapArchiveUrl } from "@/features/map/basemap-archive.ts";
 import {
   OFFLINE_REGIONS,
@@ -32,6 +36,7 @@ import {
 } from "@/pages/settings/region-view.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { toastError } from "@/utils/toast.ts";
+import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Box, Heading } from "@chakra-ui/react";
 import {
   type ReactNode,
@@ -58,6 +63,33 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
         {title}
       </Heading>
       {children}
+    </Box>
+  );
+}
+
+function HomeScreenNote() {
+  const isPc = useIsPc();
+  const way = useHomeScreenWay();
+  if (isPc || !way) {
+    return null;
+  }
+  return (
+    <Box
+      display="flex"
+      flexDirection="column"
+      alignItems="flex-start"
+      gap="8px"
+    >
+      <p>
+        ホーム画面に追加すると、保存した地図が消えにくくなります。
+        {way === "share" &&
+          "共有メニューから｢ホーム画面に追加｣を選んでください。"}
+      </p>
+      {way === "prompt" && (
+        <Button size="sm" variant="outline" onClick={promptInstall}>
+          ホーム画面に追加
+        </Button>
+      )}
     </Box>
   );
 }
@@ -113,6 +145,7 @@ function OfflineRegionSection({ archive }: { archive: string }) {
       <p>
         選んだ地域の地図をこの端末に保存すると、電波の弱い場所や圏外でも地図を表示できます。Wi-Fiにつないで保存することをおすすめします。
       </p>
+      <HomeScreenNote />
       <SegmentedPicker
         label="保存する地域"
         options={REGION_OPTIONS}

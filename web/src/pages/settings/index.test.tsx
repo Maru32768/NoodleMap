@@ -1,13 +1,18 @@
+import { listenForInstallPrompt } from "@/features/home-screen/home-screen.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { writeKv } from "@/utils/device-store.ts";
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "fake-indexeddb/auto";
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import SettingsPage from "./index.tsx";
 
 const ARCHIVE = "https://tiles.example/settings.pmtiles";
+
+beforeAll(() => {
+  listenForInstallPrompt();
+});
 
 beforeEach(async () => {
   vi.stubEnv("VITE_BASEMAP_PMTILES_URL", ARCHIVE);
@@ -16,6 +21,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  window.dispatchEvent(new Event("appinstalled"));
 });
 
 function renderPage() {
@@ -66,4 +73,39 @@ it("says the map cannot be saved without a basemap", () => {
   renderPage();
 
   expect(screen.getByText("この環境では地図を保存できません。")).toBeVisible();
+});
+
+it("tells iPhone Safari how to keep the saved map from the home screen", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+  );
+  renderPage();
+
+  expect(
+    await screen.findByText(
+      "ホーム画面に追加すると、保存した地図が消えにくくなります。共有メニューから｢ホーム画面に追加｣を選んでください。",
+    ),
+  ).toBeVisible();
+});
+
+it("opens the browser's install dialog from the saved map section", async () => {
+  renderPage();
+  expect(
+    screen.queryByRole("button", { name: "ホーム画面に追加" }),
+  ).not.toBeInTheDocument();
+
+  const prompt = vi.fn(() => Promise.resolve());
+  act(() => {
+    window.dispatchEvent(
+      Object.assign(new Event("beforeinstallprompt"), { prompt }),
+    );
+  });
+  await userEvent.click(
+    await screen.findByRole("button", { name: "ホーム画面に追加" }),
+  );
+
+  expect(prompt).toHaveBeenCalledTimes(1);
+  expect(
+    screen.queryByRole("button", { name: "ホーム画面に追加" }),
+  ).not.toBeInTheDocument();
 });
