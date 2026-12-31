@@ -108,6 +108,15 @@ describe("record navigation", () => {
     expect(router.state.location.state).toBeNull();
   });
 
+  it("replaces the current shop at the history limit", async () => {
+    const router = mount([
+      { pathname: "/search", search: "?shop=a", state: { shopDepth: 20 } },
+    ]);
+    await userEvent.click(screen.getByRole("link", { name: "提供店B" }));
+    expect(router.state.historyAction).toBe("REPLACE");
+    expect(router.state.location.state.shopDepth).toBe(20);
+  });
+
   it("uses the app search route for a direct venue URL", async () => {
     const router = mount(["/venues/one"]);
     await userEvent.click(backToMap());

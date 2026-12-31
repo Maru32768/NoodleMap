@@ -1,6 +1,6 @@
 import {
   searchLocationIn,
-  shopHistory,
+  shopNavigation,
   useReturnToSearch,
 } from "@/features/search/search-navigation.tsx";
 import { MEAL_RECORDS_PATH, SEARCH_PATH, SHOP_PARAM } from "@/utils/path.ts";
@@ -96,20 +96,12 @@ export function RecordShopLink({
   const onSearch = location.pathname === SEARCH_PATH;
   const source = onSearch ? location : searchLocationIn(location.state);
   const params = new URLSearchParams(source?.search);
-  const sameShop =
-    onSearch && params.get(SHOP_PARAM)?.toLowerCase() === shopId.toLowerCase();
-  const { shopDepth, listDetent } = shopHistory(location.state);
   params.set(SHOP_PARAM, shopId);
   return (
     <Link
       {...rest}
       to={{ pathname: SEARCH_PATH, search: `?${params}`, hash: source?.hash }}
-      replace={sameShop}
-      state={
-        onSearch
-          ? { shopDepth: sameShop ? shopDepth : shopDepth + 1, listDetent }
-          : undefined
-      }
+      {...shopNavigation(location, shopId)}
     >
       {children}
     </Link>

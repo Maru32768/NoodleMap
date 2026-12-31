@@ -10,7 +10,11 @@ import {
   useState,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { restoresSearchCamera, shopHistory } from "./search-navigation.tsx";
+import {
+  restoresSearchCamera,
+  shopHistory,
+  shopNavigation,
+} from "./search-navigation.tsx";
 import type { MapCenter } from "./search-state-storage.ts";
 import {
   decideSelectionCamera,
@@ -56,6 +60,8 @@ export function useShopSelection({
     () => shops?.find((shop) => shop.id === selectedId),
     [shops, selectedId],
   );
+  // A second click can arrive before React Router commits the first transition.
+  const navigatingFrom = useRef<string | null>(null);
   const route = useRef({
     location,
     navigate,
@@ -65,6 +71,9 @@ export function useShopSelection({
     readListDetent,
   });
   useLayoutEffect(() => {
+    if (navigatingFrom.current !== location.key) {
+      navigatingFrom.current = null;
+    }
     route.current = {
       location,
       navigate,
@@ -80,7 +89,7 @@ export function useShopSelection({
     if (expected !== undefined && expected !== selectedId) {
       return;
     }
-    const { shopDepth, listDetent } = shopHistory(location.state);
+    navigatingFrom.current = location.key;
     const next = new URLSearchParams(location.search);
     if (id) {
       next.set(SHOP_PARAM, id);
@@ -94,14 +103,7 @@ export function useShopSelection({
         hash: location.hash,
       },
       id
-        ? {
-            state: {
-              shopDepth: selectedId ? shopDepth + 1 : 1,
-              listDetent: selectedId
-                ? listDetent
-                : route.current.readListDetent?.(),
-            },
-          }
+        ? shopNavigation(location, id, route.current.readListDetent)
         : { replace: true },
     );
   }, []);
@@ -152,6 +154,9 @@ export function useShopSelection({
 
   const select = useCallback(
     (id: string, details: MapSelectDetails = { source: "external" }) => {
+      if (navigatingFrom.current !== null) {
+        return;
+      }
       const normalized = id.toLowerCase();
       const { selectedShop, onPan, selectedId } = route.current;
       if (normalized === selectedId) {
@@ -174,9 +179,13 @@ export function useShopSelection({
   );
 
   const clear = useCallback(() => {
-    const { location, navigate } = route.current;
+    const { location, navigate, selectedId } = route.current;
+    if (!selectedId || navigatingFrom.current !== null) {
+      return;
+    }
     const { shopDepth } = shopHistory(location.state);
     if (shopDepth > 0) {
+      navigatingFrom.current = location.key;
       setClosingFrom(location.key);
       void navigate(-shopDepth);
       return;

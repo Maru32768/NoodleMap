@@ -127,6 +127,47 @@ it.each([undefined, "2", -1, 1.5, Number.POSITIVE_INFINITY])(
   },
 );
 
+it("ignores repeated selections and close gestures until navigation commits", async () => {
+  const { current } = setup();
+  await act(async () => current().navigate("/search?list"));
+  const key = current().location.key;
+  await act(async () => {
+    current().select(shop.id);
+    current().select(shop.id);
+  });
+  await act(async () => {
+    current().clear();
+    current().clear();
+    current().select(second.id);
+  });
+  expect(current().location.key).toBe(key);
+  await act(async () => current().navigate(1));
+  expect(current().selectedShop).toBe(shop);
+  await act(async () => current().clear());
+  expect(current().location.key).toBe(key);
+  await act(async () => current().select(second.id));
+  expect(current().selectedShop).toBe(second);
+});
+
+it("replaces further selections once the stack reaches 20 shops", async () => {
+  const { current } = setup(selectedSearch, {
+    shopDepth: 19,
+    listDetent: "half",
+  });
+  await act(async () => current().select(second.id));
+  expect(current().navigationType).toBe("PUSH");
+  expect(current().location.state).toEqual({
+    shopDepth: 20,
+    listDetent: "half",
+  });
+  await act(async () => current().select(shop.id));
+  expect(current().navigationType).toBe("REPLACE");
+  expect(current().location.state).toEqual({
+    shopDepth: 20,
+    listDetent: "half",
+  });
+});
+
 it("closes a stack rooted at a shared shop without leaving search", async () => {
   const { current } = setup(selectedSearch);
   await act(async () => current().select(second.id));

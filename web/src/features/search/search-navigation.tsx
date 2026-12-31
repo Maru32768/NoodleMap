@@ -1,5 +1,10 @@
 import { UnderlineLink } from "@/components/underline-link.tsx";
-import { ABOUT_PATH, SEARCH_PATH, SETTINGS_PATH } from "@/utils/path.ts";
+import {
+  ABOUT_PATH,
+  SEARCH_PATH,
+  SETTINGS_PATH,
+  SHOP_PARAM,
+} from "@/utils/path.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Button } from "@chakra-ui/react";
 import { LuArrowLeft } from "react-icons/lu";
@@ -55,6 +60,32 @@ export function shopHistory(state: unknown): {
         ? depth
         : 0,
     listDetent: detent === "half" || detent === "full" ? detent : undefined,
+  };
+}
+
+// Browsers evict old history entries. Keep the list within reach of a single history.go.
+const MAX_SHOP_DEPTH = 20;
+
+export function shopNavigation(
+  location: SearchLocation,
+  id: string,
+  readListDetent?: () => string | undefined,
+) {
+  if (location.pathname !== SEARCH_PATH) {
+    return { replace: false, state: undefined };
+  }
+  const current = new URLSearchParams(location.search).get(SHOP_PARAM);
+  const { shopDepth, listDetent } = shopHistory(
+    current ? location.state : null,
+  );
+  const replace =
+    current?.toLowerCase() === id.toLowerCase() || shopDepth >= MAX_SHOP_DEPTH;
+  return {
+    replace,
+    state: {
+      shopDepth: replace ? shopDepth : shopDepth + 1,
+      listDetent: current ? listDetent : readListDetent?.(),
+    },
   };
 }
 
