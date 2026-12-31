@@ -456,6 +456,14 @@ export function useMobileSheetController({
       detentNameRef.current = target.name;
       if (sheetRef.current) {
         sheetRef.current.dataset.detent = target.name;
+        // The map and Virtuoso both measure before the spring settles.
+        sheetRef.current.dataset.mapCoverHeight = String(target.visibleHeight);
+        sheetRef.current.style.setProperty(
+          "--nm-list-overhang",
+          target.name === "half" && modeRef.current === "list"
+            ? `${target.y}px`
+            : "0px",
+        );
       }
       // Lock scroller touch-action immediately when leaving `full`, while deferring
       // React re-renders, overflowY layer changes, and scrollTop reset until settle
@@ -706,10 +714,6 @@ export function useMobileSheetController({
         typeof window === "undefined" ? sheetHeight : window.innerHeight;
       geometryRef.current = { sheetHeight, viewportHeight, footerHeight };
       const detents = computeSheetDetents(targetMode, geometryRef.current);
-      if (targetMode === "list") {
-        const half = detents.find((detent) => detent.name === "half");
-        sheetEl.style.setProperty("--nm-list-overhang", `${half?.y ?? 0}px`);
-      }
       detentsRef.current = detents;
       return detents;
     },
@@ -861,10 +865,6 @@ export function useMobileSheetController({
     let cancelled = false;
     const desiredName = shopChanged ? currentDetent : detentNameRef.current;
     const target = findDetentByName(detents, desiredName);
-    // The animated transform can still show the list when the map positions a pin.
-    if (sheetRef.current) {
-      sheetRef.current.dataset.mapCoverHeight = String(target.visibleHeight);
-    }
     if (target.name !== currentDetent && activeSpringRef.current === null) {
       queueMicrotask(() => {
         if (!cancelled) {

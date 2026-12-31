@@ -40,7 +40,10 @@ export function detailNavigationTests(mobile: boolean) {
     };
     const list = async (shop: Shop) => {
       await expect(page).toHaveURL(url);
-      if (mobile) await expect.poll(sheetTop).toBeCloseTo(top, 0);
+      if (mobile) {
+        await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+        await expect.poll(sheetTop).toBeCloseTo(top, 0);
+      }
       await expect(row(shop)).toBeInViewport();
     };
     const tapB = async () => {

@@ -619,11 +619,7 @@ export const MobileSheet = memo(function MobileSheet({
               minH="0"
               display="flex"
               flexDirection="column"
-              pb={
-                currentDetent === "half"
-                  ? "calc(var(--nm-footer-h) + var(--nm-list-overhang, 0px))"
-                  : "var(--nm-footer-h)"
-              }
+              pb="calc(var(--nm-footer-h) + var(--nm-list-overhang, 0px))"
             >
               <ShopsLoadState allowPartial>
                 <Box
