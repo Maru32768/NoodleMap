@@ -24,8 +24,7 @@ const config = defineConfig({
             '"Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif',
         },
         body: {
-          value:
-            '"Noto Sans JP", "noto-sans-jp", "Hiragino Sans", "Yu Gothic", sans-serif',
+          value: '"Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif',
         },
         mono: {
           value: '"JetBrains Mono", ui-monospace, monospace',
