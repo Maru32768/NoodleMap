@@ -26,6 +26,27 @@ export function toastError(options: Parameters<typeof toaster.error>[0]) {
   toaster.error(options);
 }
 
+export type GeolocationErrorReason = "permission_denied" | "unavailable";
+
+export const GEOLOCATION_PERMISSION_DENIED_MESSAGE =
+  "位置情報が許可されていません。ブラウザの設定で、このサイトの位置情報を許可してください";
+export const GEOLOCATION_UNAVAILABLE_MESSAGE =
+  "現在地を取得できませんでした。もう一度お試しください";
+
+const geolocationErrorMessages: Readonly<
+  Record<GeolocationErrorReason, string>
+> = {
+  permission_denied: GEOLOCATION_PERMISSION_DENIED_MESSAGE,
+  unavailable: GEOLOCATION_UNAVAILABLE_MESSAGE,
+};
+
+export function toastGeolocationError(reason: GeolocationErrorReason) {
+  toastError({
+    id: "nm:geolocation-error",
+    title: geolocationErrorMessages[reason],
+  });
+}
+
 type ApiErrorToastOptions = {
   fallbackTitle?: string;
   fallbackDescription?: string;

@@ -997,7 +997,7 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
   const sheet = page.locator('[data-mobile-sheet="container"]');
   const header = page.locator('[data-mobile-sheet="header"]');
   const footer = page.getByRole("navigation", { name: "メインメニュー" });
-  const flyToBtn = page.getByRole("button", { name: "Current location" });
+  const flyToBtn = page.getByRole("button", { name: "現在地を表示" });
 
   await expect(sheet).toHaveAttribute("data-detent", "collapsed");
   expect(

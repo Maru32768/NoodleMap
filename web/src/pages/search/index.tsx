@@ -316,6 +316,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
         position="absolute"
         bg="nm.bg"
         borderRadius="full"
+        boxShadow="nmMd"
         bottom="calc(var(--nm-footer-h) + 0.75rem)"
         willChange="transform"
         right="calc(var(--nm-map-right, 0px) + 0.75rem)"

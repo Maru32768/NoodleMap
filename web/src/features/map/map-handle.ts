@@ -70,7 +70,7 @@ export interface UserLocation {
   lng: number;
 }
 
-export type LocationTrackingMode = "off" | "follow";
+export type LocationTrackingMode = "off" | "locating" | "follow";
 
 const DEFAULT_PAN_DURATION_MS = 450;
 const EASE_OUT_CUBIC = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -85,6 +85,7 @@ export function createMapHandle(
   setLocationTrackingMode: (mode: LocationTrackingMode) => void,
   beginProgrammaticMove: () => void,
   onFollowStarted?: (location: UserLocation) => void,
+  onLocationUnavailable?: () => void,
 ): MapHandle {
   const easeToCenter = (center: [number, number], duration?: number) => {
     map.easeTo({
@@ -129,6 +130,7 @@ export function createMapHandle(
     requestUserLocationTracking: () => {
       const location = userLocationRef.current;
       if (!location) {
+        onLocationUnavailable?.();
         return false;
       }
 

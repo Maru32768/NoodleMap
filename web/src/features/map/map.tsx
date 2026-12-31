@@ -1,6 +1,7 @@
 import { createBasemapStyle } from "@/features/map/basemap-style.ts";
 import { initializeMapLibreRuntime } from "@/features/map/pmtiles-protocol.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
+import { toastGeolocationError } from "@/utils/toast.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useUserGeolocation } from "@/utils/use-user-geolocation.ts";
 import maplibregl, { Map as MapLibreMap } from "maplibre-gl";
@@ -109,7 +110,36 @@ export const Map = memo(
     const syncedFollowLocationRef = useRef<UserLocation | null>(null);
     const [locationTrackingMode, setLocationTrackingMode] =
       useState<LocationTrackingMode>("off");
-    const { coords } = useUserGeolocation({ watchPosition: true });
+    const locationTrackingModeRef = useRef<LocationTrackingMode>("off");
+    const { requestLocation } = useUserGeolocation({
+      watchPosition: true,
+      autoStartOnlyIfGranted: true,
+      onPosition: (nextCoords) => {
+        const nextLocation = {
+          lat: nextCoords.latitude,
+          lng: nextCoords.longitude,
+        };
+        userLocationRef.current = nextLocation;
+        setUserLocation(nextLocation);
+        if (locationTrackingModeRef.current === "locating") {
+          syncedFollowLocationRef.current = nextLocation;
+          locationTrackingModeRef.current = "follow";
+          setLocationTrackingMode("follow");
+          handleRef.current?.panTo([nextLocation.lat, nextLocation.lng]);
+        }
+      },
+      onError: (reason) => {
+        if (reason === "permission_denied") {
+          userLocationRef.current = null;
+          setUserLocation(null);
+        }
+        if (locationTrackingModeRef.current === "locating") {
+          locationTrackingModeRef.current = "off";
+          setLocationTrackingMode("off");
+          toastGeolocationError(reason);
+        }
+      },
+    });
 
     // Not useEffectEvent: react-dom 19.2 never refreshes its handler inside
     // memo/forwardRef components, which froze onMapClick at its first-render
@@ -119,6 +149,7 @@ export const Map = memo(
       onMoveEnd,
       onMapClick,
       onLocationTrackingModeChange,
+      requestLocation,
     });
     const onSelectEvent = (id: string, details: MapSelectDetails) => {
       handlersRef.current.onSelect(id, details);
@@ -147,11 +178,13 @@ export const Map = memo(
         onMoveEnd,
         onMapClick,
         onLocationTrackingModeChange,
+        requestLocation,
       };
       shopsRef.current = shops;
       selectedIdRef.current = selectedId;
       draftRef.current = draftLatLng ?? null;
       userLocationRef.current = userLocation;
+      locationTrackingModeRef.current = locationTrackingMode;
     });
 
     useImperativeHandle(ref, () => {
@@ -234,7 +267,10 @@ export const Map = memo(
             onMoveEndEvent(handleRef.current, source);
           }
         },
-        stopTracking: () => setLocationTrackingMode("off"),
+        stopTracking: () => {
+          locationTrackingModeRef.current = "off";
+          setLocationTrackingMode("off");
+        },
       });
       interactionRef.current = interaction;
       map.on("resize", photoMarkers.sync);
@@ -247,10 +283,21 @@ export const Map = memo(
       handleRef.current = createMapHandle(
         map,
         userLocationRef,
-        setLocationTrackingMode,
+        (mode) => {
+          locationTrackingModeRef.current = mode;
+          setLocationTrackingMode(mode);
+        },
         interaction.beginProgrammaticMove,
         (location) => {
           syncedFollowLocationRef.current = location;
+        },
+        () => {
+          if (locationTrackingModeRef.current === "locating") {
+            return;
+          }
+          locationTrackingModeRef.current = "locating";
+          setLocationTrackingMode("locating");
+          handlersRef.current.requestLocation();
         },
       );
 
@@ -331,17 +378,6 @@ export const Map = memo(
       };
     }, [isPc, compactCredits]);
 
-    useEffect(() => {
-      if (!coords) {
-        return;
-      }
-
-      setUserLocation({
-        lat: coords.latitude,
-        lng: coords.longitude,
-      });
-    }, [coords]);
-
     const disablePhotoPins = Boolean(onMapClick);
     useEffect(() => {
       interactionRef.current?.resetHover();
@@ -359,7 +395,7 @@ export const Map = memo(
 
     useEffect(() => {
       userLocationRef.current = userLocation;
-      if (locationTrackingMode === "off") {
+      if (locationTrackingMode !== "follow") {
         syncedFollowLocationRef.current = null;
         return;
       }

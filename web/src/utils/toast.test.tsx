@@ -1,6 +1,11 @@
 import { renderWithProviders } from "@/test/render.tsx";
 import { toApiError, toNetworkApiError } from "@/utils/request.ts";
-import { toastApiError } from "@/utils/toast.ts";
+import {
+  GEOLOCATION_PERMISSION_DENIED_MESSAGE,
+  GEOLOCATION_UNAVAILABLE_MESSAGE,
+  toastApiError,
+  toastGeolocationError,
+} from "@/utils/toast.ts";
 import { act, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -111,5 +116,20 @@ describe("toastApiError", () => {
         "時間をおいてもう一度お試しください。緯度･経度は直接入力することもできます。",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe("toastGeolocationError", () => {
+  it("shows distinct Japanese messages for denied permission vs failed lookup", async () => {
+    renderWithProviders(null);
+    act(() => {
+      toastGeolocationError("permission_denied");
+    });
+    await findToast(GEOLOCATION_PERMISSION_DENIED_MESSAGE);
+
+    act(() => {
+      toastGeolocationError("unavailable");
+    });
+    await findToast(GEOLOCATION_UNAVAILABLE_MESSAGE);
   });
 });
