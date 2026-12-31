@@ -1,8 +1,13 @@
 import { makeShop } from "@/test/fixtures.ts";
-import type { MapLayerMouseEvent, Map as MapLibreMap } from "maplibre-gl";
+import type {
+  MapLayerMouseEvent,
+  Map as MapLibreMap,
+  StyleSpecification,
+} from "maplibre-gl";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   createShopLayersController,
+  keepShopLayers,
   selectedShopFilter,
   toPointGeoJson,
   toShopsGeoJson,
@@ -244,4 +249,60 @@ it("populates immediately from zero shops, coalesces subsequent updates, and can
   expect(shopsSource.setData).toHaveBeenCalledTimes(2);
   controller.setSelected("after-dispose");
   expect(fake.setFilter).not.toHaveBeenCalled();
+});
+
+it("carries the shop sources, layers and selection into a style for another color mode", () => {
+  const shops = toShopsGeoJson([makeShop({ id: "a", name: "店" })]);
+  const previous: StyleSpecification = {
+    version: 8,
+    sources: {
+      base: { type: "vector", url: "pmtiles://old" },
+      shops: { type: "geojson", data: shops },
+      "draft-shop": { type: "geojson", data: toPointGeoJson(null) },
+      "user-location": { type: "geojson", data: toPointGeoJson(null) },
+    },
+    layers: [
+      { id: "old-background", type: "background" },
+      {
+        id: "shop-selected",
+        type: "circle",
+        source: "shops",
+        filter: selectedShopFilter("a"),
+      },
+      {
+        id: "shop-labels",
+        type: "symbol",
+        source: "shops",
+        paint: { "text-color": "#000000", "text-halo-width": 1.5 },
+      },
+      { id: "user-location-dot", type: "circle", source: "user-location" },
+    ],
+  };
+  const next: StyleSpecification = {
+    version: 8,
+    sources: { base: { type: "vector", url: "pmtiles://new" } },
+    layers: [{ id: "background", type: "background" }],
+  };
+
+  const kept = keepShopLayers(previous, next, "dark");
+
+  expect(kept.sources).toEqual({
+    base: { type: "vector", url: "pmtiles://new" },
+    shops: { type: "geojson", data: shops },
+    "draft-shop": previous.sources["draft-shop"],
+    "user-location": previous.sources["user-location"],
+  });
+  expect(kept.layers.map((layer) => layer.id)).toEqual([
+    "background",
+    "shop-selected",
+    "shop-labels",
+    "user-location-dot",
+  ]);
+  expect(kept.layers[1]).toEqual(previous.layers[1]);
+  expect(kept.layers[2]).toMatchObject({
+    paint: {
+      "text-halo-color": "rgba(29,26,22,0.92)",
+      "text-halo-width": 1.5,
+    },
+  });
 });

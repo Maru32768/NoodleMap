@@ -103,6 +103,31 @@
   background: #7c5823;
 }
 
+/* MapLibre styles its credits for light maps only. */
+.dark .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background-color: color-mix(
+    in srgb,
+    var(--chakra-colors-nm-paper) 60%,
+    transparent
+  );
+  color: var(--chakra-colors-nm-ink-soft);
+}
+
+.dark .maplibregl-ctrl-attrib a {
+  color: var(--chakra-colors-nm-ink-soft);
+}
+
+.dark .maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: var(--chakra-colors-nm-paper);
+  color: var(--chakra-colors-nm-ink);
+}
+
+/* The button's icon is a black data URL. */
+.dark .maplibregl-ctrl-attrib-button {
+  background-color: transparent;
+  filter: invert(0.9);
+}
+
 /* Keep attribution above the mobile bottom sheet only on maps that have one; specificity wins regardless of CSS chunk order. */
 @media (width < 48em) {
   .nm-maplibre--above-sheet.maplibregl-map .maplibregl-ctrl-bottom-left {

@@ -13,6 +13,7 @@ import {
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { useHomeScreenHint } from "@/features/home-screen/home-screen.ts";
 import { FlyToLocationButton } from "@/features/map/fly-to-location-button.tsx";
+import { PIN_COLORS } from "@/features/map/shop-pin-images.ts";
 import type {
   LocationTrackingMode,
   MapBounds,
@@ -284,16 +285,16 @@ const LEGEND_ITEMS: {
   border?: string;
   glyph?: string;
 }[] = [
-  { label: "ラーメン", bg: "nm.shu", radius: "full" },
-  { label: "うどん", bg: "nm.kincha", radius: "3px" },
+  { label: "ラーメン", bg: PIN_COLORS.ramen, radius: "full" },
+  { label: "うどん", bg: PIN_COLORS.udon, radius: "3px" },
   {
     label: "未訪問",
-    bg: "nm.paper",
+    bg: "nmFixed.paper",
     border: "nm.inkSoft",
     radius: "full",
   },
-  { label: "閉店", bg: "nm.ink", radius: "full" },
-  { label: "臨時休業", bg: "#3f4c59", glyph: "休", radius: "full" },
+  { label: "閉店", bg: PIN_COLORS.closed, radius: "full" },
+  { label: "臨時休業", bg: PIN_COLORS.paused, glyph: "休", radius: "full" },
 ];
 
 function MapLegend(props: BoxProps) {
