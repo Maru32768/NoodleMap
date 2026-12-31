@@ -238,6 +238,7 @@ const MobileSearchBar = memo(function MobileSearchBar({
         )}
       </Button>
       <Box
+        className="nm-quick-filters"
         role="group"
         aria-label="クイックフィルター"
         data-map-cover="top"
