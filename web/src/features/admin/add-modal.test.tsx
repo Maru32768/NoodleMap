@@ -1,6 +1,7 @@
 import { toaster } from "@/components/ui/toaster.tsx";
 import { AddModal } from "@/features/admin/add-modal.tsx";
-import type { Tag } from "@/features/shops/api/use-shops.ts";
+import { distanceM } from "@/features/map/lat-lng.ts";
+import type { Shop, Tag } from "@/features/shops/api/use-shops.ts";
 import type { components } from "@/generated/api.ts";
 import { makeShop, makeTag } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
@@ -47,9 +48,10 @@ async function renderAddModal(
   addResponse: () => Response | Promise<Response>,
   tags: Tag[] = [],
   PlaceFinder: typeof StubPlaceFinder = StubPlaceFinder,
+  existingShops: Shop[] = [],
 ) {
   server.use(
-    http.get("/api/v1/shops", () => HttpResponse.json({ shops: [] })),
+    http.get("/api/v1/shops", () => HttpResponse.json({ shops: existingShops })),
     http.get("/api/v1/tags", () => HttpResponse.json({ tags })),
     http.post("/api/v1/auth/shops", addResponse),
   );
@@ -639,5 +641,74 @@ describe("AddModal", () => {
     expect(
       await screen.findByText("店舗を追加できませんでした"),
     ).toBeInTheDocument();
+  });
+
+  it("auto-shifts initialLatLng and map clicks that overlap an existing shop and names the avoided shop", async () => {
+    const existing = makeShop({
+      name: "既にあるラーメン店",
+      lat: 35.6812,
+      lng: 139.7671,
+    });
+    const mapShop = makeShop({
+      name: "地図上の既存店",
+      lat: 35.690123,
+      lng: 139.701235,
+    });
+    await renderAddModal(
+      () => HttpResponse.json(makeShop()),
+      [],
+      StubPlaceFinder,
+      [existing, mapShop],
+    );
+
+    expect(
+      await screen.findByText(
+        "｢既にあるラーメン店｣と重なるため、ピンを6mずらしました",
+      ),
+    ).toBeInTheDocument();
+    const initialLat = Number((inputLabelled("緯度") as HTMLInputElement).value);
+    const initialLng = Number((inputLabelled("経度") as HTMLInputElement).value);
+    expect(
+      distanceM({ lat: initialLat, lng: initialLng }, existing),
+    ).toBeGreaterThanOrEqual(6);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "地図をクリック" }),
+    );
+    expect(
+      await screen.findByText(
+        "｢地図上の既存店｣と重なるため、ピンを6mずらしました",
+      ),
+    ).toBeInTheDocument();
+    const clickedLat = Number((inputLabelled("緯度") as HTMLInputElement).value);
+    const clickedLng = Number((inputLabelled("経度") as HTMLInputElement).value);
+    expect(
+      distanceM({ lat: clickedLat, lng: clickedLng }, mapShop),
+    ).toBeGreaterThanOrEqual(6);
+  });
+
+  it("shows the coordinate-too-close field error when the server rejects lat/lng as duplicate", async () => {
+    await renderAddModal(
+      fieldErrorResponse([
+        { field: "lat", type: "duplicate" },
+        { field: "lng", type: "duplicate" },
+      ]),
+    );
+
+    await fillNameAndSave();
+
+    const errors = await screen.findAllByText(
+      "5m以内に別の店があります。ピンを少し動かしてください",
+    );
+    expect(errors).toHaveLength(2);
+    expect(inputLabelled("緯度")).toHaveAttribute("aria-invalid", "true");
+    expect(inputLabelled("経度")).toHaveAttribute("aria-invalid", "true");
+
+    await userEvent.type(inputLabelled("緯度"), "1");
+    expect(
+      screen.queryByText(
+        "5m以内に別の店があります。ピンを少し動かしてください",
+      ),
+    ).toBeNull();
   });
 });

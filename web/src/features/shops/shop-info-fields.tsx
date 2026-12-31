@@ -130,9 +130,13 @@ export function ShopIdentityFields({
   errorOf,
   mode,
   onGeocodeApply,
+  onCoordinatesBlur,
+  pinShiftNotice,
 }: FieldsProps<Identity> & {
   mode: "add" | "edit";
   onGeocodeApply: (candidate: GeocodeCandidate) => void;
+  onCoordinatesBlur?: (e: React.FocusEvent<HTMLInputElement>) => void;
+  pinShiftNotice?: string | null;
 }) {
   const coordinateValue = (value: number) =>
     Number.isFinite(value) ? value : "";
@@ -196,6 +200,8 @@ export function ShopIdentityFields({
         <FormInput
           value={coordinateValue(draft.lat)}
           onChange={(v) => set("lat", parseFloat(v))}
+          onBlur={onCoordinatesBlur}
+          coordInput
           mono
           type="number"
           step={0.000001}
@@ -212,11 +218,29 @@ export function ShopIdentityFields({
         <FormInput
           value={coordinateValue(draft.lng)}
           onChange={(v) => set("lng", parseFloat(v))}
+          onBlur={onCoordinatesBlur}
+          coordInput
           mono
           type="number"
           step={0.000001}
         />
       </FormField>
+      {pinShiftNotice && (
+        <Box
+          gridColumn="span 2"
+          role="status"
+          px="10px"
+          py="8px"
+          fontSize="12px"
+          color="nm.ink"
+          bg="rgba(184, 137, 71, 0.12)"
+          border="1px solid"
+          borderColor="nm.kincha"
+          borderRadius="nmMd"
+        >
+          {pinShiftNotice}
+        </Box>
+      )}
       <FormField
         label={<FieldLabel forInput>開店日</FieldLabel>}
         error={errorOf("openedAt")}

@@ -59,7 +59,7 @@ import {
 } from "@/utils/toast.ts";
 import { Box, Field, Textarea } from "@chakra-ui/react";
 import { isEqual } from "es-toolkit";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 interface ShopEditDraft {
   id: string;
@@ -275,6 +275,12 @@ export function ShopEditModal({
   const rateToSave = parseRate(rateText);
   const rateChanged = rateDraft !== undefined && rateToSave !== savedRate;
 
+  const isInitialCoords = useCallback(
+    (coords: { lat: number; lng: number }) =>
+      coords.lat === initialDraft.lat && coords.lng === initialDraft.lng,
+    [initialDraft.lat, initialDraft.lng],
+  );
+
   const {
     draft,
     setDraft,
@@ -286,10 +292,16 @@ export function ShopEditModal({
     revealFirstError,
     set,
     setCategory,
+    pinShiftNotice,
     handleGeocodeApply,
+    handleCoordinatesBlur,
+    ensureSeparatedBeforeSave,
   } = useShopFormDraft<ShopEditState, UpdateShopField>({
     initialDraft,
     tags,
+    shops,
+    excludeShopId: shop.id,
+    skipSeparationWhen: isInitialCoords,
     fieldsWithInput: FIELDS_WITH_INPUT,
     errorTitle: SHOP_UPDATE_FAILED_TITLE,
   });
@@ -339,8 +351,11 @@ export function ShopEditModal({
       toastError({ title: SHOP_LINKS_UNAVAILABLE });
       return;
     }
+    const coords = ensureSeparatedBeforeSave();
     const withLinks: ShopEditDraft = {
       ...draft,
+      lat: coords.lat,
+      lng: coords.lng,
       // Sending [] for a shop cached without links would delete its links.
       links: linksChanged ? links : undefined,
     };
@@ -385,7 +400,12 @@ export function ShopEditModal({
       }
       // Advance the baseline to what PUT saved so a rate-only retry does not resend
       // wishLevel/businessHours, while preserving edits typed while PUT was in flight.
-      const savedDraft = { ...draft, tagIds: sanitizedDraft.tagIds };
+      const savedDraft = {
+        ...draft,
+        lat: coords.lat,
+        lng: coords.lng,
+        tagIds: sanitizedDraft.tagIds,
+      };
       setInitialDraft(savedDraft);
       if (!isEqual(draft.tagIds, sanitizedDraft.tagIds)) {
         setDraft((current) =>
@@ -605,6 +625,8 @@ export function ShopEditModal({
                   errorOf={errorOf}
                   mode="edit"
                   onGeocodeApply={handleGeocodeApply}
+                  onCoordinatesBlur={handleCoordinatesBlur}
+                  pinShiftNotice={pinShiftNotice}
                 />
                 <FormField
                   label={<FieldLabel forInput>臨時休業 開始日</FieldLabel>}

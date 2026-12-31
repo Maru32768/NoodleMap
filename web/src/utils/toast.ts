@@ -146,6 +146,8 @@ export const APP_ERROR_RELOAD_LABEL = "再読み込み";
 
 const SHOP_DUPLICATE_PLACE_ID_TITLE =
   "Google Place ID が他の店舗と重複しています";
+export const SHOP_PIN_TOO_CLOSE_ERROR =
+  "5m以内に別の店があります。ピンを少し動かしてください";
 export const SHOP_ADD_FAILED_TITLE = "店舗を追加できませんでした";
 export const SHOP_UPDATE_FAILED_TITLE = "店舗を更新できませんでした";
 export const SHOP_ALREADY_DELETED_TITLE = "この店舗はすでに削除されています";
@@ -187,9 +189,13 @@ export function shopFieldErrorMessage(
       return max ? `${max}文字以内で入力してください` : "長すぎます";
     }
     case "duplicate":
-      return field === "googlePlaceId"
-        ? SHOP_DUPLICATE_PLACE_ID_TITLE
-        : "他の店舗と重複しています";
+      if (field === "googlePlaceId") {
+        return SHOP_DUPLICATE_PLACE_ID_TITLE;
+      }
+      if (field === "lat" || field === "lng") {
+        return SHOP_PIN_TOO_CLOSE_ERROR;
+      }
+      return "他の店舗と重複しています";
     case "unknown":
       return "入力内容を確認してください";
   }

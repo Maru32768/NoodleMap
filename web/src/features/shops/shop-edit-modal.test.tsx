@@ -1,4 +1,5 @@
 import { toaster } from "@/components/ui/toaster.tsx";
+import { distanceM } from "@/features/map/lat-lng.ts";
 import { Shop, Tag } from "@/features/shops/api/use-shops.ts";
 import { ShopEditModal } from "@/features/shops/shop-edit-modal.tsx";
 import type { components } from "@/generated/api.ts";
@@ -42,18 +43,22 @@ async function renderEditor(
     saveResponse = () => HttpResponse.json(target),
     initialTab,
     tags = [],
+    otherShops = [],
     rateResponse = () => new HttpResponse(null, { status: 204 }),
   }: {
     saveResponse?: () => Response | Promise<Response>;
     initialTab?: "info" | "mealRecord";
     tags?: Tag[];
+    otherShops?: Shop[];
     rateResponse?: () => Response;
   } = {},
 ) {
   const requests: UpdateShopRequest[] = [];
   const rates: components["schemas"]["SetShopRateRequest"][] = [];
   server.use(
-    http.get("/api/v1/shops", () => HttpResponse.json({ shops: [target] })),
+    http.get("/api/v1/shops", () =>
+      HttpResponse.json({ shops: [target, ...otherShops] }),
+    ),
     http.get("/api/v1/tags", () => HttpResponse.json({ tags })),
     http.get(`/api/v1/shops/${target.id}/meal-records`, () =>
       HttpResponse.json({ mealRecords: [] }),
@@ -1337,5 +1342,65 @@ describe("ShopEditModal geocode", () => {
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0].lat).toBe(35.6581);
     expect(requests[0].lng).toBe(139.7002);
+  });
+
+  it("keeps unchanged overlapping coordinates when editing other fields, and auto-shifts when geocoding onto another shop", async () => {
+    const target = makeShop({
+      name: "編集対象店",
+      address: "東京都渋谷区道玄坂1-1-1",
+      lat: 35.65,
+      lng: 139.69,
+    });
+    const legacyOverlap = makeShop({
+      name: "既存の同居店",
+      lat: 35.65,
+      lng: 139.69,
+    });
+    const geocodeNeighbor = makeShop({
+      name: "移転先の隣店",
+      lat: 35.6581,
+      lng: 139.7002,
+    });
+    const { requests } = await renderEditor(target, {
+      otherShops: [legacyOverlap, geocodeNeighbor],
+    });
+    server.use(
+      http.get("/api/v1/auth/geocode", () =>
+        HttpResponse.json({
+          candidates: [
+            {
+              title: "東京都渋谷区道玄坂一丁目1番1号",
+              lat: 35.6581,
+              lng: 139.7002,
+            },
+          ],
+        }),
+      ),
+    );
+
+    // Editing name without touching coordinates keeps the original coordinates intact.
+    await userEvent.type(screen.getByDisplayValue("編集対象店"), "2");
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].lat).toBe(35.65);
+    expect(requests[0].lng).toBe(139.69);
+
+    // Geocoding onto another shop auto-shifts to >= 6 m away and shows the avoided shop name.
+    await userEvent.click(
+      screen.getByRole("button", { name: "住所から座標を取得" }),
+    );
+    expect(
+      await screen.findByText(
+        "｢移転先の隣店｣と重なるため、ピンを6mずらしました",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(
+      distanceM(
+        { lat: requests[1].lat, lng: requests[1].lng },
+        geocodeNeighbor,
+      ),
+    ).toBeGreaterThanOrEqual(6);
   });
 });
