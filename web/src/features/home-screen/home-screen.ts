@@ -143,7 +143,8 @@ export function useHomeScreenHint(
         way === "prompt"
           ? { label: "追加する", onClick: promptInstall }
           : undefined,
-      duration: 15_000,
+      // Shown only once, so it waits for the user instead of timing out unseen.
+      duration: Infinity,
       meta: { closable: true },
     });
   }, [active, way, shopOpen, viewedShop]);
