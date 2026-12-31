@@ -192,11 +192,8 @@ export function AdminTodayView({
           </Box>
         </Box>
 
-        <Box
-          display="grid"
-          gridTemplateColumns="repeat(3, minmax(0, 1fr))"
-          gap="8px"
-        >
+        {/* Equal thirds while every label fits on one line; on narrow phones the last button wraps to its own row. */}
+        <Box display="flex" flexWrap="wrap" gap="8px">
           {[
             {
               id: "add-shop",
@@ -226,10 +223,11 @@ export function AdminTodayView({
               gap={{ base: "4px", md: "8px" }}
               px={{ base: "6px", md: "12px" }}
               py="10px"
+              flex="1 1 0"
               h="auto"
               minH="auto"
-              minW="0"
-              whiteSpace="normal"
+              minW="max-content"
+              whiteSpace="nowrap"
               textAlign={{ base: "center", md: "left" }}
               lineHeight="1.3"
               rounded="nmMd"

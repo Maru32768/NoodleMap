@@ -320,7 +320,8 @@ export default function AdminPage() {
         as="header"
         display="flex"
         alignItems="center"
-        gap="16px"
+        // Phones down to 320px have to fit the logo, ADMIN, two icons and 店舗追加 on one row.
+        gap={{ base: "8px", md: "16px" }}
         px={{ base: "12px", md: "18px" }}
         bg="nm.paper"
         borderBottom="1px solid"
@@ -328,7 +329,12 @@ export default function AdminPage() {
         zIndex="800"
         position="relative"
       >
-        <Box display="flex" alignItems="center" gap="12px" flexShrink="0">
+        <Box
+          display="flex"
+          alignItems="center"
+          gap={{ base: "8px", md: "12px" }}
+          flexShrink="0"
+        >
           <Box
             boxSize="32px"
             rounded="full"
@@ -360,13 +366,13 @@ export default function AdminPage() {
             as="span"
             fontFamily="mono"
             fontSize="11px"
-            letterSpacing="0.18em"
+            letterSpacing="0.1em"
             bg="nm.ink"
             color="nm.paper"
             px="7px"
             py="3px"
             rounded="3px"
-            ml="6px"
+            ml={{ base: "0", md: "6px" }}
           >
             ADMIN
           </Box>
@@ -397,7 +403,7 @@ export default function AdminPage() {
           ml="auto"
           display="flex"
           alignItems="center"
-          gap="8px"
+          gap={{ base: "4px", md: "8px" }}
           flexShrink="0"
         >
           {/* Selecting thousands of photos from a folder is a desktop job. */}
@@ -484,7 +490,7 @@ export default function AdminPage() {
             display="flex"
             alignItems="center"
             gap="6px"
-            px="14px"
+            px={{ base: "10px", md: "14px" }}
             py="8px"
             h="auto"
             minH="auto"
