@@ -800,15 +800,22 @@ test("the list measures from the user's location while following it, and from th
 
   // A selection puts the shop in the middle of the map left beside the detail panel, and the list measures from
   // there, not from the camera's center under the panel's edge.
-  await rows.nth(1).click();
-  await expect(page.getByRole("heading", { name: tokyo.name })).toBeVisible();
-  await expect(rows.nth(0)).toContainText(tokyo.name);
-  await expect(rows.nth(0)).toContainText("中心から0m");
   const camera = () =>
     page.evaluate(() => {
       const map = (window as unknown as Record<string, any>).__testMap;
       return { lng: map.getCenter().lng as number, moving: map.isMoving() as boolean };
     });
+  await expect.poll(async () => (await camera()).moving).toBe(false);
+  // Observe the row before the selection's moveend handler can update it.
+  await rows.nth(1).evaluate(el => {
+    const state = window as unknown as Record<string, any>;
+    state.__testMap.once("moveend", () => { state.__distanceAtStop = el.textContent; });
+  });
+  await rows.nth(1).click();
+  await expect(page.getByRole("heading", { name: tokyo.name })).toBeVisible();
+  await expect(rows.nth(0)).toContainText(tokyo.name);
+  await expect(rows.nth(0)).toContainText("中心から0m");
+  await expect.poll(() => page.evaluate(() => (window as unknown as Record<string, any>).__distanceAtStop)).toContain("中心から0m");
   await expect.poll(async () => (await camera()).moving).toBe(false);
   const settled = (await camera()).lng;
   expect(Math.abs(settled - tokyo.lng)).toBeGreaterThan(0.0005);

@@ -81,7 +81,9 @@ test("guest searches, filters and opens a shop from the mobile sheet", async ({
 
   await page.getByText(ramen.name, { exact: true }).click();
   await expect(page.getByRole("button", { name: "閉じる" })).toBeVisible();
-  await waitForSheetPeek(page);
+  await expect.poll(sheetBottom).toBeCloseTo(page.viewportSize()!.height, 0);
+  await page.getByRole("button", { name: "閉じる" }).click();
+  await expect(page.getByRole("region", { name: "店舗一覧" })).toHaveAttribute("data-detent", "full");
   await expect(page.getByText(udon.name)).toHaveCount(0);
 });
 
@@ -367,42 +369,6 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
     await expect(share).toBeAttached();
     await touch.detach();
   }
-});
-
-test("a shop opened from a 食べた記録 album tile lifts the sheet to its peek", async ({
-  page,
-  api,
-}) => {
-  const shop = await api.createShop({ name: `${uid()} アルバムの店` });
-  // Dated tomorrow, the latest day the server takes, so it leads the newest-first album
-  // even after other tests saved records dated today.
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10);
-  await api.addMealRecord({ shopIds: [shop.id], eatenOn: tomorrow });
-
-  await page.goto("/search");
-  await expect(
-    page.getByText(/件 \/ SHOPS$/).filter({ visible: true }),
-  ).toBeVisible();
-  // The sheet stays mounted, hidden, while the album is shown.
-  await page
-    .getByRole("navigation", { name: "メインメニュー" })
-    .getByRole("link", { name: "食べた記録" })
-    .click();
-  await page.getByRole("button", { name: shop.name, exact: true }).click();
-  await page.getByRole("link", { name: shop.name, exact: true }).click();
-
-  await expect(page).toHaveURL(new RegExp(`shop=${shop.id}`));
-  // Collapsed shows 56px over the 56px footer; the peek is about 190px.
-  const sheet = page.locator('[data-mobile-sheet="container"]');
-  await expect
-    .poll(
-      async () =>
-        page.viewportSize()!.height -
-        ((await sheet.boundingBox())?.y ?? page.viewportSize()!.height),
-    )
-    .toBeGreaterThan(150);
 });
 
 test("guest long-presses a shop name in the mobile sheet to copy it", async ({
@@ -1038,7 +1004,21 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
       return y > 200 && y < 400;
     })
     .toBe(true);
+  await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
   await page.screenshot({ path: testInfo.outputPath("sheet-list-half.png") });
+  const halfY = (await header.boundingBox())!.y;
+  await page.mouse.move(180, halfY + 10);
+  await page.mouse.down();
+  await page.mouse.move(180, halfY - 100, { steps: 5 });
+  expect((await header.boundingBox())!.y).toBeLessThan(halfY - 90);
+  expect(await footer.evaluate(el => {
+    const target = document.elementFromPoint(180, el.getBoundingClientRect().top - 5);
+    return target?.closest('[data-mobile-sheet="scroller"] button')?.textContent;
+  })).toContain(id);
+  await page.mouse.move(180, halfY + 10);
+  await nextFrames(page, 10);
+  await page.mouse.up();
+  await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
 
   await page.getByRole("button", { name: "パネルを広げる" }).click();
   await expect(sheet).toHaveAttribute("data-detent", "full");
@@ -1094,18 +1074,21 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
   await expect(sheet).toHaveAttribute("data-detent", "full");
   expect((await header.boundingBox())!.y).toBeCloseTo(fullHeaderY, 0);
 
+  await listScroller.evaluate((el) => { el.scrollTop = 550; });
+  await expect.poll(() => listScroller.evaluate(el => el.scrollTop)).toBeGreaterThan(400);
+  await page.mouse.move(180, fullHeaderY + 10);
+  await page.mouse.down();
+  await page.mouse.move(180, halfY + 10, { steps: 8 });
+  await nextFrames(page, 10);
+  await page.mouse.up();
+  await expect(sheet).toHaveAttribute("data-detent", "half");
+  await expect.poll(() => listScroller.evaluate(el => el.scrollTop)).toBe(0);
+  await sheet.getByRole("button", { name: "パネルを広げる" }).click();
+  await expect(listScroller).toHaveCSS("overflow-y", "auto");
+
   // Selecting a shop from the expanded Virtuoso list must keep detail content scrollable.
-  await listScroller.evaluate((el) => {
-    el.scrollTop = 0;
-  });
   await page.getByText(shops[0].name, { exact: true }).click();
   await expect(page.getByRole("button", { name: "閉じる" })).toBeVisible();
-  await waitForSheetPeek(page);
-  for (const detent of ["half", "full"]) {
-    await sheet.getByRole("button", { name: "パネルを広げる" }).click();
-    await expect(sheet).toHaveAttribute("data-detent", detent);
-    await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
-  }
   const detailScrollerFromList = page.locator('[data-mobile-sheet="scroller"]');
   await expect(sheet).toHaveAttribute("data-detent", "full");
   await touchSwipe([480, 440, 400, 360, 320, 280]);

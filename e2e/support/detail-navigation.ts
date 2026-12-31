@@ -27,7 +27,7 @@ export function detailNavigationTests(mobile: boolean) {
     const detail = async (shop: Shop) => {
       await expect(page).toHaveURL(`/search?from=list&shop=${shop.id}#menu`);
       await expect(page.getByRole("heading", { name: shop.name })).toBeVisible();
-      if (mobile) await waitForSheetPeek(page);
+      if (mobile) await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
       await expect(page.getByRole("button", { name: "この店で記録" })).toHaveCount(0);
     };
     const centered = async (shop: Shop) => {
@@ -56,6 +56,7 @@ export function detailNavigationTests(mobile: boolean) {
     };
     await row(a).click();
     await centered(a);
+    if (mobile) await expect(sheet).toHaveAttribute("data-detent", "half");
     await page.screenshot({ scale: "css", path: info.outputPath("selected.png") });
     await tapB();
     await page.screenshot({ scale: "css", path: info.outputPath("second.png") });
@@ -77,7 +78,10 @@ export function detailNavigationTests(mobile: boolean) {
     await centered(a);
     await tapB();
     const beforeClose = (await measure(page, b)).view;
-    await page.getByRole("button", { name: "閉じる", exact: true }).click();
+    await page.getByRole("button", { name: "閉じる", exact: true }).evaluate((el: HTMLButtonElement) => {
+      el.click();
+      el.click();
+    });
     await list(b);
     expect((await measure(page, b)).view).toEqual(beforeClose);
     await page.screenshot({ scale: "css", path: info.outputPath("closed.png") });
@@ -105,17 +109,72 @@ export function detailNavigationTests(mobile: boolean) {
     const row = page.getByRole("button", { name: new RegExp(last.name) });
     await expect(row).not.toBeInViewport();
     await exposeMap(page);
-    const { x, y } = await measure(page, last);
-    await expect.poll(() => page.evaluate(({x, y, id}) => {
-      const map = (window as unknown as Record<string, any>).__testMap;
-      return map.queryRenderedFeatures([x, y - 15]).some((f: any) => f.properties.id === id);
-    }, { x, y, id: last.id })).toBe(true);
-    if (mobile) await page.touchscreen.tap(x, y - 15);
-    else await page.mouse.click(x, y - 15);
+    const tapPin = async () => {
+      const { x, y } = await measure(page, last);
+      await expect.poll(() => page.evaluate(({x, y, id}) => {
+        const map = (window as unknown as Record<string, any>).__testMap;
+        return map.queryRenderedFeatures([x, y - 15]).some((f: any) => f.properties.id === id);
+      }, { x, y, id: last.id })).toBe(true);
+      if (mobile) await page.touchscreen.tap(x, y - 15);
+      else await page.mouse.click(x, y - 15);
+    };
+    await tapPin();
     await expect(page.getByRole("heading", { name: last.name })).toBeVisible();
-    if (mobile) await waitForSheetPeek(page);
+    if (mobile) await expect(sheet).toHaveAttribute("data-detent", "half");
     await page.getByRole("button", { name: "閉じる", exact: true }).click();
     await expect(row).toBeInViewport({ ratio: 0.95 });
+    if (mobile) {
+      const query = page.getByPlaceholder("店名・読み・エリア・タグで検索...").filter({ visible: true });
+      const scroller = sheet.locator('[data-mobile-sheet="scroller"]');
+      await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      await query.fill(id + " 訪問済み");
+      await expect(row).toHaveCount(0);
+      await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(0);
+      await query.fill(id);
+      await expect(sheet).toContainText(/11\s*件 \/ SHOPS/);
+      await page.goForward();
+      await expect(page.getByRole("heading", { name: last.name })).toBeVisible();
+      await expect.poll(async () => (await measure(page, last)).error).toBeLessThan(2);
+      await expect.poll(async () => (await measure(page, last)).moving).toBe(false);
+      await page.getByRole("button", { name: "閉じる", exact: true }).click();
+      await expect(row).toBeInViewport({ ratio: 0.95 });
+      await query.fill(id + " 該当なし");
+      await expect(sheet.getByText("該当なし")).toBeVisible();
+      await query.fill(id);
+      await expect(sheet.getByRole("button", { name: /訪問済み/ }).first()).toBeInViewport();
+      await expect(row).not.toBeInViewport();
+      await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(0);
+      await sheet.getByRole("button", { name: "パネルを広げる" }).click();
+      await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+      await sheet.getByRole("button", { name: "パネルを下げる" }).click();
+      await expect(sheet).toHaveAttribute("data-detent", "collapsed");
+      await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+      await tapPin();
+      await waitForSheetPeek(page);
+      await page.getByRole("button", { name: "閉じる", exact: true }).click();
+      await expect(sheet).toHaveAttribute("data-detent", "collapsed");
+      await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+      await sheet.getByRole("button", { name: "パネルを広げる" }).click();
+      await expect(sheet.getByRole("button", { name: /訪問済み/ }).first()).toBeInViewport();
+      await expect(row).not.toBeInViewport();
+    }
+  });
+
+  test("detail navigation centers the shop opened from a 食べた記録 album tile", async ({ page, api }) => {
+    const shop = await api.createShop({ name: `${uid()} アルバムの店` });
+    // Dated tomorrow, the latest day the server takes, so it leads the newest-first album
+    // even after other tests saved records dated today.
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    await api.addMealRecord({ shopIds: [shop.id], eatenOn: tomorrow });
+    await page.goto("/search");
+    await expect(page.locator(".maplibregl-canvas")).toBeVisible();
+    await exposeMap(page);
+    await page.getByRole("link", { name: mobile ? "食べた記録" : "食べた記録をすべて見る", exact: true }).click();
+    await page.getByRole("button", { name: shop.name }).click();
+    await page.getByRole("link", { name: shop.name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`shop=${shop.id}`));
+    if (mobile) await waitForSheetPeek(page);
+    await expect.poll(async () => (await measure(page, shop)).error).toBeLessThan(2);
   });
 
   test("detail navigation replaces a shared URL when closed", async ({ page, api }) => {
@@ -131,20 +190,20 @@ export function detailNavigationTests(mobile: boolean) {
     test.use({ storageState: ADMIN_STATE });
     test("detail navigation adds a record to the selected shop", async ({ page, api }, info) => {
       const shop = await api.createShop({ name: `${uid()} 味噌らーめん` });
+      const other = await api.createShop({ name: `${uid()} 塩らーめん` });
       const url = `/search?shop=${shop.id}`;
-      await page.goto("/search");
+      await page.goto("/about");
+      await page.getByRole("link", { name: mobile ? "地図" : "地図に戻る", exact: true }).click();
       await page.getByPlaceholder("店名・読み・エリア・タグで検索...").filter({ visible: true }).fill(shop.name);
       if (mobile) await page.getByRole("button", { name: "パネルを広げる" }).click();
       await page.getByRole("button", { name: new RegExp(shop.name) }).click();
       await expect(page).toHaveURL(url);
       if (mobile) {
-        await waitForSheetPeek(page);
-        for (const detent of ["half", "full"]) {
-          await page.getByRole("button", { name: "パネルを広げる" }).click();
-          const sheet = page.locator('[data-mobile-sheet="container"]');
-          await expect(sheet).toHaveAttribute("data-detent", detent);
-          await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
-        }
+        const sheet = page.locator('[data-mobile-sheet="container"]');
+        await expect(sheet).toHaveAttribute("data-detent", "half");
+        await sheet.getByRole("button", { name: "パネルを広げる" }).click();
+        await expect(sheet).toHaveAttribute("data-detent", "full");
+        await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
       }
       const add = page.getByRole("button", { name: "この店で記録" });
       await add.scrollIntoViewIfNeeded({ timeout: 5000 });
@@ -156,6 +215,11 @@ export function detailNavigationTests(mobile: boolean) {
       await page.goBack();
       await expect(page).toHaveURL("/search");
       await expect(form.getByRole("textbox", { name: "メニュー名" })).toHaveValue("味玉味噌");
+      await page.goBack();
+      await expect(page).toHaveURL("/about");
+      await expect(form).toBeHidden();
+      await page.goForward();
+      await expect(form.getByRole("textbox", { name: "メニュー名" })).toHaveValue("味玉味噌");
       await page.goForward();
       await expect(page).toHaveURL(url);
       await expect(form).toContainText(shop.name);
@@ -163,6 +227,19 @@ export function detailNavigationTests(mobile: boolean) {
       await expect(page.getByRole("list", { name: "食べた記録" })).toContainText("味玉味噌");
       await expect(page).toHaveURL(url);
       expect(await api.listMealRecords(shop.id)).toHaveLength(1);
+      await page.getByRole("button", { name: "閉じる", exact: true }).click();
+      await page.getByRole("button", { name: "この地図の範囲内", pressed: true }).click();
+      await page.getByPlaceholder("店名・読み・エリア・タグで検索...").filter({ visible: true }).fill(other.name);
+      await page.getByRole("button", { name: new RegExp(other.name) }).click();
+      if (mobile) {
+        const sheet = page.locator('[data-mobile-sheet="container"]');
+        await sheet.getByRole("button", { name: "パネルを広げる" }).click();
+        await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+      }
+      await add.click();
+      await expect(form).toContainText(other.name);
+      await expect(form).not.toContainText(shop.name);
+      await expect(form.getByRole("textbox", { name: "メニュー名" })).toHaveValue("");
     });
   });
 }
