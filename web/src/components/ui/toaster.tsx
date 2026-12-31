@@ -13,6 +13,13 @@ import {
 export const toaster = createToaster({
   placement: "bottom-end",
   pauseOnPageIdle: true,
+  // Above the phone-width tab bar, which a toast would otherwise cover.
+  offsets: {
+    top: "1rem",
+    right: "1rem",
+    bottom: "calc(var(--nm-footer-h) + 1rem)",
+    left: "1rem",
+  },
 });
 
 export const Toaster = () => {

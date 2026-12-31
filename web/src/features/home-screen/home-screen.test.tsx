@@ -213,3 +213,15 @@ it("closes the hint once the app is installed", async () => {
   });
   await waitFor(() => expect(screen.queryByText(HINT)).not.toBeInTheDocument());
 });
+
+it("leaves the admin app's install prompt to the browser", () => {
+  visit("visited");
+  const create = vi.spyOn(toaster, "create");
+  history.pushState(null, "", "/admin/");
+  const { event } = dispatchInstallPrompt();
+  history.pushState(null, "", "/");
+  renderHint({ active: true, shopOpen: false });
+
+  expect(event.defaultPrevented).toBe(false);
+  expect(create).not.toHaveBeenCalled();
+});

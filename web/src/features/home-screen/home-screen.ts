@@ -1,4 +1,5 @@
 import { toaster } from "@/components/ui/toaster.tsx";
+import { ADMIN_PATH } from "@/utils/path.ts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 /** How this browser adds the app to the home screen: its own dialog, or the share menu. */
@@ -44,6 +45,11 @@ export function startHomeScreenHint() {
     writeHint("visited");
   }
   window.addEventListener("beforeinstallprompt", (event) => {
+    const { pathname } = location;
+    // The admin pages' event installs the admin app, which the map's buttons must not offer.
+    if (pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`)) {
+      return;
+    }
     // Keeps Chrome's own install bar off the first visit; the hint comes later.
     event.preventDefault();
     setInstallPrompt(event as InstallPromptEvent);
