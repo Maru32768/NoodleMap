@@ -32,3 +32,19 @@ it("rejects a failed transaction with the request's error", async () => {
     name: "ConstraintError",
   });
 });
+
+it("keeps nothing that a failing transaction wrote", async () => {
+  const { IDBFactory } = await import("fake-indexeddb");
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  vi.resetModules();
+  const { inTransaction, readKv } = await import("@/utils/device-store.ts");
+
+  await expect(
+    inTransaction("kv", "readwrite", (transaction) => {
+      transaction.objectStore("kv").put("written", "partial");
+      throw new Error("work failed");
+    }),
+  ).rejects.toThrow("work failed");
+
+  expect(await readKv("partial")).toBeUndefined();
+});

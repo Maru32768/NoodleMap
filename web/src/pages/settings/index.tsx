@@ -8,22 +8,28 @@ import { Button } from "@/components/ui/button.tsx";
 import { ProgressBar, ProgressRoot } from "@/components/ui/progress.tsx";
 import { basemapArchiveUrl } from "@/features/map/basemap-archive.ts";
 import {
+  OFFLINE_REGIONS,
+  readSavedRegion,
+} from "@/features/map/offline-region.ts";
+import {
   cancelRegionDownload,
   deleteSavedRegion,
-  OFFLINE_REGIONS,
-  type OfflineRegionId,
-  readSavedRegion,
-  type RegionDownloadState,
   regionDownloadState,
   saveRegion,
   subscribeRegionDownload,
-} from "@/features/map/offline-region.ts";
+} from "@/features/map/region-download.ts";
 import {
   clearViewedTiles,
   VIEWED_TILES_LIMIT_BYTES,
   viewedTilesBytes,
 } from "@/features/map/tile-cache.ts";
 import { BackToMapLink } from "@/features/search/search-navigation.tsx";
+import {
+  megabytes,
+  NONE,
+  type RegionChoice,
+  regionView,
+} from "@/pages/settings/region-view.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { toastError } from "@/utils/toast.ts";
 import { Box, Heading } from "@chakra-ui/react";
@@ -37,26 +43,6 @@ import useSWR from "swr";
 
 const SAVED_REGION_KEY = ["device", "offline-region"];
 const VIEWED_BYTES_KEY = ["device", "viewed-tiles-bytes"];
-const NONE = "none";
-type RegionChoice = OfflineRegionId | typeof NONE;
-
-const FAILURE_MESSAGES: Record<
-  Extract<RegionDownloadState, { status: "failed" }>["reason"],
-  string
-> = {
-  quota: "端末の空き容量が足りないため、保存できませんでした。",
-  unavailable: "このブラウザでは地図を保存できません。",
-  network: "保存できませんでした。通信状況を確かめて、もう一度お試しください。",
-};
-
-function megabytes(bytes: number) {
-  const value = bytes / 1_000_000;
-  return `${value < 10 ? value.toFixed(1) : Math.round(value)}MB`;
-}
-
-const regionLabel = (id: OfflineRegionId) =>
-  OFFLINE_REGIONS.find((r) => r.id === id)?.label ?? id;
-
 const REGION_OPTIONS: SegmentedOption<RegionChoice>[] = [
   { id: NONE, label: "保存しない" },
   ...OFFLINE_REGIONS.map((r) => ({
@@ -86,80 +72,38 @@ function OfflineRegionSection({ archive }: { archive: string }) {
     void mutate();
   }, [download.status, mutate]);
   const [choice, setChoice] = useState<RegionChoice>();
-  const busy =
-    download.status === "preparing" || download.status === "downloading";
-  const selected = choice ?? (busy ? download.regionId : saved?.id) ?? NONE;
-  const region = OFFLINE_REGIONS.find((r) => r.id === selected);
-  // Saved for an older basemap, the tiles no longer match what the map asks for.
-  const current = saved?.archive === archive ? saved : undefined;
+  const view = regionView(download, saved, choice, archive);
+  const { action } = view;
 
-  let status: ReactNode = null;
-  let action: ReactNode = null;
-  if (busy) {
-    const percent =
-      download.status === "downloading" && download.total > 0
-        ? Math.floor((download.done / download.total) * 100)
-        : null;
-    status = (
-      <>
-        <span>
-          {download.status === "preparing"
-            ? `${regionLabel(download.regionId)}の保存を準備しています`
-            : `${regionLabel(download.regionId)}を保存しています(${percent ?? 0}%)`}
-        </span>
-        <ProgressRoot value={percent} size="sm" colorPalette="orange">
-          <ProgressBar />
-        </ProgressRoot>
-      </>
-    );
-    action = (
+  let button: ReactNode = null;
+  if (action?.kind === "cancel") {
+    button = (
       <Button size="sm" variant="outline" onClick={cancelRegionDownload}>
         中止
       </Button>
     );
-  } else if (!region) {
-    if (saved) {
-      status = `保存している${regionLabel(saved.id)}の地図を削除します。`;
-      action = (
-        <LoadableButton
-          size="sm"
-          variant="outline"
-          onClick={() =>
-            deleteSavedRegion().then(
-              () => mutate(),
-              () => toastError({ title: "削除できませんでした" }),
-            )
-          }
-        >
-          削除する
-        </LoadableButton>
-      );
-    }
-  } else if (current?.id === region.id && current.complete) {
-    status = `保存済み(${megabytes(current.bytes)})`;
-  } else {
-    const failed =
-      download.status === "failed" && download.regionId === region.id
-        ? FAILURE_MESSAGES[download.reason]
-        : undefined;
-    if (current?.id === region.id) {
-      status = failed ?? "途中まで保存しています。";
-    } else if (saved?.id === region.id) {
-      status = "地図が新しくなったため、保存し直してください。";
-    } else {
-      status =
-        failed ??
-        (saved
-          ? `保存している${regionLabel(saved.id)}の地図は削除します。`
-          : null);
-    }
-    action = (
-      <Button size="sm" onClick={() => void saveRegion(archive, region.id)}>
-        {current?.id === region.id
-          ? "続きを保存"
-          : saved?.id === region.id
-            ? "保存し直す"
-            : "保存する"}
+  } else if (action?.kind === "delete") {
+    button = (
+      <LoadableButton
+        size="sm"
+        variant="outline"
+        onClick={() =>
+          deleteSavedRegion().then(
+            () => mutate(),
+            () => toastError({ title: "削除できませんでした" }),
+          )
+        }
+      >
+        削除する
+      </LoadableButton>
+    );
+  } else if (action?.kind === "save") {
+    button = (
+      <Button
+        size="sm"
+        onClick={() => void saveRegion(archive, action.regionId)}
+      >
+        {action.label}
       </Button>
     );
   }
@@ -172,14 +116,27 @@ function OfflineRegionSection({ archive }: { archive: string }) {
       <SegmentedPicker
         label="保存する地域"
         options={REGION_OPTIONS}
-        value={selected}
+        value={view.selected}
         onChange={setChoice}
-        disabled={busy}
+        disabled={view.busy}
       />
-      {(status || action) && (
+      {(view.status || button) && (
         <Box display="flex" flexDirection="column" gap="8px">
-          {status && <Box color="nm.inkMuted">{status}</Box>}
-          {action && <Box>{action}</Box>}
+          {view.status && (
+            <Box color="nm.inkMuted">
+              <span>{view.status}</span>
+              {view.busy && (
+                <ProgressRoot
+                  value={view.percent}
+                  size="sm"
+                  colorPalette="orange"
+                >
+                  <ProgressBar />
+                </ProgressRoot>
+              )}
+            </Box>
+          )}
+          {button && <Box>{button}</Box>}
         </Box>
       )}
     </Section>

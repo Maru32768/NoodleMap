@@ -1,8 +1,4 @@
-import {
-  openDeviceStore,
-  requestResult,
-  transactionDone,
-} from "@/utils/device-store.ts";
+import { inTransaction, requestResult } from "@/utils/device-store.ts";
 import { FetchSource, type RangeResponse, type Source } from "pmtiles";
 
 export const VIEWED_TILES_LIMIT_BYTES = 200_000_000;
@@ -22,19 +18,17 @@ export async function readStoredRange(
   key: RangeKey,
 ): Promise<ArrayBuffer | undefined> {
   try {
-    const db = await openDeviceStore();
-    if (!db) {
-      return undefined;
-    }
-    const transaction = db.transaction(["regionTiles", "viewedTiles"]);
-    const [region, viewed] = await Promise.all([
-      requestResult<ArrayBuffer | undefined>(
-        transaction.objectStore("regionTiles").get(key),
-      ),
-      requestResult<ArrayBuffer | undefined>(
-        transaction.objectStore("viewedTiles").get(key),
-      ),
-    ]);
+    const [region, viewed] =
+      (await inTransaction(["regionTiles", "viewedTiles"], "readonly", (t) =>
+        Promise.all([
+          requestResult<ArrayBuffer | undefined>(
+            t.objectStore("regionTiles").get(key),
+          ),
+          requestResult<ArrayBuffer | undefined>(
+            t.objectStore("viewedTiles").get(key),
+          ),
+        ]),
+      )) ?? [];
     if (!region && viewed) {
       void markUsed(key);
     }
@@ -46,13 +40,9 @@ export async function readStoredRange(
 
 async function markUsed(key: RangeKey) {
   try {
-    const db = await openDeviceStore();
-    if (!db) {
-      return;
-    }
-    const transaction = db.transaction("viewedUse", "readwrite");
-    transaction.objectStore("viewedUse").put({ usedAt: Date.now() }, key);
-    await transactionDone(transaction);
+    await inTransaction("viewedUse", "readwrite", (t) => {
+      t.objectStore("viewedUse").put({ usedAt: Date.now() }, key);
+    });
   } catch {
     // Recency is a hint; losing it only makes eviction less precise.
   }
@@ -62,17 +52,10 @@ let bytesSinceTrim = 0;
 
 export async function rememberViewedRange(key: RangeKey, data: ArrayBuffer) {
   try {
-    const db = await openDeviceStore();
-    if (!db) {
-      return;
-    }
-    const transaction = db.transaction(
-      ["viewedTiles", "viewedUse"],
-      "readwrite",
-    );
-    transaction.objectStore("viewedTiles").put(data, key);
-    transaction.objectStore("viewedUse").put({ usedAt: Date.now() }, key);
-    await transactionDone(transaction);
+    await inTransaction(["viewedTiles", "viewedUse"], "readwrite", (t) => {
+      t.objectStore("viewedTiles").put(data, key);
+      t.objectStore("viewedUse").put({ usedAt: Date.now() }, key);
+    });
   } catch {
     return;
   }
@@ -84,14 +67,10 @@ export async function rememberViewedRange(key: RangeKey, data: ArrayBuffer) {
 }
 
 export async function viewedTilesBytes(): Promise<number> {
-  const db = await openDeviceStore();
-  if (!db) {
-    return 0;
-  }
-  const keys = await requestResult(
-    db.transaction("viewedTiles").objectStore("viewedTiles").getAllKeys(),
+  const keys = await inTransaction("viewedTiles", "readonly", (t) =>
+    requestResult(t.objectStore("viewedTiles").getAllKeys()),
   );
-  return storedBytes(keys);
+  return storedBytes(keys ?? []);
 }
 
 function storedBytes(keys: IDBValidKey[]) {
@@ -101,72 +80,62 @@ function storedBytes(keys: IDBValidKey[]) {
 /** Drops the least recently used ranges until the stored tiles fit in 90% of `limit`. */
 export async function trimViewedTiles(limit = VIEWED_TILES_LIMIT_BYTES) {
   try {
-    const db = await openDeviceStore();
-    if (!db) {
-      return;
-    }
-    const transaction = db.transaction(
+    await inTransaction(
       ["viewedTiles", "viewedUse"],
       "readwrite",
-    );
-    const tiles = transaction.objectStore("viewedTiles");
-    const uses = transaction.objectStore("viewedUse");
-    const keys = await requestResult(tiles.getAllKeys());
-    // A recency record can outlive its tile, as when a read races a clear.
-    const stored = new Set(keys.map((key) => (key as RangeKey).join("|")));
-    let total = storedBytes(keys);
-    if (total > limit) {
-      const cursorRequest = uses.index("usedAt").openKeyCursor();
-      cursorRequest.onsuccess = () => {
-        const cursor = cursorRequest.result;
-        if (!cursor || total <= limit * 0.9) {
+      async (transaction) => {
+        const tiles = transaction.objectStore("viewedTiles");
+        const uses = transaction.objectStore("viewedUse");
+        const keys = await requestResult(tiles.getAllKeys());
+        // A recency record can outlive its tile, as when a read races a clear.
+        const stored = new Set(keys.map((key) => (key as RangeKey).join("|")));
+        let total = storedBytes(keys);
+        if (total <= limit) {
           return;
         }
-        const key = cursor.primaryKey as RangeKey;
-        tiles.delete(key);
-        uses.delete(key);
-        if (stored.has(key.join("|"))) {
-          total -= key[2];
-        }
-        cursor.continue();
-      };
-    }
-    await transactionDone(transaction);
+        const cursorRequest = uses.index("usedAt").openKeyCursor();
+        cursorRequest.onsuccess = () => {
+          const cursor = cursorRequest.result;
+          if (!cursor || total <= limit * 0.9) {
+            return;
+          }
+          const key = cursor.primaryKey as RangeKey;
+          tiles.delete(key);
+          uses.delete(key);
+          if (stored.has(key.join("|"))) {
+            total -= key[2];
+          }
+          cursor.continue();
+        };
+      },
+    );
   } catch {
     // Retried after the next few megabytes.
   }
 }
 
 export async function clearViewedTiles() {
-  const db = await openDeviceStore();
-  if (!db) {
-    return;
-  }
-  const transaction = db.transaction(["viewedTiles", "viewedUse"], "readwrite");
-  transaction.objectStore("viewedTiles").clear();
-  transaction.objectStore("viewedUse").clear();
-  await transactionDone(transaction);
+  await inTransaction(["viewedTiles", "viewedUse"], "readwrite", (t) => {
+    t.objectStore("viewedTiles").clear();
+    t.objectStore("viewedUse").clear();
+  });
 }
 
 /** Drops the ranges of every other archive, which a new basemap leaves unreachable, and trims the rest. */
 export async function tidyTileCache(archive: string) {
   try {
-    const db = await openDeviceStore();
-    if (!db) {
-      return;
-    }
-    const stores = ["viewedTiles", "viewedUse", "regionTiles"] as const;
-    const transaction = db.transaction(stores, "readwrite");
+    const stores = ["viewedTiles", "viewedUse", "regionTiles"];
     const current = archiveKeyRange(archive);
-    for (const store of stores) {
-      transaction
-        .objectStore(store)
-        .delete(IDBKeyRange.upperBound(current.lower, true));
-      transaction
-        .objectStore(store)
-        .delete(IDBKeyRange.lowerBound(current.upper, true));
-    }
-    await transactionDone(transaction);
+    await inTransaction(stores, "readwrite", (t) => {
+      for (const store of stores) {
+        t.objectStore(store).delete(
+          IDBKeyRange.upperBound(current.lower, true),
+        );
+        t.objectStore(store).delete(
+          IDBKeyRange.lowerBound(current.upper, true),
+        );
+      }
+    });
   } catch {
     // Tried again on the next start.
   }

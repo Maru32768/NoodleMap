@@ -1,10 +1,10 @@
 import { archiveKeyRange, type RangeKey } from "@/features/map/tile-cache.ts";
 import { forEachConcurrently } from "@/utils/concurrency.ts";
 import {
+  inTransaction,
   openDeviceStore,
   readKv,
   requestResult,
-  transactionDone,
   writeKv,
 } from "@/utils/device-store.ts";
 import {
@@ -204,51 +204,44 @@ export async function planRegion(
   };
 }
 
-async function regionStore() {
-  const db = await openDeviceStore();
-  if (!db) {
-    throw new Error("IndexedDB is unavailable");
-  }
-  return db;
-}
-
 async function putRegionRanges(archive: string, ranges: StoredRange[]) {
-  const transaction = (await regionStore()).transaction(
-    "regionTiles",
-    "readwrite",
-  );
-  for (const { offset, length, data } of ranges) {
-    const key: RangeKey = [archive, offset, length];
-    transaction.objectStore("regionTiles").put(data, key);
-  }
-  await transactionDone(transaction);
+  await inTransaction("regionTiles", "readwrite", (t) => {
+    for (const { offset, length, data } of ranges) {
+      const key: RangeKey = [archive, offset, length];
+      t.objectStore("regionTiles").put(data, key);
+    }
+  });
 }
 
 async function storedRegionRanges(archive: string): Promise<Set<string>> {
-  const keys = await requestResult(
-    (await regionStore())
-      .transaction("regionTiles")
-      .objectStore("regionTiles")
-      .getAllKeys(archiveKeyRange(archive)),
+  const keys = await inTransaction("regionTiles", "readonly", (t) =>
+    requestResult(
+      t.objectStore("regionTiles").getAllKeys(archiveKeyRange(archive)),
+    ),
   );
   return new Set(
-    keys.map((key) => {
+    (keys ?? []).map((key) => {
       const [, offset, length] = key as RangeKey;
       return rangeId({ offset, length });
     }),
   );
 }
 
+export class RegionStoreUnavailableError extends Error {}
+
 /**
- * Stores the region's tiles that are not stored yet, in place of any other region;
- * returns the bytes the region takes.
+ * Stores the region's tiles that are not stored yet, in place of any other region,
+ * and records the region as saved once they all are.
  */
-async function downloadRegion(
+export async function storeRegion(
   archive: string,
   region: OfflineRegion,
   signal: AbortSignal,
   onProgress: (done: number, total: number) => void,
-): Promise<number> {
+): Promise<void> {
+  if (!(await openDeviceStore())) {
+    throw new RegionStoreUnavailableError("IndexedDB is unavailable");
+  }
   const network = new FetchSource(archive);
   const plan = await planRegion(network, region.bounds, signal);
   // Only now, with the archive reachable, may the region saved before go.
@@ -279,10 +272,15 @@ async function downloadRegion(
     done += b.length;
     onProgress(done, total);
   });
-  return [...plan.directories, ...plan.tiles].reduce(
-    (sum, r) => sum + r.length,
-    0,
-  );
+  await writeKv(SAVED_REGION_KEY, {
+    id: region.id,
+    archive,
+    complete: true,
+    bytes: [...plan.directories, ...plan.tiles].reduce(
+      (sum, r) => sum + r.length,
+      0,
+    ),
+  } satisfies SavedRegion);
 }
 
 export interface SavedRegion {
@@ -293,156 +291,32 @@ export interface SavedRegion {
 }
 
 const SAVED_REGION_KEY = "offlineRegion";
-const REGION_LOCK = "noodle-map:offline-region";
-
-// Tabs share the stored region, so a save in one and a delete in another must not interleave.
-function withRegionLock<T>(
-  task: () => Promise<T>,
-  signal?: AbortSignal,
-): Promise<T> {
-  return navigator.locks
-    ? navigator.locks.request(REGION_LOCK, { signal }, task)
-    : task();
-}
 
 // The tiles and the record change in one transaction, so a failure cannot leave a record over missing tiles.
 async function beginRegion(archive: string, regionId: OfflineRegionId) {
   const saved = await readSavedRegion();
-  const transaction = (await regionStore()).transaction(
-    ["kv", "regionTiles"],
-    "readwrite",
-  );
-  if (saved?.id !== regionId || saved.archive !== archive) {
-    transaction.objectStore("regionTiles").clear();
-  }
-  transaction.objectStore("kv").put(
-    {
-      id: regionId,
-      archive,
-      complete: false,
-      bytes: 0,
-    } satisfies SavedRegion,
-    SAVED_REGION_KEY,
-  );
-  await transactionDone(transaction);
+  await inTransaction(["kv", "regionTiles"], "readwrite", (t) => {
+    if (saved?.id !== regionId || saved.archive !== archive) {
+      t.objectStore("regionTiles").clear();
+    }
+    t.objectStore("kv").put(
+      {
+        id: regionId,
+        archive,
+        complete: false,
+        bytes: 0,
+      } satisfies SavedRegion,
+      SAVED_REGION_KEY,
+    );
+  });
 }
 
-async function removeRegion() {
-  const transaction = (await regionStore()).transaction(
-    ["kv", "regionTiles"],
-    "readwrite",
-  );
-  transaction.objectStore("regionTiles").clear();
-  transaction.objectStore("kv").delete(SAVED_REGION_KEY);
-  await transactionDone(transaction);
+export async function removeRegion() {
+  await inTransaction(["kv", "regionTiles"], "readwrite", (t) => {
+    t.objectStore("regionTiles").clear();
+    t.objectStore("kv").delete(SAVED_REGION_KEY);
+  });
 }
 
 export const readSavedRegion = () =>
   readKv<SavedRegion>(SAVED_REGION_KEY).then((saved) => saved ?? null);
-
-export type RegionDownloadState =
-  | { status: "idle" }
-  | { status: "preparing"; regionId: OfflineRegionId }
-  | {
-      status: "downloading";
-      regionId: OfflineRegionId;
-      done: number;
-      total: number;
-    }
-  | {
-      status: "failed";
-      regionId: OfflineRegionId;
-      reason: "quota" | "unavailable" | "network";
-    };
-
-let downloadState: RegionDownloadState = { status: "idle" };
-const listeners = new Set<() => void>();
-let controller: AbortController | undefined;
-let running: Promise<void> | undefined;
-
-function setDownloadState(next: RegionDownloadState) {
-  downloadState = next;
-  for (const listener of listeners) {
-    listener();
-  }
-}
-
-export function subscribeRegionDownload(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export const regionDownloadState = () => downloadState;
-
-function failureReason(error: unknown) {
-  if (error instanceof DOMException && error.name === "QuotaExceededError") {
-    return "quota";
-  }
-  if (error instanceof Error && error.message === "IndexedDB is unavailable") {
-    return "unavailable";
-  }
-  return "network";
-}
-
-/**
- * Saves `regionId` of `archive` on this device in place of any other region,
- * continuing a download stopped before. One download runs at a time; it goes on while the app stays open.
- */
-export function saveRegion(archive: string, regionId: OfflineRegionId) {
-  if (running) {
-    return running;
-  }
-  const region = OFFLINE_REGIONS.find((r) => r.id === regionId);
-  if (!region) {
-    return Promise.resolve();
-  }
-  controller = new AbortController();
-  const { signal } = controller;
-  setDownloadState({ status: "preparing", regionId });
-  running = (async () => {
-    try {
-      // Without this, iOS may clear script storage of a site left unused for a week.
-      navigator.storage?.persist?.().catch(() => {});
-      await withRegionLock(async () => {
-        const bytes = await downloadRegion(
-          archive,
-          region,
-          signal,
-          (done, total) =>
-            setDownloadState({ status: "downloading", regionId, done, total }),
-        );
-        await writeKv(SAVED_REGION_KEY, {
-          id: regionId,
-          archive,
-          complete: true,
-          bytes,
-        } satisfies SavedRegion);
-      }, signal);
-      setDownloadState({ status: "idle" });
-    } catch (error) {
-      setDownloadState(
-        signal.aborted
-          ? { status: "idle" }
-          : { status: "failed", regionId, reason: failureReason(error) },
-      );
-    } finally {
-      controller = undefined;
-      running = undefined;
-    }
-  })();
-  return running;
-}
-
-export function cancelRegionDownload() {
-  controller?.abort();
-}
-
-export async function deleteSavedRegion() {
-  controller?.abort();
-  // A batch still being written would land after the clear.
-  await running;
-  await withRegionLock(removeRegion);
-  setDownloadState({ status: "idle" });
-}
