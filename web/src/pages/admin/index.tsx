@@ -38,6 +38,7 @@ import { ShopEditModal } from "@/features/shops/shop-edit-modal.tsx";
 import { ShopsLoadState } from "@/features/shops/shops-load-state.tsx";
 import type { WishLevel } from "@/features/shops/status.ts";
 import { SITE_TITLE, useDocumentTitle } from "@/utils/document-title.ts";
+import { ADMIN_REQUESTS_PATH } from "@/utils/path.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { useUserGeolocation } from "@/utils/use-user-geolocation.ts";
@@ -47,6 +48,7 @@ import { CiLocationOn, CiSearch } from "react-icons/ci";
 import {
   LuBookOpen,
   LuCamera,
+  LuChartColumn,
   LuFileCheck,
   LuImagePlus,
   LuInbox,
@@ -56,6 +58,7 @@ import {
   LuSettings,
   LuTags,
 } from "react-icons/lu";
+import { Link } from "react-router";
 
 type MobileLedgerView = "list" | "map";
 type AdminSection = "today" | "inbox" | "ledger" | "settings";
@@ -695,6 +698,25 @@ export default function AdminPage() {
               </Button>
             );
           })}
+          <Button
+            asChild
+            variant="plain"
+            minW="auto"
+            minH="auto"
+            h="28px"
+            ml="auto"
+            px="10px"
+            rounded="nmSm"
+            fontSize="12px"
+            fontWeight={500}
+            color="nm.inkMuted"
+            _hover={{ color: "nm.ink" }}
+          >
+            <Link to={ADMIN_REQUESTS_PATH}>
+              <LuChartColumn size={13} aria-hidden="true" />
+              リクエスト数
+            </Link>
+          </Button>
         </Box>
 
         {activeSection === "today" ? (

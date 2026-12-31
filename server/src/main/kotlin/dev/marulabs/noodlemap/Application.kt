@@ -58,6 +58,11 @@ import dev.marulabs.noodlemap.og.ogRoutes
 import dev.marulabs.noodlemap.places.PlacesHandler
 import dev.marulabs.noodlemap.shops.ShopCatalog
 import dev.marulabs.noodlemap.shops.ShopHandler
+import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthAdminRequestCountsController.Companion.apiV1AuthAdminRequestCountsRoutes
+import dev.marulabs.noodlemap.stats.RequestCounting
+import dev.marulabs.noodlemap.stats.RequestCounts
+import dev.marulabs.noodlemap.stats.RequestCountsHandler
+import java.nio.file.Path
 import dev.marulabs.noodlemap.mealrecords.MealRecordDraftHandler
 import dev.marulabs.noodlemap.mealrecords.MealRecordImageHandler
 import dev.marulabs.noodlemap.mealrecords.MealRecordHandler
@@ -106,7 +111,9 @@ fun Application.module(config: Config) {
 
     val backups = BackupService(dataSource, config.backup)
     monitor.subscribe(ApplicationStopped) { backups.close() }
-    startBackgroundJobs(sessions, backups, db, mealRecordImageStore, bitmapWork)
+    val requestCounts = RequestCounts(Path.of(config.requestCountsPath))
+    monitor.subscribe(ApplicationStopped) { requestCounts.close() }
+    startBackgroundJobs(sessions, backups, db, mealRecordImageStore, bitmapWork, requestCounts)
     installApp(
         authHandler,
         shopHandler,
@@ -117,6 +124,7 @@ fun Application.module(config: Config) {
         geocodeHandler,
         ogHandler,
         BackupHandler(sessions, backups),
+        RequestCountsHandler(sessions, requestCounts),
     )
 }
 
@@ -131,6 +139,7 @@ fun Application.installApp(
     geocodeHandler: GeocodeHandler,
     ogHandler: OgHandler,
     backupHandler: BackupHandler,
+    requestCountsHandler: RequestCountsHandler,
     maxPendingJsonBodies: Int = 8,
     jsonReceiveTimeoutMillis: Long = 10_000,
 ) {
@@ -141,6 +150,7 @@ fun Application.installApp(
     install(CallLogging)
     install(NoCache)
     install(Revalidation)
+    install(RequestCounting) { counts = requestCountsHandler.counts }
     installStatusPages()
 
     // NOTE: do NOT install ForwardedHeaders/XForwardedHeaders — we trust no proxy
@@ -150,6 +160,7 @@ fun Application.installApp(
     routing {
         get("/health") { call.respondText("ok") }
         apiV1AuthAdminBackupsRoutes(backupHandler)
+        apiV1AuthAdminRequestCountsRoutes(requestCountsHandler)
 
         apiV1ShopsRoutes(shopHandler)
         apiV1TagsRoutes(shopHandler)

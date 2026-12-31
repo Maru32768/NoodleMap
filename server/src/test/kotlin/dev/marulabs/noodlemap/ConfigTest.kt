@@ -203,6 +203,21 @@ class ConfigTest {
     }
 
     @Test
+    fun `the request counts file beside the database cannot be the database, its snapshot or the seed`(@TempDir dir: Path) {
+        val db = dir.resolve("data.db")
+        val counts = dir.resolve("request_counts.db")
+        for (key in listOf("BACKUP_PATH", "DB_SEED_PATH")) {
+            for (suffix in listOf("", "-wal", "-shm", "-journal")) {
+                shouldThrow<IllegalStateException> { load("DB_PATH" to db.toString(), key to "$counts$suffix") }
+                    .message shouldContain "request_counts.db"
+            }
+        }
+        shouldThrow<IllegalStateException> { load("DB_PATH" to counts.toString()) }
+            .message shouldContain "request_counts.db"
+        load("DB_PATH" to db.toString()).requestCountsPath shouldBe counts.toString()
+    }
+
+    @Test
     fun `the seed cannot be a write target for SQLite or a backup`(@TempDir dir: Path) {
         val seed = dir.resolve("default.db")
         val database = dir.resolve("live.db")

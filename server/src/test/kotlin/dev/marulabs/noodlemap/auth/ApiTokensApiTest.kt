@@ -183,6 +183,7 @@ class ApiTokensApiTest {
         }.status shouldBe HttpStatusCode.Unauthorized
         client.get("/api/v1/auth/sessions") { header(HttpHeaders.Authorization, bearer) }.status shouldBe HttpStatusCode.Unauthorized
         client.post("/api/v1/auth/admin/backups") { header(HttpHeaders.Authorization, bearer); json("{}") }.status shouldBe HttpStatusCode.Unauthorized
+        client.get("/api/v1/auth/admin/request-counts") { header(HttpHeaders.Authorization, bearer) }.status shouldBe HttpStatusCode.Unauthorized
         client.post("/api/v1/auth/meal-records") {
             header(HttpHeaders.Authorization, bearer)
             json("""{"shopIds":["${added.id}"]}""")

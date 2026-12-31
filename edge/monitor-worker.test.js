@@ -9,6 +9,7 @@ const MINUTE = 60 * 1000;
 let discordStatus;
 let discordPosts;
 let siteStatus;
+let siteUserAgents;
 const mf = new Miniflare({
   modules: true,
   compatibilityDate: "2026-08-06",
@@ -25,6 +26,7 @@ const mf = new Miniflare({
       discordPosts.push(await request.json());
       return new Response(null, { status: discordStatus });
     }
+    siteUserAgents.push(request.headers.get("user-agent"));
     return new Response("page", { status: siteStatus[url.pathname] ?? 200 });
   },
 });
@@ -38,6 +40,7 @@ beforeEach(async () => {
   discordStatus = 204;
   discordPosts = [];
   siteStatus = {};
+  siteUserAgents = [];
   await state.delete(["vm.json", "edge.json"]);
 });
 
@@ -135,6 +138,11 @@ test("many changes are split over messages that Discord accepts, and none is dro
   assert.equal((await report(lines.join("\n") + "\n")).status, 200);
   assert.ok(messages().every((message) => message.length <= 2000), "Discord refuses longer messages");
   assert.deepEqual(messages().join("\n").split("\n"), lines.map((line) => "🔴 " + line.split("\t")[1]));
+});
+
+test("the checks name themselves, so that the server can leave them out of its request counts", async () => {
+  await cron();
+  assert.deepEqual(siteUserAgents, ["noodle-map-monitor", "noodle-map-monitor"]);
 });
 
 test("one failed check between good ones is not reported", async () => {

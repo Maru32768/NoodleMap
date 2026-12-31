@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/admin/request-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Hourly counts of API requests over the last 30 days. Cookie admin session only. */
+        get: operations["listRequestCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/api-tokens": {
         parameters: {
             query?: never;
@@ -1002,6 +1019,30 @@ export interface components {
             type: "request_body_too_large";
             message?: string;
         };
+        /** @description The /api/v1 requests that the server answered within one hour. The monitor's checks of the site are left out. */
+        RequestCount: {
+            /** @description Start of the hour, ISO 8601 UTC. */
+            hour: string;
+            /**
+             * Format: int32
+             * @description Responses with a status below 400.
+             */
+            succeeded: number;
+            /**
+             * Format: int32
+             * @description Responses with a 4xx status.
+             */
+            clientErrors: number;
+            /**
+             * Format: int32
+             * @description Responses with a 5xx status.
+             */
+            serverErrors: number;
+        };
+        RequestCountsResponse: {
+            /** @description The hours of the last 30 days that had a request, oldest first. */
+            requestCounts: components["schemas"]["RequestCount"][];
+        };
         SaveTagsRequest: {
             tags: components["schemas"]["TagInput"][];
         };
@@ -1294,6 +1335,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BackupBusyErrorBody"];
+                };
+            };
+        };
+    };
+    listRequestCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestCountsResponse"];
+                };
+            };
+            /** @description Access is unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthenticationRequiredErrorBody"];
+                };
+            };
+            /** @description Access is forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedErrorBody"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalErrorBody"];
                 };
             };
         };

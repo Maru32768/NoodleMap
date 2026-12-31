@@ -10,7 +10,7 @@ export function resetServerData(dbPath: string) {
     if (info && !info.isDirectory()) throw new Error("Expected a local E2E directory");
   }
   mkdirSync(dir, { recursive: true });
-  for (const file of [dbPath, `${dbPath}.bak`]) {
+  for (const file of [dbPath, `${dbPath}.bak`, resolve(dir, "request_counts.db")]) {
     for (const suffix of ["", "-wal", "-shm", "-journal"]) {
       rmSync(file + suffix, { force: true });
     }

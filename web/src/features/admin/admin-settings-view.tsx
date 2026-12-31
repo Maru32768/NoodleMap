@@ -1,8 +1,13 @@
 import { Button } from "@/components/ui/button.tsx";
 import { ForceBackupButton } from "@/features/admin/force-backup-button.tsx";
-import { ADMIN_ACCOUNT_PATH, SEARCH_PATH } from "@/utils/path.ts";
+import {
+  ADMIN_ACCOUNT_PATH,
+  ADMIN_REQUESTS_PATH,
+  SEARCH_PATH,
+} from "@/utils/path.ts";
 import { Box } from "@chakra-ui/react";
 import {
+  LuChartColumn,
   LuFileCheck,
   LuImagePlus,
   LuMap,
@@ -121,6 +126,25 @@ export function AdminSettingsView({
           調査結果を取り込み
         </Button>
         <ForceBackupButton variant="menuItem" />
+        <Link to={ADMIN_REQUESTS_PATH} style={{ textDecoration: "none" }}>
+          <Box
+            display="flex"
+            alignItems="center"
+            gap="10px"
+            px="12px"
+            py="10px"
+            rounded="nmMd"
+            bg="nm.bg"
+            border="1px solid"
+            borderColor="nm.line"
+            fontSize="13px"
+            fontWeight={600}
+            color="nm.ink"
+          >
+            <LuChartColumn size={15} aria-hidden="true" />
+            リクエスト数
+          </Box>
+        </Link>
         {/* Stays under /admin/ so the installed Admin PWA never drops into an OS in-app browser bar. */}
         <Link to={ADMIN_ACCOUNT_PATH} style={{ textDecoration: "none" }}>
           <Box

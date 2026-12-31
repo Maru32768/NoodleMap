@@ -869,6 +869,8 @@ describe("PhotoImportModal", () => {
       name: "取り込む食べた記録の内容",
     });
     const shopSelectA = within(formA).getByLabelText("提供した店舗");
+    // The form reads the shops itself, and its picker ignores typing until they arrive.
+    await waitFor(() => expect(shopSelectA).toBeEnabled());
     await user.type(shopSelectA, "コラボ乙");
     await user.click(screen.getByRole("option", { name: "コラボ乙" }));
     await user.click(
