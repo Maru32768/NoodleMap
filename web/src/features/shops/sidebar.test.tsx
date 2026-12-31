@@ -190,7 +190,7 @@ describe("Sidebar quick lenses, viewport sync, and thumbnails", () => {
 
     const { rerender } = renderWithProviders(sidebar(3, false));
 
-    expect(await screen.findByText("地図の中心から1.2km")).toBeInTheDocument();
+    expect(await screen.findByText("中心から1.2km")).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", {
         hidden: true,

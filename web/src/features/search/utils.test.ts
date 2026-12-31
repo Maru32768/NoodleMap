@@ -10,6 +10,7 @@ import {
   createQueryMatcher,
   distanceLabel,
   filterShops,
+  fitPadding,
   formatDistance,
   isInBounds,
   normalizeForSearch,
@@ -521,7 +522,7 @@ describe("formatDistance", () => {
 describe("distanceLabel", () => {
   it("names where the distance counts from", () => {
     expect(distanceLabel(350, true)).toBe("現在地から350m");
-    expect(distanceLabel(1234, false)).toBe("地図の中心から1.2km");
+    expect(distanceLabel(1234, false)).toBe("中心から1.2km");
   });
 });
 
@@ -702,6 +703,43 @@ describe("boundsOf", () => {
   it("has nothing to span without points", () => {
     expect(boundsOf([])).toBeNull();
   });
+
+  it("takes the short way across the antimeridian", () => {
+    const bounds = boundsOf([
+      { lat: 35, lng: 179.99 },
+      { lat: 36, lng: -179.99 },
+    ]);
+
+    expect(bounds?.west).toBe(179.99);
+    expect(bounds?.east).toBeCloseTo(180.01, 6);
+  });
+
+  it("is a point for one shop, and for shops that share a spot", () => {
+    const spot = { lat: 35.69, lng: 139.7 };
+
+    expect(boundsOf([spot, spot])).toEqual({
+      north: 35.69,
+      south: 35.69,
+      east: 139.7,
+      west: 139.7,
+    });
+  });
+});
+
+describe("fitPadding", () => {
+  it("adds the full margin past each cover when there is room", () => {
+    expect(fitPadding(844, 104, 200)).toEqual([152, 248]);
+  });
+
+  it("shrinks the margin before it gives up a cover", () => {
+    // 160px of map between the search bar and a half-open sheet on a low screen.
+    expect(fitPadding(540, 104, 276)).toEqual([144, 316]);
+  });
+
+  it("ignores the far cover, then the near one, when they leave no room", () => {
+    expect(fitPadding(540, 104, 500)).toEqual([152, 48]);
+    expect(fitPadding(100, 60, 60)).toEqual([10, 10]);
+  });
 });
 
 describe("countActiveFilters", () => {
@@ -725,6 +763,14 @@ describe("countActiveFilters", () => {
       countActiveFilters({ ...DEFAULT_FILTERS, favMin: 80, walkMax: 10 }),
     ).toBe(2);
     expect(countActiveFilters({ ...DEFAULT_FILTERS, tagIds: [] })).toBe(1);
+  });
+
+  it("counts nothing once a tag is taken off and put back, which moves it to the end", () => {
+    const [first, ...rest] = DEFAULT_FILTERS.tagIds;
+
+    expect(
+      countActiveFilters({ ...DEFAULT_FILTERS, tagIds: [...rest, first] }),
+    ).toBe(0);
   });
 });
 

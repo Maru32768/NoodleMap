@@ -9,6 +9,7 @@ import {
 import {
   countActiveFilters,
   distanceLabel,
+  isDefaultTagSelection,
   RankedShop,
   SearchFilters,
   toggleWishLevel,
@@ -39,7 +40,6 @@ import { UnknownHoursNotice } from "@/features/shops/unknown-hours-notice.tsx";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { Box, chakra, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
-import { isEqual } from "es-toolkit";
 import { memo, useCallback, useState } from "react";
 import { LuSlidersHorizontal, LuX } from "react-icons/lu";
 import { Virtuoso } from "react-virtuoso";
@@ -403,10 +403,7 @@ export const ShopFilters = memo(function ShopFilters({
         : [...filters.tagIds, id],
     );
   };
-  const isCustomTagSelection = !isEqual(
-    filters.tagIds,
-    DEFAULT_SYSTEM_TAG_SELECTION,
-  );
+  const isCustomTagSelection = !isDefaultTagSelection(filters.tagIds);
   const visibleTags =
     tags?.filter((tag) => {
       if (filters.tagIds.includes(tag.id)) {

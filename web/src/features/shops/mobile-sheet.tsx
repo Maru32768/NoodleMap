@@ -13,7 +13,6 @@ import {
   businessHoursHeadline,
   isOpenAt,
 } from "@/features/shops/business-hours.ts";
-import { OutsideMapNotice } from "@/features/shops/outside-map-notice.tsx";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
 import {
@@ -213,6 +212,7 @@ export const MobileSheet = memo(function MobileSheet({
   const mapsUrl = shop ? buildGoogleMapsUrl(shop) : "";
   const copyNameProps = useLongPressCopy(shop?.name);
   const hoursHeadline = getPeekHoursHeadline(shop);
+  const showOutside = outsideCount > 0 && onShowOutside !== undefined;
   // Skip mounting the virtualized list while the sheet starts collapsed so
   // startup and immediate search typing pay zero list/row rendering cost.
   const [listRevealed, setListRevealed] = useState(() => shop !== undefined);
@@ -637,9 +637,40 @@ export const MobileSheet = memo(function MobileSheet({
                       color="nm.inkMuted"
                       letterSpacing="0.06em"
                     >
-                      件 / SHOPS
+                      {showOutside ? "件" : "件 / SHOPS"}
                     </Box>
                   </Box>
+                  {/* In the count bar, not above the rows: a collapsed sheet shows nothing else, and its count alone would read as "not found". */}
+                  {showOutside && (
+                    <Button
+                      variant="plain"
+                      position="relative"
+                      minW="auto"
+                      minH="auto"
+                      h="auto"
+                      px="0.5rem"
+                      py="0.25rem"
+                      borderRadius="full"
+                      fontSize="0.625rem"
+                      fontWeight={600}
+                      whiteSpace="nowrap"
+                      border="1px solid"
+                      borderColor="nm.shu"
+                      color="nm.shu"
+                      _after={{
+                        content: '""',
+                        position: "absolute",
+                        top: "-1px",
+                        bottom: "calc(-0.625rem - 1px)",
+                        left: "calc(-0.1875rem - 1px)",
+                        right: "calc(-0.1875rem - 1px)",
+                      }}
+                      aria-label={`地図の外に${outsideCount}件、地図を動かして表示`}
+                      onClick={onShowOutside}
+                    >
+                      地図の外に{outsideCount}件
+                    </Button>
+                  )}
                   <Box
                     ml="auto"
                     display="flex"
@@ -683,18 +714,13 @@ export const MobileSheet = memo(function MobileSheet({
                         この地図の範囲内
                       </Button>
                     )}
-                    <AboutLink />
+                    {/* The bar cannot hold both at phone widths once the counts reach three digits. */}
+                    {!showOutside && <AboutLink />}
                   </Box>
                 </Box>
                 <UnknownHoursNotice
                   count={unknownHoursCount}
                   onClearOpenAt={onClearOpenAt}
-                  px="0.875rem"
-                  borderPlacement="bottom"
-                />
-                <OutsideMapNotice
-                  count={outsideCount}
-                  onShow={onShowOutside}
                   px="0.875rem"
                   borderPlacement="bottom"
                 />

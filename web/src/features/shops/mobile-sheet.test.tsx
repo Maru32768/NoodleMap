@@ -224,6 +224,57 @@ describe("MobileSheet", () => {
     expect(list).toHaveAttribute("inert");
   });
 
+  it("offers the matches off the map from the count bar of a collapsed sheet, in place of the about link", async () => {
+    stubSheetLayout(828, 56);
+    const onShowOutside = vi.fn();
+    const hostRef = createRef<HTMLDivElement>();
+    const sheetWith = (outsideCount: number) => (
+      <MemoryRouter initialEntries={["/search"]}>
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 800, itemHeight: 96 }}
+        >
+          <div ref={hostRef} />
+          <MobileSheet
+            shop={undefined}
+            sortedShops={RANKED_SHOPS}
+            outsideCount={outsideCount}
+            onShowOutside={onShowOutside}
+            inViewport
+            onInViewportChange={() => {}}
+            onAdminEdit={() => {}}
+            onSelect={() => {}}
+            onClose={() => {}}
+            mapControlsHostRef={hostRef}
+          />
+        </VirtuosoMockContext.Provider>
+      </MemoryRouter>
+    );
+
+    const { rerender } = renderWithProviders(sheetWith(3));
+    const sheet = document.querySelector('[data-mobile-sheet="container"]')!;
+    expect(sheet).toHaveAttribute("data-detent", "collapsed");
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "地図の外に3件、地図を動かして表示",
+      }),
+    );
+    expect(onShowOutside).toHaveBeenCalledOnce();
+    // The press moves the map, not the sheet.
+    expect(sheet).toHaveAttribute("data-detent", "collapsed");
+    expect(
+      screen.queryByRole("link", { name: "このサイトについて" }),
+    ).not.toBeInTheDocument();
+
+    rerender(sheetWith(0));
+    expect(
+      screen.queryByRole("button", { name: /地図の外に/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "このサイトについて" }),
+    ).toBeInTheDocument();
+  });
+
   it("uses peek, half, and full detents in detail mode without collapsed slicing", () => {
     stubSheetLayout(828, 56);
     const onClose = vi.fn();

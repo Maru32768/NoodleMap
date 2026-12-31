@@ -63,7 +63,7 @@ interface Props {
   initialZoom?: number;
   onMapClick?: (latlng: { lat: number; lng: number }) => void;
   draftLatLng?: { lat: number; lng: number } | null;
-  /** `location` is where the user is as the mode changes; it does not follow later fixes. */
+  /** Also called with each new fix, so a listener can keep up with where the user is. */
   onLocationTrackingModeChange?: (
     mode: LocationTrackingMode,
     location: UserLocation | null,
@@ -424,7 +424,7 @@ export const Map = memo(
 
     useEffect(() => {
       onLocationTrackingModeChangeEvent(locationTrackingMode);
-    }, [locationTrackingMode]);
+    }, [locationTrackingMode, userLocation]);
 
     useEffect(() => {
       layersRef.current?.setSelected(selectedId);

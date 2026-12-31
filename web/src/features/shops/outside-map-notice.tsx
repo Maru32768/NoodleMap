@@ -3,13 +3,9 @@ import { Box, chakra } from "@chakra-ui/react";
 export function OutsideMapNotice({
   count,
   onShow,
-  px = "1.25rem",
-  borderPlacement = "top",
 }: {
   count: number;
   onShow?: () => void;
-  px?: string;
-  borderPlacement?: "top" | "bottom";
 }) {
   if (count <= 0 || !onShow) {
     return null;
@@ -19,7 +15,7 @@ export function OutsideMapNotice({
       type="button"
       w="100%"
       minH="2.75rem"
-      px={px}
+      px="1.25rem"
       py="0.5rem"
       display="flex"
       alignItems="center"
@@ -27,8 +23,7 @@ export function OutsideMapNotice({
       gap="0.5rem"
       bg="nm.bg"
       border="none"
-      borderTop={borderPlacement === "top" ? "1px solid" : undefined}
-      borderBottom={borderPlacement === "bottom" ? "1px solid" : undefined}
+      borderTop="1px solid"
       borderColor="nm.lineFaint"
       fontSize="0.6875rem"
       color="nm.inkMuted"

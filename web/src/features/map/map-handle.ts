@@ -1,5 +1,4 @@
 import type {
-  LngLat,
   LngLatBoundsLike,
   Map as MapLibreMap,
   PaddingOptions,
@@ -57,21 +56,13 @@ export interface MapFitBoundsOptions {
   animate?: boolean;
 }
 
-export interface MapCamera {
-  center: [number, number];
-  zoom: number;
-}
-
 export interface MapHandle {
   getCenter: () => { lat: number; lng: number };
   getZoom: () => number;
   getBounds?: () => MapBounds | null;
   panTo: (center: [number, number], options?: MapPanOptions) => void;
-  /** The camera it moves to, or null when the bounds cannot fit inside the padding. */
-  fitBounds?: (
-    bounds: MapBounds,
-    options?: MapFitBoundsOptions,
-  ) => MapCamera | null;
+  /** False when the bounds cannot fit inside the padding and the map stays put. */
+  fitBounds?: (bounds: MapBounds, options?: MapFitBoundsOptions) => boolean;
   requestUserLocationTracking: () => boolean;
 }
 
@@ -136,9 +127,8 @@ export function createMapHandle(
         maxZoom: options?.maxZoom ?? 15,
       };
       // MapLibre skips such a fit, and the moveend it never fires would then be counted against the next move.
-      const camera = map.cameraForBounds(box, fit);
-      if (!camera?.center || camera.zoom === undefined) {
-        return null;
+      if (!map.cameraForBounds(box, fit)) {
+        return false;
       }
       // Following would pull the camera straight back to the user.
       setLocationTrackingMode("off");
@@ -148,9 +138,7 @@ export function createMapHandle(
         animate: options?.animate ?? true,
         duration: options?.animate === false ? 0 : DEFAULT_PAN_DURATION_MS,
       });
-      // cameraForBounds returns a LngLat; importing LngLat to convert would pull MapLibre into the search page's chunk.
-      const center = camera.center as LngLat;
-      return { center: [center.lat, center.lng], zoom: camera.zoom };
+      return true;
     },
     requestUserLocationTracking: () => {
       const location = userLocationRef.current;
@@ -205,10 +193,10 @@ export function createPendingMapHandle(
     },
     fitBounds: (bounds, options) => {
       if (handleRef.current) {
-        return handleRef.current.fitBounds?.(bounds, options) ?? null;
+        return handleRef.current.fitBounds?.(bounds, options) ?? false;
       }
       pendingMove = { kind: "fit", bounds, options };
-      return null;
+      return false;
     },
     requestUserLocationTracking: () =>
       handleRef.current?.requestUserLocationTracking() ?? false,

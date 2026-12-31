@@ -52,10 +52,15 @@ test("guest searches, filters and opens a shop from the mobile sheet", async ({
 
   await page.getByRole("button", { name: "フィルター" }).click();
   const filters = page.getByRole("dialog", { name: "フィルター" });
+  await expect(filters.getByRole("group", { name: "地図の凡例" })).toBeVisible();
+  const clearFilters = filters.getByRole("button", { name: "条件をクリア" });
+  await expect(clearFilters).toHaveAttribute("aria-disabled", "true");
   await filters.getByRole("button", { name: "うどん", exact: true }).click();
+  await expect(clearFilters).toHaveAttribute("aria-disabled", "false");
   await page.keyboard.press("Escape");
   await expect(filters).toBeHidden();
   await expect(countLabel(1)).toBeVisible();
+  await expect(page.getByRole("button", { name: "フィルター(1件適用中)" })).toBeVisible();
 
   // The sheet rests at a peek height; drag its handle up to reveal the list.
   const handle = await countLabel(1).boundingBox();
@@ -505,8 +510,8 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
     .getByPlaceholder("店名・読み・エリア・タグで検索...")
     .filter({ visible: true });
   await input.fill(id);
-  // この地図の範囲内 lists the strip's visible part, and the row above the list counts the rest.
-  const listed = page.getByText(/^\d+\s*件 \/ SHOPS$/).filter({ visible: true });
+  // この地図の範囲内 lists the strip's visible part, and the button beside the count has the rest.
+  const listed = page.getByText(/^\d+\s*件$/).filter({ visible: true });
   const offMap = page.getByRole("button", { name: /^地図の外に\d+件/ });
   await expect
     .poll(async () => {
@@ -1202,27 +1207,37 @@ test("typing and the quick filters move neither the map nor the sheet; 地図の
   const before = await center();
 
   await page.getByPlaceholder("店名・読み・エリア・タグで検索...").filter({ visible: true }).fill(id);
-  await expect(page.getByText(/^1\s*件 \/ SHOPS$/)).toBeVisible();
+  await expect(page.getByText(/^1\s*件$/)).toBeVisible();
   const quick = page.getByRole("group", { name: "クイックフィルター" });
   await quick.getByRole("button", { name: "80+" }).click();
-  await expect(page.getByRole("button", { name: "フィルター(1件適用中)" })).toBeVisible();
-  await quick.getByRole("button", { name: "80+" }).click();
+  // 条件をクリア empties the badge and keeps the focus, so the drawer still closes from the keyboard.
+  await page.getByRole("button", { name: "フィルター(1件適用中)" }).click();
+  const drawer = page.getByRole("dialog", { name: "フィルター" });
+  const clearFilters = drawer.getByRole("button", { name: "条件をクリア" });
+  await clearFilters.click();
+  await expect(clearFilters).toHaveAttribute("aria-disabled", "true");
+  await expect(clearFilters).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
   await expect(page.getByRole("button", { name: "フィルター", exact: true })).toBeVisible();
+  await expect(page.getByText(/^1\s*件$/)).toBeVisible();
   await nextFrames(page, 3);
   expect(await center()).toEqual(before);
   await expect(sheet).toHaveAttribute("data-detent", "collapsed");
 
-  await sheet.getByRole("button", { name: "パネルを広げる" }).click();
+  // The collapsed sheet offers the match off the map, and pressing it leaves the sheet as it is.
   await sheet.getByRole("button", { name: /^地図の外に1件/ }).click();
   await expect(page.getByText(/^2\s*件 \/ SHOPS$/)).toBeVisible();
+  expect(await center()).not.toEqual(before);
+  await expect(sheet).toHaveAttribute("data-detent", "collapsed");
+  await sheet.getByRole("button", { name: "パネルを広げる" }).click();
   await expect(sheet.getByText(near.name, { exact: true })).toBeVisible();
   await expect(sheet.getByText(far.name, { exact: true })).toBeVisible();
-  expect(await center()).not.toEqual(before);
 });
 
 test("small controls take taps around them without taking their neighbours' taps", async ({ page, api }) => {
   const shop = await api.createShop({ name: `${uid()} 当たり判定の店` });
-  // Off the map, so the query also brings up 地図の外に1件.
+  // Off the map, so the query also brings up 地図の外に1件 in the count bar.
   await api.createShop({ name: `${shop.name} 遠方`, lat: 34.7025, lng: 135.4959 });
   // The label of the control a tap at this point would reach, or null on plain content.
   const tapTarget = (x: number, y: number) =>
@@ -1243,7 +1258,7 @@ test("small controls take taps around them without taking their neighbours' taps
   const placeholder = "店名・読み・エリア・タグで検索...";
   const search = page.getByPlaceholder(placeholder).filter({ visible: true });
   await search.fill(shop.name);
-  await expect(page.getByText(/^1\s*件 \/ SHOPS$/)).toBeVisible();
+  await expect(page.getByText(/^1\s*件$/)).toBeVisible();
 
   const input = (await search.boundingBox())!;
   const clear = await boxOf("検索語をクリア");
@@ -1275,6 +1290,22 @@ test("small controls take taps around them without taking their neighbours' taps
   const last = await boxOf("未食");
   expect(await tapTarget(last.right + 8, chipMidY)).toBeNull();
 
+  // While matches are off the map, the count bar offers them in place of the about link.
+  const outsideLabel = "地図の外に1件、地図を動かして表示";
+  const outside = await boxOf(outsideLabel);
+  const scoped = await boxOf("この地図の範囲内");
+  const countBarMidY = outside.y + outside.height / 2;
+  await expect(page.getByRole("link", { name: "このサイトについて" }).filter({ visible: true })).toHaveCount(0);
+  expect(await tapTarget(outside.x - 6, countBarMidY)).toBeNull();
+  expect(await tapTarget(outside.x - 3, countBarMidY)).toBe(outsideLabel);
+  expect(await tapTarget(outside.right + 2, countBarMidY)).toBe(outsideLabel);
+  expect(await tapTarget(outside.midX, outside.bottom + 3)).toBe(outsideLabel);
+  expect(await tapTarget(scoped.x - 3, countBarMidY)).toBe("この地図の範囲内");
+  expect(await tapTarget(scoped.midX, scoped.bottom + 3)).toBe("この地図の範囲内");
+
+  // With この地図の範囲内 off nothing is left off the list, and the about link is back.
+  await page.getByRole("button", { name: "この地図の範囲内" }).filter({ visible: true }).click();
+  await expect(page.getByText(/^2\s*件 \/ SHOPS$/)).toBeVisible();
   const toggle = await boxOf("この地図の範囲内");
   const about = await boxOf("このサイトについて", "link");
   expect(await tapTarget(toggle.midX, toggle.bottom + 3)).toBe("この地図の範囲内");
@@ -1285,25 +1316,6 @@ test("small controls take taps around them without taking their neighbours' taps
   const sheet = page.locator('[data-mobile-sheet="container"]');
   await sheet.getByRole("button", { name: "パネルを広げる" }).click();
 
-  // The row for the matches off the map is a whole row; the count bar above and the first shop below keep their taps.
-  const outsideRow = sheet.getByRole("button", { name: /^地図の外に1件/ });
-  await expect(outsideRow).toBeVisible();
-  await expect
-    .poll(async () => {
-      const row = (await outsideRow.boundingBox())!;
-      return [
-        await tapTarget(row.x + 4, row.y + 1),
-        await tapTarget(row.x + row.width - 4, row.y + row.height - 1),
-        await tapTarget(row.x + 4, row.y - 1),
-        await tapTarget(row.x + 4, row.y + row.height + 2),
-      ];
-    })
-    .toEqual([
-      expect.stringMatching(/^地図の外に1件/),
-      expect.stringMatching(/^地図の外に1件/),
-      null,
-      expect.stringContaining(shop.name),
-    ]);
   await expect
     .poll(() =>
       page.evaluate(() => {

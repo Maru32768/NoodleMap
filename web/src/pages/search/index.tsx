@@ -29,6 +29,7 @@ import {
   countActiveFilters,
   countExcludedUnknownHoursShops,
   filterShops,
+  fitPadding,
   scopeToMap,
   SearchFilters,
   sortShops,
@@ -462,9 +463,6 @@ function savedCenter(lat: number, lng: number): [number, number] {
   return [Number(lat.toFixed(6)), Number(lng.toFixed(6))];
 }
 
-const FIT_MARGIN_PX = 48;
-const MIN_FIT_ROOM_PX = 80;
-
 // The map runs under the search UI, so a fit keeps the shops clear of what covers it.
 function uncoveredMapPadding(map: HTMLElement): PaddingOptions {
   const box = map.getBoundingClientRect();
@@ -490,24 +488,17 @@ function uncoveredMapPadding(map: HTMLElement): PaddingOptions {
       edge.right = Math.min(edge.right, rect.left);
     }
   }
-  const padding = {
-    top: edge.top - box.top + FIT_MARGIN_PX,
-    bottom: box.bottom - edge.bottom + FIT_MARGIN_PX,
-    left: edge.left - box.left + FIT_MARGIN_PX,
-    right: box.right - edge.right + FIT_MARGIN_PX,
-  };
-  // A raised sheet can leave no map to fit into; fit as if it were lowered, since MapLibre would not move at all.
-  if (box.height - padding.top - padding.bottom < MIN_FIT_ROOM_PX) {
-    padding.bottom = FIT_MARGIN_PX;
-  }
-  if (box.height - padding.top - padding.bottom < MIN_FIT_ROOM_PX) {
-    padding.top = FIT_MARGIN_PX;
-  }
-  if (box.width - padding.left - padding.right < MIN_FIT_ROOM_PX) {
-    padding.left = FIT_MARGIN_PX;
-    padding.right = FIT_MARGIN_PX;
-  }
-  return padding;
+  const [top, bottom] = fitPadding(
+    box.height,
+    edge.top - box.top,
+    box.bottom - edge.bottom,
+  );
+  const [left, right] = fitPadding(
+    box.width,
+    edge.left - box.left,
+    box.right - edge.right,
+  );
+  return { top, bottom, left, right };
 }
 
 /** `active` is false while the page stays mounted, hidden, behind another page. */
@@ -549,9 +540,33 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const {
     origin: listOrigin,
     fromLocation,
-    handleUserMove,
-    handleTrackingModeChange,
-  } = useListOrigin(initialMapView.center);
+    handleTrackingModeChange: followOrigin,
+  } = useListOrigin(mapView.center);
+  const followingRef = useRef(false);
+  const fitInFlightRef = useRef(false);
+
+  const saveMapView = useCallback(() => {
+    const map = mapRef.current;
+    if (map) {
+      const { lat, lng } = map.getCenter();
+      handleMapViewChange({
+        center: savedCenter(lat, lng),
+        zoom: map.getZoom(),
+      });
+    }
+  }, [handleMapViewChange]);
+
+  const handleTrackingModeChange = useCallback(
+    (mode: LocationTrackingMode, at: UserLocation | null) => {
+      // Following moved the map without saving it, so the saved center is still where the user left it before.
+      if (followingRef.current && mode !== "follow") {
+        saveMapView();
+      }
+      followingRef.current = mode === "follow";
+      followOrigin(mode, at);
+    },
+    [followOrigin, saveMapView],
+  );
 
   const handleMapReady = useCallback(() => {
     setMapReady(true);
@@ -564,20 +579,19 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const handleMoveEnd: MapEventHandler = useCallback(
     (map, source) => {
       const bounds = map.getBounds?.() ?? null;
-      const center = source === "programmatic" ? null : map.getCenter();
-      const zoom = source === "programmatic" ? null : map.getZoom();
+      // A fit the user asked for is saved where it really ended: a touch can cut it short.
+      const byUser = source !== "programmatic" || fitInFlightRef.current;
+      fitInFlightRef.current = false;
       startTransition(() => {
         if (bounds) {
           setMapBounds(bounds);
         }
-        if (center && zoom !== null) {
-          const saved = savedCenter(center.lat, center.lng);
-          handleUserMove(saved);
-          handleMapViewChange({ center: saved, zoom });
+        if (byUser) {
+          saveMapView();
         }
       });
     },
-    [handleMapViewChange, handleUserMove],
+    [saveMapView],
   );
 
   // 今営業中 follows the clock: the current minute, read on every render, while it is chosen.
@@ -627,16 +641,11 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     if (!bounds || !host) {
       return;
     }
-    const camera = mapRef.current?.fitBounds?.(bounds, {
-      padding: uncoveredMapPadding(host),
-    });
-    if (camera) {
-      // As if the user had moved the map there.
-      const center = savedCenter(...camera.center);
-      handleUserMove(center);
-      handleMapViewChange({ center, zoom: camera.zoom });
-    }
-  }, [filteredShops, handleUserMove, handleMapViewChange]);
+    fitInFlightRef.current =
+      mapRef.current?.fitBounds?.(bounds, {
+        padding: uncoveredMapPadding(host),
+      }) ?? false;
+  }, [filteredShops]);
 
   const unknownHoursCount = useMemo(
     () =>
@@ -886,8 +895,13 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
                   left: "0",
                   right: "0",
                 }}
-                disabled={countActiveFilters(filters) === 0}
-                onClick={handleFiltersReset}
+                // Not `disabled`: the press itself empties the count, and a disabled button would drop the focus.
+                aria-disabled={countActiveFilters(filters) === 0}
+                onClick={
+                  countActiveFilters(filters) === 0
+                    ? undefined
+                    : handleFiltersReset
+                }
               >
                 条件をクリア
               </Button>

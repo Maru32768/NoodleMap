@@ -198,7 +198,7 @@ it("dispatches fitBounds with [west,south]/[east,north] coordinates and marks th
     beginProgrammaticMove,
   );
 
-  const camera = handle.fitBounds?.(
+  const moved = handle.fitBounds?.(
     { north: 35.8, south: 35.5, east: 139.9, west: 139.6 },
     { padding: 44, maxZoom: 14, animate: false },
   );
@@ -217,7 +217,7 @@ it("dispatches fitBounds with [west,south]/[east,north] coordinates and marks th
     ],
     { padding: 44, maxZoom: 14 },
   );
-  expect(camera).toEqual({ center: [35.65, 139.75], zoom: 11.5 });
+  expect(moved).toBe(true);
   expect(setTrackingMode).toHaveBeenCalledWith("off");
 });
 
@@ -243,7 +243,7 @@ it("leaves the camera, the tracking mode and the move count alone when the bound
 
   expect(
     handle.fitBounds?.({ north: 35.8, south: 35.5, east: 139.9, west: 139.6 }),
-  ).toBeNull();
+  ).toBe(false);
   expect(fitBounds).not.toHaveBeenCalled();
   expect(beginProgrammaticMove).not.toHaveBeenCalled();
   expect(setTrackingMode).not.toHaveBeenCalled();

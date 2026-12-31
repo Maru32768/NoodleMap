@@ -18,7 +18,6 @@ import {
   WishLevel,
 } from "@/features/shops/status.ts";
 import dayjs, { Dayjs } from "dayjs";
-import { isEqual } from "es-toolkit";
 
 export { isInBounds, normalizeForSearch };
 
@@ -195,6 +194,10 @@ export function scopeToMap(
   return { listed, outside: hasQuery ? ranked.length - listed.length : 0 };
 }
 
+/**
+ * The smallest box around the points. It runs the short way around the globe:
+ * across the antimeridian `east` exceeds 180, which MapLibre accepts.
+ */
 export function boundsOf(
   points: readonly { lat: number; lng: number }[],
 ): MapBounds | null {
@@ -202,13 +205,57 @@ export function boundsOf(
     return null;
   }
   const lats = points.map((p) => p.lat);
-  const lngs = points.map((p) => p.lng);
+  const lngs = points.map((p) => p.lng).sort((a, b) => a - b);
+  // The box leaves out the widest empty stretch of longitude, and starts just past it.
+  let start = 0;
+  let widestGap = lngs[0] + 360 - lngs[lngs.length - 1];
+  for (let i = 1; i < lngs.length; i++) {
+    if (lngs[i] - lngs[i - 1] > widestGap) {
+      widestGap = lngs[i] - lngs[i - 1];
+      start = i;
+    }
+  }
   return {
     north: Math.max(...lats),
     south: Math.min(...lats),
-    east: Math.max(...lngs),
-    west: Math.min(...lngs),
+    east: start === 0 ? lngs[lngs.length - 1] : lngs[start - 1] + 360,
+    west: lngs[start],
   };
+}
+
+const FIT_MARGIN_PX = 48;
+const MIN_FIT_ROOM_PX = 80;
+
+/**
+ * Padding for one axis of a fit, given how much of the map is covered at each
+ * end. The margin shrinks first, so a low screen under a half-open sheet still
+ * shows the shops in what map is left. Only when the covers leave no room are
+ * they ignored, the far one first: MapLibre would not move at all.
+ */
+export function fitPadding(
+  size: number,
+  coveredBefore: number,
+  coveredAfter: number,
+): [before: number, after: number] {
+  let before = coveredBefore;
+  let after = coveredAfter;
+  if (size - before - after < MIN_FIT_ROOM_PX) {
+    after = 0;
+  }
+  if (size - before - after < MIN_FIT_ROOM_PX) {
+    before = 0;
+  }
+  const spare = size - before - after - MIN_FIT_ROOM_PX;
+  const margin = Math.max(0, Math.min(FIT_MARGIN_PX, spare / 2));
+  return [before + margin, after + margin];
+}
+
+/** Whether the chosen tags are the default ones, in any order: toggling a tag off and on moves it to the end. */
+export function isDefaultTagSelection(tagIds: readonly string[]): boolean {
+  return (
+    tagIds.length === DEFAULT_SYSTEM_TAG_SELECTION.length &&
+    DEFAULT_SYSTEM_TAG_SELECTION.every((id) => tagIds.includes(id))
+  );
 }
 
 /** Filter groups changed from their defaults. */
@@ -232,18 +279,18 @@ export function countActiveFilters(filters: SearchFilters): number {
   if (filters.openAt !== null) {
     count++;
   }
-  if (!isEqual(filters.tagIds, DEFAULT_SYSTEM_TAG_SELECTION)) {
+  if (!isDefaultTagSelection(filters.tagIds)) {
     count++;
   }
   return count;
 }
 
-/** 「現在地から350m」, or from the map's center. */
+/** ｢現在地から350m｣, or ｢中心から350m｣ from the map's center: the longer 地図の中心から pushes the station off a row. */
 export function distanceLabel(meters: number, fromLocation: boolean): string {
-  return `${fromLocation ? "現在地から" : "地図の中心から"}${formatDistance(meters)}`;
+  return `${fromLocation ? "現在地から" : "中心から"}${formatDistance(meters)}`;
 }
 
-/** 「350m」「1.2km」「12km」 */
+/** ｢350m｣｢1.2km｣｢12km｣ */
 export function formatDistance(meters: number): string {
   const tens = Math.round(meters / 10) * 10;
   if (tens < 1000) {

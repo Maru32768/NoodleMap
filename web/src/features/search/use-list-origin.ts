@@ -1,3 +1,4 @@
+import { distanceM } from "@/features/map/lat-lng.ts";
 import type {
   LocationTrackingMode,
   UserLocation,
@@ -5,33 +6,30 @@ import type {
 import type { MapCenter } from "@/features/search/search-state-storage.ts";
 import { useCallback, useMemo, useState } from "react";
 
+// GPS jitter stays under this; a shorter step would reorder the rows while the user stands still.
+const FOLLOW_STEP_M = 50;
+
 /**
  * Where the list sorts and measures from: the user's location while the map
- * follows it, otherwise the center the user last moved the map to. A
- * selection's pan moves neither, so the rows hold still under a click.
+ * follows it, otherwise the map's saved center.
  */
-export function useListOrigin(initialCenter: MapCenter) {
-  const [mapCenter, setMapCenter] = useState(initialCenter);
-  // Read once when following starts, as in the admin list: GPS jitter would otherwise reorder the rows.
-  // shortcut: walking away while following keeps the starting point, re-read it past a distance once that matters.
+export function useListOrigin(mapCenter: MapCenter) {
   const [location, setLocation] = useState<UserLocation | null>(null);
 
   const handleTrackingModeChange = useCallback(
     (mode: LocationTrackingMode, at: UserLocation | null) => {
-      setLocation(mode === "follow" ? at : null);
+      setLocation((current) => {
+        if (mode !== "follow" || !at) {
+          return null;
+        }
+        return current && distanceM(current, at) < FOLLOW_STEP_M ? current : at;
+      });
     },
     [],
   );
 
-  const origin = useMemo(
-    () => location ?? { lat: mapCenter[0], lng: mapCenter[1] },
-    [location, mapCenter],
-  );
+  const [lat, lng] = mapCenter;
+  const origin = useMemo(() => location ?? { lat, lng }, [location, lat, lng]);
 
-  return {
-    origin,
-    fromLocation: location !== null,
-    handleUserMove: setMapCenter,
-    handleTrackingModeChange,
-  };
+  return { origin, fromLocation: location !== null, handleTrackingModeChange };
 }
