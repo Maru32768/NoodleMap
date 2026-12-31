@@ -60,6 +60,27 @@ it.each([
   },
 );
 
+it("reads the middle of what the padding leaves of the map, also through a pending handle", () => {
+  const unproject = vi.fn(([x, y]: [number, number]) => ({ lng: x, lat: y }));
+  const map = {
+    getContainer: () => ({ clientWidth: 800, clientHeight: 600 }),
+    unproject,
+  } as unknown as MapLibreMap;
+  const handle = createMapHandle(map, { current: null }, vi.fn(), vi.fn());
+  const padding = { left: 100, right: 300, top: 50, bottom: 250 };
+  expect(handle.getVisibleCenter?.(padding)).toEqual({ lng: 300, lat: 200 });
+
+  const handleRef: { current: MapHandle | null } = { current: null };
+  const pending = createPendingMapHandle(
+    handleRef,
+    { current: [35, 139] },
+    { current: 13 },
+  );
+  expect(pending.getVisibleCenter?.(padding)).toBeNull();
+  handleRef.current = handle;
+  expect(pending.getVisibleCenter?.(padding)).toEqual({ lng: 300, lat: 200 });
+});
+
 it("reads coordinates, dispatches animated and instant pans, and tracks user location once", () => {
   const easeTo = vi.fn();
   const jumpTo = vi.fn();

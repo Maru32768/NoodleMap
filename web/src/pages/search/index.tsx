@@ -21,6 +21,7 @@ import type {
   MapSelectDetails,
   UserLocation,
 } from "@/features/map/map.tsx";
+import type { MapCenter } from "@/features/search/search-state-storage.ts";
 import { useListOrigin } from "@/features/search/use-list-origin.ts";
 import { useSearchState } from "@/features/search/use-search-state.ts";
 import { useShopSelection } from "@/features/search/use-shop-selection.ts";
@@ -572,24 +573,47 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
 
   const mapRef = useRef<MapHandle>(null);
   const mapControlsHostRef = useRef<HTMLDivElement>(null);
+  // The map runs under the panels, so the middle of what the user sees of it is off the camera's center: by 1.5km
+  // beside the PC sidebar at the default zoom. The list measures from what the user sees, where a selection puts
+  // its pin. It is read when the map stops, not when a panel moves, so the rows hold still under a dragged sheet.
+  const [listCenter, setListCenter] = useState<MapCenter | null>(null);
+  const readListCenter = useCallback((padding?: Required<PaddingOptions>) => {
+    const host = mapControlsHostRef.current;
+    const seen =
+      host &&
+      mapRef.current?.getVisibleCenter?.(padding ?? uncoveredMapPadding(host));
+    setListCenter(seen ? savedCenter(seen.lat, seen.lng) : null);
+  }, []);
+  // The first read waits for the panel that covers the map: it mounts lazily, after the map.
+  const coversReady = mapReady && (isPc ? !!sidebarCover : !!detailCover);
+  useEffect(() => {
+    if (coversReady) {
+      readListCenter();
+    }
+  }, [coversReady, readListCenter]);
   const {
     origin: listOrigin,
     fromLocation,
     handleTrackingModeChange: followOrigin,
-  } = useListOrigin(mapView.center);
+  } = useListOrigin(listCenter ?? mapView.center);
   const followingRef = useRef(false);
   const fitInFlightRef = useRef(false);
 
-  const saveMapView = useCallback(() => {
-    const map = mapRef.current;
-    if (map) {
+  const saveMapView = useCallback(
+    (padding?: Required<PaddingOptions>) => {
+      const map = mapRef.current;
+      if (!map) {
+        return;
+      }
       const { lat, lng } = map.getCenter();
       handleMapViewChange({
         center: savedCenter(lat, lng),
         zoom: map.getZoom(),
       });
-    }
-  }, [handleMapViewChange]);
+      readListCenter(padding);
+    },
+    [handleMapViewChange, readListCenter],
+  );
 
   const handleTrackingModeChange = useCallback(
     (mode: LocationTrackingMode, at: UserLocation | null) => {
@@ -705,12 +729,14 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     ) => {
       const host = mapControlsHostRef.current;
       if (host) {
+        const padding = uncoveredMapPadding(host, true);
         mapRef.current?.panTo(center, {
           animate,
           selection: {
             fromMap,
-            padding: uncoveredMapPadding(host, true),
-            onSettled: saveMapView,
+            padding,
+            // The padding of the move, not of its last frame: the panel may still be sliding in.
+            onSettled: () => saveMapView(padding),
           },
         });
       }

@@ -11,7 +11,7 @@ const FOLLOW_STEP_M = 50;
 
 /**
  * Where the list sorts and measures from: the user's location while the map
- * follows it, otherwise the map's saved center.
+ * follows it, otherwise the given center of the map.
  */
 export function useListOrigin(mapCenter: MapCenter) {
   const [location, setLocation] = useState<UserLocation | null>(null);

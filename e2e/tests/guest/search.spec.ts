@@ -796,20 +796,33 @@ test("the list measures from the user's location while following it, and from th
   await page.mouse.move(startX - 40, startY, { steps: 6 });
   await page.mouse.up();
   await expect(rows.nth(0)).toContainText(osaka.name);
-  await expect(rows.nth(0)).toContainText(/中心から\d+m/);
+  await expect(rows.nth(0)).toContainText(/中心から[\d.]+k?m/);
 
-  // The visible center is offset from the camera center, which remains the distance origin.
+  // A selection puts the shop in the middle of the map left beside the detail panel, and the list measures from
+  // there, not from the camera's center under the panel's edge.
   await rows.nth(1).click();
   await expect(page.getByRole("heading", { name: tokyo.name })).toBeVisible();
   await expect(rows.nth(0)).toContainText(tokyo.name);
-  const center = await page.evaluate(() => {
-    const map = (window as unknown as Record<string, any>).__testMap;
-    return map.getCenter().toArray() as [number, number];
-  });
-  const meters = Math.hypot(
-    (tokyo.lat - center[1]) * 111195,
-    (tokyo.lng - center[0]) * 111195 * Math.cos(tokyo.lat * Math.PI / 180),
+  await expect(rows.nth(0)).toContainText("中心から0m");
+  const camera = () =>
+    page.evaluate(() => {
+      const map = (window as unknown as Record<string, any>).__testMap;
+      return { lng: map.getCenter().lng as number, moving: map.isMoving() as boolean };
+    });
+  await expect.poll(async () => (await camera()).moving).toBe(false);
+  const settled = (await camera()).lng;
+  expect(Math.abs(settled - tokyo.lng)).toBeGreaterThan(0.0005);
+
+  // A drag keeps to the same middle: the shop is now as far from it as the map moved, glide included.
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX - 20, startY, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await camera()).moving).toBe(false);
+  const moved = Math.abs((await camera()).lng - settled) * 111195 * Math.cos((tokyo.lat * Math.PI) / 180);
+  expect(moved).toBeGreaterThan(15);
+  const tens = Math.round(moved / 10);
+  await expect(rows.nth(0)).toContainText(
+    new RegExp(`中心から(?:${[tens - 1, tens, tens + 1].map((n) => `${n * 10}m`).join("|")})`),
   );
-  expect(meters).toBeGreaterThan(10);
-  await expect(rows.nth(0)).toContainText(`中心から${Math.round(meters / 10) * 10}m`);
 });

@@ -63,6 +63,10 @@ export interface MapFitBoundsOptions {
 
 export interface MapHandle {
   getCenter: () => { lat: number; lng: number };
+  /** The point in the middle of what the padding leaves of the map, which is where a selection puts its pin. */
+  getVisibleCenter?: (
+    padding: Required<PaddingOptions>,
+  ) => { lat: number; lng: number } | null;
   getZoom: () => number;
   getBounds?: () => MapBounds | null;
   panTo: (center: [number, number], options?: MapPanOptions) => void;
@@ -110,6 +114,14 @@ export function createMapHandle(
     getCenter: () => {
       const center = map.getCenter();
       return { lat: center.lat, lng: center.lng };
+    },
+    getVisibleCenter: ({ left, right, top, bottom }) => {
+      const { clientWidth, clientHeight } = map.getContainer();
+      const { lat, lng } = map.unproject([
+        (clientWidth + left - right) / 2,
+        (clientHeight + top - bottom) / 2,
+      ]);
+      return { lat, lng };
     },
     getZoom: () => map.getZoom(),
     getBounds: () => readMapBounds(map),
@@ -219,6 +231,8 @@ export function createPendingMapHandle(
       const center = fallbackCenterRef.current;
       return { lat: center[0], lng: center[1] };
     },
+    getVisibleCenter: (padding) =>
+      handleRef.current?.getVisibleCenter?.(padding) ?? null,
     getZoom: () => handleRef.current?.getZoom() ?? fallbackZoomRef.current,
     getBounds: () => handleRef.current?.getBounds?.() ?? null,
     panTo: (center, options) => {
