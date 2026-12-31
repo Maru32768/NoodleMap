@@ -13,6 +13,7 @@ import {
   toggleWishLevel,
 } from "@/features/search/utils.ts";
 import { Shop, Tag, useTags } from "@/features/shops/api/use-shops.ts";
+import { OutsideMapNotice } from "@/features/shops/outside-map-notice.tsx";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
 import { stationLabel } from "@/features/shops/shop-display.ts";
@@ -434,6 +435,9 @@ export interface SidebarProps {
   totalFilteredCount?: number;
   unknownHoursCount?: number;
   onClearOpenAt?: () => void;
+  /** Matches left off the map by この地図の範囲内. */
+  outsideCount?: number;
+  onShowOutside?: () => void;
   inViewport?: boolean;
   onInViewportChange?: (value: boolean) => void;
   query: string;
@@ -846,6 +850,8 @@ export const Sidebar = memo(function Sidebar({
   totalFilteredCount,
   unknownHoursCount = 0,
   onClearOpenAt,
+  outsideCount = 0,
+  onShowOutside,
   inViewport = false,
   onInViewportChange,
   query,
@@ -876,6 +882,7 @@ export const Sidebar = memo(function Sidebar({
   return (
     <Box
       as="aside"
+      data-map-cover="left"
       bg="nm.paper"
       borderRight="1px solid"
       borderRightColor="nm.line"
@@ -1156,6 +1163,7 @@ export const Sidebar = memo(function Sidebar({
         count={unknownHoursCount}
         onClearOpenAt={onClearOpenAt}
       />
+      <OutsideMapNotice count={outsideCount} onShow={onShowOutside} />
 
       {/* List: liberated to fill the remaining sidebar height */}
       <Box

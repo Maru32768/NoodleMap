@@ -173,6 +173,42 @@ export function sortShops(
     });
 }
 
+/**
+ * With この地図の範囲内 on, keeps the shops on the visible map. `outside` counts
+ * the matches left off it only while there is a query: without one, shops off
+ * the map are a given.
+ */
+export function scopeToMap(
+  ranked: RankedShop[],
+  {
+    inViewport,
+    mapBounds,
+    hasQuery,
+  }: { inViewport: boolean; mapBounds: MapBounds | null; hasQuery: boolean },
+): { listed: RankedShop[]; outside: number } {
+  if (!inViewport || !mapBounds) {
+    return { listed: ranked, outside: 0 };
+  }
+  const listed = ranked.filter((entry) => isInBounds(entry.shop, mapBounds));
+  return { listed, outside: hasQuery ? ranked.length - listed.length : 0 };
+}
+
+export function boundsOf(
+  points: readonly { lat: number; lng: number }[],
+): MapBounds | null {
+  if (points.length === 0) {
+    return null;
+  }
+  const lats = points.map((p) => p.lat);
+  const lngs = points.map((p) => p.lng);
+  return {
+    north: Math.max(...lats),
+    south: Math.min(...lats),
+    east: Math.max(...lngs),
+    west: Math.min(...lngs),
+  };
+}
+
 /** 「現在地から350m」, or from the map's center. */
 export function distanceLabel(meters: number, fromLocation: boolean): string {
   return `${fromLocation ? "現在地から" : "地図の中心から"}${formatDistance(meters)}`;
@@ -230,9 +266,8 @@ export function countExcludedUnknownHoursShops(
     filters: { ...filters, openAt: null },
     now,
   });
-  const hasQuery = query.trim().length > 0;
   const scoped =
-    inViewport && mapBounds && !hasQuery
+    inViewport && mapBounds
       ? withoutHours.filter((s) => isInBounds(s, mapBounds))
       : withoutHours;
   return scoped.filter(

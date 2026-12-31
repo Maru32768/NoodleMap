@@ -157,6 +157,56 @@ describe("Sidebar quick lenses, viewport sync, and thumbnails", () => {
     expect(onInViewportChange).toHaveBeenCalledWith(false);
   });
 
+  it("shows each row's distance and, for matches off the map, one row that asks to show them", async () => {
+    const onShowOutside = vi.fn();
+    const shop = makeShop({ name: "中華そば 近所" });
+    server.use(
+      http.get("/api/v1/shops", () => HttpResponse.json({ shops: [shop] })),
+      http.get("/api/v1/tags", () => HttpResponse.json({ tags: [] })),
+    );
+    const sidebar = (outsideCount: number, distanceFromLocation: boolean) => (
+      <MemoryRouter initialEntries={["/search"]}>
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 800, itemHeight: 100 }}
+        >
+          <Sidebar
+            allShops={[shop]}
+            sortedShops={rankShops([shop], 1234)}
+            distanceFromLocation={distanceFromLocation}
+            outsideCount={outsideCount}
+            onShowOutside={onShowOutside}
+            inViewport
+            onInViewportChange={vi.fn()}
+            query="中華そば"
+            onQueryChange={vi.fn()}
+            filters={DEFAULT_FILTERS}
+            onFilterChange={vi.fn()}
+            selectedId={null}
+            onSelect={vi.fn()}
+          />
+        </VirtuosoMockContext.Provider>
+      </MemoryRouter>
+    );
+
+    const { rerender } = renderWithProviders(sidebar(3, false));
+
+    expect(await screen.findByText("地図の中心から1.2km")).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", {
+        hidden: true,
+        name: "地図の外に3件地図を動かして表示",
+      }),
+      { pointerEventsCheck: 0 },
+    );
+    expect(onShowOutside).toHaveBeenCalledOnce();
+
+    rerender(sidebar(0, true));
+    expect(screen.getByText("現在地から1.2km")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { hidden: true, name: /地図の外に/ }),
+    ).toBeNull();
+  });
+
   it("renders sidebar shop cards as keyboard-accessible buttons supporting Enter and Space", async () => {
     const onSelect = vi.fn();
     const first = makeShop({ name: "中華そば 壱" });

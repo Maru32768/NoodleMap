@@ -24,9 +24,10 @@ import { useListOrigin } from "@/features/search/use-list-origin.ts";
 import { useSearchState } from "@/features/search/use-search-state.ts";
 import { useShopSelection } from "@/features/search/use-shop-selection.ts";
 import {
+  boundsOf,
   countExcludedUnknownHoursShops,
   filterShops,
-  isInBounds,
+  scopeToMap,
   sortShops,
 } from "@/features/search/utils.ts";
 import { useShops, useTags } from "@/features/shops/api/use-shops.ts";
@@ -35,6 +36,7 @@ import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { Box, Input, useBreakpointValue } from "@chakra-ui/react";
 import dayjs from "dayjs";
+import type { PaddingOptions } from "maplibre-gl";
 import {
   lazy,
   memo,
@@ -96,6 +98,7 @@ const MobileSearchBar = memo(function MobileSearchBar({
   return (
     <Box
       className="nm-mobile-search"
+      data-map-cover="top"
       position="absolute"
       top="14px"
       left="14px"
@@ -283,6 +286,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
       {isPc && (
         <Box
           className="nm-map-legend"
+          data-map-cover="bottom"
           position="absolute"
           role="group"
           aria-label="地図の凡例"
@@ -368,8 +372,56 @@ const SearchMapViewport = memo(function SearchMapViewport({
   );
 });
 
-function formatMapCoordinate(n: number) {
-  return n.toFixed(6);
+function savedCenter(lat: number, lng: number): [number, number] {
+  return [Number(lat.toFixed(6)), Number(lng.toFixed(6))];
+}
+
+const FIT_MARGIN_PX = 32;
+const MIN_FIT_ROOM_PX = 80;
+
+// The map runs under the search UI, so a fit keeps the shops clear of what covers it.
+function uncoveredMapPadding(map: HTMLElement): PaddingOptions {
+  const box = map.getBoundingClientRect();
+  const edge = {
+    top: box.top,
+    bottom: box.bottom,
+    left: box.left,
+    right: box.right,
+  };
+  for (const el of document.querySelectorAll<HTMLElement>("[data-map-cover]")) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || getComputedStyle(el).visibility === "hidden") {
+      continue;
+    }
+    const side = el.dataset.mapCover;
+    if (side === "top") {
+      edge.top = Math.max(edge.top, rect.bottom);
+    } else if (side === "bottom") {
+      edge.bottom = Math.min(edge.bottom, rect.top);
+    } else if (side === "left") {
+      edge.left = Math.max(edge.left, rect.right);
+    } else if (side === "right") {
+      edge.right = Math.min(edge.right, rect.left);
+    }
+  }
+  const padding = {
+    top: edge.top - box.top + FIT_MARGIN_PX,
+    bottom: box.bottom - edge.bottom + FIT_MARGIN_PX,
+    left: edge.left - box.left + FIT_MARGIN_PX,
+    right: box.right - edge.right + FIT_MARGIN_PX,
+  };
+  // A raised sheet can leave no map to fit into; fit as if it were lowered, since MapLibre would not move at all.
+  if (box.height - padding.top - padding.bottom < MIN_FIT_ROOM_PX) {
+    padding.bottom = FIT_MARGIN_PX;
+  }
+  if (box.height - padding.top - padding.bottom < MIN_FIT_ROOM_PX) {
+    padding.top = FIT_MARGIN_PX;
+  }
+  if (box.width - padding.left - padding.right < MIN_FIT_ROOM_PX) {
+    padding.left = FIT_MARGIN_PX;
+    padding.right = FIT_MARGIN_PX;
+  }
+  return padding;
 }
 
 /** `active` is false while the page stays mounted, hidden, behind another page. */
@@ -432,10 +484,9 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           setMapBounds(bounds);
         }
         if (center && zoom !== null) {
-          const lat = Number(formatMapCoordinate(center.lat));
-          const lng = Number(formatMapCoordinate(center.lng));
-          handleUserMove([lat, lng]);
-          handleMapViewChange({ center: [lat, lng], zoom });
+          const saved = savedCenter(center.lat, center.lng);
+          handleUserMove(saved);
+          handleMapViewChange({ center: saved, zoom });
         }
       });
     },
@@ -477,12 +528,28 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   );
 
   const hasQuery = deferredQuery.trim().length > 0;
-  const listShops = useMemo(() => {
-    if (!inViewport || !mapBounds || hasQuery) {
-      return sortedShops;
+  const { listed: listShops, outside: outsideCount } = useMemo(
+    () => scopeToMap(sortedShops, { inViewport, mapBounds, hasQuery }),
+    [sortedShops, inViewport, mapBounds, hasQuery],
+  );
+
+  // Moves the map only on this press, never as the query or filters change.
+  const handleShowOutside = useCallback(() => {
+    const bounds = boundsOf(filteredShops);
+    const host = mapControlsHostRef.current;
+    if (!bounds || !host) {
+      return;
     }
-    return sortedShops.filter(({ shop }) => isInBounds(shop, mapBounds));
-  }, [sortedShops, inViewport, mapBounds, hasQuery]);
+    const camera = mapRef.current?.fitBounds?.(bounds, {
+      padding: uncoveredMapPadding(host),
+    });
+    if (camera) {
+      // As if the user had moved the map there.
+      const center = savedCenter(...camera.center);
+      handleUserMove(center);
+      handleMapViewChange({ center, zoom: camera.zoom });
+    }
+  }, [filteredShops, handleUserMove, handleMapViewChange]);
 
   const unknownHoursCount = useMemo(
     () =>
@@ -596,6 +663,8 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             totalFilteredCount={filteredShops.length}
             unknownHoursCount={unknownHoursCount}
             onClearOpenAt={handleClearOpenAt}
+            outsideCount={outsideCount}
+            onShowOutside={handleShowOutside}
             inViewport={inViewport}
             onInViewportChange={handleInViewportChange}
             query={query}
@@ -653,6 +722,8 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             totalFilteredCount={filteredShops.length}
             unknownHoursCount={unknownHoursCount}
             onClearOpenAt={handleClearOpenAt}
+            outsideCount={outsideCount}
+            onShowOutside={handleShowOutside}
             inViewport={inViewport}
             onInViewportChange={handleInViewportChange}
             onAdminEdit={catalog ? handleEditOpen : undefined}

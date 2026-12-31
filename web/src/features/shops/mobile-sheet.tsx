@@ -13,6 +13,7 @@ import {
   businessHoursHeadline,
   isOpenAt,
 } from "@/features/shops/business-hours.ts";
+import { OutsideMapNotice } from "@/features/shops/outside-map-notice.tsx";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
 import {
@@ -63,6 +64,9 @@ export interface MobileSheetProps {
   totalFilteredCount?: number;
   unknownHoursCount?: number;
   onClearOpenAt?: () => void;
+  /** Matches left off the map by この地図の範囲内. */
+  outsideCount?: number;
+  onShowOutside?: () => void;
   inViewport?: boolean;
   onInViewportChange?: (value: boolean) => void;
   onAdminEdit?: (id: string) => void;
@@ -195,6 +199,8 @@ export const MobileSheet = memo(function MobileSheet({
   totalFilteredCount,
   unknownHoursCount = 0,
   onClearOpenAt,
+  outsideCount = 0,
+  onShowOutside,
   inViewport = false,
   onInViewportChange,
   onAdminEdit,
@@ -299,6 +305,7 @@ export const MobileSheet = memo(function MobileSheet({
       >
         <Box
           ref={sheetRef}
+          data-map-cover="bottom"
           role="region"
           aria-label={shop ? shop.name : "店舗一覧"}
           data-mobile-sheet="container"
@@ -682,6 +689,12 @@ export const MobileSheet = memo(function MobileSheet({
                 <UnknownHoursNotice
                   count={unknownHoursCount}
                   onClearOpenAt={onClearOpenAt}
+                  px="0.875rem"
+                  borderPlacement="bottom"
+                />
+                <OutsideMapNotice
+                  count={outsideCount}
+                  onShow={onShowOutside}
                   px="0.875rem"
                   borderPlacement="bottom"
                 />
