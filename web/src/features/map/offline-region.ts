@@ -1,4 +1,4 @@
-import type { RangeKey } from "@/features/map/tile-cache.ts";
+import { archiveKeyRange, type RangeKey } from "@/features/map/tile-cache.ts";
 import { forEachConcurrently } from "@/utils/concurrency.ts";
 import {
   openDeviceStore,
@@ -56,6 +56,8 @@ export interface ByteRange {
 export interface RangeBatch extends ByteRange {
   parts: ByteRange[];
 }
+
+const rangeId = ({ offset, length }: ByteRange) => `${offset}:${length}`;
 
 const REQUEST_GAP_BYTES = 32 * 1024;
 const REQUEST_MAX_BYTES = 4 * 1024 * 1024;
@@ -159,9 +161,7 @@ export async function planRegion(
       throw new Error("Maximum directory depth exceeded");
     }
     const levelDirectories = [
-      ...new Map(
-        pending.map((p) => [`${p.offset}:${p.length}`, p] as const),
-      ).values(),
+      ...new Map(pending.map((p) => [rangeId(p), p] as const)).values(),
     ];
     await forEachConcurrently(
       levelDirectories,
@@ -229,9 +229,14 @@ async function storedRegionRanges(archive: string): Promise<Set<string>> {
     (await regionStore())
       .transaction("regionTiles")
       .objectStore("regionTiles")
-      .getAllKeys(IDBKeyRange.bound([archive], [archive, []])),
+      .getAllKeys(archiveKeyRange(archive)),
   );
-  return new Set(keys.map((key) => (key as RangeKey).slice(1).join(":")));
+  return new Set(
+    keys.map((key) => {
+      const [, offset, length] = key as RangeKey;
+      return rangeId({ offset, length });
+    }),
+  );
 }
 
 /** Stores the region's tiles that are not stored yet; returns the bytes the region takes. */
@@ -246,7 +251,7 @@ async function downloadRegion(
   await putRegionRanges(archive, plan.directories);
   const stored = await storedRegionRanges(archive);
   const batches = batchRanges(
-    plan.tiles.filter((t) => !stored.has(`${t.offset}:${t.length}`)),
+    plan.tiles.filter((t) => !stored.has(rangeId(t))),
   );
   const total = batches.reduce((sum, b) => sum + b.length, 0);
   let done = 0;

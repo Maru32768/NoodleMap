@@ -11,6 +11,12 @@ const TRIM_AFTER_BYTES = 8 * 1024 * 1024;
 /** A byte range of one archive, as PMTiles asks for it; the length doubles as the stored size. */
 export type RangeKey = [archive: string, offset: number, length: number];
 
+/** Every key of `archive`'s ranges. */
+export function archiveKeyRange(archive: string) {
+  // Arrays sort after numbers, so the upper bound follows every [archive, offset, length].
+  return IDBKeyRange.bound([archive], [archive, []]);
+}
+
 /** Region tiles first, then tiles seen lately. Errors count as a miss. */
 export async function readStoredRange(
   key: RangeKey,
@@ -151,14 +157,14 @@ export async function tidyTileCache(archive: string) {
     }
     const stores = ["viewedTiles", "viewedUse", "regionTiles"] as const;
     const transaction = db.transaction(stores, "readwrite");
+    const current = archiveKeyRange(archive);
     for (const store of stores) {
       transaction
         .objectStore(store)
-        .delete(IDBKeyRange.upperBound([archive], true));
-      // Arrays sort after numbers, so this bound follows every [archive, offset, length].
+        .delete(IDBKeyRange.upperBound(current.lower, true));
       transaction
         .objectStore(store)
-        .delete(IDBKeyRange.lowerBound([archive, []], true));
+        .delete(IDBKeyRange.lowerBound(current.upper, true));
     }
     await transactionDone(transaction);
   } catch {
