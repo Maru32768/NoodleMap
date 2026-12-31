@@ -505,9 +505,17 @@ test("map swipe glides with Google Maps-like inertia, stops on hold, and catches
     .getByPlaceholder("店名・読み・エリア・タグで検索...")
     .filter({ visible: true });
   await input.fill(id);
-  await expect(
-    page.getByText(/^45\s*件 \/ SHOPS$/).filter({ visible: true }),
-  ).toBeVisible();
+  // この地図の範囲内 lists the strip's visible part, and the row above the list counts the rest.
+  const listed = page.getByText(/^\d+\s*件 \/ SHOPS$/).filter({ visible: true });
+  const offMap = page.getByRole("button", { name: /^地図の外に\d+件/ });
+  await expect
+    .poll(async () => {
+      if (!(await listed.isVisible()) || !(await offMap.isVisible())) return null;
+      const shown = Number((await listed.textContent())!.match(/^\d+/)![0]);
+      const rest = Number((await offMap.textContent())!.match(/地図の外に(\d+)件/)![1]);
+      return shown + rest;
+    })
+    .toBe(45);
 
   const canvas = page.locator(".maplibregl-canvas");
   await expect(canvas).toBeVisible();

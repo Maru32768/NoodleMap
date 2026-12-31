@@ -710,7 +710,7 @@ test("a query keeps この地図の範囲内, and only pressing 地図の外に 
   const id = uid();
   const near = await api.createShop({ name: `${id} 近所` });
   const osaka = await api.createShop({ name: `${id} 大阪`, lat: 34.7025, lng: 135.4959 });
-  const sapporo = await api.createShop({ name: `${id} 札幌`, lat: 43.0621, lng: 141.3544 });
+  const fukuoka = await api.createShop({ name: `${id} 福岡`, lat: 33.5902, lng: 130.4017 });
   await page.goto("/search");
   const sidebar = page.getByRole("complementary");
   await expect(sidebar.getByRole("button", { name: "この地図の範囲内" })).toHaveAttribute("aria-pressed", "true");
@@ -737,7 +737,7 @@ test("a query keeps この地図の範囲内, and only pressing 地図の外に 
 
   await outside.click();
   await expect(sidebar.getByText(/^3\s*件 \/ SHOPS/)).toBeVisible();
-  for (const shop of [near, osaka, sapporo]) {
+  for (const shop of [near, osaka, fukuoka]) {
     await expect(sidebar.getByText(shop.name, { exact: true })).toBeVisible();
   }
   await expect(outside).toHaveCount(0);
