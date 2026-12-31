@@ -8,12 +8,12 @@ import { Box } from "@chakra-ui/react";
 import { useMemo } from "react";
 
 const COLUMNS = [
-  { key: "total", label: "件数" },
-  { key: "clientErrors", label: "4xx" },
-  { key: "serverErrors", label: "5xx" },
-  { key: "p50", label: "p50" },
-  { key: "p90", label: "p90" },
-  { key: "p99", label: "p99" },
+  { key: "total", label: "件数", latency: false },
+  { key: "clientErrors", label: "4xx", latency: false },
+  { key: "serverErrors", label: "5xx", latency: false },
+  { key: "p50", label: "p50", latency: true },
+  { key: "p90", label: "p90", latency: true },
+  { key: "p99", label: "p99", latency: true },
 ] as const;
 
 /** The route as the page shows it: every counted route is under /api/v1. */
@@ -158,12 +158,13 @@ export function RequestRoutes({
                   {routeName(row.route)}
                 </Box>
               </th>
-              <td>{formatCount(row.total)}</td>
-              <td>{formatCount(row.clientErrors)}</td>
-              <td>{formatCount(row.serverErrors)}</td>
-              <td>{formatMs(row.p50)}</td>
-              <td>{formatMs(row.p90)}</td>
-              <td>{formatMs(row.p99)}</td>
+              {COLUMNS.map((column) => (
+                <td key={column.key}>
+                  {column.latency
+                    ? formatMs(row[column.key])
+                    : formatCount(row[column.key])}
+                </td>
+              ))}
             </Box>
           ))}
         </tbody>
