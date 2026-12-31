@@ -30,3 +30,11 @@ variable "custom_domain" {
   description = "Public custom domain attached to the R2 bucket (the backend's MEAL_RECORD_IMAGES_R2_PUBLIC_BASE_URL)."
   default     = "images.noodle-map.marulabs.dev"
 }
+
+variable "allowed_origins" {
+  type        = list(string)
+  description = "Browser origins allowed to fetch the images with CORS."
+  default = [
+    "https://noodle-map.marulabs.dev",
+  ]
+}
