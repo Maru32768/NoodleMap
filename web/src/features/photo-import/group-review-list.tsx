@@ -666,7 +666,6 @@ function ShopSearch({
         onChange={(e) => setQuery(e.target.value)}
         size="sm"
         bg="nm.bg"
-        borderColor="nm.line"
         rounded="nmMd"
         fontSize="13px"
       />

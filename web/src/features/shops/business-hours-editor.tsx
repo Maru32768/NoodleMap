@@ -46,8 +46,6 @@ const inputProps = {
   px: "8px",
   py: "6px",
   bg: "nm.bg",
-  border: "1px solid",
-  borderColor: "nm.inkFaint",
   borderRadius: "nmMd",
   fontSize: "13px",
   color: "nm.ink",

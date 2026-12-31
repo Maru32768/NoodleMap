@@ -112,8 +112,6 @@ function FormInput({
       py="8px"
       h="auto"
       bg="nm.bg"
-      border="1px solid"
-      borderColor="nm.inkFaint"
       borderRadius="nmMd"
       fontSize="13px"
       color="nm.ink"
@@ -528,8 +526,6 @@ function TagManagementEditor({
                     h="38px"
                     p="3px"
                     bg="nm.paper"
-                    border="1px solid"
-                    borderColor="nm.line"
                     rounded="nmMd"
                   />
                 </Box>

@@ -65,15 +65,11 @@ export function FormInput({
       py="8px"
       h="auto"
       bg="nm.bg"
-      border="1px solid"
-      borderColor="nm.inkFaint"
       borderRadius="nmMd"
       fontSize="13px"
       fontFamily={mono ? "mono" : "body"}
       color="nm.ink"
       _focus={{ borderColor: "nm.shu", bg: "nm.field", boxShadow: "none" }}
-      // Field.Root marks the input invalid; the borderColor above would hide it.
-      _invalid={{ borderColor: "border.error" }}
     />
   );
 

@@ -610,7 +610,6 @@ export const ShopFilters = memo(function ShopFilters({
             size="sm"
             fontFamily="mono"
             bg="nm.bg"
-            borderColor="nm.inkFaint"
           />
         )}
         {filters.openAt !== null && (
@@ -709,8 +708,6 @@ const SidebarSearchInput = memo(function SidebarSearchInput({
           py="0.6875rem"
           h="auto"
           bg="nm.bg"
-          border="1px solid"
-          borderColor="nm.inkFaint"
           borderRadius="nmMd"
           fontSize="0.875rem"
           color="nm.ink"

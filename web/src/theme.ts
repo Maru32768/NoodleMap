@@ -1,4 +1,5 @@
 import { createSystem, defaultConfig, defineConfig } from "@chakra-ui/react";
+import { nativeSelectAnatomy } from "@chakra-ui/react/anatomy";
 
 // Text tokens keep 4.5:1 and graphic tokens 3:1 against the surfaces they sit on, in both modes (theme.test.ts).
 export const NM_COLORS = {
@@ -205,6 +206,13 @@ const config = defineConfig({
         variants: {
           variant: {
             // The noodle palette has no semantic shades, so the default outline drew almost no border.
+      // Input borders need 3:1 against their surface; Chakra's border token draws them at about 1.3:1.
+      input: {
+        variants: { variant: { outline: { borderColor: "nm.inkFaint" } } },
+      },
+      textarea: {
+        variants: { variant: { outline: { borderColor: "nm.inkFaint" } } },
+      },
             outline: {
               bg: "nm.paper",
               color: "nm.ink",
@@ -222,6 +230,14 @@ const config = defineConfig({
 
   globalCss: {
     html: {
+    slotRecipes: {
+      nativeSelect: {
+        slots: nativeSelectAnatomy.keys(),
+        variants: {
+          variant: { outline: { field: { borderColor: "nm.inkFaint" } } },
+        },
+      },
+    },
       colorPalette: "noodle",
       height: "100%",
       minHeight: "100vh",
