@@ -9,7 +9,7 @@ export function CategoryBadge({ catType }: { catType: CategorySlug }) {
       as="span"
       fontFamily="mono"
       fontSize="0.6875rem"
-      letterSpacing="0.15em"
+      letterSpacing="0.05em"
       px="0.5rem"
       py="0.1875rem"
       bg={bg}

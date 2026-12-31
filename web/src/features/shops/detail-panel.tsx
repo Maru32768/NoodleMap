@@ -485,7 +485,7 @@ export function DetailPanel({
                 as="span"
                 fontFamily="mono"
                 fontSize="0.6875rem"
-                letterSpacing="0.15em"
+                letterSpacing="0.05em"
                 color="nm.inkMuted"
                 textTransform="uppercase"
                 pt="0.125rem"
