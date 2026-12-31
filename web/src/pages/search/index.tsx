@@ -5,6 +5,7 @@ import {
   DrawerBody,
   DrawerCloseTrigger,
   DrawerContent,
+  DrawerFooter,
   DrawerHeader,
   DrawerRoot,
   DrawerTitle,
@@ -25,12 +26,15 @@ import { useSearchState } from "@/features/search/use-search-state.ts";
 import { useShopSelection } from "@/features/search/use-shop-selection.ts";
 import {
   boundsOf,
+  countActiveFilters,
   countExcludedUnknownHoursShops,
   filterShops,
   scopeToMap,
+  SearchFilters,
   sortShops,
 } from "@/features/search/utils.ts";
 import { useShops, useTags } from "@/features/shops/api/use-shops.ts";
+import { QuickFilterChips } from "@/features/shops/filter-chips.tsx";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
@@ -84,16 +88,24 @@ import { LuX } from "react-icons/lu";
 const MobileSearchBar = memo(function MobileSearchBar({
   query,
   onQueryChange,
+  filters,
+  onFilterChange,
   onFilterClick,
 }: {
   query: string;
   onQueryChange: (q: string) => void;
+  filters: SearchFilters;
+  onFilterChange: <K extends keyof SearchFilters>(
+    key: K,
+    value: SearchFilters[K],
+  ) => void;
   onFilterClick: () => void;
 }) {
   const [localQuery, handleLocalQueryChange] = useTransitionInput(
     query,
     onQueryChange,
   );
+  const activeFilterCount = countActiveFilters(filters);
 
   return (
     <Box
@@ -191,10 +203,63 @@ const MobileSearchBar = memo(function MobileSearchBar({
           right: "-11px",
         }}
         onClick={onFilterClick}
-        aria-label="フィルター"
+        aria-label={
+          activeFilterCount > 0
+            ? `フィルター(${activeFilterCount}件適用中)`
+            : "フィルター"
+        }
       >
         <CiFilter style={{ width: 22, height: 22 }} />
+        {activeFilterCount > 0 && (
+          <Box
+            as="span"
+            aria-hidden
+            position="absolute"
+            top="-1px"
+            right="-1px"
+            minW="16px"
+            h="16px"
+            px="4px"
+            borderRadius="8px"
+            bg="nm.shu"
+            color="white"
+            fontSize="10px"
+            fontWeight={700}
+            lineHeight="16px"
+            textAlign="center"
+          >
+            {activeFilterCount}
+          </Box>
+        )}
       </Button>
+      <Box
+        role="group"
+        aria-label="クイックフィルター"
+        data-map-cover="top"
+        // Hangs below the bar, so it follows the bar's height on short screens.
+        position="absolute"
+        top="100%"
+        left="-14px"
+        right="-14px"
+        display="flex"
+        gap="6px"
+        px="14px"
+        // Room inside the scroller for the chips' enlarged tap areas.
+        pt="4px"
+        pb="13px"
+        overflowX="auto"
+        pointerEvents="none"
+        css={{
+          scrollbarWidth: "none",
+          "&::-webkit-scrollbar": { display: "none" },
+        }}
+      >
+        <QuickFilterChips
+          filters={filters}
+          onFilterChange={onFilterChange}
+          overMap
+        />
+      </Box>
     </Box>
   );
 });
@@ -433,6 +498,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
   const {
     filters,
     handleFilterChange,
+    handleFiltersReset,
     handleInViewportChange,
     handleMapViewChange,
     handleQueryChange,
@@ -683,6 +749,8 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           <MobileSearchBar
             query={query}
             onQueryChange={handleQueryChange}
+            filters={filters}
+            onFilterChange={handleFilterChange}
             onFilterClick={handleMobileFiltersOpen}
           />
         )}
@@ -756,6 +824,44 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
                 />
               </LazyBoundary>
             </DrawerBody>
+            <DrawerFooter
+              px="1.25rem"
+              py="0.625rem"
+              borderTop="1px solid"
+              borderTopColor="nm.line"
+            >
+              <Button
+                variant="plain"
+                position="relative"
+                minW="auto"
+                minH="auto"
+                h="auto"
+                px="14px"
+                py="7px"
+                border="1px solid"
+                borderColor="nm.lineStrong"
+                borderRadius="8px"
+                bg="nm.paper"
+                fontSize="0.75rem"
+                fontWeight={600}
+                lineHeight={1.3}
+                color="nm.inkSoft"
+                _disabled={{ opacity: 0.45, cursor: "not-allowed" }}
+                // Stays inside the footer's padding.
+                _after={{
+                  content: '""',
+                  position: "absolute",
+                  top: "calc((100% - 44px) / 2)",
+                  bottom: "calc((100% - 44px) / 2)",
+                  left: "0",
+                  right: "0",
+                }}
+                disabled={countActiveFilters(filters) === 0}
+                onClick={handleFiltersReset}
+              >
+                条件をクリア
+              </Button>
+            </DrawerFooter>
           </DrawerContent>
         </DrawerRoot>
       )}

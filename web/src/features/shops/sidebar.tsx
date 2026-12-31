@@ -7,12 +7,14 @@ import {
   SettingsLink,
 } from "@/features/search/search-navigation.tsx";
 import {
+  countActiveFilters,
   distanceLabel,
   RankedShop,
   SearchFilters,
   toggleWishLevel,
 } from "@/features/search/utils.ts";
 import { Shop, Tag, useTags } from "@/features/shops/api/use-shops.ts";
+import { Chip, QuickFilterChips } from "@/features/shops/filter-chips.tsx";
 import { OutsideMapNotice } from "@/features/shops/outside-map-notice.tsx";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
@@ -210,71 +212,6 @@ const ShopCard = memo(function ShopCard({
 });
 
 const WALK_MAX_OPTIONS = [0, 5, 10, 15] as const;
-
-function Chip({
-  active,
-  color = "ink",
-  compact = false,
-  disabled = false,
-  ariaLabel,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  color?: "shu" | "matcha" | "kincha" | "ink";
-  compact?: boolean;
-  dot?: boolean;
-  // Accessible name when the visible text alone would be ambiguous.
-  ariaLabel?: string;
-  // The enclosing group dims itself, so the chip keeps full opacity.
-  disabled?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  const activeBg =
-    color === "shu"
-      ? "nm.shu"
-      : color === "matcha"
-        ? "nm.matcha"
-        : color === "kincha"
-          ? "nm.kincha"
-          : "nm.ink";
-
-  return (
-    <Button
-      variant="plain"
-      display="inline-flex"
-      alignItems="center"
-      gap="0.375rem"
-      minW="auto"
-      minH="auto"
-      h="auto"
-      px={compact ? "0.5rem" : "0.75rem"}
-      py={compact ? "0.3125rem" : "0.4375rem"}
-      bg={active ? activeBg : "nm.bg"}
-      border="1px solid"
-      borderColor={active ? activeBg : "nm.line"}
-      borderRadius="full"
-      fontSize={compact ? "0.6875rem" : "0.75rem"}
-      fontWeight={500}
-      color={active ? "nm.paper" : "nm.inkMuted"}
-      transition="all 0.15s"
-      userSelect="none"
-      _hover={
-        !active && !disabled
-          ? { borderColor: "nm.lineStrong", color: "nm.ink" }
-          : {}
-      }
-      _disabled={{ cursor: "not-allowed", opacity: 1 }}
-      disabled={disabled}
-      aria-label={ariaLabel}
-      aria-pressed={active}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
-  );
-}
 
 function TagFilterChip({
   tag,
@@ -817,32 +754,6 @@ const SidebarSearchInput = memo(function SidebarSearchInput({
   );
 });
 
-function countActiveFilters(filters: SearchFilters): number {
-  let count = 0;
-  if (!filters.ramen || !filters.udon) {
-    count++;
-  }
-  if (!filters.eaten || !filters.wish) {
-    count++;
-  }
-  if (filters.wishLevels.length > 0) {
-    count++;
-  }
-  if (filters.favMin > 0) {
-    count++;
-  }
-  if (filters.walkMax > 0) {
-    count++;
-  }
-  if (filters.openAt !== null) {
-    count++;
-  }
-  if (!isEqual(filters.tagIds, DEFAULT_SYSTEM_TAG_SELECTION)) {
-    count++;
-  }
-  return count;
-}
-
 export const Sidebar = memo(function Sidebar({
   allShops,
   sortedShops,
@@ -863,7 +774,6 @@ export const Sidebar = memo(function Sidebar({
 }: SidebarProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const activeFilterCount = countActiveFilters(filters);
-  const isUnvisitedOnly = !filters.eaten && filters.wish;
 
   const renderShopItem = useCallback(
     (_index: number, { shop, distanceM }: RankedShop) => (
@@ -982,51 +892,7 @@ export const Sidebar = memo(function Sidebar({
         flexWrap="nowrap"
         flexShrink={0}
       >
-        <Chip
-          compact
-          color="shu"
-          active={filters.openAt === "now"}
-          onClick={() =>
-            onFilterChange("openAt", filters.openAt === "now" ? null : "now")
-          }
-        >
-          今営業中
-        </Chip>
-        <Chip
-          compact
-          color="shu"
-          active={filters.favMin >= 80}
-          onClick={() =>
-            onFilterChange("favMin", filters.favMin >= 80 ? 0 : 80)
-          }
-        >
-          80+
-        </Chip>
-        <Chip
-          compact
-          active={filters.walkMax === 10}
-          onClick={() =>
-            onFilterChange("walkMax", filters.walkMax === 10 ? 0 : 10)
-          }
-        >
-          徒歩10分
-        </Chip>
-        <Chip
-          compact
-          color="kincha"
-          active={isUnvisitedOnly}
-          onClick={() => {
-            if (isUnvisitedOnly) {
-              onFilterChange("eaten", true);
-              onFilterChange("wish", true);
-            } else {
-              onFilterChange("eaten", false);
-              onFilterChange("wish", true);
-            }
-          }}
-        >
-          未食
-        </Chip>
+        <QuickFilterChips filters={filters} onFilterChange={onFilterChange} />
         <Button
           variant="plain"
           ml="auto"

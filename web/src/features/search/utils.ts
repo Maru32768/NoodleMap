@@ -10,6 +10,7 @@ import { Shop } from "@/features/shops/api/use-shops.ts";
 import { isOpenAt } from "@/features/shops/business-hours.ts";
 import { walkMinutes } from "@/features/shops/shop-display.ts";
 import {
+  DEFAULT_SYSTEM_TAG_SELECTION,
   isSystemTagSlug,
   shopDisplaySystemTags,
   shopSystemTagSlugs,
@@ -17,6 +18,7 @@ import {
   WishLevel,
 } from "@/features/shops/status.ts";
 import dayjs, { Dayjs } from "dayjs";
+import { isEqual } from "es-toolkit";
 
 export { isInBounds, normalizeForSearch };
 
@@ -207,6 +209,33 @@ export function boundsOf(
     east: Math.max(...lngs),
     west: Math.min(...lngs),
   };
+}
+
+/** Filter groups changed from their defaults. */
+export function countActiveFilters(filters: SearchFilters): number {
+  let count = 0;
+  if (!filters.ramen || !filters.udon) {
+    count++;
+  }
+  if (!filters.eaten || !filters.wish) {
+    count++;
+  }
+  if (filters.wishLevels.length > 0) {
+    count++;
+  }
+  if (filters.favMin > 0) {
+    count++;
+  }
+  if (filters.walkMax > 0) {
+    count++;
+  }
+  if (filters.openAt !== null) {
+    count++;
+  }
+  if (!isEqual(filters.tagIds, DEFAULT_SYSTEM_TAG_SELECTION)) {
+    count++;
+  }
+  return count;
 }
 
 /** 「現在地から350m」, or from the map's center. */

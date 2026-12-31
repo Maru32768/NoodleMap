@@ -2,8 +2,10 @@ import {
   matchesSearchTokens,
   tokenizeSearchQuery,
 } from "@/features/search/normalize.ts";
+import { DEFAULT_FILTERS } from "@/features/search/search-state-storage.ts";
 import {
   boundsOf,
+  countActiveFilters,
   countExcludedUnknownHoursShops,
   createQueryMatcher,
   distanceLabel,
@@ -699,6 +701,30 @@ describe("boundsOf", () => {
 
   it("has nothing to span without points", () => {
     expect(boundsOf([])).toBeNull();
+  });
+});
+
+describe("countActiveFilters", () => {
+  it("counts nothing at the defaults, closed shops still hidden", () => {
+    expect(countActiveFilters(DEFAULT_FILTERS)).toBe(0);
+  });
+
+  it("counts each changed group once", () => {
+    expect(
+      countActiveFilters({
+        ...DEFAULT_FILTERS,
+        // One group: カテゴリ.
+        ramen: false,
+        // One group: 記録の有無 and its 気になる度 are separate.
+        eaten: false,
+        wishLevels: ["high", "low"],
+        openAt: "now",
+      }),
+    ).toBe(4);
+    expect(
+      countActiveFilters({ ...DEFAULT_FILTERS, favMin: 80, walkMax: 10 }),
+    ).toBe(2);
+    expect(countActiveFilters({ ...DEFAULT_FILTERS, tagIds: [] })).toBe(1);
   });
 });
 
