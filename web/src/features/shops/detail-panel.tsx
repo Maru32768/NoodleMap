@@ -483,7 +483,6 @@ export function DetailPanel({
             >
               <Box
                 as="span"
-                fontFamily="mono"
                 fontSize="0.6875rem"
                 letterSpacing="0.05em"
                 color="nm.inkMuted"

@@ -607,7 +607,6 @@ export const MobileSheet = memo(function MobileSheet({
                       _last={{ borderBottom: "0" }}
                     >
                       <Box
-                        fontFamily="mono"
                         fontSize="0.6875rem"
                         letterSpacing="0.05em"
                         color="nm.inkMuted"
