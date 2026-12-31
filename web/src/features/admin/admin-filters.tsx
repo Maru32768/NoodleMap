@@ -64,8 +64,8 @@ function GroupLabel({
       flexShrink={0}
       whiteSpace="nowrap"
       fontFamily="mono"
-      fontSize={{ base: "9px", md: "9.5px" }}
-      letterSpacing="0.18em"
+      fontSize="11px"
+      letterSpacing="0.05em"
       color="nm.inkMuted"
       textTransform="uppercase"
       ml={ml}

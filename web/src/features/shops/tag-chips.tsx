@@ -48,7 +48,7 @@ export function TagChips({
           borderRadius="999px"
           bg={tag.color}
           color={getTagTextColor(tag.color)}
-          fontSize={size === "xs" ? "10px" : "11px"}
+          fontSize="11px"
           fontWeight={600}
           lineHeight="1"
           whiteSpace="nowrap"
@@ -66,7 +66,7 @@ export function TagChips({
           borderRadius="999px"
           bg="nm.bg"
           color="nm.inkMuted"
-          fontSize={size === "xs" ? "10px" : "11px"}
+          fontSize="11px"
           fontFamily="mono"
         >
           +{rest}
@@ -105,7 +105,7 @@ export function SystemTagChips({
           border="1px dashed"
           borderColor={tag.color}
           color={tag.color}
-          fontSize={size === "xs" ? "10px" : "11px"}
+          fontSize="11px"
           fontWeight={600}
           lineHeight="1"
           whiteSpace="nowrap"
