@@ -420,6 +420,26 @@ model ApiTokensResponse {
   apiTokens: ApiToken[];
 }
 
+@doc("The /api/v1 requests that the server answered within one hour. The monitor's checks of the site are left out.")
+model RequestCount {
+  @doc("Start of the hour, ISO 8601 UTC.")
+  hour: string;
+
+  @doc("Responses with a status below 400.")
+  succeeded: int32;
+
+  @doc("Responses with a 4xx status.")
+  clientErrors: int32;
+
+  @doc("Responses with a 5xx status.")
+  serverErrors: int32;
+}
+
+model RequestCountsResponse {
+  @doc("The hours of the last 30 days that had a request, oldest first.")
+  requestCounts: RequestCount[];
+}
+
 model CreateApiTokenRequest {
   @doc("Optional label for this token, trimmed. Defaults to MCPトークン when omitted or blank.")
   @maxLength(60)
@@ -1024,6 +1044,11 @@ op revokeApiToken(
 @post
 @route("/auth/admin/backups")
 op forceBackup(): NoContentResponse | BadRequestResponse<InvalidRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | ServiceUnavailableResponse<BackupBusyErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Hourly counts of API requests over the last 30 days. Cookie admin session only.")
+@get
+@route("/auth/admin/request-counts")
+op listRequestCounts(): OkResponse<RequestCountsResponse> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
 @doc("Adds a shop. Accepts an admin cookie session or a short-lived admin Bearer API token.")
 @post

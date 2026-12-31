@@ -1,6 +1,7 @@
 export const SEARCH_PATH = "/search";
 export const ADMIN_PATH = "/admin";
 export const ADMIN_ACCOUNT_PATH = "/admin/account";
+export const ADMIN_REQUESTS_PATH = "/admin/requests";
 export const LOGIN_PATH = "/login";
 export const ACCOUNT_PATH = "/account";
 export const MEAL_RECORDS_PATH = "/meal-records";
