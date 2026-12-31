@@ -91,7 +91,7 @@ function CheckDot({
       display="grid"
       placeItems="center"
       border="1.5px solid"
-      borderColor={on ? activeColor : "nm.lineStrong"}
+      borderColor={on ? activeColor : "nm.inkFaint"}
       bg={on ? activeColor : "nm.paper"}
       color={on ? "nm.onAccent" : "nm.ink"}
     >

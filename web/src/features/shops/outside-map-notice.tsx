@@ -40,7 +40,7 @@ export function OutsideMapNotice({
       onClick={onShow}
     >
       <span>地図の外に{count}件</span>
-      <Box as="span" fontWeight={600} color="nm.shu" whiteSpace="nowrap">
+      <Box as="span" fontWeight={600} color="nm.shuDeep" whiteSpace="nowrap">
         地図を動かして表示
       </Box>
     </chakra.button>

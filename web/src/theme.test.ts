@@ -60,6 +60,7 @@ const FIELDS = [...SURFACES, "nm.field"];
 // kincha, kinchaSoft, shuSoft and the line tokens are decoration only: pins,
 // legend swatches and dividers.
 const PAIRS: [foreground: string, background: string, min: number][] = [
+  // shuDeep is the red for text on bgSoft, such as the open 絞り込み toggle.
   ...["nm.ink", "nm.inkSoft", "nm.inkMuted", "nm.shuDeep"].flatMap((fg) =>
     FIELDS.map((bg): [string, string, number] => [fg, bg, 4.5]),
   ),

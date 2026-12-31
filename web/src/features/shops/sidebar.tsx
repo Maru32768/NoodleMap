@@ -919,7 +919,7 @@ export const Sidebar = memo(function Sidebar({
           }
           fontSize="0.75rem"
           fontWeight={600}
-          color={filtersOpen ? "nm.shu" : "nm.inkSoft"}
+          color={filtersOpen ? "nm.shuDeep" : "nm.inkSoft"}
           display="inline-flex"
           alignItems="center"
           gap="0.25rem"
