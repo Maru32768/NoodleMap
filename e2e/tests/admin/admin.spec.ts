@@ -175,7 +175,11 @@ test("a tag edit keeps optional shop fields saved elsewhere while the dialog was
 test("a newer shop link type does not hide the map or get replaced by a note edit", async ({ page, api }) => {
   const id = uid();
   const shop = await api.createShop({ name: `${id} 別バージョンのリンク` });
-  const other = await api.createShop({ name: `${id} 一緒に表示される店` });
+  const other = await api.createShop({
+    name: `${id} 一緒に表示される店`,
+    lat: shop.lat,
+    lng: shop.lng + 0.001,
+  });
   const original = { type: "official", url: "https://ramen.example/menu" } as const;
   await api.updateShop(shop, { links: [original] });
   const future = {
