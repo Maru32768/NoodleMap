@@ -34,7 +34,7 @@ class ApiSmokeTest {
 
     @Test
     fun no_cache_headers_present() = testApp {
-        val res = client.get("/api/v1/shops")
+        val res = client.get("/api/v1/tags")
         res.headers["Cache-Control"] shouldBe "no-store"
         res.headers["Pragma"] shouldBe "no-cache"
         res.headers["Expires"] shouldBe "0"

@@ -7,6 +7,7 @@ import dev.marulabs.noodlemap.auth.SessionService
 import dev.marulabs.noodlemap.common.uuidOrNull
 import dev.marulabs.noodlemap.db.NoodleMapDb
 import dev.marulabs.noodlemap.errors.DomainException
+import dev.marulabs.noodlemap.http.allowRevalidation
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthShopsController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthShopsRateController
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthShopsRepresentativeMealRecordController
@@ -39,6 +40,7 @@ class ShopHandler(
     private val writer = ShopWriter(db)
 
     override suspend fun listShops(call: TypedApplicationCall<ShopsResponse>) {
+        call.allowRevalidation()
         call.respondTyped(ShopsResponse(shops = catalog.list().map { it.shop }))
     }
 

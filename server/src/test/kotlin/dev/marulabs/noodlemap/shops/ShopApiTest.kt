@@ -31,10 +31,13 @@ import dev.marulabs.noodlemap.toUpdate
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldNotContainIgnoringCase
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import java.util.UUID
 import kotlinx.serialization.json.JsonObject
@@ -73,6 +76,28 @@ class ShopApiTest {
         added.favorite shouldBe false
         added.tags.map { it.slug } shouldContainExactly listOf("shoyu-ramen", "miso-ramen")
         client.shops() shouldContainExactly listOf(added)
+    }
+
+    @Test
+    fun `the shop list answers 304 to its ETag until a shop changes`() = testApp { t ->
+        val first = client.get("/api/v1/shops")
+        first.headers[HttpHeaders.CacheControl] shouldBe "no-cache"
+        val etag = checkNotNull(first.headers[HttpHeaders.ETag])
+
+        // Nginx weakens the ETag when it gzips the body, so browsers send it back as W/"...".
+        for (sent in listOf(etag, "W/$etag")) {
+            client.get("/api/v1/shops") { header(HttpHeaders.IfNoneMatch, sent) }.let {
+                it.status shouldBe HttpStatusCode.NotModified
+                it.bodyAsText() shouldBe ""
+            }
+        }
+
+        client.postJson("/api/v1/auth/shops", encode(addShopRequest()), t.adminToken()).status shouldBe HttpStatusCode.OK
+        client.get("/api/v1/shops") { header(HttpHeaders.IfNoneMatch, etag) }.let {
+            it.status shouldBe HttpStatusCode.OK
+            it.body<ShopsResponse>().shops.map { shop -> shop.name } shouldContainExactly listOf("Ramen Taro")
+            it.headers[HttpHeaders.ETag] shouldNotBe etag
+        }
     }
 
     @Test
