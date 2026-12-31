@@ -63,9 +63,7 @@ function StatusPill({ shop }: { shop: Shop }) {
 
   return (
     <Box
-      position="absolute"
-      top="0.75rem"
-      right="0.625rem"
+      flexShrink={0}
       fontFamily="mono"
       fontSize="0.6875rem"
       letterSpacing="0.1em"
@@ -137,18 +135,21 @@ const ShopCard = memo(function ShopCard({
       />
 
       <Box flex="1" minWidth="0">
-        <Box
-          fontFamily="display"
-          fontSize="0.875rem"
-          fontWeight={700}
-          color="nm.ink"
-          mb="0.125rem"
-          pr="3.25rem"
-          whiteSpace="nowrap"
-          overflow="hidden"
-          textOverflow="ellipsis"
-        >
-          {shop.name}
+        <Box display="flex" alignItems="center" gap="0.5rem" mb="0.125rem">
+          <Box
+            flex="1"
+            minW="0"
+            fontFamily="display"
+            fontSize="0.875rem"
+            fontWeight={700}
+            color="nm.ink"
+            whiteSpace="nowrap"
+            overflow="hidden"
+            textOverflow="ellipsis"
+          >
+            {shop.name}
+          </Box>
+          <StatusPill shop={shop} />
         </Box>
         <Box
           display="flex"
@@ -205,8 +206,6 @@ const ShopCard = memo(function ShopCard({
           </Box>
         )}
       </Box>
-
-      <StatusPill shop={shop} />
     </chakra.button>
   );
 });
