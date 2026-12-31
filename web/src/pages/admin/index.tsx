@@ -714,7 +714,7 @@ export default function AdminPage() {
           >
             <Link to={ADMIN_REQUESTS_PATH}>
               <LuChartColumn size={13} aria-hidden="true" />
-              リクエスト数
+              リクエスト
             </Link>
           </Button>
         </Box>

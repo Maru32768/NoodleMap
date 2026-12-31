@@ -2,12 +2,13 @@ package dev.marulabs.noodlemap.generated.models
 
 import kotlin.Int
 import kotlin.String
+import kotlin.collections.List
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
  * The /api/v1 requests that the server answered within one hour. The monitor's checks of the site
- * are left out.
+ * and reads of these counts are left out.
  */
 @Serializable
 public data class RequestCount(
@@ -31,4 +32,10 @@ public data class RequestCount(
    */
   @SerialName("serverErrors")
   public val serverErrors: Int,
+  /**
+   * The same responses by the time they took: one count for each bound in `latencyBoundsMs` (no
+   * slower than it, slower than the bound before), then one for those slower than the last bound.
+   */
+  @SerialName("latency")
+  public val latency: List<Int>,
 )

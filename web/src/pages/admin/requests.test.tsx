@@ -18,22 +18,41 @@ const admin: AuthenticatedUser = {
   type: "admin",
 };
 
-function count(
-  time: Date,
+const PATH = "/api/v1/auth/admin/request-counts";
+
+function tally(
   succeeded: number,
-  clientErrors = 0,
-  serverErrors = 0,
+  clientErrors: number,
+  serverErrors: number,
+  latency: number[],
 ) {
-  return { hour: time.toISOString(), succeeded, clientErrors, serverErrors };
+  return { succeeded, clientErrors, serverErrors, latency };
 }
 
-const counts = [
-  count(new Date(2026, 11, 20, 9), 100, 4),
-  count(new Date(2026, 11, 31, 3), 20, 2, 1),
-  count(new Date(2026, 11, 31, 15), 5),
-];
+const counts = {
+  latencyBoundsMs: [10, 100, 1000],
+  requestCounts: [
+    {
+      hour: new Date(2026, 11, 20, 9).toISOString(),
+      ...tally(100, 4, 0, [104, 0, 0, 0]),
+    },
+    {
+      hour: new Date(2026, 11, 31, 3).toISOString(),
+      ...tally(20, 2, 1, [0, 23, 0, 0]),
+    },
+    {
+      hour: new Date(2026, 11, 31, 15).toISOString(),
+      ...tally(5, 0, 0, [5, 0, 0, 0]),
+    },
+  ],
+  routes: [
+    { route: "GET /api/v1/shops", ...tally(20, 0, 1, [5, 16, 0, 0]) },
+    { route: "GET /api/v1/shops/{id}", ...tally(5, 0, 0, [0, 5, 0, 0]) },
+    { route: "unmatched", ...tally(0, 2, 0, [0, 2, 0, 0]) },
+  ],
+};
 
-const COLUMN = "12/31 3:00、成功が20件、4xxが2件、5xxが1件";
+const COLUMN = "12/31 3:00、成功が20、4xxが2、5xxが1";
 
 const replace = vi.fn();
 
@@ -65,51 +84,80 @@ function renderPage(user = admin) {
   );
 }
 
-function totals(chart: HTMLElement) {
+/** Answers every read with `counts` and returns the queries of the reads so far. */
+function serveCounts() {
+  const queries: string[] = [];
+  server.use(
+    http.get(PATH, ({ request }) => {
+      queries.push(decodeURIComponent(new URL(request.url).search));
+      return HttpResponse.json(counts);
+    }),
+  );
+  return queries;
+}
+
+function tiles(chart: HTMLElement) {
   return within(chart)
     .getAllByRole("definition")
     .map((value) => value.textContent);
 }
 
+function routeRows() {
+  return within(screen.getByRole("region", { name: "エンドポイント別" }))
+    .getAllByRole("rowheader")
+    .map((header) => header.textContent);
+}
+
 describe("AdminRequestsPage", () => {
-  it("shows the last 24 hours by hour, then the last 30 days by day", async () => {
+  it("shows the last 24 hours by hour, then the last 7 and 30 days", async () => {
     const user = userEvent.setup();
-    server.use(
-      http.get("/api/v1/auth/admin/request-counts", () =>
-        HttpResponse.json({ requestCounts: counts }),
-      ),
-    );
+    const queries = serveCounts();
     renderPage();
 
     const day = await screen.findByRole("region", {
       name: "直近24時間のリクエスト数",
     });
-    expect(totals(day)).toEqual(["28", "2", "1"]);
+    expect(tiles(day)).toEqual(["28", "2", "1", "3.6%"]);
     expect(
       within(day).getByRole("row", { name: "12/31 3:00 20 2 1" }),
     ).toBeInTheDocument();
     expect(within(day).getAllByRole("row")).toHaveLength(25);
     expect(screen.getByText("15:40時点")).toBeInTheDocument();
 
+    const latency = screen.getByRole("region", {
+      name: "直近24時間の応答時間",
+    });
+    expect(tiles(latency)).toEqual(["45ms", "89ms", "99ms"]);
+    expect(
+      within(latency).getByRole("row", { name: "12/31 3:00 55ms 91ms 99ms" }),
+    ).toBeInTheDocument();
+    expect(
+      within(latency).getByRole("row", { name: "12/31 4:00 – – –" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "7日" }));
+
+    const week = await screen.findByRole("region", {
+      name: "直近7日のリクエスト数",
+    });
+    expect(within(week).getAllByRole("row")).toHaveLength(7 * 24 + 1);
+
     await user.click(screen.getByRole("radio", { name: "30日" }));
 
-    const month = screen.getByRole("region", {
+    const month = await screen.findByRole("region", {
       name: "直近30日のリクエスト数",
     });
-    expect(totals(month)).toEqual(["132", "6", "1"]);
+    expect(tiles(month)).toEqual(["132", "6", "1", "0.8%"]);
     expect(
       within(month).getByRole("row", { name: "12/31 25 2 1" }),
     ).toBeInTheDocument();
     expect(within(month).getAllByRole("row")).toHaveLength(31);
+    expect(queries).toEqual(["?hours=24", "?hours=168", "?hours=712"]);
   });
 
   it("shows a column's numbers beside the legend once it is pointed at", async () => {
     const user = userEvent.setup();
-    server.use(
-      http.get("/api/v1/auth/admin/request-counts", () =>
-        HttpResponse.json({ requestCounts: counts }),
-      ),
-    );
+    serveCounts();
     renderPage();
     const chart = await screen.findByRole("region", {
       name: "直近24時間のリクエスト数",
@@ -120,16 +168,88 @@ describe("AdminRequestsPage", () => {
     await user.hover(within(chart).getByRole("img", { name: COLUMN }));
 
     expect(legend).toHaveTextContent(/^成功204xx25xx112\/31 3:00$/);
+    // The other chart marks the same hour.
+    expect(
+      within(
+        screen.getByRole("region", { name: "直近24時間の応答時間" }),
+      ).getByRole("status"),
+    ).toHaveTextContent(/^p5055msp9091msp9999ms12\/31 3:00$/);
 
     // Leaving the plot keeps the numbers, so a tap on a phone does not lose them.
     await user.unhover(within(chart).getByRole("img", { name: COLUMN }));
     expect(legend).toHaveTextContent(/12\/31 3:00$/);
   });
 
-  it("says so when the range has no request", async () => {
+  it("lists the endpoints busiest first and sorts them by the column chosen", async () => {
+    const user = userEvent.setup();
+    serveCounts();
+    renderPage();
+    const routes = await screen.findByRole("region", {
+      name: "エンドポイント別",
+    });
+
+    expect(
+      within(routes).getByRole("row", {
+        name: "GET /shops 21 0 1 41ms 88ms 99ms",
+      }),
+    ).toBeInTheDocument();
+    expect(routeRows()).toEqual([
+      "GET /shops",
+      "GET /shops/{id}",
+      "ルートなし",
+    ]);
+
+    await user.click(within(routes).getByRole("button", { name: /^4xx/ }));
+
+    expect(routeRows()[0]).toBe("ルートなし");
+    expect(
+      within(routes).getByRole("columnheader", { name: /^4xx/ }),
+    ).toHaveAttribute("aria-sort", "descending");
+
+    await user.click(within(routes).getByRole("button", { name: /^4xx/ }));
+
+    expect(routeRows()[2]).toBe("ルートなし");
+  });
+
+  it("narrows the charts to the endpoint chosen until the filter is lifted", async () => {
+    const user = userEvent.setup();
+    const queries = serveCounts();
+    renderPage();
+    const routes = await screen.findByRole("region", {
+      name: "エンドポイント別",
+    });
+
+    await user.click(
+      within(routes).getByRole("button", { name: "GET /shops/{id}" }),
+    );
+
+    expect(
+      await screen.findByText("GET /shops/{id}", { selector: "span" }),
+    ).toBeInTheDocument();
+    expect(
+      within(routes).getByRole("button", { name: "GET /shops/{id}" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(queries).toEqual([
+      "?hours=24",
+      "?hours=24&route=GET /api/v1/shops/{id}",
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "絞り込みを解除" }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "絞り込みを解除" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      within(routes).getByRole("button", { name: "GET /shops/{id}" }),
+    ).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("says so once when the range has no request", async () => {
     server.use(
-      http.get("/api/v1/auth/admin/request-counts", () =>
-        HttpResponse.json({ requestCounts: [] }),
+      http.get(PATH, () =>
+        HttpResponse.json({ ...counts, requestCounts: [], routes: [] }),
       ),
     );
     renderPage();
@@ -137,22 +257,30 @@ describe("AdminRequestsPage", () => {
     expect(
       await screen.findByText("この期間のリクエストはまだ記録されていません"),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "エンドポイント別" }),
+    ).not.toBeInTheDocument();
   });
 
   it("refuses a response with a broken count and reads again on 再試行", async () => {
     const user = userEvent.setup();
     let broken = true;
     server.use(
-      http.get("/api/v1/auth/admin/request-counts", () =>
-        HttpResponse.json({
-          requestCounts: broken ? [{ ...counts[0], succeeded: -1 }] : counts,
-        }),
+      http.get(PATH, () =>
+        HttpResponse.json(
+          broken
+            ? {
+                ...counts,
+                requestCounts: [{ ...counts.requestCounts[0], succeeded: -1 }],
+              }
+            : counts,
+        ),
       ),
     );
     renderPage();
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("リクエスト数を読み込めませんでした");
+    expect(alert).toHaveTextContent("リクエストの記録を読み込めませんでした");
     expect(alert).toHaveTextContent("INVALID_RESPONSE");
 
     broken = false;
@@ -163,17 +291,17 @@ describe("AdminRequestsPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps the chart and says so when 更新 fails", async () => {
+  it("keeps the charts and says so when 更新 fails", async () => {
     const user = userEvent.setup();
     let down = false;
     server.use(
-      http.get("/api/v1/auth/admin/request-counts", () =>
+      http.get(PATH, () =>
         down
           ? HttpResponse.json(
               { type: "internal_error", message: "boom" },
               { status: 500 },
             )
-          : HttpResponse.json({ requestCounts: counts }),
+          : HttpResponse.json(counts),
       ),
     );
     renderPage();
@@ -184,15 +312,15 @@ describe("AdminRequestsPage", () => {
     down = true;
     await user.click(screen.getByRole("button", { name: "更新" }));
 
-    expect(
-      await screen.findByText("リクエスト数を更新できませんでした"),
-    ).toBeInTheDocument();
-    expect(totals(chart)).toEqual(["28", "2", "1"]);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "更新できませんでした",
+    );
+    expect(tiles(chart)).toEqual(["28", "2", "1", "3.6%"]);
   });
 
   it("returns to this page through the login page once the session has ended", async () => {
     server.use(
-      http.get("/api/v1/auth/admin/request-counts", () =>
+      http.get(PATH, () =>
         HttpResponse.json(
           { type: "authentication_required", message: "login required" },
           { status: 401 },

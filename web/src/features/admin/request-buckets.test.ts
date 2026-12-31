@@ -1,7 +1,9 @@
 import {
   axisStep,
+  mergedLatency,
+  percentile,
+  rangeHours,
   requestBuckets,
-  stackShares,
   validRequestCounts,
 } from "@/features/admin/request-buckets.ts";
 import { describe, expect, it } from "vitest";
@@ -9,77 +11,118 @@ import { describe, expect, it } from "vitest";
 // Built from local time, so the expectations hold in any time zone with whole-hour offsets.
 const now = new Date(2026, 11, 31, 15, 40).getTime();
 
+const BOUNDS = [10, 100, 1000];
+
+/** Every response of the hour took between 10 and 100 ms unless `latency` says otherwise. */
 function count(
   time: Date,
   succeeded: number,
   clientErrors = 0,
   serverErrors = 0,
+  latency = [0, succeeded + clientErrors + serverErrors, 0, 0],
 ) {
-  return { hour: time.toISOString(), succeeded, clientErrors, serverErrors };
+  return {
+    hour: time.toISOString(),
+    succeeded,
+    clientErrors,
+    serverErrors,
+    latency,
+  };
+}
+
+function buckets(
+  requestCounts: ReturnType<typeof count>[],
+  range: Parameters<typeof requestBuckets>[1],
+) {
+  return requestBuckets({ requestCounts, latencyBoundsMs: BOUNDS }, range, now);
 }
 
 describe("requestBuckets", () => {
   it("lays the last 24 hours out by hour, filling the hours without a request", () => {
-    const buckets = requestBuckets(
+    const day = buckets(
       [
         count(new Date(2026, 11, 30, 15), 99),
-        count(new Date(2026, 11, 30, 16), 7, 2, 1),
+        count(new Date(2026, 11, 30, 16), 7, 2, 1, [4, 3, 2, 1]),
         count(new Date(2026, 11, 31, 15), 3),
       ],
       "day",
-      now,
     );
 
-    expect(buckets).toHaveLength(24);
-    expect(buckets[0]).toEqual({
+    expect(day).toHaveLength(24);
+    expect(day[0]).toEqual({
       start: new Date(2026, 11, 30, 16).getTime(),
       label: "12/30 16:00",
       tick: undefined,
       succeeded: 7,
       clientErrors: 2,
       serverErrors: 1,
+      latency: [4, 3, 2, 1],
     });
-    expect(buckets[1]).toMatchObject({ label: "12/30 17:00", succeeded: 0 });
-    expect(buckets[23]).toMatchObject({
-      label: "12/31 15:00",
-      tick: "15:00",
-      succeeded: 3,
+    expect(day[1]).toMatchObject({
+      label: "12/30 17:00",
+      succeeded: 0,
+      latency: [0, 0, 0, 0],
     });
-    expect(buckets.flatMap((bucket) => bucket.tick ?? [])).toEqual([
-      "21:00",
-      "3:00",
-      "9:00",
-      "15:00",
+    expect(day[23]).toMatchObject({ label: "12/31 15:00", succeeded: 3 });
+    expect(day.flatMap((bucket) => bucket.tick ?? [])).toEqual([
+      "18:00",
+      "0:00",
+      "6:00",
+      "12:00",
+    ]);
+  });
+
+  it("lays the last 7 days out by hour, with a label at each midnight", () => {
+    const week = buckets(
+      [
+        count(new Date(2026, 11, 24, 15), 99),
+        count(new Date(2026, 11, 24, 16), 2),
+        count(new Date(2026, 11, 31, 15), 3),
+      ],
+      "week",
+    );
+
+    expect(week).toHaveLength(7 * 24);
+    expect(week[0]).toMatchObject({ label: "12/24 16:00", succeeded: 2 });
+    expect(week[167]).toMatchObject({ label: "12/31 15:00", succeeded: 3 });
+    expect(week.flatMap((bucket) => bucket.tick ?? [])).toEqual([
+      "12/25",
+      "12/26",
+      "12/27",
+      "12/28",
+      "12/29",
+      "12/30",
+      "12/31",
     ]);
   });
 
   it("sums the last 30 days by local day", () => {
-    const buckets = requestBuckets(
+    const month = buckets(
       [
         count(new Date(2026, 11, 1, 23), 99),
         count(new Date(2026, 11, 2, 0), 1),
-        count(new Date(2026, 11, 2, 23), 2, 1),
+        count(new Date(2026, 11, 2, 23), 2, 1, 0, [3, 0, 0, 0]),
         count(new Date(2026, 11, 31, 0), 4, 0, 5),
         count(new Date(2026, 11, 31, 15), 6),
       ],
       "month",
-      now,
     );
 
-    expect(buckets).toHaveLength(30);
-    expect(buckets[0]).toMatchObject({
+    expect(month).toHaveLength(30);
+    expect(month[0]).toMatchObject({
       label: "12/2",
       succeeded: 3,
       clientErrors: 1,
       serverErrors: 0,
+      latency: [3, 1, 0, 0],
     });
-    expect(buckets[29]).toMatchObject({
+    expect(month[29]).toMatchObject({
       label: "12/31",
       tick: "12/31",
       succeeded: 10,
       serverErrors: 5,
     });
-    expect(buckets.flatMap((bucket) => bucket.tick ?? [])).toEqual([
+    expect(month.flatMap((bucket) => bucket.tick ?? [])).toEqual([
       "12/3",
       "12/10",
       "12/17",
@@ -89,70 +132,58 @@ describe("requestBuckets", () => {
   });
 });
 
-describe("stackShares", () => {
-  const bucket = (
-    succeeded: number,
-    clientErrors: number,
-    serverErrors: number,
-  ) => ({ start: 0, label: "", succeeded, clientErrors, serverErrors });
+describe("rangeHours", () => {
+  it.each([
+    ["day", 24],
+    ["week", 7 * 24],
+    // From the start of December 2 to the hour of the read.
+    ["month", 29 * 24 + 16],
+  ] as const)("asks for the hours the columns of %s cover", (range, hours) => {
+    expect(rangeHours(range, now)).toBe(hours);
+  });
+});
 
-  it("keeps a few errors visible without making the column taller than its total", () => {
-    const shares = stackShares(bucket(1960, 30, 10), 2000);
-
-    expect(shares.clientErrors).toBe(0.03);
-    expect(shares.serverErrors).toBe(0.03);
-    expect(shares.succeeded).toBeCloseTo(0.94);
+describe("percentile", () => {
+  it("has no answer without a response", () => {
+    expect(percentile([0, 0, 0, 0], BOUNDS, 0.5)).toBeUndefined();
+    expect(percentile(mergedLatency([]), BOUNDS, 0.5)).toBeUndefined();
   });
 
-  it("takes the height from the larger series in proportion, whichever they are", () => {
-    const shares = stackShares(bucket(1, 190, 9), 200);
-
-    expect(shares.succeeded).toBe(0.03);
-    expect(shares.serverErrors).toBeCloseTo((9 / 199) * 0.97);
-    expect(shares.clientErrors).toBeCloseTo((190 / 199) * 0.97);
+  it("reads the place within the bucket as if its responses were spread evenly", () => {
+    expect(percentile([4, 0, 0, 0], BOUNDS, 0.5)).toBe(5);
+    expect(percentile([0, 10, 0, 0], BOUNDS, 0.5)).toBe(55);
+    expect(percentile([0, 10, 0, 0], BOUNDS, 0.9)).toBe(91);
   });
 
-  it("never draws a column with fewer requests taller", () => {
-    const height = (...counts: [number, number, number]) =>
-      Object.values(stackShares(bucket(...counts), 4000)).reduce(
-        (sum, share) => sum + share,
-        0,
-      );
+  it("crosses the buckets below the answer", () => {
+    const latency = [90, 9, 1, 0];
 
-    expect(height(1, 1, 1)).toBeCloseTo(0.03);
-    expect(height(40, 35, 1)).toBeCloseTo(0.03);
-    expect(height(200, 0, 0)).toBeCloseTo(0.05);
-    expect(stackShares(bucket(1, 1, 1), 4000).serverErrors).toBeCloseTo(0.01);
+    expect(percentile(latency, BOUNDS, 0.5)).toBeCloseTo(50 / 9);
+    expect(percentile(latency, BOUNDS, 0.9)).toBe(10);
+    expect(percentile(latency, BOUNDS, 0.99)).toBe(100);
+    expect(percentile(latency, BOUNDS, 1)).toBe(1000);
   });
 
-  it("keeps a larger series at least as tall as a smaller one", () => {
-    const shares = stackShares(bucket(40, 35, 1), 1000);
+  it("answers with the last bound for the responses slower than it", () => {
+    expect(percentile([0, 0, 0, 4], BOUNDS, 0.5)).toBe(1000);
+  });
+});
 
-    expect(shares.serverErrors).toBeCloseTo(0.076 / 3);
-    expect(shares.clientErrors).toBeGreaterThanOrEqual(shares.serverErrors);
-    expect(shares.succeeded).toBeGreaterThanOrEqual(shares.clientErrors);
+describe("mergedLatency", () => {
+  it("adds the buckets up", () => {
     expect(
-      shares.succeeded + shares.clientErrors + shares.serverErrors,
-    ).toBeCloseTo(0.076);
-  });
-
-  it("draws nothing for a series without a request, and a lone request at the least height", () => {
-    expect(stackShares(bucket(0, 0, 0), 4)).toEqual({
-      succeeded: 0,
-      clientErrors: 0,
-      serverErrors: 0,
-    });
-    expect(stackShares(bucket(0, 1, 0), 4000)).toEqual({
-      succeeded: 0,
-      clientErrors: 0.03,
-      serverErrors: 0,
-    });
+      mergedLatency([
+        count(new Date(now), 4, 0, 0, [1, 2, 0, 1]),
+        count(new Date(now), 3, 0, 0, [0, 1, 2, 0]),
+      ]),
+    ).toEqual([1, 3, 2, 1]);
   });
 });
 
 describe("axisStep", () => {
   it.each([
     [0, 1],
+    [0.4, 1],
     [4, 1],
     [5, 2],
     [8, 2],
@@ -162,25 +193,45 @@ describe("axisStep", () => {
     [45, 20],
     [4000, 1000],
     [4001, 2000],
-  ])("reaches %i with four lines %i apart", (max, step) => {
+  ])("reaches %d with four lines %d apart", (max, step) => {
     expect(axisStep(max)).toBe(step);
   });
 });
 
 describe("validRequestCounts", () => {
-  it.each([
-    [undefined],
-    [[null]],
-    [[{ hour: "soon", succeeded: 0, clientErrors: 0, serverErrors: 0 }]],
-    [[count(new Date(now), -1)]],
-    [[count(new Date(now), 1.5)]],
-    [[{ hour: new Date(now).toISOString(), succeeded: 1, clientErrors: 0 }]],
-  ])("refuses %j", (counts) => {
-    expect(validRequestCounts(counts as never)).toBe(false);
+  const hour = count(new Date(now), 1, 2, 3);
+  const route = { ...hour, hour: undefined, route: "GET /api/v1/shops" };
+  const response = (changes: object) => ({
+    latencyBoundsMs: BOUNDS,
+    requestCounts: [hour],
+    routes: [route],
+    ...changes,
   });
 
-  it("accepts an empty list and whole counts", () => {
-    expect(validRequestCounts([])).toBe(true);
-    expect(validRequestCounts([count(new Date(now), 1, 2, 3)])).toBe(true);
+  it.each([
+    [undefined],
+    [response({ latencyBoundsMs: undefined })],
+    [response({ latencyBoundsMs: [] })],
+    [response({ latencyBoundsMs: [10, 10, 1000] })],
+    [response({ latencyBoundsMs: [0, 100, 1000] })],
+    [response({ routes: undefined })],
+    [response({ requestCounts: [null] })],
+    [response({ requestCounts: [{ ...hour, hour: "soon" }] })],
+    [response({ requestCounts: [{ ...hour, succeeded: -1 }] })],
+    [response({ requestCounts: [{ ...hour, clientErrors: 1.5 }] })],
+    [response({ requestCounts: [{ ...hour, serverErrors: undefined }] })],
+    [response({ requestCounts: [{ ...hour, latency: [6, 0, 0] }] })],
+    [response({ requestCounts: [{ ...hour, latency: [6, 0, 0, -1] }] })],
+    [response({ routes: [{ ...route, route: undefined }] })],
+    [response({ routes: [{ ...route, latency: undefined }] })],
+  ])("refuses %j", (data) => {
+    expect(validRequestCounts(data as never)).toBe(false);
+  });
+
+  it("accepts whole counts, and a range without a request", () => {
+    expect(validRequestCounts(response({}))).toBe(true);
+    expect(
+      validRequestCounts(response({ requestCounts: [], routes: [] })),
+    ).toBe(true);
   });
 });

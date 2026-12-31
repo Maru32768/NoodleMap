@@ -1,30 +1,79 @@
-import { requestBuckets } from "@/features/admin/request-buckets.ts";
+import {
+  percentile,
+  requestBuckets,
+} from "@/features/admin/request-buckets.ts";
 import { RequestChart } from "@/features/admin/request-chart.tsx";
 import { Box } from "@chakra-ui/react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { ComponentProps, useState } from "react";
 
 const HOUR_MS = 60 * 60 * 1000;
 const now = new Date(2026, 11, 31, 15, 40).getTime();
+const BOUNDS = [10, 100, 1000];
 
-// A daily rhythm with a few errors, the same on every render.
-const counts = Array.from({ length: 30 * 24 }, (_, back) => {
+// A daily rhythm with a few errors and a slow tail, the same on every render. No request at night.
+const requestCounts = Array.from({ length: 30 * 24 }, (_, back) => {
   const hour = new Date(now - back * HOUR_MS);
   const busy = Math.max(
     0,
     Math.sin(((hour.getHours() - 6) / 24) * 2 * Math.PI),
   );
+  const succeeded = Math.round(busy * 180 + (busy && (back % 7) * 5));
+  const clientErrors = busy && back % 5 === 0 ? 6 + (back % 3) : 0;
+  const serverErrors = busy && back % 37 === 0 ? 3 : 0;
+  const slow = Math.round(succeeded * 0.05) + serverErrors;
   return {
     hour: new Date(
       Math.floor(hour.getTime() / HOUR_MS) * HOUR_MS,
     ).toISOString(),
-    succeeded: Math.round(8 + busy * 180 + (back % 7) * 5),
-    clientErrors: back % 5 === 0 ? 6 + (back % 3) : 0,
-    serverErrors: back % 37 === 0 ? 3 : 0,
+    succeeded,
+    clientErrors,
+    serverErrors,
+    latency: [
+      succeeded - Math.round(succeeded * 0.05) - Math.round(succeeded * 0.3),
+      Math.round(succeeded * 0.3) + clientErrors,
+      slow,
+      0,
+    ],
   };
 });
 
+function counts(range: "day" | "week" | "month", requests = requestCounts) {
+  const buckets = requestBuckets(
+    { requestCounts: requests, latencyBoundsMs: BOUNDS },
+    range,
+    now,
+  );
+  return {
+    columns: buckets,
+    series: [
+      {
+        label: "成功",
+        color: "nm.ink",
+        values: buckets.map((bucket) => bucket.succeeded),
+      },
+      {
+        label: "4xx",
+        color: "nm.kincha",
+        values: buckets.map((bucket) => bucket.clientErrors),
+      },
+      {
+        label: "5xx",
+        color: "nm.shu",
+        values: buckets.map((bucket) => bucket.serverErrors),
+      },
+    ],
+  };
+}
+
+function Pointable(args: ComponentProps<typeof RequestChart>) {
+  const [active, setActive] = useState<number>();
+  return <RequestChart {...args} active={active} onActive={setActive} />;
+}
+
 const meta = {
   component: RequestChart,
+  render: (args) => <Pointable {...args} />,
   decorators: [
     (Story) => (
       <Box maxW="640px">
@@ -35,7 +84,16 @@ const meta = {
   args: {
     title: "直近24時間のリクエスト数",
     unit: "時刻",
-    buckets: requestBuckets(counts, "day", now),
+    tiles: [
+      { label: "合計", value: "1,234" },
+      { label: "4xx", value: "56" },
+      { label: "5xx", value: "3" },
+      { label: "エラー率(5xx)", value: "0.2%" },
+    ],
+    ...counts("day"),
+    format: (value) => value.toLocaleString("ja-JP"),
+    active: undefined,
+    onActive: () => {},
   },
 } satisfies Meta<typeof RequestChart>;
 
@@ -44,27 +102,47 @@ type Story = StoryObj<typeof meta>;
 
 export const Day: Story = {};
 
+export const Week: Story = {
+  args: { title: "直近7日のリクエスト数", ...counts("week") },
+};
+
 export const Month: Story = {
+  args: { title: "直近30日のリクエスト数", unit: "日付", ...counts("month") },
+};
+
+/** The hours without a request have no latency, so the lines break there. */
+export const Latency: Story = {
   args: {
-    title: "直近30日のリクエスト数",
-    unit: "日付",
-    buckets: requestBuckets(counts, "month", now),
+    title: "直近24時間の応答時間",
+    tiles: [
+      { label: "p50", value: "8ms" },
+      { label: "p90", value: "91ms" },
+      { label: "p99", value: "820ms" },
+    ],
+    series: (
+      [
+        ["p50", 0.5, "nm.ink"],
+        ["p90", 0.9, "nm.kincha"],
+        ["p99", 0.99, "nm.shu"],
+      ] as const
+    ).map(([label, quantile, color]) => ({
+      label,
+      color,
+      values: counts("day").columns.map((bucket) =>
+        percentile(bucket.latency, BOUNDS, quantile),
+      ),
+    })),
+    format: (ms) => `${Math.round(ms)}ms`,
   },
 };
 
 export const FewRequests: Story = {
-  args: {
-    buckets: requestBuckets(
-      [
-        { ...counts[0], succeeded: 1, clientErrors: 1, serverErrors: 1 },
-        { ...counts[5], succeeded: 3, clientErrors: 0, serverErrors: 0 },
-      ],
-      "day",
-      now,
-    ),
-  },
+  args: counts("day", [
+    { ...requestCounts[0], succeeded: 1, clientErrors: 1, serverErrors: 1 },
+    { ...requestCounts[5], succeeded: 3, clientErrors: 0, serverErrors: 0 },
+  ]),
 };
 
 export const Empty: Story = {
-  args: { buckets: requestBuckets([], "day", now) },
+  args: counts("day", []),
 };

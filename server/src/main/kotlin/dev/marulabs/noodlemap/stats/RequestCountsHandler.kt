@@ -11,8 +11,12 @@ class RequestCountsHandler(
     private val sessions: SessionService,
     private val counts: RequestCounts,
 ) : ApiV1AuthAdminRequestCountsController {
-    override suspend fun listRequestCounts(call: TypedApplicationCall<RequestCountsResponse>) {
+    override suspend fun listRequestCounts(
+        hours: Int?,
+        route: String?,
+        call: TypedApplicationCall<RequestCountsResponse>,
+    ) {
         sessions.requireAdmin(call)
-        call.respondTyped(RequestCountsResponse(requestCounts = withContext(Dispatchers.IO) { counts.recent() }))
+        call.respondTyped(withContext(Dispatchers.IO) { counts.recent(hours?.coerceAtLeast(1), route) })
     }
 }

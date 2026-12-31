@@ -45,8 +45,23 @@ paths:
   /api/v1/auth/admin/request-counts:
     get:
       operationId: listRequestCounts
-      description: Hourly counts of API requests over the last 30 days. Cookie admin session only.
-      parameters: []
+      description: Counts and latencies of API requests by the hour, kept for 30 days. Cookie admin session only.
+      parameters:
+        - name: hours
+          in: query
+          required: false
+          description: How many hours to cover, ending with the current one. Everything kept when omitted.
+          schema:
+            type: integer
+            format: int32
+          explode: false
+        - name: route
+          in: query
+          required: false
+          description: Limits `requestCounts` to one route, named as in `routes`.
+          schema:
+            type: string
+          explode: false
       responses:
         '200':
           description: The request has succeeded.
@@ -54,6 +69,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RequestCountsResponse'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvalidRequestErrorBody'
         '401':
           description: Access is unauthorized.
           content:
@@ -2935,6 +2956,7 @@ components:
         - succeeded
         - clientErrors
         - serverErrors
+        - latency
       properties:
         hour:
           type: string
@@ -2951,17 +2973,93 @@ components:
           type: integer
           format: int32
           description: Responses with a 5xx status.
-      description: The /api/v1 requests that the server answered within one hour. The monitor's checks of the site are left out.
+        latency:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: 'The same responses by the time they took: one count for each bound in `latencyBoundsMs` (no slower than it, slower than the bound before), then one for those slower than the last bound.'
+      description: The /api/v1 requests that the server answered within one hour. The monitor's checks of the site and reads of these counts are left out.
     RequestCountsResponse:
       type: object
       required:
+        - latencyBoundsMs
         - requestCounts
+        - routes
       properties:
+        latencyBoundsMs:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: Upper bounds of the latency buckets in milliseconds, ascending.
         requestCounts:
           type: array
           items:
             $ref: '#/components/schemas/RequestCount'
-          description: The hours of the last 30 days that had a request, oldest first.
+          description: The hours that had a request, oldest first.
+        routes:
+          type: array
+          items:
+            $ref: '#/components/schemas/RouteRequestCount'
+          description: Every route that answered a request in those hours, whichever route was asked for.
+    RequestTally:
+      type: object
+      required:
+        - succeeded
+        - clientErrors
+        - serverErrors
+        - latency
+      properties:
+        succeeded:
+          type: integer
+          format: int32
+          description: Responses with a status below 400.
+        clientErrors:
+          type: integer
+          format: int32
+          description: Responses with a 4xx status.
+        serverErrors:
+          type: integer
+          format: int32
+          description: Responses with a 5xx status.
+        latency:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: 'The same responses by the time they took: one count for each bound in `latencyBoundsMs` (no slower than it, slower than the bound before), then one for those slower than the last bound.'
+    RouteRequestCount:
+      type: object
+      required:
+        - route
+        - succeeded
+        - clientErrors
+        - serverErrors
+        - latency
+      properties:
+        route:
+          type: string
+          description: Method and route template, such as `GET /api/v1/shops/{id}`; `unmatched` for requests that no route took.
+        succeeded:
+          type: integer
+          format: int32
+          description: Responses with a status below 400.
+        clientErrors:
+          type: integer
+          format: int32
+          description: Responses with a 4xx status.
+        serverErrors:
+          type: integer
+          format: int32
+          description: Responses with a 5xx status.
+        latency:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: 'The same responses by the time they took: one count for each bound in `latencyBoundsMs` (no slower than it, slower than the bound before), then one for those slower than the last bound.'
+      description: The requests one route answered over the hours asked for.
     SaveTagsRequest:
       type: object
       required:
