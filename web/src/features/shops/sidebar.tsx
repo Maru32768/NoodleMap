@@ -6,7 +6,12 @@ import {
   AboutLink,
   SettingsLink,
 } from "@/features/search/search-navigation.tsx";
-import { SearchFilters, toggleWishLevel } from "@/features/search/utils.ts";
+import {
+  distanceLabel,
+  RankedShop,
+  SearchFilters,
+  toggleWishLevel,
+} from "@/features/search/utils.ts";
 import { Shop, Tag, useTags } from "@/features/shops/api/use-shops.ts";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
@@ -76,14 +81,16 @@ function StatusPill({ shop }: { shop: Shop }) {
 }
 
 const SIDEBAR_VIRTUOSO_STYLE = { flex: 1 } as const;
-const computeSidebarShopKey = (_index: number, shop: Shop) => shop.id;
+const computeSidebarShopKey = (_index: number, { shop }: RankedShop) => shop.id;
 
 const ShopCard = memo(function ShopCard({
   shop,
+  distance,
   active,
   onSelect,
 }: {
   shop: Shop;
+  distance: string;
   active: boolean;
   onSelect: (id: string) => void;
 }) {
@@ -151,7 +158,14 @@ const ShopCard = memo(function ShopCard({
           <Box as="span">
             {shop.category === "udon" ? "うどん" : "ラーメン"}
           </Box>
-          <Box as="span" w="3px" h="3px" borderRadius="full" bg="nm.inkFaint" />
+          <Box
+            as="span"
+            w="3px"
+            h="3px"
+            borderRadius="full"
+            bg="nm.inkFaint"
+            flexShrink={0}
+          />
           <Box
             as="span"
             overflow="hidden"
@@ -159,6 +173,9 @@ const ShopCard = memo(function ShopCard({
             whiteSpace="nowrap"
           >
             {stationLabel(shop) ?? `${shop.address.slice(0, 10)}...`}
+          </Box>
+          <Box as="span" ml="auto" flexShrink={0} whiteSpace="nowrap">
+            {distance}
           </Box>
         </Box>
         {shop.eatenStatus === "eaten" && (
@@ -411,7 +428,9 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 export interface SidebarProps {
   // undefined until the shop list has loaded.
   allShops: Shop[] | undefined;
-  sortedShops: Shop[];
+  sortedShops: RankedShop[];
+  /** Distances count from the user's location rather than the map's center. */
+  distanceFromLocation?: boolean;
   totalFilteredCount?: number;
   unknownHoursCount?: number;
   onClearOpenAt?: () => void;
@@ -823,6 +842,7 @@ function countActiveFilters(filters: SearchFilters): number {
 export const Sidebar = memo(function Sidebar({
   allShops,
   sortedShops,
+  distanceFromLocation = false,
   totalFilteredCount,
   unknownHoursCount = 0,
   onClearOpenAt,
@@ -840,12 +860,17 @@ export const Sidebar = memo(function Sidebar({
   const isUnvisitedOnly = !filters.eaten && filters.wish;
 
   const renderShopItem = useCallback(
-    (_index: number, r: Shop) => (
+    (_index: number, { shop, distanceM }: RankedShop) => (
       <Box px="0.75rem" pb="0">
-        <ShopCard shop={r} active={r.id === selectedId} onSelect={onSelect} />
+        <ShopCard
+          shop={shop}
+          distance={distanceLabel(distanceM, distanceFromLocation)}
+          active={shop.id === selectedId}
+          onSelect={onSelect}
+        />
       </Box>
     ),
-    [selectedId, onSelect],
+    [selectedId, onSelect, distanceFromLocation],
   );
 
   return (

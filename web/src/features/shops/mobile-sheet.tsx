@@ -6,6 +6,7 @@ import { CloseButton } from "@/components/ui/close-button.tsx";
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
 import { AboutLink } from "@/features/search/search-navigation.tsx";
+import { distanceLabel, type RankedShop } from "@/features/search/utils.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { BusinessHoursSummary } from "@/features/shops/business-hours-summary.tsx";
 import {
@@ -56,7 +57,9 @@ export interface MobileSheetProps {
   /** Kept mounted but hidden behind another page, so it keeps its height. */
   hidden?: boolean;
   shop: Shop | undefined;
-  sortedShops: Shop[];
+  sortedShops: RankedShop[];
+  /** Distances count from the user's location rather than the map's center. */
+  distanceFromLocation?: boolean;
   totalFilteredCount?: number;
   unknownHoursCount?: number;
   onClearOpenAt?: () => void;
@@ -69,7 +72,7 @@ export interface MobileSheetProps {
   mapControlsHostRef?: RefObject<HTMLDivElement | null>;
 }
 
-const computeShopKey = (_index: number, shop: Shop) => shop.id;
+const computeShopKey = (_index: number, { shop }: RankedShop) => shop.id;
 
 function getPeekHoursHeadline(shop: Shop | undefined) {
   if (!shop || shop.lifecycleStatus === "closed") {
@@ -84,9 +87,11 @@ function getPeekHoursHeadline(shop: Shop | undefined) {
 
 const MobileListItem = memo(function MobileListItem({
   shop,
+  distance,
   onSelect,
 }: {
   shop: Shop;
+  distance: string;
   onSelect: (id: string) => void;
 }) {
   const displaySystemTags = shopDisplaySystemTags(shop);
@@ -132,9 +137,27 @@ const MobileListItem = memo(function MobileListItem({
         >
           {shop.name}
         </Box>
-        <Box fontSize="0.6875rem" color="nm.inkMuted" mt="0.125rem">
-          {shop.category === "udon" ? "うどん" : "ラーメン"} ·{" "}
-          {stationLabel(shop) ?? `${shop.address.slice(0, 14)}...`}
+        <Box
+          display="flex"
+          gap="0.5rem"
+          fontSize="0.6875rem"
+          color="nm.inkMuted"
+          mt="0.125rem"
+        >
+          <Box
+            as="span"
+            flex="1"
+            minW="0"
+            overflow="hidden"
+            textOverflow="ellipsis"
+            whiteSpace="nowrap"
+          >
+            {shop.category === "udon" ? "うどん" : "ラーメン"} ·{" "}
+            {stationLabel(shop) ?? `${shop.address.slice(0, 14)}...`}
+          </Box>
+          <Box as="span" flexShrink={0} whiteSpace="nowrap">
+            {distance}
+          </Box>
         </Box>
         {shop.eaten && shop.lifecycleStatus !== "closed" && (
           <Box mt="0.25rem" display="flex" alignItems="center" gap="0.375rem">
@@ -168,6 +191,7 @@ export const MobileSheet = memo(function MobileSheet({
   hidden = false,
   shop,
   sortedShops,
+  distanceFromLocation = false,
   totalFilteredCount,
   unknownHoursCount = 0,
   onClearOpenAt,
@@ -224,10 +248,14 @@ export const MobileSheet = memo(function MobileSheet({
   );
 
   const renderListItem = useCallback(
-    (_index: number, r: Shop) => (
-      <MobileListItem shop={r} onSelect={onSelect} />
+    (_index: number, { shop, distanceM }: RankedShop) => (
+      <MobileListItem
+        shop={shop}
+        distance={distanceLabel(distanceM, distanceFromLocation)}
+        onSelect={onSelect}
+      />
     ),
-    [onSelect],
+    [onSelect, distanceFromLocation],
   );
 
   const virtuosoStyle = useMemo(

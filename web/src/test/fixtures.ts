@@ -1,3 +1,4 @@
+import type { RankedShop } from "@/features/search/utils.ts";
 import { decorateShop, Shop, Tag } from "@/features/shops/api/use-shops.ts";
 import type { components } from "@/generated/api.ts";
 
@@ -42,4 +43,9 @@ export function makeShop(overrides: Partial<ApiShop> = {}): Shop {
     links: [],
     ...overrides,
   });
+}
+
+/** List rows as the search page passes them, each at the given distance. */
+export function rankShops(shops: Shop[], distanceM = 0): RankedShop[] {
+  return shops.map((shop) => ({ shop, distanceM }));
 }

@@ -63,7 +63,11 @@ interface Props {
   initialZoom?: number;
   onMapClick?: (latlng: { lat: number; lng: number }) => void;
   draftLatLng?: { lat: number; lng: number } | null;
-  onLocationTrackingModeChange?: (mode: LocationTrackingMode) => void;
+  /** `location` is where the user is as the mode changes; it does not follow later fixes. */
+  onLocationTrackingModeChange?: (
+    mode: LocationTrackingMode,
+    location: UserLocation | null,
+  ) => void;
   cooperativeWheelZoom?: boolean;
   aboveMobileSheet?: boolean;
   compactCredits?: boolean;
@@ -170,7 +174,10 @@ export const Map = memo(
       handlersRef.current.onMapClick?.(latlng);
     };
     const onLocationTrackingModeChangeEvent = (mode: LocationTrackingMode) => {
-      handlersRef.current.onLocationTrackingModeChange?.(mode);
+      handlersRef.current.onLocationTrackingModeChange?.(
+        mode,
+        userLocationRef.current,
+      );
     };
     const shopsRef = useRef(shops);
     const selectedIdRef = useRef(selectedId);

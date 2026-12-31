@@ -1,7 +1,7 @@
 import { DEFAULT_FILTERS } from "@/features/search/search-state-storage.ts";
 import type { SearchFilters } from "@/features/search/utils.ts";
 import { ShopFilters, Sidebar } from "@/features/shops/sidebar.tsx";
-import { makeShop } from "@/test/fixtures.ts";
+import { makeShop, rankShops } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
 import { screen, within } from "@testing-library/react";
@@ -116,7 +116,7 @@ describe("Sidebar quick lenses, viewport sync, and thumbnails", () => {
         >
           <Sidebar
             allShops={[shop]}
-            sortedShops={[shop]}
+            sortedShops={rankShops([shop])}
             totalFilteredCount={10}
             inViewport
             onInViewportChange={onInViewportChange}
@@ -175,7 +175,7 @@ describe("Sidebar quick lenses, viewport sync, and thumbnails", () => {
         >
           <Sidebar
             allShops={[first, second]}
-            sortedShops={[first, second]}
+            sortedShops={rankShops([first, second])}
             query=""
             onQueryChange={vi.fn()}
             filters={DEFAULT_FILTERS}

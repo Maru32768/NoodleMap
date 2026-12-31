@@ -18,7 +18,9 @@ import type {
   MapEventHandler,
   MapHandle,
   MapSelectDetails,
+  UserLocation,
 } from "@/features/map/map.tsx";
+import { useListOrigin } from "@/features/search/use-list-origin.ts";
 import { useSearchState } from "@/features/search/use-search-state.ts";
 import { useShopSelection } from "@/features/search/use-shop-selection.ts";
 import {
@@ -209,6 +211,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
   selectedId,
   onSelect,
   onMoveEnd,
+  onTrackingModeChange,
 }: {
   isPc: boolean;
   mapHandleRef: React.RefObject<MapHandle | null>;
@@ -220,10 +223,21 @@ const SearchMapViewport = memo(function SearchMapViewport({
   selectedId: string | null;
   onSelect: (id: string, details: MapSelectDetails) => void;
   onMoveEnd: MapEventHandler;
+  onTrackingModeChange: (
+    mode: LocationTrackingMode,
+    location: UserLocation | null,
+  ) => void;
 }) {
-  // Kept local so GPS tracking toggles only re-render FlyToLocationButton, not SearchPage.
+  // Kept local so locating only re-renders FlyToLocationButton; SearchPage re-renders only when its list origin changes.
   const [locationTrackingMode, setLocationTrackingMode] =
     useState<LocationTrackingMode>("off");
+  const handleTrackingModeChange = useCallback(
+    (mode: LocationTrackingMode, location: UserLocation | null) => {
+      setLocationTrackingMode(mode);
+      onTrackingModeChange(mode, location);
+    },
+    [onTrackingModeChange],
+  );
   // Below xl, or beside an open detail panel, the full credits wrap into the legend.
   const narrowMap = useBreakpointValue(BELOW_XL, CLIENT_ONLY);
 
@@ -259,7 +273,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
           selectedId={selectedId}
           onSelect={onSelect}
           onMoveEnd={onMoveEnd}
-          onLocationTrackingModeChange={setLocationTrackingMode}
+          onLocationTrackingModeChange={handleTrackingModeChange}
           aboveMobileSheet
           compactCredits={isPc && (selectedId !== null || narrowMap === true)}
         />
@@ -393,6 +407,12 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
 
   const mapRef = useRef<MapHandle>(null);
   const mapControlsHostRef = useRef<HTMLDivElement>(null);
+  const {
+    origin: listOrigin,
+    fromLocation,
+    handleUserMove,
+    handleTrackingModeChange,
+  } = useListOrigin(initialMapView.center);
 
   const handleMapReady = useCallback(() => {
     setMapReady(true);
@@ -412,16 +432,14 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           setMapBounds(bounds);
         }
         if (center && zoom !== null) {
-          const lat = formatMapCoordinate(center.lat);
-          const lng = formatMapCoordinate(center.lng);
-          handleMapViewChange({
-            center: [Number(lat), Number(lng)],
-            zoom,
-          });
+          const lat = Number(formatMapCoordinate(center.lat));
+          const lng = Number(formatMapCoordinate(center.lng));
+          handleUserMove([lat, lng]);
+          handleMapViewChange({ center: [lat, lng], zoom });
         }
       });
     },
-    [handleMapViewChange],
+    [handleMapViewChange, handleUserMove],
   );
 
   // 今営業中 follows the clock: the current minute, read on every render, while it is chosen.
@@ -453,11 +471,9 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     });
   }, [shops, deferredQuery, deferredFilters, now]);
 
-  const centerLat = mapView.center[0];
-  const centerLng = mapView.center[1];
   const sortedShops = useMemo(
-    () => sortShops(filteredShops, { lat: centerLat, lng: centerLng }),
-    [filteredShops, centerLat, centerLng],
+    () => sortShops(filteredShops, listOrigin),
+    [filteredShops, listOrigin],
   );
 
   const hasQuery = deferredQuery.trim().length > 0;
@@ -465,7 +481,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     if (!inViewport || !mapBounds || hasQuery) {
       return sortedShops;
     }
-    return sortedShops.filter((shop) => isInBounds(shop, mapBounds));
+    return sortedShops.filter(({ shop }) => isInBounds(shop, mapBounds));
   }, [sortedShops, inViewport, mapBounds, hasQuery]);
 
   const unknownHoursCount = useMemo(
@@ -576,6 +592,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           <LazySidebar
             allShops={shops}
             sortedShops={listShops}
+            distanceFromLocation={fromLocation}
             totalFilteredCount={filteredShops.length}
             unknownHoursCount={unknownHoursCount}
             onClearOpenAt={handleClearOpenAt}
@@ -612,6 +629,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           selectedId={selectedId}
           onSelect={select}
           onMoveEnd={handleMoveEnd}
+          onTrackingModeChange={handleTrackingModeChange}
         />
 
         {isPc && selectedShop && (
@@ -631,6 +649,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             hidden={!active}
             shop={selectedShop}
             sortedShops={listShops}
+            distanceFromLocation={fromLocation}
             totalFilteredCount={filteredShops.length}
             unknownHoursCount={unknownHoursCount}
             onClearOpenAt={handleClearOpenAt}

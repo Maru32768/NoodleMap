@@ -5,7 +5,9 @@ import {
 import {
   countExcludedUnknownHoursShops,
   createQueryMatcher,
+  distanceLabel,
   filterShops,
+  formatDistance,
   isInBounds,
   normalizeForSearch,
   SearchFilters,
@@ -35,6 +37,10 @@ const showEverything: SearchFilters = {
 
 function names(shops: { name: string }[]) {
   return shops.map((shop) => shop.name);
+}
+
+function rankedNames(ranked: { shop: { name: string } }[]) {
+  return names(ranked.map(({ shop }) => shop));
 }
 
 function filterNames(
@@ -453,14 +459,20 @@ describe("sortShops", () => {
     const far = makeShop({ name: "far", lat: 35.1, lng: 139, rate: 100 });
     const near = makeShop({ name: "near", lat: 35.001, lng: 139, rate: 10 });
 
-    expect(names(sortShops([far, near], center))).toEqual(["near", "far"]);
+    expect(rankedNames(sortShops([far, near], center))).toEqual([
+      "near",
+      "far",
+    ]);
   });
 
   it("orders by お気に入り度 when shops are within 1 km of each other", () => {
     const low = makeShop({ name: "low", lat: 35.001, lng: 139, rate: 40 });
     const high = makeShop({ name: "high", lat: 35.004, lng: 139, rate: 90 });
 
-    expect(names(sortShops([low, high], center))).toEqual(["high", "low"]);
+    expect(rankedNames(sortShops([low, high], center))).toEqual([
+      "high",
+      "low",
+    ]);
   });
 
   it("does not mutate the input array", () => {
@@ -472,6 +484,40 @@ describe("sortShops", () => {
     sortShops(shops, center);
 
     expect(names(shops)).toEqual(["far", "near"]);
+  });
+
+  it("returns each shop's great-circle distance from the origin", () => {
+    // Near Sapporo (43°N), 0.01° east is about 813 m.
+    const sapporo = { lat: 43.0621, lng: 141.3544 };
+    const east = makeShop({ lat: sapporo.lat, lng: sapporo.lng + 0.01 });
+
+    const [ranked] = sortShops([east], sapporo);
+
+    expect(ranked.shop).toBe(east);
+    expect(ranked.distanceM).toBeCloseTo(813, -1);
+  });
+});
+
+describe("formatDistance", () => {
+  it.each([
+    [0, "0m"],
+    [344, "340m"],
+    [345, "350m"],
+    [994, "990m"],
+    [995, "1.0km"],
+    [1234, "1.2km"],
+    [9949, "9.9km"],
+    [9950, "10km"],
+    [12_345, "12km"],
+  ])("formats %d m as %s", (meters, label) => {
+    expect(formatDistance(meters)).toBe(label);
+  });
+});
+
+describe("distanceLabel", () => {
+  it("names where the distance counts from", () => {
+    expect(distanceLabel(350, true)).toBe("現在地から350m");
+    expect(distanceLabel(1234, false)).toBe("地図の中心から1.2km");
   });
 });
 

@@ -67,15 +67,6 @@ export function toggleWishLevel(
   return WISH_LEVELS.filter((l) => (l === level) !== levels.includes(l));
 }
 
-function distanceKm(
-  r: { lat: number; lng: number },
-  center: { lat: number; lng: number },
-): number {
-  const dLat = (r.lat - center.lat) * 111;
-  const dLng = (r.lng - center.lng) * 91;
-  return Math.sqrt(dLat * dLat + dLng * dLng);
-}
-
 export function filterShops(
   shops: Shop[],
   opts: {
@@ -166,19 +157,38 @@ export function createQueryMatcher(query: string): (shop: Shop) => boolean {
   return (shop) => matchesSearchTokens(getShopSearchFields(shop), tokens);
 }
 
+export type RankedShop = { shop: Shop; distanceM: number };
+
 export function sortShops(
   shops: Shop[],
-  mapCenter: { lat: number; lng: number },
-): Shop[] {
+  origin: { lat: number; lng: number },
+): RankedShop[] {
   return shops
-    .map((shop) => ({ shop, d: distanceKm(shop, mapCenter) }))
+    .map((shop) => ({ shop, distanceM: distanceM(shop, origin) }))
     .sort((a, b) => {
-      if (Math.abs(a.d - b.d) > 1.0) {
-        return a.d - b.d;
+      if (Math.abs(a.distanceM - b.distanceM) > 1000) {
+        return a.distanceM - b.distanceM;
       }
       return (b.shop.rate ?? 0) - (a.shop.rate ?? 0);
-    })
-    .map((entry) => entry.shop);
+    });
+}
+
+/** 「現在地から350m」, or from the map's center. */
+export function distanceLabel(meters: number, fromLocation: boolean): string {
+  return `${fromLocation ? "現在地から" : "地図の中心から"}${formatDistance(meters)}`;
+}
+
+/** 「350m」「1.2km」「12km」 */
+export function formatDistance(meters: number): string {
+  const tens = Math.round(meters / 10) * 10;
+  if (tens < 1000) {
+    return `${tens}m`;
+  }
+  const tenths = Math.round(meters / 100) / 10;
+  if (tenths < 10) {
+    return `${tenths.toFixed(1)}km`;
+  }
+  return `${Math.round(meters / 1000)}km`;
 }
 
 export function sortShopsByDistance(

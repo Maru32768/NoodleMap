@@ -1,4 +1,9 @@
-import type { Map as MapLibreMap } from "maplibre-gl";
+import type {
+  LngLat,
+  LngLatBoundsLike,
+  Map as MapLibreMap,
+  PaddingOptions,
+} from "maplibre-gl";
 import type { RefObject } from "react";
 
 export interface MapBounds {
@@ -47,9 +52,14 @@ export interface MapPanOptions {
 }
 
 export interface MapFitBoundsOptions {
-  padding?: number;
+  padding?: number | PaddingOptions;
   maxZoom?: number;
   animate?: boolean;
+}
+
+export interface MapCamera {
+  center: [number, number];
+  zoom: number;
 }
 
 export interface MapHandle {
@@ -57,7 +67,11 @@ export interface MapHandle {
   getZoom: () => number;
   getBounds?: () => MapBounds | null;
   panTo: (center: [number, number], options?: MapPanOptions) => void;
-  fitBounds?: (bounds: MapBounds, options?: MapFitBoundsOptions) => void;
+  /** The camera it moves to, or null when the bounds cannot fit inside the padding. */
+  fitBounds?: (
+    bounds: MapBounds,
+    options?: MapFitBoundsOptions,
+  ) => MapCamera | null;
   requestUserLocationTracking: () => boolean;
 }
 
@@ -113,19 +127,30 @@ export function createMapHandle(
       easeToCenter(center, options?.duration);
     },
     fitBounds: (bounds, options) => {
+      const box: LngLatBoundsLike = [
+        [bounds.west, bounds.south],
+        [bounds.east, bounds.north],
+      ];
+      const fit = {
+        padding: options?.padding ?? 48,
+        maxZoom: options?.maxZoom ?? 15,
+      };
+      // MapLibre skips such a fit, and the moveend it never fires would then be counted against the next move.
+      const camera = map.cameraForBounds(box, fit);
+      if (!camera?.center || camera.zoom === undefined) {
+        return null;
+      }
+      // Following would pull the camera straight back to the user.
+      setLocationTrackingMode("off");
       beginProgrammaticMove();
-      map.fitBounds(
-        [
-          [bounds.west, bounds.south],
-          [bounds.east, bounds.north],
-        ],
-        {
-          padding: options?.padding ?? 48,
-          maxZoom: options?.maxZoom ?? 15,
-          animate: options?.animate ?? true,
-          duration: options?.animate === false ? 0 : DEFAULT_PAN_DURATION_MS,
-        },
-      );
+      map.fitBounds(box, {
+        ...fit,
+        animate: options?.animate ?? true,
+        duration: options?.animate === false ? 0 : DEFAULT_PAN_DURATION_MS,
+      });
+      // cameraForBounds returns a LngLat; importing LngLat to convert would pull MapLibre into the search page's chunk.
+      const center = camera.center as LngLat;
+      return { center: [center.lat, center.lng], zoom: camera.zoom };
     },
     requestUserLocationTracking: () => {
       const location = userLocationRef.current;
@@ -180,10 +205,10 @@ export function createPendingMapHandle(
     },
     fitBounds: (bounds, options) => {
       if (handleRef.current) {
-        handleRef.current.fitBounds?.(bounds, options);
-        return;
+        return handleRef.current.fitBounds?.(bounds, options) ?? null;
       }
       pendingMove = { kind: "fit", bounds, options };
+      return null;
     },
     requestUserLocationTracking: () =>
       handleRef.current?.requestUserLocationTracking() ?? false,
