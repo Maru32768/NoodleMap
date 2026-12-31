@@ -82,6 +82,16 @@ export interface MobileSheetProps {
 
 const computeShopKey = (_index: number, { shop }: RankedShop) => shop.id;
 
+// Reaches the bar's bottom padding and half the gap to the next button, so taps around the small buttons land on them.
+const COUNT_BAR_HIT_AREA = {
+  content: '""',
+  position: "absolute",
+  top: "-1px",
+  bottom: "calc(-0.625rem - 1px)",
+  left: "calc(-0.1875rem - 1px)",
+  right: "calc(-0.1875rem - 1px)",
+} as const;
+
 // Leave room to scroll the last row above the footer without shrinking the viewport during a drag.
 const listComponents = {
   Footer: () => <div style={{ height: "var(--nm-list-overhang, 0px)" }} />,
@@ -696,14 +706,7 @@ export const MobileSheet = memo(function MobileSheet({
                       border="1px solid"
                       borderColor="nm.shu"
                       color="nm.shu"
-                      _after={{
-                        content: '""',
-                        position: "absolute",
-                        top: "-1px",
-                        bottom: "calc(-0.625rem - 1px)",
-                        left: "calc(-0.1875rem - 1px)",
-                        right: "calc(-0.1875rem - 1px)",
-                      }}
+                      _after={COUNT_BAR_HIT_AREA}
                       aria-label={`地図の外に${outsideCount}件、地図を動かして表示`}
                       onClick={onShowOutside}
                     >
@@ -739,14 +742,7 @@ export const MobileSheet = memo(function MobileSheet({
                         borderColor={inViewport ? "nm.lineStrong" : "nm.line"}
                         color={inViewport ? "nm.ink" : "nm.inkMuted"}
                         // Fills the count bar's height and no more: the rows and notices below keep their taps.
-                        _after={{
-                          content: '""',
-                          position: "absolute",
-                          top: "-1px",
-                          bottom: "calc(-0.625rem - 1px)",
-                          left: "calc(-0.1875rem - 1px)",
-                          right: "calc(-0.1875rem - 1px)",
-                        }}
+                        _after={COUNT_BAR_HIT_AREA}
                         aria-pressed={inViewport}
                         onClick={() => onInViewportChange(!inViewport)}
                       >
