@@ -107,7 +107,7 @@ export default function AboutPage() {
 
         <SubSection title="保存と管理">
           <p>
-            接続情報は、米国の事業者であるRender Services, Inc.とCloudflare,
+            接続情報は、米国の事業者であるGoogle LLC(Google Cloud)とCloudflare,
             Inc.のサービスに記録されます。通信はHTTPSで暗号化します。
           </p>
         </SubSection>
@@ -126,7 +126,7 @@ export default function AboutPage() {
             <li>
               Cloudflare, Inc.: 本サイトへの通信の中継と、地図データと画像の配信
             </li>
-            <li>Render Services, Inc.: 本サイトの配信</li>
+            <li>Google LLC(Google Cloud): 本サイトの配信</li>
           </ul>
           <p>
             管理者向けの機能では、入力した店名や住所と、写真の撮影地点を、サーバーからGoogle
