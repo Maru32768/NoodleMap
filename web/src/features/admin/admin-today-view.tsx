@@ -234,7 +234,7 @@ export function AdminTodayView({
               bg="nm.paper"
               border="1px solid"
               borderColor="nm.line"
-              fontSize={{ base: "12px", md: "12px" }}
+              fontSize="12px"
               fontWeight={600}
               color="nm.ink"
               _hover={{ borderColor: "nm.shu" }}
