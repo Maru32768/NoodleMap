@@ -36,7 +36,7 @@ test("guest searches, filters and opens a shop on the search page", async ({
   const sidebar = page.getByRole("complementary");
   const card = (name: string) => sidebar.getByText(name, { exact: true });
   const countLabel = (n: number) =>
-    sidebar.getByText(new RegExp(`^${n}\\s*件 / SHOPS`));
+    sidebar.getByText(new RegExp(`^${n}\\s*件\\s*/`));
 
   await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
   await expect(countLabel(3)).toBeVisible();
@@ -504,7 +504,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   await page.goto("/search");
   const sidebar = page.getByRole("complementary");
   await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
-  await expect(sidebar.getByText(/^1\s*件 \/ SHOPS/)).toBeVisible();
+  await expect(sidebar.getByText(/^1\s*件\s*\//)).toBeVisible();
 
   const canvas = page.locator(".maplibregl-canvas");
   await expect(canvas).toBeVisible();
@@ -729,7 +729,7 @@ test("a query keeps この地図の範囲内, and only pressing 地図の外に 
   const savedBefore = await readSavedView(page);
 
   await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
-  await expect(sidebar.getByText(/^1\s*件 \/ SHOPS/)).toBeVisible();
+  await expect(sidebar.getByText(/^1\s*件\s*\//)).toBeVisible();
   await expect(sidebar.getByText(near.name, { exact: true })).toBeVisible();
   const outside = sidebar.getByRole("button", { name: /^地図の外に2件/ });
   await expect(outside).toContainText("地図を動かして表示");
@@ -740,7 +740,7 @@ test("a query keeps この地図の範囲内, and only pressing 地図の外に 
   expect(await readSavedView(page)).toEqual(savedBefore);
 
   await outside.click();
-  await expect(sidebar.getByText(/^3\s*件 \/ SHOPS/)).toBeVisible();
+  await expect(sidebar.getByText(/^3\s*件\s*\//)).toBeVisible();
   for (const shop of [near, osaka, fukuoka]) {
     await expect(sidebar.getByText(shop.name, { exact: true })).toBeVisible();
   }

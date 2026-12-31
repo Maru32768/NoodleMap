@@ -17,7 +17,7 @@ export function CategoryBadge({ catType }: { catType: CategorySlug }) {
       textTransform="uppercase"
       color="white"
     >
-      {catType === "udon" ? "UDON" : "RAMEN"}
+      {catType === "udon" ? "うどん" : "ラーメン"}
     </Box>
   );
 }

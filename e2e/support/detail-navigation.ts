@@ -136,7 +136,7 @@ export function detailNavigationTests(mobile: boolean) {
       await expect(row).toHaveCount(0);
       await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(0);
       await query.fill(id);
-      await expect(sheet).toContainText(/11\s*件 \/ SHOPS/);
+      await expect(sheet.getByText(/^11\s*件$/)).toBeVisible();
       await page.goForward();
       await expect(page.getByRole("heading", { name: last.name })).toBeVisible();
       await expect.poll(async () => (await measure(page, last)).error).toBeLessThan(2);

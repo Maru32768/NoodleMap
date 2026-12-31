@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 
 describe("CategoryBadge", () => {
   it.each([
-    ["ramen", "RAMEN"],
-    ["udon", "UDON"],
+    ["ramen", "ラーメン"],
+    ["udon", "うどん"],
   ] as const)("labels %s as %s", (catType, label) => {
     renderWithProviders(<CategoryBadge catType={catType} />);
 

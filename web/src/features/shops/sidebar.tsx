@@ -658,7 +658,7 @@ export const ShopFilters = memo(function ShopFilters({
               onFilterChange("tagIds", DEFAULT_SYSTEM_TAG_SELECTION)
             }
           >
-            RESET TAGS
+            タグをリセット
           </Button>
         )}
       </Box>
@@ -999,7 +999,7 @@ export const Sidebar = memo(function Sidebar({
             color="nm.inkMuted"
             letterSpacing="0.06em"
           >
-            件 / SHOPS
+            件
           </Box>
           <Box
             as="span"

@@ -448,25 +448,25 @@ export function DetailPanel({
         <Box mb="1.375rem">
           {[
             {
-              label: "Address",
+              label: "住所",
               value: (
                 <ShopAddressLink address={shop.address} mapsUrl={mapsUrl} />
               ),
             },
-            ...(stationText ? [{ label: "Station", value: stationText }] : []),
+            ...(stationText ? [{ label: "最寄り駅", value: stationText }] : []),
             ...(closed
               ? []
               : [
                   {
-                    label: "Hours",
+                    label: "営業時間",
                     value: <BusinessHoursSummary shop={shop} />,
                   },
                 ]),
             ...(openedAtLabel
-              ? [{ label: "Opened", value: openedAtLabel }]
+              ? [{ label: "開店日", value: openedAtLabel }]
               : []),
             ...(closedAtLabel
-              ? [{ label: "Closed", value: closedAtLabel }]
+              ? [{ label: "閉店日", value: closedAtLabel }]
               : []),
             ...(closureLabel ? [{ label: "休業", value: closureLabel }] : []),
           ].map(({ label, value }) => (

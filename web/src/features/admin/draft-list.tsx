@@ -88,7 +88,7 @@ export function DraftList({
                   fontFamily="mono"
                   flexShrink={0}
                 >
-                  DRAFT
+                  下書き
                 </Box>
               )}
               <Box flex="1" minW="0">

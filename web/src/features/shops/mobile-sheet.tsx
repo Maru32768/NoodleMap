@@ -573,7 +573,7 @@ export const MobileSheet = memo(function MobileSheet({
                 <Box mt="0.875rem" fontSize="0.8125rem">
                   {[
                     {
-                      label: "ADDRESS",
+                      label: "住所",
                       value: (
                         <ShopAddressLink
                           address={shop.address}
@@ -583,17 +583,17 @@ export const MobileSheet = memo(function MobileSheet({
                     },
                     ...[stationLabel(shop)]
                       .filter((label) => label !== null)
-                      .map((value) => ({ label: "STATION", value })),
+                      .map((value) => ({ label: "最寄り駅", value })),
                     ...(shop.lifecycleStatus === "closed"
                       ? []
                       : [
                           {
-                            label: "HOURS",
+                            label: "営業時間",
                             value: <BusinessHoursSummary shop={shop} />,
                           },
                         ]),
                     {
-                      label: "STATUS",
+                      label: "記録",
                       value: shopStatusLabel(shop),
                     },
                     ...[temporaryClosureLabel(shop)]
@@ -678,7 +678,7 @@ export const MobileSheet = memo(function MobileSheet({
                       color="nm.inkMuted"
                       letterSpacing="0.06em"
                     >
-                      {showOutside ? "件" : "件 / SHOPS"}
+                      件
                     </Box>
                   </Box>
                   {/* In the count bar, not above the rows: a collapsed sheet shows nothing else, and its count alone would read as "not found". */}

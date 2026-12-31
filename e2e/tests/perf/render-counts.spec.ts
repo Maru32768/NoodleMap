@@ -44,7 +44,7 @@ test.describe("desktop render-count contracts", () => {
 
     const typeReport = await measureRenders(page, async () => {
       await searchInput.fill(`${id} 醤油`);
-      await expect(sidebar.getByText(/^1\s*件 \/ SHOPS/)).toBeVisible();
+      await expect(sidebar.getByText(/^1\s*件\s*\//)).toBeVisible();
     });
     expect(typeReport.counts.SidebarSearchInput ?? 0).toBeGreaterThan(0);
     await expectZeroRenders(
@@ -55,7 +55,7 @@ test.describe("desktop render-count contracts", () => {
     );
 
     await searchInput.fill(id);
-    await expect(sidebar.getByText(/^3\s*件 \/ SHOPS/)).toBeVisible();
+    await expect(sidebar.getByText(/^3\s*件\s*\//)).toBeVisible();
 
     const selectFirst = await measureRenders(page, async () => {
       await sidebar.getByText(first.name, { exact: true }).click();
@@ -104,7 +104,7 @@ test.describe("mobile render-count contracts", () => {
       .filter({ visible: true });
     await expect(input).toBeVisible();
     await expect(
-      page.getByText(/件 \/ SHOPS$/).filter({ visible: true }),
+      page.getByText(/^\d+\s*件$/).filter({ visible: true }),
     ).toBeVisible();
     await expect(page.locator(".maplibregl-map")).toBeVisible();
 
