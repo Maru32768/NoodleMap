@@ -67,7 +67,7 @@ function StatusPill({ shop }: { shop: Shop }) {
       top="0.75rem"
       right="0.625rem"
       fontFamily="mono"
-      fontSize="0.5625rem"
+      fontSize="0.6875rem"
       letterSpacing="0.1em"
       px="0.375rem"
       py="0.125rem"
@@ -154,7 +154,7 @@ const ShopCard = memo(function ShopCard({
           display="flex"
           alignItems="center"
           gap="0.375rem"
-          fontSize="0.6875rem"
+          fontSize="0.75rem"
           color="nm.inkMuted"
           mb="0.25rem"
         >
@@ -187,7 +187,7 @@ const ShopCard = memo(function ShopCard({
             <Box
               as="span"
               fontFamily="mono"
-              fontSize="0.6875rem"
+              fontSize="0.75rem"
               color="nm.inkMuted"
             >
               {shop.mealRecordCount}件の記録
@@ -342,7 +342,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <Box
       fontFamily="mono"
-      fontSize="0.625rem"
+      fontSize="0.6875rem"
       letterSpacing="0.2em"
       color="nm.inkMuted"
       textTransform="uppercase"
@@ -519,7 +519,7 @@ export const ShopFilters = memo(function ShopFilters({
         <Box display="flex" alignItems="center" gap="0.375rem" mb="0.625rem">
           <Box
             fontFamily="mono"
-            fontSize="0.625rem"
+            fontSize="0.6875rem"
             letterSpacing="0.2em"
             color="nm.inkMuted"
             textTransform="uppercase"
@@ -534,7 +534,7 @@ export const ShopFilters = memo(function ShopFilters({
         />
         <Box
           mt="0.375rem"
-          fontSize="0.6875rem"
+          fontSize="0.75rem"
           color="nm.inkMuted"
           fontFamily="mono"
         >
@@ -561,7 +561,7 @@ export const ShopFilters = memo(function ShopFilters({
             </Chip>
           ))}
         </Box>
-        <Box mt="0.375rem" fontSize="0.6875rem" color="nm.inkMuted">
+        <Box mt="0.375rem" fontSize="0.75rem" color="nm.inkMuted">
           最寄駅からの直線距離による目安。出典: 国土数値情報（鉄道データ）を加工
         </Box>
       </Box>
@@ -615,7 +615,7 @@ export const ShopFilters = memo(function ShopFilters({
           />
         )}
         {filters.openAt !== null && (
-          <Box mt="0.375rem" fontSize="0.6875rem" color="nm.inkMuted">
+          <Box mt="0.375rem" fontSize="0.75rem" color="nm.inkMuted">
             営業時間が分かっていて、その時刻に開いている店だけを表示します
           </Box>
         )}
@@ -649,7 +649,7 @@ export const ShopFilters = memo(function ShopFilters({
             h="auto"
             mt="0.625rem"
             p="0"
-            fontSize="0.6875rem"
+            fontSize="0.75rem"
             color="nm.inkFaint"
             fontFamily="mono"
             letterSpacing="0.05em"
@@ -872,7 +872,7 @@ export const Sidebar = memo(function Sidebar({
           <Box
             as="span"
             fontFamily="mono"
-            fontSize="0.5625rem"
+            fontSize="0.6875rem"
             letterSpacing="0.18em"
             color="nm.inkMuted"
             textTransform="uppercase"
@@ -921,7 +921,7 @@ export const Sidebar = memo(function Sidebar({
           borderColor={
             filtersOpen || activeFilterCount > 0 ? "nm.lineStrong" : "nm.line"
           }
-          fontSize="0.6875rem"
+          fontSize="0.75rem"
           fontWeight={600}
           color={filtersOpen ? "nm.shu" : "nm.inkSoft"}
           display="inline-flex"
@@ -937,7 +937,7 @@ export const Sidebar = memo(function Sidebar({
             <Box
               as="span"
               fontFamily="mono"
-              fontSize="0.625rem"
+              fontSize="0.6875rem"
               bg="nm.shu"
               color="nm.paper"
               px="0.3125rem"
@@ -1004,7 +1004,7 @@ export const Sidebar = memo(function Sidebar({
           <Box
             as="span"
             fontFamily="mono"
-            fontSize="0.625rem"
+            fontSize="0.6875rem"
             color="nm.inkFaint"
           >
             / {totalFilteredCount ?? allShops?.length ?? "–"}
@@ -1021,7 +1021,7 @@ export const Sidebar = memo(function Sidebar({
             px="0.5rem"
             py="0.25rem"
             borderRadius="full"
-            fontSize="0.6875rem"
+            fontSize="0.75rem"
             fontWeight={600}
             whiteSpace="nowrap"
             flexShrink={0}
@@ -1091,7 +1091,7 @@ export const Sidebar = memo(function Sidebar({
         py="0.5rem"
         borderTop="1px solid"
         borderTopColor="nm.lineFaint"
-        fontSize="0.6875rem"
+        fontSize="0.75rem"
         color="nm.inkMuted"
         flexShrink={0}
         display="flex"

@@ -20,7 +20,7 @@ export function FieldLabel({
       htmlFor={forInput ? field?.ids.control : undefined}
       display="block"
       fontFamily="mono"
-      fontSize="10px"
+      fontSize="11px"
       letterSpacing="0.15em"
       textTransform="uppercase"
       color="nm.inkMuted"

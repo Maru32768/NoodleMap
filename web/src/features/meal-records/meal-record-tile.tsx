@@ -79,7 +79,7 @@ export function MealRecordTile({
             />
           )}
           <Box
-            fontSize="10px"
+            fontSize="12px"
             fontWeight={600}
             lineClamp={2}
             textAlign="center"

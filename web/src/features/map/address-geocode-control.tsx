@@ -95,7 +95,7 @@ export function AddressGeocodeControl({
           住所から座標を取得
         </LoadableButton>
         {selected && (
-          <Box fontSize="11px" color="nm.inkMuted">
+          <Box fontSize="12px" color="nm.inkMuted">
             取得:{selected.title}(
             <a
               href="https://geocode.csis.u-tokyo.ac.jp/"
@@ -108,7 +108,7 @@ export function AddressGeocodeControl({
           </Box>
         )}
         {activeResult && activeResult.candidates.length === 0 && (
-          <Box fontSize="11px" color="nm.shuDeep">
+          <Box fontSize="12px" color="nm.shuDeep">
             {canPickOnMap
               ? "該当する住所が見つかりませんでした。番地を調整するか、右の地図をクリックして位置を指定してください。"
               : "該当する住所が見つかりませんでした。番地を調整するか、緯度･経度を直接入力してください。"}
@@ -128,7 +128,7 @@ export function AddressGeocodeControl({
                 py="3px"
                 h="auto"
                 minH="auto"
-                fontSize="11px"
+                fontSize="12px"
                 rounded="nmSm"
                 bg={isSelected ? "nm.ink" : "nm.bg"}
                 color={isSelected ? "nm.paper" : "nm.inkMuted"}

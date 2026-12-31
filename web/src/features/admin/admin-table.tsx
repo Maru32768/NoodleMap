@@ -244,7 +244,7 @@ export function AdminTable({
             bg={bg}
             color="white"
             borderRadius="nmSm"
-            fontSize="10px"
+            fontSize="11px"
             fontFamily="mono"
             letterSpacing="0.1em"
             whiteSpace="nowrap"
@@ -271,7 +271,7 @@ export function AdminTable({
               publicNote ? (
                 <Box>
                   <Box>{name}</Box>
-                  <Box mt="2px" fontSize="11px" opacity={0.85} lineClamp={4}>
+                  <Box mt="2px" fontSize="12px" opacity={0.85} lineClamp={4}>
                     {publicNote}
                   </Box>
                 </Box>
@@ -287,7 +287,7 @@ export function AdminTable({
             <Box>
               <Box truncate>{name}</Box>
               {publicNote && (
-                <Box mt="4px" fontSize="11px" color="nm.inkMuted" truncate>
+                <Box mt="4px" fontSize="12px" color="nm.inkMuted" truncate>
                   {publicNote}
                 </Box>
               )}
@@ -321,12 +321,12 @@ export function AdminTable({
         shop.eaten ? (
           <Box display="flex" alignItems="center" gap="4px">
             <CheckDot on variant="eaten" />
-            <Box as="span" fontSize="11px" color="nm.inkMuted">
+            <Box as="span" fontSize="12px" color="nm.inkMuted">
               {mealRecordCount}件
             </Box>
           </Box>
         ) : (
-          <Box as="span" fontSize="11px" color="nm.inkMuted">
+          <Box as="span" fontSize="12px" color="nm.inkMuted">
             {shopStatusLabel(shop)}
           </Box>
         ),

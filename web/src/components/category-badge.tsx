@@ -8,7 +8,7 @@ export function CategoryBadge({ catType }: { catType: CategorySlug }) {
     <Box
       as="span"
       fontFamily="mono"
-      fontSize="0.625rem"
+      fontSize="0.6875rem"
       letterSpacing="0.15em"
       px="0.5rem"
       py="0.1875rem"

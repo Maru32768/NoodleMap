@@ -168,7 +168,7 @@ export function AdminFilters({
             py="4px"
             minH="auto"
             h="auto"
-            fontSize="11px"
+            fontSize="12px"
             fontFamily="mono"
             letterSpacing="0.08em"
             color="nm.inkMuted"

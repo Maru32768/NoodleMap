@@ -235,7 +235,7 @@ const MobileSearchBar = memo(function MobileSearchBar({
             borderRadius="8px"
             bg="nm.shu"
             color="white"
-            fontSize="10px"
+            fontSize="11px"
             fontWeight={700}
             lineHeight="16px"
             textAlign="center"
@@ -317,8 +317,8 @@ function MapLegend(props: BoxProps) {
           color="nm.inkSoft"
         >
           <Box
-            w={glyph ? "14px" : "10px"}
-            h={glyph ? "14px" : "10px"}
+            w={glyph ? "16px" : "10px"}
+            h={glyph ? "16px" : "10px"}
             borderRadius={radius}
             bg={bg}
             border={border ? "2px solid" : glyph ? "0" : "2px solid white"}
@@ -327,7 +327,7 @@ function MapLegend(props: BoxProps) {
             display="grid"
             placeItems="center"
             color="white"
-            fontSize="8px"
+            fontSize="11px"
             fontWeight={700}
             lineHeight={1}
           >

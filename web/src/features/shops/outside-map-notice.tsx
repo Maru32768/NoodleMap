@@ -25,7 +25,7 @@ export function OutsideMapNotice({
       border="none"
       borderTop="1px solid"
       borderColor="nm.lineFaint"
-      fontSize="0.6875rem"
+      fontSize="0.75rem"
       color="nm.inkMuted"
       textAlign="left"
       cursor="pointer"

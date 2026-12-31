@@ -678,7 +678,7 @@ function ShopSearch({
           onClick={() => onPick(shop.id)}
         >
           {shop.name}
-          <Box as="span" color="nm.inkFaint" ml="8px" fontSize="11px">
+          <Box as="span" color="nm.inkFaint" ml="8px" fontSize="12px">
             {shop.address}
           </Box>
         </Button>

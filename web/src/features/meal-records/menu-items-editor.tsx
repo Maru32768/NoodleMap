@@ -487,7 +487,7 @@ export function MenuItemsEditor({
             gap="8px"
             mb="6px"
           >
-            <Box fontSize="11px" color="nm.inkMuted">
+            <Box fontSize="12px" color="nm.inkMuted">
               {query === ""
                 ? "過去のメニュー(タップで入力)"
                 : visibleSuggestions.length > 0
@@ -503,7 +503,7 @@ export function MenuItemsEditor({
                 h="auto"
                 minH="auto"
                 minW="auto"
-                fontSize="11px"
+                fontSize="12px"
                 color="nm.inkMuted"
                 _hover={{ color: "nm.ink" }}
                 onMouseDown={(e) => e.preventDefault()}
@@ -570,7 +570,7 @@ export function MenuItemsEditor({
                         bg="nm.shu"
                         color="white"
                         borderRadius="nmSm"
-                        fontSize="10px"
+                        fontSize="11px"
                         fontWeight={600}
                       >
                         限定
@@ -581,7 +581,7 @@ export function MenuItemsEditor({
                         as="span"
                         flexShrink={0}
                         fontFamily="mono"
-                        fontSize="11px"
+                        fontSize="12px"
                         color="nm.inkMuted"
                       >
                         {formatPrice(suggestion.price)}

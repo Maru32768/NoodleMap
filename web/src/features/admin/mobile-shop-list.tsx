@@ -121,7 +121,7 @@ const MobileShopListItem = memo(function MobileShopListItem({
           alignItems="center"
           gap="6px"
           mt="3px"
-          fontSize="11px"
+          fontSize="12px"
           color="nm.inkMuted"
         >
           <Box as="span">{catLabel}</Box>
@@ -146,7 +146,7 @@ const MobileShopListItem = memo(function MobileShopListItem({
         </Box>
         <Box
           mt="2px"
-          fontSize="11px"
+          fontSize="12px"
           color="nm.inkMuted"
           overflow="hidden"
           textOverflow="ellipsis"
@@ -155,7 +155,7 @@ const MobileShopListItem = memo(function MobileShopListItem({
           {shop.address}
         </Box>
         {needsCheck(shop) && shop.publicNote && (
-          <Box mt="4px" fontSize="11px" color="nm.inkMuted">
+          <Box mt="4px" fontSize="12px" color="nm.inkMuted">
             {shop.publicNote}
           </Box>
         )}
@@ -168,7 +168,7 @@ const MobileShopListItem = memo(function MobileShopListItem({
             bg={pill.bg}
             color={pill.color}
             borderRadius="nmSm"
-            fontSize="10px"
+            fontSize="11px"
             fontFamily="mono"
             letterSpacing="0.08em"
           >

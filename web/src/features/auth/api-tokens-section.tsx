@@ -182,7 +182,7 @@ export function ApiTokensSection() {
                     </Text>
                     <Box
                       as="code"
-                      fontSize="11px"
+                      fontSize="12px"
                       color="nm.inkMuted"
                       bg="nm.bg"
                       px="6px"

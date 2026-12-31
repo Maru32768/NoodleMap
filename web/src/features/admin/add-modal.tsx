@@ -358,7 +358,7 @@ export function AddModal({
                     Google Place IDを設定しました
                   </Box>
                   <Box
-                    fontSize="11px"
+                    fontSize="12px"
                     fontFamily="mono"
                     color="nm.inkMuted"
                     mt="2px"
@@ -407,7 +407,7 @@ export function AddModal({
                   <Box fontSize="13px" fontWeight={500} color="nm.inkMuted">
                     住所から座標を取得、または右の地図をクリック
                   </Box>
-                  <Box fontSize="11px" color="nm.inkFaint" mt="2px">
+                  <Box fontSize="12px" color="nm.inkFaint" mt="2px">
                     Google Place IDは右の｢Google Place
                     ID検索｣から選んで入力できます
                   </Box>
@@ -456,7 +456,7 @@ export function AddModal({
               borderBottom="1px solid"
               borderBottomColor="nm.lineFaint"
               fontFamily="mono"
-              fontSize="10px"
+              fontSize="11px"
               letterSpacing="0.15em"
               color="nm.inkMuted"
               textTransform="uppercase"

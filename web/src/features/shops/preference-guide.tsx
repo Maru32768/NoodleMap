@@ -244,7 +244,7 @@ export function PreferenceGuideButton() {
                 gridTemplateColumns="4.5rem 1fr"
                 gap="0.5rem"
                 alignItems="baseline"
-                fontSize="0.6875rem"
+                fontSize="0.75rem"
               >
                 <Box
                   as="span"
@@ -255,7 +255,7 @@ export function PreferenceGuideButton() {
                   borderRadius="3px"
                   fontFamily="mono"
                   fontWeight={700}
-                  fontSize="0.625rem"
+                  fontSize="0.6875rem"
                   lineHeight="1.35"
                   {...preferenceBadgeStyles(row.key)}
                 >

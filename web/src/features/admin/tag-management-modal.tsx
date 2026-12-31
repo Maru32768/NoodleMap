@@ -182,7 +182,7 @@ function SortableTagRow({
       </Button>
       <Box minW="0">
         <TagChips tags={[tag]} />
-        <Box mt="6px" fontFamily="mono" fontSize="11px" color="nm.inkMuted">
+        <Box mt="6px" fontFamily="mono" fontSize="12px" color="nm.inkMuted">
           {tag.slug} · {tag.category ?? "共通"} · {tag.sortOrder}
         </Box>
       </Box>

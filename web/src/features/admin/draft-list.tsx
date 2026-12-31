@@ -84,7 +84,7 @@ export function DraftList({
                   color="nm.inkFaint"
                   display="grid"
                   placeItems="center"
-                  fontSize="10px"
+                  fontSize="11px"
                   fontFamily="mono"
                   flexShrink={0}
                 >
@@ -115,7 +115,7 @@ export function DraftList({
                   <Box
                     as="span"
                     fontFamily="mono"
-                    fontSize="11px"
+                    fontSize="12px"
                     color="nm.inkMuted"
                   >
                     {formatMealRecordDate(draft.eatenOn)}
@@ -137,7 +137,7 @@ export function DraftList({
                 )}
                 {noteText && (
                   <Box
-                    fontSize="11px"
+                    fontSize="12px"
                     color="nm.inkMuted"
                     whiteSpace="nowrap"
                     overflow="hidden"
@@ -157,7 +157,7 @@ export function DraftList({
                   rounded="nmSm"
                   bg="nm.ink"
                   color="nm.paper"
-                  fontSize="11px"
+                  fontSize="12px"
                   fontWeight={600}
                   onClick={() => onEditDraft(draft)}
                 >

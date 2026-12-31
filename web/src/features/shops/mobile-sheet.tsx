@@ -153,7 +153,7 @@ const MobileListItem = memo(function MobileListItem({
         <Box
           display="flex"
           gap="0.5rem"
-          fontSize="0.6875rem"
+          fontSize="0.75rem"
           color="nm.inkMuted"
           mt="0.125rem"
         >
@@ -178,7 +178,7 @@ const MobileListItem = memo(function MobileListItem({
             <Box
               as="span"
               fontFamily="mono"
-              fontSize="0.6875rem"
+              fontSize="0.75rem"
               color="nm.inkMuted"
             >
               {shop.mealRecordCount}件の記録
@@ -443,7 +443,7 @@ export const MobileSheet = memo(function MobileSheet({
                         {hoursHeadline.text}
                       </Box>
                     )}
-                    <Box fontSize="0.6875rem" color="nm.inkMuted" mt="0.25rem">
+                    <Box fontSize="0.75rem" color="nm.inkMuted" mt="0.25rem">
                       <CategoryBadge catType={shop.category} />
                       <Box as="span" ml="0.5rem">
                         <ShopAddressLink
@@ -463,7 +463,7 @@ export const MobileSheet = memo(function MobileSheet({
                         <Box
                           as="span"
                           fontFamily="mono"
-                          fontSize="0.6875rem"
+                          fontSize="0.75rem"
                           color="nm.inkMuted"
                         >
                           {shop.mealRecordCount}件の記録
@@ -512,7 +512,7 @@ export const MobileSheet = memo(function MobileSheet({
                   >
                     <Box
                       fontFamily="mono"
-                      fontSize="0.625rem"
+                      fontSize="0.6875rem"
                       letterSpacing="0.18em"
                       color="nm.inkMuted"
                       textTransform="uppercase"
@@ -549,7 +549,7 @@ export const MobileSheet = memo(function MobileSheet({
                       <Box display="flex" alignItems="center" gap="0.25rem">
                         <Box
                           fontFamily="mono"
-                          fontSize="0.625rem"
+                          fontSize="0.6875rem"
                           letterSpacing="0.18em"
                           color="nm.inkMuted"
                           textTransform="uppercase"
@@ -558,7 +558,7 @@ export const MobileSheet = memo(function MobileSheet({
                         </Box>
                         <PreferenceGuideButton />
                       </Box>
-                      <Box fontSize="0.6875rem" color="nm.inkMuted">
+                      <Box fontSize="0.75rem" color="nm.inkMuted">
                         {shop.mealRecordCount}件の記録
                       </Box>
                     </Box>
@@ -609,7 +609,7 @@ export const MobileSheet = memo(function MobileSheet({
                     >
                       <Box
                         fontFamily="mono"
-                        fontSize="0.625rem"
+                        fontSize="0.6875rem"
                         letterSpacing="0.15em"
                         color="nm.inkMuted"
                         mb="0.125rem"
@@ -674,7 +674,7 @@ export const MobileSheet = memo(function MobileSheet({
                       {sortedShops.length}
                     </Box>
                     <Box
-                      fontSize="0.625rem"
+                      fontSize="0.6875rem"
                       color="nm.inkMuted"
                       letterSpacing="0.06em"
                     >
@@ -692,7 +692,7 @@ export const MobileSheet = memo(function MobileSheet({
                       px="0.5rem"
                       py="0.25rem"
                       borderRadius="full"
-                      fontSize="0.625rem"
+                      fontSize="0.75rem"
                       fontWeight={600}
                       whiteSpace="nowrap"
                       border="1px solid"
@@ -718,7 +718,7 @@ export const MobileSheet = memo(function MobileSheet({
                     alignItems="center"
                     flexWrap="nowrap"
                     gap="0.375rem"
-                    fontSize="0.625rem"
+                    fontSize="0.75rem"
                     color="nm.inkMuted"
                     whiteSpace="nowrap"
                     flexShrink={0}
@@ -733,7 +733,7 @@ export const MobileSheet = memo(function MobileSheet({
                         px="0.5rem"
                         py="0.25rem"
                         borderRadius="full"
-                        fontSize="0.625rem"
+                        fontSize="0.75rem"
                         fontWeight={600}
                         whiteSpace="nowrap"
                         bg={inViewport ? "nm.bgSoft" : "transparent"}

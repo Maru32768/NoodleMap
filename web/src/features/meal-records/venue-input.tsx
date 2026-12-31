@@ -299,7 +299,7 @@ export function VenueInput({
           borderColor="nm.line"
           borderRadius="nmMd"
         >
-          <Box fontSize="11px" color="nm.inkMuted" mb="6px">
+          <Box fontSize="12px" color="nm.inkMuted" mb="6px">
             {query === ""
               ? "過去の出店先(新しい順･タップで入力)"
               : visible.length > 0
@@ -371,7 +371,7 @@ export function VenueInput({
                           bg="nm.paper"
                           color="nm.inkMuted"
                           borderRadius="nmSm"
-                          fontSize="10px"
+                          fontSize="11px"
                           fontWeight={600}
                         >
                           この店舗

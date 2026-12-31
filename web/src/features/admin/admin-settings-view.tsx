@@ -57,7 +57,7 @@ export function AdminSettingsView({
       <Box>
         <Box
           fontFamily="mono"
-          fontSize="10px"
+          fontSize="11px"
           letterSpacing="0.16em"
           color="nm.inkMuted"
           fontWeight={700}

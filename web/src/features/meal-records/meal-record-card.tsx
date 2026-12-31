@@ -135,7 +135,7 @@ export function MealRecordCard({
           {menu}
         </Box>
         {showVenue && (
-          <Box h="1rem" fontSize="0.6875rem" color="nm.inkFaint" {...oneLine}>
+          <Box h="1.125rem" fontSize="0.75rem" color="nm.inkFaint" {...oneLine}>
             {mealRecord.venue?.name}
           </Box>
         )}

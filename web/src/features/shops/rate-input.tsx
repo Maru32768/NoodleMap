@@ -123,7 +123,7 @@ export function RateInput({
           position="relative"
           h="14px"
           fontFamily="mono"
-          fontSize="10px"
+          fontSize="11px"
           color="nm.inkFaint"
           userSelect="none"
           aria-hidden="true"

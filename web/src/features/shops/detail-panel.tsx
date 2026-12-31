@@ -387,7 +387,7 @@ export function DetailPanel({
           >
             <Box
               fontFamily="mono"
-              fontSize="0.625rem"
+              fontSize="0.6875rem"
               letterSpacing="0.18em"
               color="nm.inkMuted"
               textTransform="uppercase"
@@ -424,7 +424,7 @@ export function DetailPanel({
               <Box display="flex" alignItems="center" gap="0.25rem">
                 <Box
                   fontFamily="mono"
-                  fontSize="0.625rem"
+                  fontSize="0.6875rem"
                   letterSpacing="0.18em"
                   color="nm.inkMuted"
                   textTransform="uppercase"
@@ -484,7 +484,7 @@ export function DetailPanel({
               <Box
                 as="span"
                 fontFamily="mono"
-                fontSize="0.625rem"
+                fontSize="0.6875rem"
                 letterSpacing="0.15em"
                 color="nm.inkMuted"
                 textTransform="uppercase"

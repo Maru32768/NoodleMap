@@ -361,7 +361,7 @@ export default function AdminPage() {
           <Box
             as="span"
             fontFamily="mono"
-            fontSize="9px"
+            fontSize="11px"
             letterSpacing="0.18em"
             bg="nm.ink"
             color="nm.paper"
@@ -565,7 +565,7 @@ export default function AdminPage() {
                     >
                       フォームから追加
                     </Box>
-                    <Box as="span" fontSize="11px" color="nm.inkMuted">
+                    <Box as="span" fontSize="12px" color="nm.inkMuted">
                       住所入力やPlace ID検索で追加
                     </Box>
                   </Box>
@@ -611,7 +611,7 @@ export default function AdminPage() {
                     >
                       地図上でピンを立てて追加
                     </Box>
-                    <Box as="span" fontSize="11px" color="nm.inkMuted">
+                    <Box as="span" fontSize="12px" color="nm.inkMuted">
                       地図をクリックして位置を指定
                     </Box>
                   </Box>
@@ -688,7 +688,7 @@ export default function AdminPage() {
                     px="5px"
                     rounded="full"
                     fontFamily="mono"
-                    fontSize="10px"
+                    fontSize="11px"
                     bg={id === "today" ? "nm.shu" : "nm.bg"}
                     color={id === "today" ? "nm.paper" : "nm.inkSoft"}
                   >
@@ -948,7 +948,7 @@ export default function AdminPage() {
               px="0"
               h="auto"
               minH="auto"
-              fontSize="10px"
+              fontSize="12px"
               fontWeight={active ? 700 : 500}
               aria-current={active ? "page" : undefined}
               color={active ? "nm.shu" : "nm.inkMuted"}
@@ -963,13 +963,13 @@ export default function AdminPage() {
                   top="2px"
                   right="18%"
                   px="4px"
-                  minW="15px"
-                  h="15px"
+                  minW="16px"
+                  h="16px"
                   rounded="full"
                   bg="nm.shu"
                   color="nm.paper"
                   fontFamily="mono"
-                  fontSize="9px"
+                  fontSize="11px"
                   display="grid"
                   placeItems="center"
                 >

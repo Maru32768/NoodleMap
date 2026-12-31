@@ -106,7 +106,7 @@ export function AdminTodayView({
           <Box>
             <Box
               fontFamily="mono"
-              fontSize="10px"
+              fontSize="11px"
               letterSpacing="0.16em"
               color="nm.shu"
               fontWeight={700}
@@ -236,7 +236,7 @@ export function AdminTodayView({
               bg="nm.paper"
               border="1px solid"
               borderColor="nm.line"
-              fontSize={{ base: "11px", md: "12px" }}
+              fontSize={{ base: "12px", md: "12px" }}
               fontWeight={600}
               color="nm.ink"
               _hover={{ borderColor: "nm.shu" }}
@@ -274,7 +274,7 @@ export function AdminTodayView({
             >
               下書きの食べた記録
             </Box>
-            <Box as="span" fontFamily="mono" fontSize="11px" color="nm.inkMuted">
+            <Box as="span" fontFamily="mono" fontSize="12px" color="nm.inkMuted">
               {drafts ? `${drafts.length}件` : "–"}
             </Box>
           </Box>

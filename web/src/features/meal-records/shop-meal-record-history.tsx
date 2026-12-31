@@ -29,7 +29,7 @@ export function ShopMealRecordHistory({
       >
         <Box
           fontFamily="mono"
-          fontSize="0.625rem"
+          fontSize="0.6875rem"
           letterSpacing="0.18em"
           color="nm.inkMuted"
           textTransform="uppercase"

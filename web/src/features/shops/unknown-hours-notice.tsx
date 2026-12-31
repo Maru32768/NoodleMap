@@ -30,7 +30,7 @@ export function UnknownHoursNotice({
       alignItems="center"
       justifyContent="space-between"
       gap="0.5rem"
-      fontSize="0.6875rem"
+      fontSize="0.75rem"
       color="nm.inkMuted"
       flexShrink={0}
     >
@@ -42,7 +42,7 @@ export function UnknownHoursNotice({
           minH="auto"
           h="auto"
           p="0"
-          fontSize="0.6875rem"
+          fontSize="0.75rem"
           fontWeight={600}
           color="nm.shu"
           _hover={{ textDecoration: "underline" }}

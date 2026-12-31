@@ -132,7 +132,7 @@ export function AdminInboxView({
           <Box>
             <Box
               fontFamily="mono"
-              fontSize="10px"
+              fontSize="11px"
               letterSpacing="0.16em"
               color="nm.inkMuted"
               fontWeight={700}
@@ -224,7 +224,7 @@ export function AdminInboxView({
                   as="span"
                   ml="4px"
                   fontFamily="mono"
-                  fontSize="10px"
+                  fontSize="11px"
                   opacity={0.85}
                 >
                   {t.count}
@@ -377,7 +377,7 @@ function InboxShopBucket({
               >
                 {shop.name}
               </Box>
-              <Box fontSize="11px" color="nm.inkMuted">
+              <Box fontSize="12px" color="nm.inkMuted">
                 {shop.category === "udon" ? "うどん" : "ラーメン"} ·{" "}
                 {shop.eaten ? "食べた" : "気になる"} ·{" "}
                 {shop.nearestStation?.name
@@ -395,7 +395,7 @@ function InboxShopBucket({
               bg="nm.paper"
               border="1px solid"
               borderColor="nm.lineStrong"
-              fontSize="11px"
+              fontSize="12px"
               fontWeight={600}
               color="nm.ink"
               flexShrink={0}
@@ -406,7 +406,7 @@ function InboxShopBucket({
           </Box>
         ))}
         {shops.length > SHOP_LIST_LIMIT && (
-          <Box fontSize="11px" color="nm.inkMuted" pt="4px">
+          <Box fontSize="12px" color="nm.inkMuted" pt="4px">
             ほか{shops.length - SHOP_LIST_LIMIT}軒(店舗台帳から絞り込み可能)
           </Box>
         )}

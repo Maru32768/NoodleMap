@@ -612,7 +612,7 @@ export function ShopEditModal({
                   />
                   <Field.HelperText
                     mt="4px"
-                    fontSize="11px"
+                    fontSize="12px"
                     color="nm.inkMuted"
                   >
                     誰でも読めます。おすすめのメニューなど
@@ -720,7 +720,7 @@ export function ShopEditModal({
                     削除
                   </Button>
                   {hasMealRecords && (
-                    <Box fontSize="11px" color="nm.inkMuted">
+                    <Box fontSize="12px" color="nm.inkMuted">
                       食べた記録がある店舗は削除できません
                     </Box>
                   )}
