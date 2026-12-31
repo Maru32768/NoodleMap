@@ -16,6 +16,22 @@ import {
 } from "react-icons/lu";
 import { Link } from "react-router";
 
+const ITEM = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "flex-start",
+  gap: "10px",
+  px: "12px",
+  py: "10px",
+  rounded: "nmMd",
+  bg: "nm.bg",
+  border: "1px solid",
+  borderColor: "nm.line",
+  fontSize: "13px",
+  fontWeight: 600,
+  color: "nm.ink",
+} as const;
+
 export function AdminSettingsView({
   shopsLoaded,
   onOpenTagManagement,
@@ -65,19 +81,9 @@ export function AdminSettingsView({
       >
         <Button
           variant="plain"
-          justifyContent="flex-start"
-          gap="10px"
-          px="12px"
-          py="10px"
           h="auto"
           minH="auto"
-          rounded="nmMd"
-          bg="nm.bg"
-          border="1px solid"
-          borderColor="nm.line"
-          fontSize="13px"
-          fontWeight={600}
-          color="nm.ink"
+          {...ITEM}
           onClick={onOpenTagManagement}
         >
           <LuTags size={15} aria-hidden="true" />
@@ -85,19 +91,9 @@ export function AdminSettingsView({
         </Button>
         <Button
           variant="plain"
-          justifyContent="flex-start"
-          gap="10px"
-          px="12px"
-          py="10px"
           h="auto"
           minH="auto"
-          rounded="nmMd"
-          bg="nm.bg"
-          border="1px solid"
-          borderColor="nm.line"
-          fontSize="13px"
-          fontWeight={600}
-          color="nm.ink"
+          {...ITEM}
           disabled={!shopsLoaded}
           onClick={onOpenPhotoImport}
         >
@@ -106,19 +102,9 @@ export function AdminSettingsView({
         </Button>
         <Button
           variant="plain"
-          justifyContent="flex-start"
-          gap="10px"
-          px="12px"
-          py="10px"
           h="auto"
           minH="auto"
-          rounded="nmMd"
-          bg="nm.bg"
-          border="1px solid"
-          borderColor="nm.line"
-          fontSize="13px"
-          fontWeight={600}
-          color="nm.ink"
+          {...ITEM}
           disabled={!shopsLoaded}
           onClick={onOpenShopEnrichment}
         >
@@ -127,59 +113,20 @@ export function AdminSettingsView({
         </Button>
         <ForceBackupButton variant="menuItem" />
         <Link to={ADMIN_REQUESTS_PATH} style={{ textDecoration: "none" }}>
-          <Box
-            display="flex"
-            alignItems="center"
-            gap="10px"
-            px="12px"
-            py="10px"
-            rounded="nmMd"
-            bg="nm.bg"
-            border="1px solid"
-            borderColor="nm.line"
-            fontSize="13px"
-            fontWeight={600}
-            color="nm.ink"
-          >
+          <Box {...ITEM}>
             <LuChartColumn size={15} aria-hidden="true" />
             リクエスト数
           </Box>
         </Link>
         {/* Stays under /admin/ so the installed Admin PWA never drops into an OS in-app browser bar. */}
         <Link to={ADMIN_ACCOUNT_PATH} style={{ textDecoration: "none" }}>
-          <Box
-            display="flex"
-            alignItems="center"
-            gap="10px"
-            px="12px"
-            py="10px"
-            rounded="nmMd"
-            bg="nm.bg"
-            border="1px solid"
-            borderColor="nm.line"
-            fontSize="13px"
-            fontWeight={600}
-            color="nm.ink"
-          >
+          <Box {...ITEM}>
             <LuUser size={15} aria-hidden="true" />
             マイページ(セッション･MCPトークン)
           </Box>
         </Link>
         <Link to={SEARCH_PATH} style={{ textDecoration: "none" }}>
-          <Box
-            display="flex"
-            alignItems="center"
-            gap="10px"
-            px="12px"
-            py="10px"
-            rounded="nmMd"
-            bg="nm.bg"
-            border="1px solid"
-            borderColor="nm.line"
-            fontSize="13px"
-            fontWeight={600}
-            color="nm.ink"
-          >
+          <Box {...ITEM}>
             <LuMap size={15} aria-hidden="true" />
             公開マップを開く
           </Box>
