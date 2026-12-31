@@ -1,4 +1,5 @@
-import { listenForInstallPrompt } from "@/features/home-screen/home-screen.ts";
+import { startHomeScreenHint } from "@/features/home-screen/home-screen.ts";
+import { stubPcWidth } from "@/test/media.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { writeKv } from "@/utils/device-store.ts";
 import { act, screen } from "@testing-library/react";
@@ -11,7 +12,7 @@ import SettingsPage from "./index.tsx";
 const ARCHIVE = "https://tiles.example/settings.pmtiles";
 
 beforeAll(() => {
-  listenForInstallPrompt();
+  startHomeScreenHint();
 });
 
 beforeEach(async () => {
@@ -83,7 +84,7 @@ it("tells iPhone Safari how to keep the saved map from the home screen", async (
 
   expect(
     await screen.findByText(
-      "ホーム画面に追加すると、保存した地図が消えにくくなります。共有メニューから｢ホーム画面に追加｣を選んでください。",
+      "ホーム画面に追加したアプリから保存すると、地図が消えにくくなります。共有メニューから｢ホーム画面に追加｣を選んでください。Safariで保存した地図は、アプリには引き継がれません。",
     ),
   ).toBeVisible();
 });
@@ -108,4 +109,21 @@ it("opens the browser's install dialog from the saved map section", async () => 
   expect(
     screen.queryByRole("button", { name: "ホーム画面に追加" }),
   ).not.toBeInTheDocument();
+});
+
+it("leaves the home screen out on a PC", async () => {
+  stubPcWidth();
+  renderPage();
+  act(() => {
+    window.dispatchEvent(
+      Object.assign(new Event("beforeinstallprompt"), {
+        prompt: () => Promise.resolve(),
+      }),
+    );
+  });
+
+  expect(
+    await screen.findByText(/選んだ地域の地図をこの端末に保存すると/),
+  ).toBeVisible();
+  expect(screen.queryByText(/ホーム画面/)).not.toBeInTheDocument();
 });

@@ -1,5 +1,5 @@
 import { toaster } from "@/components/ui/toaster.tsx";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 /** How this browser adds the app to the home screen: its own dialog, or the share menu. */
 export type HomeScreenWay = "prompt" | "share";
@@ -9,11 +9,15 @@ interface InstallPromptEvent extends Event {
 }
 
 const HINT_KEY = "nm:home-screen-hint";
-// Other apps' built-in browsers (LINE, Instagram...) lack Safari's `Version/` and cannot add to the home screen.
+// Apps' built-in browsers made on WKWebView (LINE, Instagram...) lack Safari's `Version/` and cannot add to
+// the home screen. SFSafariViewController sends Safari's user agent, so it gets the steps it lacks too.
 const IPHONE_SAFARI = /\b(iPhone|iPod)\b.*\bVersion\/[\d.]+.*\bSafari\//;
 
 let installPrompt: InstallPromptEvent | null = null;
 const listeners = new Set<() => void>();
+let returning = false;
+// Also keeps the hint to one per page load when storage is unavailable.
+let shown = false;
 
 function setInstallPrompt(event: InstallPromptEvent | null) {
   installPrompt = event;
@@ -29,8 +33,16 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Call before rendering: Chrome fires `beforeinstallprompt` once per page load, maybe before React mounts. */
-export function listenForInstallPrompt() {
+/**
+ * Call once per page load, before rendering. Chrome fires `beforeinstallprompt` once, maybe before React
+ * mounts, and the search page can unmount and mount again, so a first visit is told apart here.
+ */
+export function startHomeScreenHint() {
+  returning = readHint() !== null;
+  shown = false;
+  if (!returning) {
+    writeHint("visited");
+  }
   window.addEventListener("beforeinstallprompt", (event) => {
     // Keeps Chrome's own install bar off the first visit; the hint comes later.
     event.preventDefault();
@@ -73,6 +85,15 @@ function writeHint(value: "visited" | "shown") {
   }
 }
 
+function takeHintTurn() {
+  if (shown || readHint() === "shown") {
+    return false;
+  }
+  shown = true;
+  writeHint("shown");
+  return true;
+}
+
 /**
  * Suggests adding the app to the home screen once, while no shop is open:
  * on a later visit, or on the first one after a shop has been viewed.
@@ -85,19 +106,10 @@ export function useHomeScreenHint(
   shopShown: boolean,
 ) {
   const way = useHomeScreenWay();
-  const [returning] = useState(() => readHint() !== null);
   const [viewedShop, setViewedShop] = useState(false);
   if (shopShown && !viewedShop) {
     setViewedShop(true);
   }
-  // Also keeps the hint to one per page load when storage is unavailable.
-  const shown = useRef(false);
-
-  useEffect(() => {
-    if (readHint() === null) {
-      writeHint("visited");
-    }
-  }, []);
 
   useEffect(() => {
     if (!active || !way || shopOpen) {
@@ -105,11 +117,9 @@ export function useHomeScreenHint(
       toaster.dismiss(HINT_KEY);
       return;
     }
-    if (!(returning || viewedShop) || shown.current || readHint() === "shown") {
+    if (!(returning || viewedShop) || !takeHintTurn()) {
       return;
     }
-    shown.current = true;
-    writeHint("shown");
     toaster.create({
       id: HINT_KEY,
       type: "info",
@@ -125,5 +135,5 @@ export function useHomeScreenHint(
       duration: 15_000,
       meta: { closable: true },
     });
-  }, [active, way, shopOpen, returning, viewedShop]);
+  }, [active, way, shopOpen, viewedShop]);
 }

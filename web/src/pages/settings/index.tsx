@@ -81,9 +81,9 @@ function HomeScreenNote() {
       gap="8px"
     >
       <p>
-        ホーム画面に追加すると、保存した地図が消えにくくなります。
+        ホーム画面に追加したアプリから保存すると、地図が消えにくくなります。
         {way === "share" &&
-          "共有メニューから｢ホーム画面に追加｣を選んでください。"}
+          "共有メニューから｢ホーム画面に追加｣を選んでください。Safariで保存した地図は、アプリには引き継がれません。"}
       </p>
       {way === "prompt" && (
         <Button size="sm" variant="outline" onClick={promptInstall}>
