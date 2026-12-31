@@ -81,7 +81,7 @@ export function DraftList({
                   h="48px"
                   rounded="nmSm"
                   bg="nm.bgSoft"
-                  color="nm.inkFaint"
+                  color="nm.inkMuted"
                   display="grid"
                   placeItems="center"
                   fontSize="11px"

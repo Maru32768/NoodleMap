@@ -104,7 +104,7 @@ export function ListTable<T extends DataType>({
           minH="10rem"
           px="1.5rem"
           py="2.5rem"
-          color="nm.inkFaint"
+          color="nm.inkMuted"
           fontSize="0.8125rem"
           textAlign="center"
         >

@@ -30,7 +30,7 @@ const RANGES = [
 
 const QUANTILES = [
   { label: "p50", quantile: 0.5, color: "nm.ink" },
-  { label: "p90", quantile: 0.9, color: "nm.kincha" },
+  { label: "p90", quantile: 0.9, color: "nm.kinchaDeep" },
   { label: "p99", quantile: 0.99, color: "nm.shu" },
 ] as const;
 
@@ -240,7 +240,7 @@ function Charts({
           },
           {
             label: "4xx",
-            color: "nm.kincha",
+            color: "nm.kinchaDeep",
             values: buckets.map((bucket) => bucket.clientErrors),
           },
           {

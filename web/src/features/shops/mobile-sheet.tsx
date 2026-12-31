@@ -770,7 +770,7 @@ export const MobileSheet = memo(function MobileSheet({
                     textAlign="center"
                     px="1.25rem"
                     py="2rem"
-                    color="nm.inkFaint"
+                    color="nm.inkMuted"
                     fontSize="0.8125rem"
                   >
                     <Box

@@ -2,7 +2,7 @@ import { CategorySlug } from "@/features/categories/categories.ts";
 import { Box } from "@chakra-ui/react";
 
 export function CategoryBadge({ catType }: { catType: CategorySlug }) {
-  const bg = catType === "udon" ? "nm.kincha" : "nm.shu";
+  const bg = catType === "udon" ? "nm.kinchaDeep" : "nm.shu";
 
   return (
     <Box

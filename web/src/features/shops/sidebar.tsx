@@ -611,7 +611,7 @@ export const ShopFilters = memo(function ShopFilters({
             size="sm"
             fontFamily="mono"
             bg="nm.bg"
-            borderColor="nm.line"
+            borderColor="nm.inkFaint"
           />
         )}
         {filters.openAt !== null && (
@@ -650,10 +650,10 @@ export const ShopFilters = memo(function ShopFilters({
             mt="0.625rem"
             p="0"
             fontSize="0.75rem"
-            color="nm.inkFaint"
+            color="nm.inkMuted"
             fontFamily="mono"
             letterSpacing="0.05em"
-            _hover={{ color: "nm.inkMuted" }}
+            _hover={{ color: "nm.ink" }}
             onClick={() =>
               onFilterChange("tagIds", DEFAULT_SYSTEM_TAG_SELECTION)
             }
@@ -711,14 +711,14 @@ const SidebarSearchInput = memo(function SidebarSearchInput({
           h="auto"
           bg="nm.bg"
           border="1px solid"
-          borderColor="nm.line"
+          borderColor="nm.inkFaint"
           borderRadius="nmMd"
           fontSize="0.875rem"
           color="nm.ink"
           outline="none"
           transition="border-color 0.15s, background 0.15s"
           _focus={{ borderColor: "nm.shu", bg: "white" }}
-          _placeholder={{ color: "nm.inkFaint" }}
+          _placeholder={{ color: "nm.inkMuted" }}
           placeholder="店名・読み・エリア・タグで検索..."
           value={localQuery}
           onChange={(e) => handleLocalQueryChange(e.target.value)}
@@ -1005,7 +1005,7 @@ export const Sidebar = memo(function Sidebar({
             as="span"
             fontFamily="mono"
             fontSize="0.6875rem"
-            color="nm.inkFaint"
+            color="nm.inkMuted"
           >
             / {totalFilteredCount ?? allShops?.length ?? "–"}
           </Box>
@@ -1057,7 +1057,7 @@ export const Sidebar = memo(function Sidebar({
               textAlign="center"
               px="1.25rem"
               py="2.5rem"
-              color="nm.inkFaint"
+              color="nm.inkMuted"
               fontSize="0.8125rem"
             >
               <Box

@@ -186,7 +186,7 @@ export const SYSTEM_TAGS: SystemTagDef[] = [
   {
     slug: "system:upcoming",
     label: "開店予定",
-    color: "#8c7341",
+    color: "#7a6436",
     showOnShop: true,
   },
   {

@@ -1,5 +1,28 @@
 import { createSystem, defaultConfig, defineConfig } from "@chakra-ui/react";
 
+// Text tokens keep 4.5:1 and graphic tokens 3:1 against the surfaces they sit on (theme.test.ts).
+export const NM_COLORS = {
+  bg: "#f4ede0",
+  bgSoft: "#ebe1cf",
+  paper: "#faf6ec",
+  ink: "#1a1614",
+  inkSoft: "#3a322c",
+  inkMuted: "#6b5e52",
+  // Icons, handles and input borders; text uses inkMuted.
+  inkFaint: "#8c7e6f",
+  shu: "#b24638",
+  shuDeep: "#8c2e21",
+  shuSoft: "#d97a6c",
+  kincha: "#b88947",
+  // kincha is too light to carry text; surfaces with text use this.
+  kinchaDeep: "#8c6332",
+  kinchaSoft: "#d4a96a",
+  matcha: "#63713a",
+  line: "rgba(26, 22, 20, 0.12)",
+  lineStrong: "rgba(26, 22, 20, 0.22)",
+  lineFaint: "rgba(26, 22, 20, 0.06)",
+} as const;
+
 const config = defineConfig({
   theme: {
     tokens: {
@@ -54,32 +77,17 @@ const config = defineConfig({
     semanticTokens: {
       colors: {
         noodle: {
-          solid: { value: "{colors.noodle.500}" },
+          solid: { value: "{colors.noodle.700}" },
           contrast: { value: "white" },
           subtle: { value: "{colors.noodle.50}" },
           muted: { value: "{colors.noodle.100}" },
-          emphasized: { value: "{colors.noodle.600}" },
+          emphasized: { value: "{colors.noodle.800}" },
           fg: { value: "{colors.noodle.900}" },
-          focusRing: { value: "{colors.noodle.400}" },
+          focusRing: { value: "{colors.noodle.600}" },
         },
-        nm: {
-          bg: { value: "#f4ede0" },
-          bgSoft: { value: "#ebe1cf" },
-          paper: { value: "#faf6ec" },
-          ink: { value: "#1a1614" },
-          inkSoft: { value: "#3a322c" },
-          inkMuted: { value: "#6b5e52" },
-          inkFaint: { value: "#a89a8a" },
-          shu: { value: "#b54a3c" },
-          shuDeep: { value: "#8c2e21" },
-          shuSoft: { value: "#d97a6c" },
-          kincha: { value: "#b88947" },
-          kinchaSoft: { value: "#d4a96a" },
-          matcha: { value: "#6b7a3c" },
-          line: { value: "rgba(26, 22, 20, 0.12)" },
-          lineStrong: { value: "rgba(26, 22, 20, 0.22)" },
-          lineFaint: { value: "rgba(26, 22, 20, 0.06)" },
-        },
+        nm: Object.fromEntries(
+          Object.entries(NM_COLORS).map(([name, value]) => [name, { value }]),
+        ),
       },
     },
     recipes: {

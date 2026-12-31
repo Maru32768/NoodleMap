@@ -147,7 +147,7 @@ export function GroupReviewList({
         }))}
       />
       {visible.length === 0 ? (
-        <Box color="nm.inkFaint" fontSize="13px" py="24px" textAlign="center">
+        <Box color="nm.inkMuted" fontSize="13px" py="24px" textAlign="center">
           該当する写真はありません
         </Box>
       ) : (
@@ -678,7 +678,7 @@ function ShopSearch({
           onClick={() => onPick(shop.id)}
         >
           {shop.name}
-          <Box as="span" color="nm.inkFaint" ml="8px" fontSize="12px">
+          <Box as="span" color="nm.inkMuted" ml="8px" fontSize="12px">
             {shop.address}
           </Box>
         </Button>

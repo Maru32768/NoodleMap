@@ -194,7 +194,7 @@ function MealRecordEntry({
         {mealRecord.rate !== undefined ? (
           <PreferenceBadge rate={mealRecord.rate} />
         ) : (
-          <Box as="span" fontSize="0.75rem" color="nm.inkFaint">
+          <Box as="span" fontSize="0.75rem" color="nm.inkMuted">
             お気に入り度 未設定
           </Box>
         )}

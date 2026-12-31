@@ -178,7 +178,7 @@ export function ModalDialog({
                     fontFamily="mono"
                     fontSize="0.6875rem"
                     letterSpacing="0.15em"
-                    color="nm.inkFaint"
+                    color="nm.inkMuted"
                     mt={title ? "0.125rem" : 0}
                   >
                     {subtitle}

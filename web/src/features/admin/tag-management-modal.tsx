@@ -113,7 +113,7 @@ function FormInput({
       h="auto"
       bg="nm.bg"
       border="1px solid"
-      borderColor="nm.line"
+      borderColor="nm.inkFaint"
       borderRadius="nmMd"
       fontSize="13px"
       color="nm.ink"

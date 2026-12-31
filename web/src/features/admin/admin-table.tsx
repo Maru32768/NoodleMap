@@ -232,7 +232,7 @@ export function AdminTable({
       width: `${FIXED_COLUMN_WIDTHS.category}px`,
       render: (_categorySort, shop) => {
         const catLabel = shop.category === "udon" ? "うどん" : "ラーメン";
-        const bg = shop.category === "udon" ? "nm.kincha" : "nm.shu";
+        const bg = shop.category === "udon" ? "nm.kinchaDeep" : "nm.shu";
         return (
           <Box
             as="span"

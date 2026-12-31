@@ -124,7 +124,7 @@ export function RateInput({
           h="14px"
           fontFamily="mono"
           fontSize="11px"
-          color="nm.inkFaint"
+          color="nm.inkMuted"
           userSelect="none"
           aria-hidden="true"
         >

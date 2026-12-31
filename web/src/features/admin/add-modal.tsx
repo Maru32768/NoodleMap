@@ -407,7 +407,7 @@ export function AddModal({
                   <Box fontSize="13px" fontWeight={500} color="nm.inkMuted">
                     住所から座標を取得、または右の地図をクリック
                   </Box>
-                  <Box fontSize="12px" color="nm.inkFaint" mt="2px">
+                  <Box fontSize="12px" color="nm.inkMuted" mt="2px">
                     Google Place IDは右の｢Google Place
                     ID検索｣から選んで入力できます
                   </Box>

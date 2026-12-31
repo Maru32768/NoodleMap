@@ -202,7 +202,7 @@ export function AdminFilters({
           {filteredCount ?? "–"}
         </Box>
         <Box as="span">件</Box>
-        <Box as="span" fontFamily="mono" color="nm.inkFaint">
+        <Box as="span" fontFamily="mono" color="nm.inkMuted">
           / {totalCount ?? "–"}
         </Box>
         <Box as="span" flex="1" />

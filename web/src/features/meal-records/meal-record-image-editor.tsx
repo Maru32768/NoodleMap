@@ -283,7 +283,7 @@ export function MealRecordImageEditor({
                     position="absolute"
                     top="4px"
                     left="4px"
-                    bg="nm.kincha"
+                    bg="nm.kinchaDeep"
                     color="white"
                     px="5px"
                     py="1px"
@@ -385,7 +385,7 @@ export function MealRecordImageEditor({
             : `画像は${MEAL_RECORD_IMAGES_MAX}枚までです`}
         </Box>
         {canAdd && finePointer && (
-          <Box as="span" id={hintId} fontSize="12px" color="nm.inkFaint">
+          <Box as="span" id={hintId} fontSize="12px" color="nm.inkMuted">
             この欄にドラッグ＆ドロップ・貼り付けでも追加できます
           </Box>
         )}

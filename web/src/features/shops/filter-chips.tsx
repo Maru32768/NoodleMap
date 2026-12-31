@@ -56,7 +56,7 @@ export function Chip({
       : color === "matcha"
         ? "nm.matcha"
         : color === "kincha"
-          ? "nm.kincha"
+          ? "nm.kinchaDeep"
           : "nm.ink";
 
   return (

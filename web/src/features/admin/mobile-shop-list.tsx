@@ -32,7 +32,7 @@ function MiniHearts({ rate }: { rate: number | undefined }) {
             color:
               i <= n
                 ? "var(--chakra-colors-nm-shu)"
-                : "var(--chakra-colors-nm-inkFaint)",
+                : "var(--chakra-colors-nm-ink-faint)",
             opacity: i <= n ? 1 : 0.35,
           }}
         >
@@ -139,7 +139,7 @@ const MobileShopListItem = memo(function MobileShopListItem({
               <Box as="span">{shop.mealRecordCount}件の記録</Box>
             </>
           ) : (
-            <Box as="span" color="nm.inkFaint">
+            <Box as="span" color="nm.inkMuted">
               {shopStatusLabel(shop)}
             </Box>
           )}
@@ -237,7 +237,7 @@ export function MobileShopList({
           display="grid"
           placeItems="center"
           h="160px"
-          color="nm.inkFaint"
+          color="nm.inkMuted"
           fontSize="13px"
         >
           該当する店舗がありません

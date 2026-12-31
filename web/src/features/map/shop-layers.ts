@@ -177,7 +177,7 @@ function addShopLayers(map: MapLibreMap, initialSelectedId: string | null) {
         ["==", ["get", "state"], "closed"],
         "#1a1614",
         ["==", ["get", "catType"], "udon"],
-        "#b88947",
+        "#8c6332",
         "#b54a3c",
       ],
       "text-halo-color": "rgba(255,255,255,0.92)",
