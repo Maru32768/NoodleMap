@@ -237,6 +237,7 @@ locals {
     "roles/iap.admin",
     "roles/resourcemanager.projectIamAdmin",
     "roles/serviceusage.serviceUsageAdmin",
+    "roles/storage.admin",
   ])
 }
 
