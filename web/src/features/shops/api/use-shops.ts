@@ -450,9 +450,12 @@ export function useTags(config?: SWRConfiguration<Tag[]>) {
         mutate: mutateCache,
         // The shop list's toast already says the saved copy may be old; try again once back online.
         onRefreshError: () =>
-          window.addEventListener("online", () => void mutateCache(TAGS_KEY), {
-            once: true,
-          }),
+          window.addEventListener(
+            "online",
+            // The cache may be gone by then, as an unmounted SWRConfig's is.
+            () => mutateCache(TAGS_KEY).catch(() => {}),
+            { once: true },
+          ),
       }).catch((err: ApiError) => {
         toastApiError(err, {
           fallbackTitle: "タグ一覧を読み込めませんでした",
