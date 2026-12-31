@@ -101,7 +101,8 @@ check_backups
 
 if ! response="$(printf '%s' "$problems" | curl -fsS --max-time 20 --retry 2 \
   -H 'Content-Type: text/plain; charset=utf-8' --data-binary @- "$REPORT_URL")"; then
-  printf 'report failed; the problems were:\n%s' "${problems:-none}" >&2
+  echo "report failed; the problems were:" >&2
+  printf '%s' "$problems" >&2
   exit 1
 fi
 echo "reported $(printf '%s' "$problems" | grep -c '') problems; the Worker answered: $response"
