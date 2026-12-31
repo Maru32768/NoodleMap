@@ -175,3 +175,40 @@ it("marks the saved tags until the server answers, even when they did not change
   await waitFor(() => expect(result.current.fromSavedCopy).toBe(false));
   expect(result.current.tags).toEqual([tag]);
 });
+
+it("brings the fresh shop list in through SWR after the refresh fails", async () => {
+  await saveShopsSnapshot("前回の店");
+  let requests = 0;
+  server.use(
+    http.get("/api/v1/shops", () =>
+      ++requests === 1
+        ? HttpResponse.json({ type: "internal_error" }, { status: 500 })
+        : HttpResponse.json({ shops: [makeShop({ name: "今の店" })] }),
+    ),
+  );
+
+  const { result } = renderHookWithProviders(() => useShops());
+
+  await waitFor(() => expect(shopNames(result)).toEqual(["今の店"]));
+  expect(result.current.fromSavedCopy).toBe(false);
+});
+
+it("refreshes the saved tags once back online", async () => {
+  const saved = makeTag({ label: "前回のタグ" });
+  const fresh = makeTag({ label: "今のタグ" });
+  await writeKv(
+    "snapshot:tags",
+    new TextEncoder().encode(JSON.stringify({ tags: [saved] })).buffer,
+  );
+  server.use(http.get("/api/v1/tags", () => HttpResponse.error()));
+  const { result } = renderHookWithProviders(() => useTags());
+  await waitFor(() => expect(result.current.tags).toEqual([saved]));
+  await delay(50);
+
+  server.use(
+    http.get("/api/v1/tags", () => HttpResponse.json({ tags: [fresh] })),
+  );
+  window.dispatchEvent(new Event("online"));
+
+  await waitFor(() => expect(result.current.tags).toEqual([fresh]));
+});

@@ -181,13 +181,6 @@ function tagsFromSnapshot(body: ArrayBuffer) {
   return validTags(tags) ? tags : undefined;
 }
 
-const toastShopsRevalidateError = (err: ApiError) =>
-  // Fixed id so SWR's automatic retries replace the toast, not stack it.
-  toastApiError(err, {
-    id: "shops-revalidate-error",
-    fallbackTitle: "店舗一覧を読み込めませんでした",
-  });
-
 /** Sends one update and leaves the SWR cache alone, for callers that update many shops. */
 export const putShop = (id: string, command: UpdateShopCommand) =>
   withApiResult<ApiShop | undefined, UpdateShopErrorBody>(
@@ -274,7 +267,8 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
       fetchFresh: fetchShops,
       cache,
       mutate: mutateCache,
-      onRefreshError: toastShopsRevalidateError,
+      // SWR's revalidation toasts a failure behind the saved list and retries it.
+      onRefreshError: () => void mutateCache(SHOPS_KEY),
     });
   const resp = useSWR(SHOPS_KEY, loadShops, {
     compare: compareWithSavedCopy,
@@ -285,7 +279,11 @@ export function useShops(config?: SWRConfiguration<Shop[]>) {
     // a revalidation fails behind stale data that stays on screen.
     onError: (err: ApiError, key: string) => {
       if (cache.get(key)?.data) {
-        toastShopsRevalidateError(err);
+        // Fixed id so SWR's automatic retries replace the toast, not stack it.
+        toastApiError(err, {
+          id: "shops-revalidate-error",
+          fallbackTitle: "店舗一覧を読み込めませんでした",
+        });
       }
     },
     ...config,
@@ -450,8 +448,11 @@ export function useTags(config?: SWRConfiguration<Tag[]>) {
         fetchFresh: fetchTags,
         cache,
         mutate: mutateCache,
-        // The shop list's toast already says the saved copy may be old.
-        onRefreshError: () => {},
+        // The shop list's toast already says the saved copy may be old; try again once back online.
+        onRefreshError: () =>
+          window.addEventListener("online", () => void mutateCache(TAGS_KEY), {
+            once: true,
+          }),
       }).catch((err: ApiError) => {
         toastApiError(err, {
           fallbackTitle: "タグ一覧を読み込めませんでした",
