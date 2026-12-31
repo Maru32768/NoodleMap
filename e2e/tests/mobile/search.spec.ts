@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { ADMIN_STATE } from "../../support/env.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
 import {
   exposeMap,
@@ -79,7 +81,7 @@ test("guest searches, filters and opens a shop from the mobile sheet", async ({
 
   await page.getByText(ramen.name, { exact: true }).click();
   await expect(page.getByRole("button", { name: "閉じる" })).toBeVisible();
-  await expect.poll(sheetBottom).toBeCloseTo(page.viewportSize()!.height, 0);
+  await waitForSheetPeek(page);
   await expect(page.getByText(udon.name)).toHaveCount(0);
 });
 
@@ -1098,6 +1100,12 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
   });
   await page.getByText(shops[0].name, { exact: true }).click();
   await expect(page.getByRole("button", { name: "閉じる" })).toBeVisible();
+  await waitForSheetPeek(page);
+  for (const detent of ["half", "full"]) {
+    await sheet.getByRole("button", { name: "パネルを広げる" }).click();
+    await expect(sheet).toHaveAttribute("data-detent", detent);
+    await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+  }
   const detailScrollerFromList = page.locator('[data-mobile-sheet="scroller"]');
   await expect(sheet).toHaveAttribute("data-detent", "full");
   await touchSwipe([480, 440, 400, 360, 320, 280]);
@@ -1340,4 +1348,20 @@ test("small controls take taps around them without taking their neighbours' taps
   expect(await tapTarget(close.x - 2, belowButtons)).toBe("共有");
   expect(await tapTarget(close.x + 1, belowButtons)).toBe("閉じる");
   expect(await tapTarget(close.right + 12, belowButtons)).toBe("閉じる");
+
+  const { cookies } = JSON.parse(await readFile(ADMIN_STATE, "utf8"));
+  await page.context().addCookies(cookies);
+  await page.reload();
+  await waitForSheetPeek(page);
+  for (const detent of ["half", "full"]) {
+    await sheet.getByRole("button", { name: "パネルを広げる" }).click();
+    await expect(sheet).toHaveAttribute("data-detent", detent);
+    await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+  }
+  await page.getByRole("button", { name: "この店で記録" }).scrollIntoViewIfNeeded();
+  const add = await boxOf("この店で記録");
+  expect(await tapTarget(add.midX, add.y - 5)).toBe("この店で記録");
+  expect(await tapTarget(add.midX, add.bottom + 5)).toBe("この店で記録");
+  expect(await tapTarget(add.midX, add.bottom + 9)).not.toBe("この店で記録");
+  expect(await tapTarget(add.x - 5, add.y + 4)).not.toBe("この店で記録");
 });

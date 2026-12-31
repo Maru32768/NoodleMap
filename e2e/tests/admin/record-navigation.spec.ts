@@ -1,5 +1,5 @@
 import { expect, test, uid } from "../../support/fixtures.ts";
-import { readSavedView } from "../../support/map.ts";
+import { exposeMap, measurePin, readSavedView } from "../../support/map.ts";
 
 test("provider links move the map and venue return preserves the route and camera without reloading", async ({
   api,
@@ -60,13 +60,17 @@ test("provider links move the map and venue return preserves the route and camer
     });
 
     const canvas = guest.locator("canvas.maplibregl-canvas");
-    await canvas.focus();
-    await canvas.press("ArrowRight");
+    await expect(canvas).toBeVisible();
+    await exposeMap(guest);
+    await expect.poll(async () => (await measurePin(guest, a)).error).toBeLessThan(2);
     const savedCenter = async () => {
       const view = await readSavedView(guest);
       return view ? ([view.lat, view.lng] as [number, number]) : null;
     };
-    await expect.poll(async () => (await savedCenter())?.[1]).not.toBe(a.lng);
+    const initial = await savedCenter();
+    await canvas.focus();
+    await canvas.press("ArrowRight");
+    await expect.poll(async () => (await savedCenter())?.[1]).not.toBe(initial?.[1]);
     const beforeVenue = await savedCenter();
     expect(beforeVenue).not.toBeNull();
     await collaboration
@@ -101,10 +105,10 @@ test("provider links move the map and venue return preserves the route and camer
       .getByRole("link", { name: b.name, exact: true })
       .click();
     await expect(guest).toHaveURL(new RegExp(`shop=${b.id}`));
-    await expect
-      .poll(async () => (await savedCenter())?.[1])
-      .toBeCloseTo(b.lng, 4);
-    await guest.waitForTimeout(600);
+    await expect.poll(async () => (await measurePin(guest, b)).error).toBeLessThan(2);
+    await expect.poll(async () => (await measurePin(guest, b)).moving).toBe(false);
+    const { view } = await measurePin(guest, b);
+    await expect.poll(() => readSavedView(guest)).toEqual(view);
     await canvas.focus();
     await canvas.press("ArrowRight");
     await expect
@@ -114,7 +118,7 @@ test("provider links move the map and venue return preserves the route and camer
           center !== null &&
           Math.abs(center[0] - b.lat) < 0.1 &&
           Math.abs(center[1] - b.lng) < 0.1 &&
-          center[1] !== b.lng
+          center[1] !== view.lng
         );
       })
       .toBe(true);

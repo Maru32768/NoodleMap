@@ -798,9 +798,18 @@ test("the list measures from the user's location while following it, and from th
   await expect(rows.nth(0)).toContainText(osaka.name);
   await expect(rows.nth(0)).toContainText(/中心から\d+m/);
 
-  // A selection moves the map to the shop, so the list measures from that shop.
+  // The visible center is offset from the camera center, which remains the distance origin.
   await rows.nth(1).click();
   await expect(page.getByRole("heading", { name: tokyo.name })).toBeVisible();
   await expect(rows.nth(0)).toContainText(tokyo.name);
-  await expect(rows.nth(0)).toContainText("中心から0m");
+  const center = await page.evaluate(() => {
+    const map = (window as unknown as Record<string, any>).__testMap;
+    return map.getCenter().toArray() as [number, number];
+  });
+  const meters = Math.hypot(
+    (tokyo.lat - center[1]) * 111195,
+    (tokyo.lng - center[0]) * 111195 * Math.cos(tokyo.lat * Math.PI / 180),
+  );
+  expect(meters).toBeGreaterThan(10);
+  await expect(rows.nth(0)).toContainText(`中心から${Math.round(meters / 10) * 10}m`);
 });
