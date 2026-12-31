@@ -796,7 +796,6 @@ test("the list measures from the user's location while following it, through GPS
   await page.mouse.move(startX, startY);
   await page.mouse.down();
   await page.mouse.move(startX - 40, startY, { steps: 6 });
-  await page.waitForTimeout(200);
   await page.mouse.up();
   await expect(rows.nth(0)).toContainText(/地図の中心から[\d.]+k?m/);
 });
