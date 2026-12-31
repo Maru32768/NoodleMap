@@ -48,7 +48,7 @@ class RequestBodiesTest {
         val admin = t.adminToken()
         repeat(2) {
             client.postJson("/api/v1/auth/shops", "{").status shouldBe HttpStatusCode.BadRequest
-            val body = encode(addShopRequest(placeId = "place-$it").copy(name = "麺の店"))
+            val body = encode(addShopRequest(placeId = "place-$it", lat = 35.0 + it * 0.001).copy(name = "麺の店"))
             client.postJson("/api/v1/auth/shops", body).status shouldBe HttpStatusCode.Unauthorized
             client.postJson("/api/v1/auth/shops", body, admin).status shouldBe HttpStatusCode.OK
         }

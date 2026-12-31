@@ -24,6 +24,9 @@ private data class ShopLimits(
     val linksMax: Int,
     val linkUrlMaxLength: Int,
     val linkLabelMaxLength: Int,
+    val minPinSeparationMeters: Int,
+    // Only the Web form and scripts/separate-shop-pins.mjs shift pins; listed because the decoder rejects unknown keys.
+    val pinShiftDistanceMeters: Int,
 )
 
 class ShopLimitsTest {
@@ -105,5 +108,7 @@ class ShopLimitsTest {
         shouldThrow<DomainException.InvalidRequestWithFields> {
             CreateShopCommand(base.copy(links = listOf(okLink.copy(label = "あ".repeat(limits.linkLabelMaxLength + 1)))))
         }
+
+        MIN_PIN_SEPARATION_METERS shouldBe limits.minPinSeparationMeters.toDouble()
     }
 }

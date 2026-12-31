@@ -2,7 +2,7 @@
 
 ## Structure & Conventions
 
-- `edge/` (Cloudflare Worker injecting shop OGP tags into `/search?shop=<id>`) is deployed by `terraform/`, which CI applies.
+- `edge/` (Cloudflare Workers: one injects shop OGP tags into `/search?shop=<id>`, one takes the VM's health reports and alerts Discord, see `docs/monitoring.md`) is deployed by `terraform/`, which CI applies.
 - `db/` holds seed CSVs, the committed `default.db`, and its generator; schema migrations and queries live in `server/`.
 - `deploy/` holds portable production container/Nginx config and remote apply scripts for GCE (`terraform/modules/gcp-host`); `render.yaml` is kept as the Render Blueprint definition. `DEPLOY_TARGET` (`render` or `gce`) selects the active CI deploy target (see `docs/gcp-migration.md`).
 - Follow the closest nested `CLAUDE.md` / `AGENTS.md` in addition to this root file.
@@ -74,4 +74,4 @@ Ask before pushing only when:
 
 Do not commit secrets or local environment files such as `.env` and `mise.local.toml`. Keep generated build output, local IDE files, and runtime logs out of commits unless explicitly required.
 
-Non-secret production settings live in `deploy/server.common.env` (and `render.yaml` for Render), and the frontend's `VITE_GOOGLE_OAUTH_CLIENT_ID` in `web/.env.production`. App R2 credentials (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`), Terraform backend credentials (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), `GOOGLE_PLACES_API_KEY`, and `ADMIN_GOOGLE_SUB` are configured outside the repository.
+Non-secret production settings live in `deploy/server.common.env` (and `render.yaml` for Render), and the frontend's `VITE_GOOGLE_OAUTH_CLIENT_ID` in `web/.env.production`. App R2 credentials (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`), Terraform backend credentials (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), `GOOGLE_PLACES_API_KEY`, `ADMIN_GOOGLE_SUB`, and the alert webhook (`DISCORD_WEBHOOK_URL`) are configured outside the repository.

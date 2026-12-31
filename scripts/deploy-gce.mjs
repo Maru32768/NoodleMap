@@ -17,6 +17,7 @@ export const GCE_SERVICES = {
     dirs: [
       "server",
       "deploy/backup",
+      "deploy/monitor",
       "deploy/compose.yml",
       "deploy/server.common.env",
       "deploy/remote-apply.sh",
@@ -154,7 +155,7 @@ function deployBackendToGce(cfg) {
     );
 
     const payloadTar = join(work, "payload.tar.gz");
-    run("tar", ["-czf", payloadTar, "-C", resolve("deploy"), "backup", "compose.yml", "server.common.env", "remote-apply.sh"]);
+    run("tar", ["-czf", payloadTar, "-C", resolve("deploy"), "backup", "monitor", "compose.yml", "server.common.env", "remote-apply.sh"]);
 
     stageRemoteBundle(cfg, payloadTar, remoteStage);
     run("gcloud", [

@@ -27,3 +27,14 @@ variable "backend_origin" {
   description = "Origin URL from which edge/og-worker.js fetches /api/v1/og/* metadata."
   default     = "https://noodle-map-backend.onrender.com"
 }
+
+variable "discord_webhook_url" {
+  type        = string
+  description = "Discord webhook that edge/monitor-worker.js posts alerts to."
+  sensitive   = true
+
+  validation {
+    condition     = startswith(var.discord_webhook_url, "https://discord.com/api/webhooks/")
+    error_message = "Set TF_VAR_discord_webhook_url to the Discord webhook URL for alerts."
+  }
+}

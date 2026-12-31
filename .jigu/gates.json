@@ -32,7 +32,7 @@
     },
     {
       "name": "enrichment-test",
-      "patterns": ["scripts/**", "mcp/src/**", ".claude/skills/shop-research/**"],
+      "patterns": ["scripts/**", "deploy/**", "mcp/src/**", ".claude/skills/shop-research/**"],
       "cmd": ["npm", "run", "test:enrichment"]
     },
     {

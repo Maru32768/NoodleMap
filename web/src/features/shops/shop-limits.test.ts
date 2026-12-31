@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  MIN_PIN_SEPARATION_METERS,
+  TARGET_PIN_SEPARATION_METERS,
+} from "@/features/map/pin-separation.ts";
+import {
   BUSINESS_HOURS_NOTE_MAX_LENGTH,
   BUSINESS_HOURS_PERIODS_MAX,
 } from "./business-hours.ts";
@@ -28,6 +32,7 @@ const limits = JSON.parse(
   linksMax: number;
   linkUrlMaxLength: number;
   linkLabelMaxLength: number;
+  minPinSeparationMeters: number;
 };
 
 describe("shop limits", () => {
@@ -40,6 +45,8 @@ describe("shop limits", () => {
       linksMax: SHOP_LINKS_MAX,
       linkUrlMaxLength: SHOP_LINK_URL_MAX_LENGTH,
       linkLabelMaxLength: SHOP_LINK_LABEL_MAX_LENGTH,
+      minPinSeparationMeters: MIN_PIN_SEPARATION_METERS,
+      pinShiftDistanceMeters: TARGET_PIN_SEPARATION_METERS,
     }).toEqual(limits);
   });
 });

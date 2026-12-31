@@ -4,6 +4,11 @@ import { toaster } from "@/components/ui/toaster.tsx";
 import { GooglePlaceFinder } from "@/features/map/google-place-finder.tsx";
 import { isValidLatLng } from "@/features/map/lat-lng.ts";
 import {
+  formatPinShiftNotice,
+  roundCoordinate,
+  separateShopPin,
+} from "@/features/map/pin-separation.ts";
+import {
   AddShopCommand,
   Shop,
   useShops,
@@ -81,8 +86,14 @@ export function AddModal({
   PlaceFinder = GooglePlaceFinder,
 }: AddModalProps) {
   const { tags } = useTags();
-  const { addShop } = useShops();
+  const { shops, addShop } = useShops();
   const [saving, setSaving] = useState(false);
+  const [coordsTouched, setCoordsTouched] = useState(false);
+
+  const initialSeparation =
+    !coordsTouched && initialLatLng && shops
+      ? separateShopPin(initialLatLng, shops)
+      : null;
 
   const {
     draft,
@@ -92,9 +103,12 @@ export function AddModal({
     clearErrors,
     resetErrors,
     showErrors,
-    set,
+    set: setDraftField,
     setCategory,
-    handleGeocodeApply,
+    pinShiftNotice: draftPinShiftNotice,
+    applySeparatedCoordinates,
+    handleGeocodeApply: applyGeocode,
+    ensureSeparatedBeforeSave,
   } = useShopFormDraft<AddDraft, AddShopField>({
     initialDraft: {
       name: "",
@@ -110,9 +124,39 @@ export function AddModal({
       links: [],
     },
     tags,
+    shops,
     fieldsWithInput: FIELDS_WITH_INPUT,
     errorTitle: SHOP_ADD_FAILED_TITLE,
   });
+
+  const effectiveDraft = initialSeparation?.shifted
+    ? { ...draft, lat: initialSeparation.lat, lng: initialSeparation.lng }
+    : draft;
+  const pinShiftNotice = initialSeparation?.shifted
+    ? formatPinShiftNotice(initialSeparation)
+    : draftPinShiftNotice;
+
+  const set: typeof setDraftField = (k, v) => {
+    if (k === "lat" || k === "lng") {
+      setCoordsTouched(true);
+      if (initialSeparation?.shifted) {
+        setDraft((d) => ({
+          ...d,
+          lat: initialSeparation.lat,
+          lng: initialSeparation.lng,
+          [k]: v,
+        }));
+        clearErrors(["lat", "lng"]);
+        return;
+      }
+    }
+    setDraftField(k, v);
+  };
+
+  const handleGeocodeApply: typeof applyGeocode = (candidate) => {
+    setCoordsTouched(true);
+    applyGeocode(candidate);
+  };
 
   const handleSelectPlaceId = (placeId: string) => {
     clearErrors(["googlePlaceId"]);
@@ -123,35 +167,39 @@ export function AddModal({
   };
 
   const handleMapClick = (latlng: { lat: number; lng: number }) => {
-    clearErrors(["lat", "lng"]);
-    setDraft((d) => ({
-      ...d,
-      lat: Number(latlng.lat.toFixed(6)),
-      lng: Number(latlng.lng.toFixed(6)),
-    }));
+    setCoordsTouched(true);
+    applySeparatedCoordinates({
+      lat: roundCoordinate(latlng.lat),
+      lng: roundCoordinate(latlng.lng),
+    });
   };
 
-  const placeId = draft.googlePlaceId.trim();
+  const placeId = effectiveDraft.googlePlaceId.trim();
 
   const handleSave = async () => {
-    const { category } = draft;
+    const { category } = effectiveDraft;
     if (!category) {
       return;
     }
-    const links = validateShopLinksOrToast(draft.links);
+    const links = validateShopLinksOrToast(effectiveDraft.links);
     if (!links) {
       return;
     }
+    const coords = coordsTouched
+      ? ensureSeparatedBeforeSave()
+      : { lat: effectiveDraft.lat, lng: effectiveDraft.lng };
     resetErrors();
     setSaving(true);
     try {
       // A blank Place ID (Places unavailable or a shop entered by hand) is sent as "", which
       // the server stores as none; older servers still require the field.
       const result = await addShop({
-        ...draft,
+        ...effectiveDraft,
+        lat: coords.lat,
+        lng: coords.lng,
         category,
-        googlePlaceId: draft.googlePlaceId.trim(),
-        tagIds: sanitizeShopTagIds(draft.tagIds, category, tags),
+        googlePlaceId: effectiveDraft.googlePlaceId.trim(),
+        tagIds: sanitizeShopTagIds(effectiveDraft.tagIds, category, tags),
         links: links.length > 0 ? links : undefined,
       });
       if (!result.ok) {
@@ -173,10 +221,10 @@ export function AddModal({
   };
 
   const canSave =
-    draft.category !== undefined &&
-    draft.name.trim() !== "" &&
-    Number.isFinite(draft.lat) &&
-    Number.isFinite(draft.lng);
+    effectiveDraft.category !== undefined &&
+    effectiveDraft.name.trim() !== "" &&
+    Number.isFinite(effectiveDraft.lat) &&
+    Number.isFinite(effectiveDraft.lng);
 
   return (
     <ModalDialog
@@ -379,11 +427,12 @@ export function AddModal({
                 errorOf={errorOf}
               />
               <ShopIdentityFields
-                draft={draft}
+                draft={effectiveDraft}
                 set={set}
                 errorOf={errorOf}
                 mode="add"
                 onGeocodeApply={handleGeocodeApply}
+                pinShiftNotice={pinShiftNotice}
               />
               <ShopHoursAndLinksFields
                 draft={draft}
@@ -418,8 +467,8 @@ export function AddModal({
               <PlaceFinder
                 onSelect={handleSelectPlaceId}
                 pin={
-                  isValidLatLng(draft)
-                    ? { lat: draft.lat, lng: draft.lng }
+                  isValidLatLng(effectiveDraft)
+                    ? { lat: effectiveDraft.lat, lng: effectiveDraft.lng }
                     : null
                 }
                 onMapClick={handleMapClick}

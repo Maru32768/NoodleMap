@@ -12,10 +12,12 @@ Create a Cloudflare API token with these permissions:
 - Account: Workers Scripts Edit
 - Zone: Workers Routes Edit (with the zone in Zone Resources)
 
-Set the token in your shell:
+Set the token in your shell, and the Discord webhook that receives alerts (see [Monitoring](#monitoring)).
+Terraform refuses to plan without the webhook:
 
 ```powershell
 $env:CLOUDFLARE_API_TOKEN="..."
+$env:TF_VAR_discord_webhook_url="https://discord.com/api/webhooks/..."
 ```
 
 Create the Terraform state bucket once before the first `terraform init`.
@@ -64,6 +66,8 @@ only `master` can use:
 - `CLOUDFLARE_API_TOKEN`: a token for CI only, with the permissions listed under Setup.
 - `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`: an R2 API token for CI only, with Object
   Read & Write on `noodle-map-terraform-state` alone.
+- `DISCORD_WEBHOOK_URL`: the Discord webhook that receives alerts. Without it the job fails, which
+  holds back every deploy.
 
 The repository is public, and so are the job's logs, including the plan. Do not put secret
 values in this module unless Terraform marks them sensitive.
@@ -148,6 +152,17 @@ applied, check it with a request that does not run JavaScript:
 ```bash
 curl -s "https://noodle-map.marulabs.dev/search?shop=<id>" | grep og:title
 ```
+
+## Monitoring
+
+`module.monitor_worker` deploys [`edge/monitor-worker.js`](../edge/monitor-worker.js) on the route
+`noodle-map.marulabs.dev/_monitor/*` with a cron trigger every five minutes, and creates the private
+`noodle-map-monitor` bucket where the Worker keeps what it last saw. The Worker posts alerts to the
+Discord webhook in `var.discord_webhook_url`, and accepts reports from the GCE VM's address only. See
+[`monitoring.md`](../docs/monitoring.md) for what it watches.
+
+Terraform cannot delete a cron trigger. If the trigger is removed from the module, delete it in the
+Cloudflare dashboard as well.
 
 ## Database backups
 

@@ -75,8 +75,10 @@ class MealRecordImageApiTest {
         s3.stop()
     }
 
+    private var nextShopIndex = 0
+
     private suspend fun ApplicationTestBuilder.addMealRecord(admin: String, eatenOn: String? = null, shopId: String? = null): Pair<String, String> {
-        val shop = shopId ?: client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null)), admin).body<Shop>().id
+        val shop = shopId ?: client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null, lat = 35.0 + (nextShopIndex++) * 0.001)), admin).body<Shop>().id
         val mealRecord = client.postJson("/api/v1/auth/meal-records", encode(MealRecordInput(shopIds = listOf(shop), eatenOn = eatenOn)), admin)
             .body<MealRecord>().id
         return shop to mealRecord

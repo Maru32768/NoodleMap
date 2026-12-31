@@ -62,7 +62,7 @@ class RepresentativeMealRecordApiTest {
     fun `selection is admin only and invalid or unrelated records leave the previous selection intact`() = testApp { t ->
         val admin = t.adminToken()
         val shop = client.postJson("/api/v1/auth/shops", encode(addShopRequest()), admin).body<Shop>()
-        val other = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null)), admin).body<Shop>()
+        val other = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null, lat = 35.001)), admin).body<Shop>()
         val record = client.postJson("/api/v1/auth/meal-records", encode(MealRecordInput(listOf(shop.id))), admin).body<MealRecord>()
         val unrelated = client.postJson("/api/v1/auth/meal-records", encode(MealRecordInput(listOf(other.id))), admin).body<MealRecord>()
         val path = "/api/v1/auth/shops/${shop.id}/representative-meal-record"
@@ -82,7 +82,7 @@ class RepresentativeMealRecordApiTest {
     fun `shared records represent shops independently and selections survive edits but disappear on unlink or deletion`() = testApp { t ->
         val admin = t.adminToken()
         val a = client.postJson("/api/v1/auth/shops", encode(addShopRequest()), admin).body<Shop>()
-        val b = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null)), admin).body<Shop>()
+        val b = client.postJson("/api/v1/auth/shops", encode(addShopRequest(placeId = null, lat = 35.001)), admin).body<Shop>()
         val shared = client.postJson("/api/v1/auth/meal-records", encode(MealRecordInput(listOf(a.id, b.id))), admin).body<MealRecord>()
         suspend fun select(shop: Shop) = client.putJson("/api/v1/auth/shops/${shop.id}/representative-meal-record", """{"mealRecordId":"${shared.id}"}""", admin)
         select(a).status shouldBe HttpStatusCode.NoContent
