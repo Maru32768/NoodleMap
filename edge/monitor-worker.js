@@ -32,9 +32,9 @@ export default {
     const now = Date.now();
     const [previous, edge] = await Promise.all([load(env, VM_STATE), load(env, EDGE_STATE)]);
     if (edge && now - edge.at > STALE_MS) problems.cron = "Workerの定期チェックが15分以上動いていない";
-    const sent = await notify(env, changes(previous?.problems ?? {}, problems));
-    await save(env, VM_STATE, { at: now, problems: sent ? problems : previous?.problems ?? {} });
-    return Response.json({ edge }, { status: sent ? 200 : 502 });
+    const announced = await announce(env, previous?.problems, problems);
+    await save(env, VM_STATE, { at: now, problems: announced });
+    return Response.json({ edge }, { status: announced === problems ? 200 : 502 });
   },
 
   async scheduled(_controller, env) {
@@ -47,12 +47,8 @@ export default {
     if (failure && (previous?.suspect || previous?.problems.site)) problems.site = failure;
     // Nothing to miss before the VM's first report.
     if (vm && now - vm.at > STALE_MS) problems.heartbeat = "VMからの報告が15分以上届いていない";
-    const sent = await notify(env, changes(previous?.problems ?? {}, problems));
-    await save(env, EDGE_STATE, {
-      at: now,
-      problems: sent ? problems : previous?.problems ?? {},
-      suspect: failure,
-    });
+    const announced = await announce(env, previous?.problems, problems);
+    await save(env, EDGE_STATE, { at: now, problems: announced, suspect: failure });
   },
 };
 
@@ -68,18 +64,20 @@ function parseReport(text) {
   return Object.keys(problems).length <= 30 ? problems : null;
 }
 
-function changes(before, after) {
-  return [
+/**
+ * Tells Discord which problems started and which ended, and returns the problems to store: `after`,
+ * or `before` when Discord did not take the message, so that the next run finds the same changes
+ * and sends them again.
+ */
+async function announce(env, before = {}, after) {
+  const lines = [
     ...Object.keys(after).filter((id) => !Object.hasOwn(before, id)).map((id) => `🔴 ${after[id]}`),
     ...Object.keys(before).filter((id) => !Object.hasOwn(after, id)).map((id) => `🟢 解消: ${before[id]}`),
   ];
+  return (await send(env, lines)) ? after : before;
 }
 
-/**
- * False when Discord did not take the message. The caller then keeps the problems it had stored, so
- * that the next run finds the same changes and sends them again.
- */
-async function notify(env, lines) {
+async function send(env, lines) {
   try {
     for (let i = 0; i < lines.length; i += LINES_PER_MESSAGE) {
       const res = await fetch(env.DISCORD_WEBHOOK_URL, {
