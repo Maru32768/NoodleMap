@@ -1,11 +1,18 @@
+import {
+  type CurrentUser,
+  CurrentUserProvider,
+  GUEST_USER,
+  PENDING_GUEST_USER,
+} from "@/features/auth/use-current-user.ts";
 import { startHomeScreenHint } from "@/features/home-screen/home-screen.ts";
 import { stubPcWidth } from "@/test/media.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { writeKv } from "@/utils/device-store.ts";
-import { act, screen } from "@testing-library/react";
+import { LOGIN_PATH, SETTINGS_PATH } from "@/utils/path.ts";
+import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "fake-indexeddb/auto";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import SettingsPage from "./index.tsx";
 
@@ -26,11 +33,16 @@ afterEach(() => {
   window.dispatchEvent(new Event("appinstalled"));
 });
 
-function renderPage() {
+function renderPage(user: CurrentUser = GUEST_USER) {
   renderWithProviders(
-    <MemoryRouter>
-      <SettingsPage />
-    </MemoryRouter>,
+    <CurrentUserProvider value={user}>
+      <MemoryRouter initialEntries={[SETTINGS_PATH]}>
+        <Routes>
+          <Route path={SETTINGS_PATH} element={<SettingsPage />} />
+          <Route path={LOGIN_PATH} element={<div>ログイン画面</div>} />
+        </Routes>
+      </MemoryRouter>
+    </CurrentUserProvider>,
   );
 }
 
@@ -127,3 +139,66 @@ it("leaves the home screen out on a PC", async () => {
   ).toBeVisible();
   expect(screen.queryByText(/ホーム画面/)).not.toBeInTheDocument();
 });
+
+it("navigates to /login when a guest taps the 設定 heading 5 times within 3 seconds", () => {
+  let now = 1_000;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  renderPage();
+
+  const heading = screen.getByRole("heading", { level: 1, name: "設定" });
+  expect(heading).toHaveStyle({ userSelect: "none" });
+
+  for (const timestamp of [1_000, 1_500, 2_000, 3_000]) {
+    now = timestamp;
+    fireEvent.click(heading);
+  }
+  expect(screen.queryByText("ログイン画面")).not.toBeInTheDocument();
+
+  now = 4_000;
+  fireEvent.click(heading);
+  expect(screen.getByText("ログイン画面")).toBeVisible();
+});
+
+it("does not navigate when the 5th tap arrives after the 3-second window", () => {
+  let now = 1_000;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  renderPage();
+
+  const heading = screen.getByRole("heading", { level: 1, name: "設定" });
+  for (const timestamp of [1_000, 1_200, 1_400, 1_600, 4_001]) {
+    now = timestamp;
+    fireEvent.click(heading);
+  }
+  expect(screen.queryByText("ログイン画面")).not.toBeInTheDocument();
+  expect(heading).toBeVisible();
+});
+
+it("does nothing while the sign-in state is still being read", () => {
+  vi.spyOn(Date, "now").mockReturnValue(1_000);
+  renderPage(PENDING_GUEST_USER);
+
+  const heading = screen.getByRole("heading", { level: 1, name: "設定" });
+  for (let i = 0; i < 5; i++) {
+    fireEvent.click(heading);
+  }
+  expect(screen.queryByText("ログイン画面")).not.toBeInTheDocument();
+});
+
+it.each(["admin", "normal"] as const)(
+  "does nothing when a signed-in %s user taps the 設定 heading 5 times",
+  (userType) => {
+    vi.spyOn(Date, "now").mockReturnValue(1_000);
+    renderPage({
+      id: "00000000-0000-4000-8000-000000000001",
+      email: "user@example.test",
+      type: userType,
+    });
+
+    const heading = screen.getByRole("heading", { level: 1, name: "設定" });
+    for (let i = 0; i < 5; i++) {
+      fireEvent.click(heading);
+    }
+    expect(screen.queryByText("ログイン画面")).not.toBeInTheDocument();
+    expect(heading).toBeVisible();
+  },
+);

@@ -6,6 +6,7 @@ import {
 } from "@/components/segmented-picker.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { ProgressBar, ProgressRoot } from "@/components/ui/progress.tsx";
+import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import {
   promptInstall,
   SHARE_MENU_STEP,
@@ -36,16 +37,22 @@ import {
   regionView,
 } from "@/pages/settings/region-view.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
+import { LOGIN_PATH } from "@/utils/path.ts";
 import { toastError } from "@/utils/toast.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Box, Heading } from "@chakra-ui/react";
 import {
   type ReactNode,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
+import { useNavigate } from "react-router";
 import useSWR from "swr";
+
+const LOGIN_TAP_COUNT = 5;
+const LOGIN_TAP_WINDOW_MS = 3_000;
 
 const SAVED_REGION_KEY = ["device", "offline-region"];
 const VIEWED_BYTES_KEY = ["device", "viewed-tiles-bytes"];
@@ -211,6 +218,28 @@ function ViewedTilesSection() {
 export default function SettingsPage() {
   useDocumentTitle("設定");
   const archive = basemapArchiveUrl();
+  const currentUser = useCurrentUser();
+  const navigate = useNavigate();
+  const tapTimestampsRef = useRef<number[]>([]);
+
+  const handleHeadingClick = () => {
+    // Until /auth/me answers, a signed-in admin also reads as a guest.
+    if (currentUser.type !== "guest" || currentUser.authPending) {
+      return;
+    }
+    const now = Date.now();
+    const recent = tapTimestampsRef.current.filter(
+      (timestamp) => now - timestamp <= LOGIN_TAP_WINDOW_MS,
+    );
+    recent.push(now);
+    if (recent.length >= LOGIN_TAP_COUNT) {
+      tapTimestampsRef.current = [];
+      void navigate(LOGIN_PATH);
+      return;
+    }
+    tapTimestampsRef.current = recent;
+  };
+
   return (
     <ScrollPage
       size="narrow"
@@ -224,7 +253,14 @@ export default function SettingsPage() {
       }}
     >
       <BackToMapLink />
-      <Heading as="h1" fontFamily="display" fontSize="24px" color="nm.ink">
+      <Heading
+        as="h1"
+        fontFamily="display"
+        fontSize="24px"
+        color="nm.ink"
+        userSelect="none"
+        onClick={handleHeadingClick}
+      >
         設定
       </Heading>
       {archive ? (

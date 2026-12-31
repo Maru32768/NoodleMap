@@ -75,7 +75,7 @@ function overlaps(a: Rect, b: Rect) {
 async function checkMapSpace(page: Page, width: number, detail: boolean) {
   const mobile = width < 768;
   const sheet = page.locator('[data-mobile-sheet="container"]');
-  const button = page.getByRole("button", { name: "Current location" });
+  const button = page.getByRole("button", { name: "現在地を表示" });
   const credits = page.locator(
     `.maplibregl-ctrl-bottom-${mobile ? "left" : "right"} .maplibregl-ctrl-attrib`,
   );

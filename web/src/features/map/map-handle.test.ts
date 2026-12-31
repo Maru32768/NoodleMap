@@ -240,3 +240,35 @@ it("queues fitBounds before mount and keeps the latest move when panTo and fitBo
   pending.fitBounds?.(bounds, { padding: 32 });
   expect(realHandle.fitBounds).toHaveBeenCalledTimes(2);
 });
+
+it("invokes onLocationMissing only when user location is missing", () => {
+  const easeTo = vi.fn();
+  const beginProgrammaticMove = vi.fn();
+  const setTrackingMode = vi.fn();
+  const onLocationMissing = vi.fn();
+  const userLocationRef: { current: UserLocation | null } = { current: null };
+  const map = {
+    getCenter: () => ({ lat: 35.6, lng: 139.7 }),
+    getZoom: () => 14,
+    easeTo,
+    jumpTo: vi.fn(),
+  } as unknown as MapLibreMap;
+
+  const handle = createMapHandle(
+    map,
+    userLocationRef,
+    setTrackingMode,
+    beginProgrammaticMove,
+    undefined,
+    onLocationMissing,
+  );
+
+  expect(handle.requestUserLocationTracking()).toBe(false);
+  expect(onLocationMissing).toHaveBeenCalledTimes(1);
+  expect(setTrackingMode).not.toHaveBeenCalled();
+
+  userLocationRef.current = { lat: 35.65, lng: 139.75 };
+  expect(handle.requestUserLocationTracking()).toBe(true);
+  expect(onLocationMissing).toHaveBeenCalledTimes(1);
+  expect(setTrackingMode).toHaveBeenCalledWith("follow");
+});

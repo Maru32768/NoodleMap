@@ -199,7 +199,7 @@ test("a newer shop link type does not hide the map or get replaced by a note edi
   const sidebar = page.getByRole("complementary");
   await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
   await expect(sidebar.getByText(other.name, { exact: true })).toBeVisible();
-  await root.getByRole("button", { name: "編集" }).filter({ visible: true }).click();
+  await root.getByRole("button", { name: "編集", exact: true }).filter({ visible: true }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: shop.name });
   await expect(dialog.getByText("現在のリンクを確認できないため変更できません")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "＋ リンクを追加" })).toHaveCount(0);
@@ -261,7 +261,7 @@ test("a partial catalog stays read-only until the full list is available", async
   expect((await session).ok()).toBe(true);
   const root = page.locator("#root");
   await expect(root.getByRole("heading", { name: shop.name, exact: true })).toBeVisible();
-  const edit = root.getByRole("button", { name: "編集" }).filter({ visible: true });
+  const edit = root.getByRole("button", { name: "編集", exact: true }).filter({ visible: true });
   await expect(edit).toHaveCount(0);
   ready = true;
   await page.getByRole("complementary").getByRole("button", { name: "再試行" }).click();
@@ -297,7 +297,7 @@ test("admin deletes a shop from the search page and keeps using the page", async
   const other = await api.createShop({ name: `${id} 残る店` });
 
   await page.goto(`/search?shop=${shop.id}`);
-  await page.locator("#root").getByRole("button", { name: "編集" }).filter({ visible: true }).click();
+  await page.locator("#root").getByRole("button", { name: "編集", exact: true }).filter({ visible: true }).click();
   const dialog = page.getByRole("dialog").filter({ hasText: shop.name });
   await dialog.getByRole("button", { name: "削除", exact: true }).click();
   await page
@@ -312,7 +312,7 @@ test("admin deletes a shop from the search page and keeps using the page", async
   const sidebar = page.getByRole("complementary");
   await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
   await sidebar.getByText(other.name, { exact: true }).click();
-  await page.locator("#root").getByRole("button", { name: "編集" }).filter({ visible: true }).click();
+  await page.locator("#root").getByRole("button", { name: "編集", exact: true }).filter({ visible: true }).click();
   await expect(page.getByRole("dialog").filter({ hasText: other.name })).toBeVisible();
 });
 
@@ -373,7 +373,7 @@ test("search closes the shop editor when its administrator changes or loses acce
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   };
   await page.goto(destination);
-  const edit = page.locator("#root").getByRole("button", { name: "編集" }).filter({ visible: true });
+  const edit = page.locator("#root").getByRole("button", { name: "編集", exact: true }).filter({ visible: true });
   const dialog = page.getByRole("dialog").filter({ hasText: shop.name });
   const unfinished = dialog.getByRole("textbox", { name: "URL" });
   const open = async () => {

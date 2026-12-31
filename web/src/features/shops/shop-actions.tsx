@@ -42,6 +42,7 @@ export async function shareShop(shop: Pick<Shop, "id" | "name">) {
 }
 
 export const shopHeaderButtonProps = {
+  position: "relative",
   w: "30px",
   h: "30px",
   minW: "30px",
@@ -52,6 +53,27 @@ export const shopHeaderButtonProps = {
   display: "grid",
   placeItems: "center",
   flexShrink: 0,
+  css: {
+    // 44px areas that tile leftward from 14px past the last button, so up to three buttons
+    // 8px apart never overlap. Chakra Button carries a 1px transparent border: offsets are from
+    // the 28px padding box.
+    "&::after": {
+      content: '""',
+      position: "absolute",
+      top: "-1px",
+      bottom: "-15px",
+      left: "-1px",
+      right: "-15px",
+    },
+    "&:nth-last-of-type(2)::after": {
+      left: "-7px",
+      right: "-9px",
+    },
+    "&:nth-last-of-type(3)::after": {
+      left: "-13px",
+      right: "-3px",
+    },
+  },
 } as const;
 
 export function ShopActions({

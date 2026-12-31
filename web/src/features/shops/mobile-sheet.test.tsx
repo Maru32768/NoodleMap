@@ -7,6 +7,7 @@ import { makeShop } from "@/test/fixtures.ts";
 import { renderWithProviders } from "@/test/render.tsx";
 import { server } from "@/test/server.ts";
 import { act, fireEvent, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { createRef } from "react";
 import { MemoryRouter } from "react-router";
@@ -206,6 +207,8 @@ describe("MobileSheet", () => {
     settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "half");
     expect(await screen.findByText("中華そば むぎすけ")).toBeInTheDocument();
+    const list = sheet.querySelector('[data-mobile-sheet="scroller"]');
+    expect(list).not.toHaveAttribute("inert");
 
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
     settleSpring();
@@ -213,6 +216,8 @@ describe("MobileSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "パネルを下げる" }));
     settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "collapsed");
+    // The rows are below the screen edge again: the keyboard must not reach them.
+    expect(list).toHaveAttribute("inert");
   });
 
   it("uses peek, half, and full detents in detail mode without collapsed slicing", () => {
@@ -1051,6 +1056,145 @@ describe("MobileSheet", () => {
       expect(parseTranslateY(sheet)).toBeGreaterThan(100);
     } finally {
       cleanupAnimate();
+    }
+  });
+
+  it("renders mobile list rows as keyboard-accessible buttons without breaking post-drag click suppression", async () => {
+    stubSheetLayout(828, 56);
+    const onSelect = vi.fn();
+
+    renderWithProviders(
+      <MemoryRouter initialEntries={["/search"]}>
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 800, itemHeight: 96 }}
+        >
+          <MobileSheet
+            shop={undefined}
+            sortedShops={SHOPS}
+            onAdminEdit={() => {}}
+            onSelect={onSelect}
+            onClose={() => {}}
+          />
+        </VirtuosoMockContext.Provider>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText(/件 \/ SHOPS/);
+    fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    settleSpring();
+
+    const firstRow = await screen.findByRole("button", {
+      name: /中華そば むぎすけ/,
+    });
+    const secondRow = screen.getByRole("button", {
+      name: /煮干しラーメン 二番/,
+    });
+    expect(firstRow.tagName).toBe("BUTTON");
+    expect(firstRow).toHaveAttribute("type", "button");
+    expect(firstRow.querySelector("button, a")).toBeNull();
+
+    firstRow.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenLastCalledWith(SHOPS[0].id);
+
+    secondRow.focus();
+    await userEvent.keyboard(" ");
+    expect(onSelect).toHaveBeenLastCalledWith(SHOPS[1].id);
+
+    // Dragging the sheet from a row suppresses the trailing click.
+    onSelect.mockClear();
+    act(() => {
+      dispatchTouch(firstRow, "touchstart", [{ id: 1, x: 180, y: 500 }]);
+      dispatchTouch(firstRow, "touchmove", [{ id: 1, x: 180, y: 420 }]);
+      dispatchTouch(firstRow, "touchend", []);
+    });
+    fireEvent.click(firstRow);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("shows businessHoursHeadline right under the shop name in detail peek while keeping BusinessHoursSummary, and hides it for closed shops", () => {
+    stubSheetLayout(828, 56);
+    vi.useFakeTimers({
+      now: new Date(2026, 10, 2, 12, 0, 0),
+      toFake: ["Date"],
+    });
+    try {
+      const openShop = makeShop({
+        name: "営業中のラーメン店",
+        businessHours: {
+          kind: "weekly",
+          days: [
+            {
+              day: "mon",
+              periods: [{ opensAt: "11:00", closesAt: "15:00" }],
+            },
+          ],
+        },
+      });
+      const afterHoursShop = makeShop({
+        name: "準備中のラーメン店",
+        businessHours: {
+          kind: "weekly",
+          days: [
+            {
+              day: "mon",
+              periods: [{ opensAt: "18:00", closesAt: "22:00" }],
+            },
+          ],
+        },
+      });
+      const unknownHoursShop = makeShop({ name: "時間不明の店" });
+      const closedShop = makeShop({
+        name: "閉店済みの店",
+        closedAt: "2020-01-01",
+      });
+
+      const renderDetail = (shop: (typeof SHOPS)[number]) => (
+        <MemoryRouter initialEntries={["/search"]}>
+          <MobileSheet
+            shop={shop}
+            sortedShops={[shop]}
+            onAdminEdit={() => {}}
+            onSelect={() => {}}
+            onClose={() => {}}
+          />
+        </MemoryRouter>
+      );
+
+      const { rerender } = renderWithProviders(renderDetail(openShop));
+      const openHeading = screen.getByRole("heading", {
+        name: "営業中のラーメン店",
+      });
+      expect(openHeading.nextElementSibling).toHaveTextContent(
+        "営業中・15:00まで",
+      );
+      // BusinessHoursSummary remains in the HOURS section as an expandable button.
+      expect(
+        screen.getByRole("button", { name: "営業中・15:00まで" }),
+      ).toBeInTheDocument();
+
+      rerender(renderDetail(afterHoursShop));
+      expect(
+        screen.getByRole("heading", { name: "準備中のラーメン店" })
+          .nextElementSibling,
+      ).toHaveTextContent("営業時間外・次は18:00");
+
+      rerender(renderDetail(unknownHoursShop));
+      expect(
+        screen.getByRole("heading", { name: "時間不明の店" })
+          .nextElementSibling,
+      ).toHaveTextContent("営業時間不明");
+
+      rerender(renderDetail(closedShop));
+      const closedHeading = screen.getByRole("heading", {
+        name: "閉店済みの店",
+      });
+      expect(closedHeading.nextElementSibling).not.toHaveTextContent(
+        /営業中|営業時間|不定休|臨時休業/,
+      );
+      expect(screen.queryByText("HOURS")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

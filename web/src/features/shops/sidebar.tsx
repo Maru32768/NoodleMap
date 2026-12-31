@@ -29,7 +29,7 @@ import {
 } from "@/features/shops/tag-chips.tsx";
 import { UnknownHoursNotice } from "@/features/shops/unknown-hours-notice.tsx";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
-import { Box, Input } from "@chakra-ui/react";
+import { Box, chakra, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
 import { isEqual } from "es-toolkit";
 import { memo, useCallback, useState } from "react";
@@ -90,7 +90,9 @@ const ShopCard = memo(function ShopCard({
   const displaySystemTags = shopDisplaySystemTags(shop);
   const thumbUrl = shop.coverThumbUrl ?? shop.coverPhotoUrl;
   return (
-    <Box
+    <chakra.button
+      type="button"
+      w="100%"
       display="flex"
       gap="0.75rem"
       px="0.625rem"
@@ -99,14 +101,22 @@ const ShopCard = memo(function ShopCard({
       cursor="pointer"
       transition="background 0.15s"
       position="relative"
+      border="none"
       borderBottom="1px solid"
       borderBottomColor="nm.lineFaint"
+      textAlign="left"
       bg={active ? "nm.bg" : "transparent"}
       boxShadow={
         active ? "inset 3px 0 0 var(--chakra-colors-nm-shu)" : undefined
       }
       opacity={shop.lifecycleStatus === "closed" ? 0.55 : 1}
       _hover={{ bg: "nm.bg" }}
+      _focusVisible={{
+        outline: "2px solid",
+        outlineColor: "nm.shu",
+        outlineOffset: "-2px",
+      }}
+      aria-current={active ? "true" : undefined}
       onClick={() => onSelect(shop.id)}
     >
       <ShopThumb
@@ -177,7 +187,7 @@ const ShopCard = memo(function ShopCard({
       </Box>
 
       <StatusPill shop={shop} />
-    </Box>
+    </chakra.button>
   );
 });
 

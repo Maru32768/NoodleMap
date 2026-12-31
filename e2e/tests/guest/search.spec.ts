@@ -97,7 +97,7 @@ test("guest searches, filters and opens a shop on the search page", async ({
   await card(eatenRamen.name).click();
   const rating = page.getByText("お気に入り度 - Favorite");
   await expect(rating).toBeVisible();
-  await expect(page.getByRole("button", { name: "編集" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "編集", exact: true })).toHaveCount(0);
 
   await page.locator("#root").getByRole("button", { name: "閉じる" }).click();
   await expect(rating).toBeHidden();
@@ -478,7 +478,7 @@ test("guest copies a shop's share URL", async ({ page, api, baseURL }) => {
   await sidebar.getByText(shop.name, { exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/search\\?shop=${shop.id}$`));
 
-  await page.locator("#root").getByRole("button", { name: "共有" }).click();
+  await page.locator("#root").getByRole("button", { name: "共有", exact: true }).click();
   await expect(page.getByText("URLをコピーしました")).toBeVisible();
   expect(
     await page.evaluate(() => (window as unknown as { copied: string }).copied),

@@ -138,6 +138,7 @@ const MobileSearchBar = memo(function MobileSearchBar({
       {localQuery && (
         <Button
           variant="plain"
+          position="relative"
           w="28px"
           h="28px"
           minW="28px"
@@ -147,6 +148,15 @@ const MobileSearchBar = memo(function MobileSearchBar({
           color="nm.inkMuted"
           display="grid"
           placeItems="center"
+          _after={{
+            content: '""',
+            position: "absolute",
+            top: "-9px",
+            bottom: "-9px",
+            // Stops at the input's edge: a tap there must not clear the query.
+            left: "-9px",
+            right: "-9px",
+          }}
           // Keeps the keyboard up: the input keeps focus.
           onPointerDown={(e) => e.preventDefault()}
           onClick={() => handleLocalQueryChange("")}
@@ -157,6 +167,7 @@ const MobileSearchBar = memo(function MobileSearchBar({
       )}
       <Button
         variant="plain"
+        position="relative"
         w="34px"
         h="34px"
         minW="34px"
@@ -166,6 +177,14 @@ const MobileSearchBar = memo(function MobileSearchBar({
         color="nm.ink"
         display="grid"
         placeItems="center"
+        _after={{
+          content: '""',
+          position: "absolute",
+          top: "-6px",
+          bottom: "-6px",
+          left: "-1px",
+          right: "-11px",
+        }}
         onClick={onFilterClick}
         aria-label="フィルター"
       >
@@ -316,6 +335,7 @@ const SearchMapViewport = memo(function SearchMapViewport({
         position="absolute"
         bg="nm.bg"
         borderRadius="full"
+        boxShadow="nmMd"
         bottom="calc(var(--nm-footer-h) + 0.75rem)"
         willChange="transform"
         right="calc(var(--nm-map-right, 0px) + 0.75rem)"

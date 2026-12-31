@@ -8,6 +8,10 @@ import { ShopRating } from "@/features/meal-records/shop-rating.tsx";
 import { AboutLink } from "@/features/search/search-navigation.tsx";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { BusinessHoursSummary } from "@/features/shops/business-hours-summary.tsx";
+import {
+  businessHoursHeadline,
+  isOpenAt,
+} from "@/features/shops/business-hours.ts";
 import { PreferenceGuideButton } from "@/features/shops/preference-guide.tsx";
 import { PreferenceBadge } from "@/features/shops/rating-hearts.tsx";
 import {
@@ -30,6 +34,7 @@ import { useLongPressCopy } from "@/features/shops/use-long-press-copy.ts";
 import { useMobileSheetController } from "@/features/shops/use-mobile-sheet-controller.ts";
 import { useIsPc } from "@/utils/use-is-pc.ts";
 import { Box, chakra } from "@chakra-ui/react";
+import dayjs from "dayjs";
 import {
   lazy,
   memo,
@@ -66,6 +71,17 @@ export interface MobileSheetProps {
 
 const computeShopKey = (_index: number, shop: Shop) => shop.id;
 
+function getPeekHoursHeadline(shop: Shop | undefined) {
+  if (!shop || shop.lifecycleStatus === "closed") {
+    return null;
+  }
+  const now = dayjs();
+  return {
+    text: businessHoursHeadline(shop, now),
+    open: isOpenAt(shop, now),
+  };
+}
+
 const MobileListItem = memo(function MobileListItem({
   shop,
   onSelect,
@@ -76,16 +92,26 @@ const MobileListItem = memo(function MobileListItem({
   const displaySystemTags = shopDisplaySystemTags(shop);
   const thumbUrl = shop.coverThumbUrl ?? shop.coverPhotoUrl;
   return (
-    <Box
+    <chakra.button
+      type="button"
+      w="100%"
       display="flex"
       gap="0.75rem"
       px="1.125rem"
       py="0.75rem"
+      bg="transparent"
+      border="none"
       borderBottom="1px solid"
       borderBottomColor="nm.lineFaint"
+      textAlign="left"
       opacity={shop.lifecycleStatus === "closed" ? 0.55 : 1}
       cursor="pointer"
       _active={{ bg: "nm.bg" }}
+      _focusVisible={{
+        outline: "2px solid",
+        outlineColor: "nm.shu",
+        outlineOffset: "-2px",
+      }}
       onClick={() => onSelect(shop.id)}
     >
       <ShopThumb
@@ -134,7 +160,7 @@ const MobileListItem = memo(function MobileListItem({
           </Box>
         )}
       </Box>
-    </Box>
+    </chakra.button>
   );
 });
 
@@ -156,6 +182,7 @@ export const MobileSheet = memo(function MobileSheet({
   const isPc = useIsPc();
   const mapsUrl = shop ? buildGoogleMapsUrl(shop) : "";
   const copyNameProps = useLongPressCopy(shop?.name);
+  const hoursHeadline = getPeekHoursHeadline(shop);
   // Skip mounting the virtualized list while the sheet starts collapsed so
   // startup and immediate search typing pay zero list/row rendering cost.
   const [listRevealed, setListRevealed] = useState(() => shop !== undefined);
@@ -332,6 +359,17 @@ export const MobileSheet = memo(function MobileSheet({
                     >
                       {shop.name}
                     </Box>
+                    {hoursHeadline && (
+                      <Box
+                        fontSize="0.75rem"
+                        fontWeight={600}
+                        lineHeight="1.35"
+                        color={hoursHeadline.open ? "nm.matcha" : "nm.inkMuted"}
+                        mt="0.1875rem"
+                      >
+                        {hoursHeadline.text}
+                      </Box>
+                    )}
                     <Box fontSize="0.6875rem" color="nm.inkMuted" mt="0.25rem">
                       <CategoryBadge catType={shop.category} />
                       <Box as="span" ml="0.5rem">
@@ -581,6 +619,7 @@ export const MobileSheet = memo(function MobileSheet({
                     {onInViewportChange && (
                       <Button
                         variant="plain"
+                        position="relative"
                         minW="auto"
                         minH="auto"
                         h="auto"
@@ -594,6 +633,15 @@ export const MobileSheet = memo(function MobileSheet({
                         border="1px solid"
                         borderColor={inViewport ? "nm.lineStrong" : "nm.line"}
                         color={inViewport ? "nm.ink" : "nm.inkMuted"}
+                        // Fills the count bar's height and no more: the rows and notices below keep their taps.
+                        _after={{
+                          content: '""',
+                          position: "absolute",
+                          top: "-1px",
+                          bottom: "calc(-0.625rem - 1px)",
+                          left: "calc(-0.1875rem - 1px)",
+                          right: "calc(-0.1875rem - 1px)",
+                        }}
                         aria-pressed={inViewport}
                         onClick={() => onInViewportChange(!inViewport)}
                       >
@@ -634,6 +682,8 @@ export const MobileSheet = memo(function MobileSheet({
                 ) : listRevealed ? (
                   <Virtuoso
                     data-mobile-sheet="scroller"
+                    // The rows sit below the screen edge here, and Tab would still reach them.
+                    inert={currentDetent === "collapsed"}
                     scrollerRef={setVirtuosoScroller}
                     style={virtuosoStyle}
                     data={sortedShops}

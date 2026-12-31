@@ -70,7 +70,25 @@ export function useReturnToSearch(): SearchLocation | undefined {
 export function AboutLink() {
   const returnToSearch = useReturnToSearch();
   return (
-    <UnderlineLink to={ABOUT_PATH} state={{ returnToSearch }}>
+    <UnderlineLink
+      to={ABOUT_PATH}
+      state={{ returnToSearch }}
+      position="relative"
+      display="inline-flex"
+      alignItems="center"
+      alignSelf="stretch"
+      // Phones only, and no further than the count bar of the list sheet it sits in: a larger
+      // area would take taps from the rows and notices around it.
+      _after={{
+        content: '""',
+        position: "absolute",
+        display: { base: "block", md: "none" },
+        top: "0",
+        bottom: "-0.625rem",
+        left: "-0.1875rem",
+        right: "-0.875rem",
+      }}
+    >
       このサイトについて
     </UnderlineLink>
   );
