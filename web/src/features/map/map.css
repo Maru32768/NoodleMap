@@ -103,6 +103,24 @@
   background: #7c5823;
 }
 
+/* Covers the 休 badge of the pin drawn under the photo, which would show from behind it. */
+.nm-photo-pin__paused {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid #fffaf0;
+  background: #3f4c59;
+  color: #fffaf0;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  place-items: center;
+  pointer-events: none;
+}
+
 /* MapLibre styles its credits for light maps only. */
 .dark .maplibregl-ctrl.maplibregl-ctrl-attrib {
   background-color: color-mix(

@@ -185,6 +185,8 @@ describe("createPhotoMarkersController", () => {
       expect(wrapper.classList.contains("maplibregl-marker")).toBe(true);
       expect(wrapper.classList.contains("nm-photo-pin-wrap")).toBe(true);
       expect(button.textContent).toContain("89.5");
+      const paused = button.querySelector<HTMLElement>(".nm-photo-pin__paused");
+      expect(paused?.style.display).toBe("none");
 
       img.dispatchEvent(new Event("error"));
       expect(button.classList.contains("nm-photo-pin--broken")).toBe(true);
@@ -197,9 +199,17 @@ describe("createPhotoMarkersController", () => {
 
       // Updating the URL clears the broken state for a fresh load.
       controller.setShops([
-        { ...shop, coverThumbUrl: "https://img.example/fixed.jpg" },
+        {
+          ...shop,
+          coverThumbUrl: "https://img.example/fixed.jpg",
+          closureStatus: "temporarilyClosed",
+        },
       ]);
       expect(button.classList.contains("nm-photo-pin--broken")).toBe(false);
+      expect(paused?.style.display).toBe("grid");
+      expect(button.getAttribute("aria-label")).toBe(
+        "テスト麺(ラーメン、臨時休業)",
+      );
 
       // Does not subscribe directly to raw map moveend (wheelZoom fires it per frame).
       expect(fakeMap.on).not.toHaveBeenCalled();
