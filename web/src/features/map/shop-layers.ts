@@ -4,9 +4,8 @@ import { Shop } from "@/features/shops/api/use-shops.ts";
 import { NM_COLORS } from "@/theme.ts";
 import type {
   FilterSpecification,
+  MapLayerMouseEvent,
   Map as MapLibreMap,
-  MapMouseEvent,
-  PointLike,
   StyleSpecification,
   SymbolLayerSpecification,
 } from "maplibre-gl";
@@ -29,25 +28,6 @@ const USER_LOCATION_DOT_LAYER_ID = "user-location-dot";
 const SHOPS_SOURCE_UPDATE_DEBOUNCE_MS = 150;
 
 export type MapPoint = { lat: number; lng: number };
-
-export function shopFeatureAt(
-  map: MapLibreMap,
-  point: PointLike,
-  namesAreTargets: boolean,
-) {
-  if (!map.getLayer(SHOP_PINS_LAYER_ID)) {
-    return undefined;
-  }
-  const features = map.queryRenderedFeatures(point, {
-    layers: namesAreTargets
-      ? [SHOP_PINS_LAYER_ID, SHOP_LABELS_LAYER_ID]
-      : [SHOP_PINS_LAYER_ID],
-  });
-  // Names are drawn over pins, so a name lying across another shop's pin would take that pin's clicks.
-  return (
-    features.find((f) => f.layer.id === SHOP_PINS_LAYER_ID) ?? features[0]
-  );
-}
 
 export function toShopsGeoJson(shops: Shop[]) {
   const nearestKmMap = buildNearestKmMap(shops);
@@ -302,7 +282,6 @@ export function createShopLayersController(
   map: MapLibreMap,
   onPinClick: (id: string, latlng?: [number, number]) => void,
   onShopsApplied?: () => void,
-  namesAreTargets = false,
 ) {
   let ready = false;
   let disposed = false;
@@ -332,8 +311,8 @@ export function createShopLayersController(
     }
   };
 
-  const handlePinClick = (e: MapMouseEvent) => {
-    const feature = shopFeatureAt(map, e.point, namesAreTargets);
+  const handlePinClick = (e: MapLayerMouseEvent) => {
+    const feature = e.features?.[0];
     const id = feature?.properties?.id;
     if (typeof id === "string") {
       let latlng: [number, number] | undefined;
@@ -385,7 +364,7 @@ export function createShopLayersController(
     addShopLayers(map, latestSelectedId, initial?.colorMode ?? "light");
     addDraftLayer(map);
     addUserLocationLayers(map);
-    map.on("click", handlePinClick);
+    map.on("click", SHOP_PINS_LAYER_ID, handlePinClick);
 
     ready = true;
     appliedShopCount = latestShops.length;
@@ -445,7 +424,7 @@ export function createShopLayersController(
     disposed = true;
     clearShopsTimer();
     if (ready) {
-      map.off("click", handlePinClick);
+      map.off("click", SHOP_PINS_LAYER_ID, handlePinClick);
     }
     ready = false;
     appliedShopCount = 0;

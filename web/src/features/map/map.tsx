@@ -265,8 +265,6 @@ export const Map = memo(
       let disposed = false;
       const isMapDisposed = () => disposed || mapRef.current !== map;
 
-      // On a map that takes clicks for itself, a click meant for the map would also select the shop whose name it lands on.
-      const namesAreTargets = !handlersRef.current.onMapClick;
       const layers = createShopLayersController(
         map,
         (id, latlng) => {
@@ -275,7 +273,6 @@ export const Map = memo(
         () => {
           interactionRef.current?.refreshHoverCursor();
         },
-        namesAreTargets,
       );
       layersRef.current = layers;
 
@@ -295,7 +292,6 @@ export const Map = memo(
           const onPhoto = photoMarkers.setHovered(hovered?.id ?? null);
           hoverOverlay.setHovered(onPhoto ? null : hovered);
         },
-        namesAreTargets,
         cooperativeWheelZoom: cooperativeWheelZoomRef.current,
         onMoveEnd: (source) => {
           photoMarkers.sync();

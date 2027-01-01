@@ -838,18 +838,18 @@ test("the list measures from the user's location while following it, and from th
   );
 });
 
-test("a shop's name on the map works as its pin does, and a photo enlarges in place of the pin it covers", async ({
+test("a photo enlarges in place of the pin it covers", async ({
   page,
   api,
   baseURL,
 }) => {
   const id = uid();
-  const named = await api.createShop({ name: `${id} 店名`, lat: 35.6895315, lng: 139.700492 });
+  const plain = await api.createShop({ name: `${id} 店名`, lat: 35.6895315, lng: 139.700492 });
   // Far enough apart that neither name nor pin lies across the other shop's.
   const photo = await api.createShop({
     name: `${id} 写真`,
-    lat: named.lat + 0.006,
-    lng: named.lng + 0.006,
+    lat: plain.lat + 0.006,
+    lng: plain.lng + 0.006,
     eaten: true,
     rate: 90,
   });
@@ -880,8 +880,6 @@ test("a shop's name on the map works as its pin does, and a photo enlarges in pl
       },
       { lat: shop.lat, lng: shop.lng, dx, dy },
     );
-  // A name ends 18px left of its pin, level with the pin's middle.
-  const nameOf = (shop: { lat: number; lng: number }) => near(shop, -30, -19);
   const expectHover = async (
     { x, y }: { x: number; y: number },
     expected: { cursor: string; enlargedPin: boolean; enlargedPhotos: number },
@@ -901,11 +899,7 @@ test("a shop's name on the map works as its pin does, and a photo enlarges in pl
 
   // Above the photo, where only the pin drawn under it takes the pointer.
   await expectHover(await near(photo, -8, -41), onPhoto);
-  await expectHover(await nameOf(photo), onPhoto);
-  await expectHover(await nameOf(named), { cursor: "pointer", enlargedPin: true, enlargedPhotos: 0 });
-  await expectHover(await near(named, 150, 60), { cursor: "", enlargedPin: false, enlargedPhotos: 0 });
-
-  const name = await nameOf(named);
-  await page.mouse.click(name.x, name.y);
-  await expect(page).toHaveURL(new RegExp(`\\?shop=${named.id}$`));
+  await expectHover(await near(photo, 0, -18), onPhoto);
+  await expectHover(await near(plain, 0, -18), { cursor: "pointer", enlargedPin: true, enlargedPhotos: 0 });
+  await expectHover(await near(plain, 150, 60), { cursor: "", enlargedPin: false, enlargedPhotos: 0 });
 });

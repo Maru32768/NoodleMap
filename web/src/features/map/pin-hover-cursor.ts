@@ -1,12 +1,11 @@
 import type { Map as MapLibreMap, MapMouseEvent, Point } from "maplibre-gl";
 import type { HoveredPin } from "./hover-pin-overlay.ts";
-import { shopFeatureAt } from "./shop-layers.ts";
+import { SHOP_PINS_LAYER_ID } from "./shop-layers.ts";
 
 export function createPinHoverCursor(
   map: MapLibreMap,
   isBusy: () => boolean,
   onHoverChange?: (hovered: HoveredPin | null) => void,
-  namesAreTargets = false,
 ) {
   const canvas = map.getCanvas();
   let isHoveringPin = false;
@@ -60,10 +59,13 @@ export function createPinHoverCursor(
       hoverCursorRafId = null;
       const queryPoint = pendingHoverPoint;
       pendingHoverPoint = null;
-      if (!queryPoint || isBusy()) {
+      if (!queryPoint || isBusy() || !map.getLayer(SHOP_PINS_LAYER_ID)) {
         return;
       }
-      const top = shopFeatureAt(map, queryPoint, namesAreTargets);
+      const features = map.queryRenderedFeatures(queryPoint, {
+        layers: [SHOP_PINS_LAYER_ID],
+      });
+      const top = features[0];
       const rawId = top?.properties?.id;
       const rawIcon = top?.properties?.icon;
       let nextHovered: HoveredPin | null = null;
@@ -75,7 +77,7 @@ export function createPinHoverCursor(
         const [lng, lat] = top.geometry.coordinates;
         nextHovered = { id: rawId, icon: rawIcon, lngLat: [lng, lat] };
       }
-      setPinHoverState(Boolean(top), nextHovered);
+      setPinHoverState(features.length > 0, nextHovered);
     });
   };
 

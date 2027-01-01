@@ -101,7 +101,6 @@ export function createMapInteractionController({
   onMoveEnd,
   stopTracking,
   onHoverChange,
-  namesAreTargets = false,
   cooperativeWheelZoom = false,
 }: {
   map: MapLibreMap;
@@ -110,7 +109,6 @@ export function createMapInteractionController({
   onMoveEnd: (source: "user" | "programmatic") => void;
   stopTracking: () => void;
   onHoverChange?: (hovered: HoveredPin | null) => void;
-  namesAreTargets?: boolean;
   cooperativeWheelZoom?: boolean;
 }) {
   let pendingProgrammaticMoveEnds = 0;
@@ -160,7 +158,6 @@ export function createMapInteractionController({
       map.isMoving() ||
       map.isEasing(),
     onHoverChange,
-    namesAreTargets,
   );
 
   function settleWheelZoom() {
