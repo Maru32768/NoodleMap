@@ -1,5 +1,6 @@
 import { AXIS_LINES, axisStep } from "@/features/admin/request-buckets.ts";
 import { Box } from "@chakra-ui/react";
+import type { ComponentProps } from "react";
 
 export interface ChartSeries {
   label: string;
@@ -22,6 +23,47 @@ export interface ChartColumn {
 }
 
 const PLOT_HEIGHT = "180px";
+
+/** The look of a panel of the dashboard. */
+export const PANEL = {
+  bg: "nm.paper",
+  border: "1px solid",
+  borderColor: "nm.line",
+  rounded: "nmLg",
+  p: "16px",
+  display: "flex",
+  flexDirection: "column",
+  gap: "14px",
+} as const;
+
+/** The headline numbers of a panel. */
+export function Tiles({
+  tiles,
+}: {
+  tiles: readonly { label: string; value: string }[];
+}) {
+  return (
+    <Box as="dl" display="flex" flexWrap="wrap" gap="8px 28px" m="0">
+      {tiles.map((tile) => (
+        <Box key={tile.label}>
+          <Box as="dt" fontSize="11px" color="nm.inkMuted">
+            {tile.label}
+          </Box>
+          <Box
+            as="dd"
+            m="0"
+            fontSize="22px"
+            fontWeight={700}
+            lineHeight="1.3"
+            color="nm.ink"
+          >
+            {tile.value}
+          </Box>
+        </Box>
+      ))}
+    </Box>
+  );
+}
 
 /** The line through the values that exist, in a box one unit wide per column and one unit tall. */
 function linePath(values: ChartSeries["values"], ceiling: number) {
@@ -63,6 +105,7 @@ export function RequestChart({
   columns,
   series,
   format,
+  top,
   active,
   onActive,
 }: {
@@ -70,53 +113,32 @@ export function RequestChart({
   /** What a column covers; it heads the table's first column. */
   unit: string;
   /** The headline numbers of the whole range. */
-  tiles: readonly { label: string; value: string }[];
+  tiles: ComponentProps<typeof Tiles>["tiles"];
   columns: readonly ChartColumn[];
   series: readonly ChartSeries[];
   format: (value: number) => string;
+  /** The value of the top axis line, for a scale with an end; it follows the values without one. */
+  top?: number;
   active: number | undefined;
   onActive: (index: number) => void;
 }) {
   const shown = active === undefined ? undefined : columns[active];
-  const step = axisStep(
-    Math.max(0, ...series.flatMap(({ values }) => values.map((v) => v ?? 0))),
-  );
+  const step =
+    top === undefined
+      ? axisStep(
+          Math.max(
+            0,
+            ...series.flatMap(({ values }) => values.map((v) => v ?? 0)),
+          ),
+        )
+      : top / AXIS_LINES;
   const ceiling = step * AXIS_LINES;
   const text = (value: number | undefined) =>
     value === undefined ? "–" : format(value);
 
   return (
-    <Box
-      as="section"
-      aria-label={title}
-      bg="nm.paper"
-      border="1px solid"
-      borderColor="nm.line"
-      rounded="nmLg"
-      p="16px"
-      display="flex"
-      flexDirection="column"
-      gap="14px"
-    >
-      <Box as="dl" display="flex" flexWrap="wrap" gap="8px 28px" m="0">
-        {tiles.map((tile) => (
-          <Box key={tile.label}>
-            <Box as="dt" fontSize="11px" color="nm.inkMuted">
-              {tile.label}
-            </Box>
-            <Box
-              as="dd"
-              m="0"
-              fontSize="22px"
-              fontWeight={700}
-              lineHeight="1.3"
-              color="nm.ink"
-            >
-              {tile.value}
-            </Box>
-          </Box>
-        ))}
-      </Box>
+    <Box as="section" aria-label={title} {...PANEL}>
+      <Tiles tiles={tiles} />
 
       <Box
         role="status"

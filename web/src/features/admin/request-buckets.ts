@@ -112,6 +112,34 @@ export function validRequestCounts(
   );
 }
 
+/**
+ * The columns of `range` ending at `now`, oldest first, and the index of the column that takes an
+ * hour in, undefined for an hour outside them.
+ */
+export function rangeColumns(range: RequestRange, now: number) {
+  const { columns, unit, label, tick } = RANGES[range];
+  const keyOf =
+    unit === "hour"
+      ? (time: number) => Math.floor(time / HOUR_MS)
+      : (time: number) => dayjs(time).format("YYYY-MM-DD");
+  const indexes = new Map<string | number, number>();
+  const first = firstStart(range, now);
+  return {
+    columns: Array.from({ length: columns }, (_, index) => {
+      const start = first.add(index, unit);
+      indexes.set(keyOf(start.valueOf()), index);
+      return {
+        start: start.valueOf(),
+        label: start.format(label),
+        tick: tick(start, columns - 1 - index) || undefined,
+      };
+    }),
+    // shortcut: the server counts by the UTC hour, so where local time is offset by a part of an hour
+    // a day's column takes up to that part from its neighbour; count by the quarter hour if that matters.
+    indexOf: (hour: string) => indexes.get(keyOf(Date.parse(hour))),
+  };
+}
+
 /** The columns of `range` ending at `now`, oldest first, with the hours that had no request filled in. */
 export function requestBuckets(
   {
@@ -121,31 +149,16 @@ export function requestBuckets(
   range: RequestRange,
   now: number,
 ): RequestBucket[] {
-  const { columns, unit, label, tick } = RANGES[range];
-  const keyOf =
-    unit === "hour"
-      ? (time: number) => Math.floor(time / HOUR_MS)
-      : (time: number) => dayjs(time).format("YYYY-MM-DD");
-  const byKey = new Map<string | number, RequestBucket>();
-  const first = firstStart(range, now);
-  const result = Array.from({ length: columns }, (_, index) => {
-    const start = first.add(index, unit);
-    const bucket: RequestBucket = {
-      start: start.valueOf(),
-      label: start.format(label),
-      tick: tick(start, columns - 1 - index) || undefined,
-      succeeded: 0,
-      clientErrors: 0,
-      serverErrors: 0,
-      latency: new Array<number>(latencyBoundsMs.length + 1).fill(0),
-    };
-    byKey.set(keyOf(start.valueOf()), bucket);
-    return bucket;
-  });
-  // shortcut: the server counts by the UTC hour, so where local time is offset by a part of an hour
-  // a day's column takes up to that part from its neighbour; count by the quarter hour if that matters.
+  const { columns, indexOf } = rangeColumns(range, now);
+  const result = columns.map<RequestBucket>((column) => ({
+    ...column,
+    succeeded: 0,
+    clientErrors: 0,
+    serverErrors: 0,
+    latency: new Array<number>(latencyBoundsMs.length + 1).fill(0),
+  }));
   for (const count of requestCounts) {
-    const bucket = byKey.get(keyOf(Date.parse(count.hour)));
+    const bucket = result[indexOf(count.hour) ?? -1];
     if (bucket) {
       bucket.succeeded += count.succeeded;
       bucket.clientErrors += count.clientErrors;

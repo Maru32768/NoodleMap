@@ -4,16 +4,19 @@ import { LoadableButton } from "@/components/loadable-button.tsx";
 import { Loading } from "@/components/loading.tsx";
 import { SegmentedPicker } from "@/components/segmented-picker.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { MonitorLog } from "@/features/admin/monitor-log.tsx";
+import { usageLine } from "@/features/admin/monitoring.ts";
 import {
   mergedLatency,
   percentile,
+  rangeColumns,
   requestBuckets,
   RequestRange,
   tallyTotal,
 } from "@/features/admin/request-buckets.ts";
 import { RequestChart } from "@/features/admin/request-chart.tsx";
 import { RequestRoutes, routeName } from "@/features/admin/request-routes.tsx";
-import { useRequestCounts } from "@/features/admin/use-request-counts.ts";
+import { useDashboard } from "@/features/admin/use-dashboard.ts";
 import { useDocumentTitle } from "@/utils/document-title.ts";
 import { ADMIN_PATH } from "@/utils/path.ts";
 import { Box, Flex, Heading, Text } from "@chakra-ui/react";
@@ -57,11 +60,24 @@ function formatMs(ms: number | undefined) {
     : `${Math.round(ms / 100) / 10}s`;
 }
 
+/** Undefined is the usage of a resource that was never sampled. */
+function formatPercent(percent: number | undefined) {
+  return percent === undefined ? "–" : `${Math.round(percent * 10) / 10}%`;
+}
+
+function SectionHeading({ children }: { children: string }) {
+  return (
+    <Heading as="h2" fontFamily="display" fontSize="17px" color="nm.ink">
+      {children}
+    </Heading>
+  );
+}
+
 export default function AdminRequestsPage() {
-  useDocumentTitle("リクエスト");
+  useDocumentTitle("稼働状況");
   const [range, setRange] = useState<RequestRange>("day");
   const [route, setRoute] = useState<string>();
-  const { data, error, isValidating, mutate } = useRequestCounts(range, route);
+  const { data, error, isValidating, mutate } = useDashboard(range, route);
 
   return (
     <ScrollPage
@@ -76,10 +92,10 @@ export default function AdminRequestsPage() {
         </Link>
       </Button>
       <Heading as="h1" fontFamily="display" fontSize="24px" color="nm.ink">
-        リクエスト
+        稼働状況
       </Heading>
       <Text color="nm.inkSoft" fontSize="14px">
-        サーバーが応答したAPIリクエストの数と、応答にかかった時間です。サーバーに届かなかったリクエストと、監視からの確認は数えません。
+        サーバーが応答したAPIリクエスト、サーバーを動かすVMの使用率、外からの監視の記録です。
       </Text>
 
       {data ? (
@@ -106,7 +122,7 @@ export default function AdminRequestsPage() {
           color="nm.inkMuted"
           fontSize="0.8125rem"
         >
-          リクエストの記録を読み込めませんでした
+          稼働状況を読み込めませんでした
           <ApiErrorCode error={error} />
           <LoadableButton
             size="sm"
@@ -133,7 +149,7 @@ function Charts({
   refreshing,
   onRefresh,
 }: {
-  data: NonNullable<ReturnType<typeof useRequestCounts>["data"]>;
+  data: NonNullable<ReturnType<typeof useDashboard>["data"]>;
   failure: unknown;
   range: RequestRange;
   onRange: (range: RequestRange) => void;
@@ -141,7 +157,7 @@ function Charts({
   refreshing: boolean;
   onRefresh: () => void;
 }) {
-  // Both charts mark the column pointed at in either. Another range has other columns.
+  // Every chart marks the column pointed at in any. Another range has other columns.
   const [pointed, setPointed] = useState<{
     range: RequestRange;
     index: number;
@@ -157,6 +173,14 @@ function Charts({
     active: pointed?.range === data.range ? pointed.index : undefined,
     onActive: (index: number) => setPointed({ range: data.range, index }),
   };
+  const { indexOf } = rangeColumns(data.range, data.readAt);
+  const usage = (metric: Parameters<typeof usageLine>[1]) =>
+    usageLine(data.hostUsage, metric, buckets.length, indexOf);
+  const [cpu, memory, swap, rootDisk, dataDisk] = (
+    ["cpu", "memory", "swap", "rootDisk", "dataDisk"] as const
+  ).map(usage);
+  // A whole scale, so that a line's height is how near the resource is to running out.
+  const percent = { ...pointing, unit, columns: buckets, top: 100 } as const;
 
   return (
     <>
@@ -187,6 +211,10 @@ function Charts({
         </Flex>
       </Flex>
 
+      <SectionHeading>リクエスト</SectionHeading>
+      <Text color="nm.inkSoft" fontSize="13px">
+        サーバーに届かなかったリクエストと、監視からの確認は数えません。
+      </Text>
       {data.route !== undefined && (
         <Flex
           role="status"
@@ -280,6 +308,65 @@ function Charts({
           formatMs={formatMs}
         />
       )}
+
+      <SectionHeading>VM</SectionHeading>
+      {data.hostUsage.length === 0 && (
+        <Text fontSize="13px" color="nm.inkMuted">
+          この期間の使用率はまだ記録されていません
+        </Text>
+      )}
+      <RequestChart
+        {...percent}
+        title={`${span}のCPU使用率`}
+        tiles={[
+          { label: "CPU 平均", value: formatPercent(cpu.average) },
+          { label: "CPU 最大", value: formatPercent(cpu.peak) },
+        ]}
+        series={[
+          { label: "平均", color: "nm.ink", values: cpu.averages },
+          { label: "最大", color: "nm.kincha", values: cpu.peaks },
+        ]}
+        format={formatPercent}
+      />
+      <RequestChart
+        {...percent}
+        title={`${span}のメモリ使用率`}
+        tiles={[
+          { label: "メモリ 平均", value: formatPercent(memory.average) },
+          { label: "メモリ 最大", value: formatPercent(memory.peak) },
+          { label: "スワップ 最大", value: formatPercent(swap.peak) },
+        ]}
+        series={[
+          { label: "メモリ", color: "nm.ink", values: memory.averages },
+          { label: "スワップ", color: "nm.kincha", values: swap.averages },
+        ]}
+        format={formatPercent}
+      />
+      <RequestChart
+        {...percent}
+        title={`${span}のディスク使用率`}
+        tiles={[
+          { label: "起動ディスク", value: formatPercent(rootDisk.latest) },
+          { label: "データディスク", value: formatPercent(dataDisk.latest) },
+        ]}
+        series={[
+          { label: "起動ディスク", color: "nm.ink", values: rootDisk.averages },
+          {
+            label: "データディスク",
+            color: "nm.kincha",
+            values: dataDisk.averages,
+          },
+        ]}
+        format={formatPercent}
+      />
+
+      <SectionHeading>監視</SectionHeading>
+      <MonitorLog
+        title={`${span}の稼働率と通知`}
+        history={data.monitor}
+        since={buckets[0].start}
+        indexOf={indexOf}
+      />
     </>
   );
 }

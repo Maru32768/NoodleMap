@@ -137,6 +137,31 @@ export const Latency: Story = {
   },
 };
 
+/** A scale that ends at 100%, whatever the values reach. */
+export const Usage: Story = {
+  args: {
+    title: "直近24時間のCPU使用率",
+    tiles: [
+      { label: "CPU 平均", value: "6.4%" },
+      { label: "CPU 最大", value: "72%" },
+    ],
+    series: [
+      {
+        label: "平均",
+        color: "nm.ink",
+        values: counts("day").columns.map((_, hour) => 4 + (hour % 5)),
+      },
+      {
+        label: "最大",
+        color: "nm.kincha",
+        values: counts("day").columns.map((_, hour) => 20 + ((hour * 13) % 53)),
+      },
+    ],
+    format: (percent) => `${percent}%`,
+    top: 100,
+  },
+};
+
 export const FewRequests: Story = {
   args: counts("day", [
     { ...requestCounts[0], succeeded: 1, clientErrors: 1, serverErrors: 1 },

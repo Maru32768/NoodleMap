@@ -117,7 +117,7 @@ export function AdminSettingsView({
         <Link to={ADMIN_REQUESTS_PATH} style={{ textDecoration: "none" }}>
           <Box {...ITEM}>
             <LuChartColumn aria-hidden="true" />
-            リクエスト
+            稼働状況
           </Box>
         </Link>
         {/* Stays under /admin/ so the installed Admin PWA never drops into an OS in-app browser bar. */}

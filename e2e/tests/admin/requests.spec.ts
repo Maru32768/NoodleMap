@@ -1,9 +1,9 @@
 import { openAdmin } from "../../support/admin.ts";
 import { expect, test } from "../../support/fixtures.ts";
 
-test("the admin follows リクエスト to charts and a table of the API requests made on the way", async ({ page }) => {
+test("the admin follows 稼働状況 to charts of the API requests made on the way and of the machine", async ({ page }) => {
   await openAdmin(page);
-  await page.getByRole("link", { name: "リクエスト", exact: true }).click();
+  await page.getByRole("link", { name: "稼働状況", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/requests$/);
 
   const day = page.getByRole("region", { name: "直近24時間のリクエスト数" });
@@ -24,6 +24,13 @@ test("the admin follows リクエスト to charts and a table of the API request
   await page.getByRole("radio", { name: "30日" }).click();
   const month = page.getByRole("region", { name: "直近30日のリクエスト数" });
   await expect(month.getByRole("definition").first()).toHaveText(/^[1-9]/);
+
+  // The server measures its disks as it starts. The month's columns are days, so the first sample
+  // falls into today's whatever the minute.
+  const disks = page.getByRole("region", { name: "直近30日のディスク使用率" });
+  await expect(disks.getByRole("definition").first()).toHaveText(/^\d+(\.\d)?%$/);
+  // No monitor runs beside the tests.
+  await expect(page.getByRole("region", { name: "直近30日の稼働率と通知" })).toContainText("監視の記録を読めませんでした");
 
   await page.getByRole("link", { name: "管理画面に戻る" }).click();
   await expect(page).toHaveURL(/\/admin\/$/);

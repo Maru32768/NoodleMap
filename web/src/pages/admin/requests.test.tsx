@@ -54,6 +54,56 @@ const counts = {
 
 const COLUMN = "12/31 3:00、成功が20、4xxが2、5xxが1";
 
+const MONITORING = "/api/v1/auth/admin/monitoring";
+
+function usage(
+  hour: Date,
+  metric: string,
+  samples: number,
+  average: number,
+  peak: number,
+) {
+  return { hour: hour.toISOString(), metric, samples, average, peak };
+}
+
+const monitoring = {
+  hostUsage: [
+    usage(new Date(2026, 11, 20, 9), "cpu", 60, 50, 100),
+    usage(new Date(2026, 11, 31, 3), "cpu", 60, 10, 80),
+    usage(new Date(2026, 11, 31, 3), "memory", 60, 60, 70),
+    usage(new Date(2026, 11, 31, 3), "swap", 60, 5, 6.25),
+    usage(new Date(2026, 11, 31, 3), "rootDisk", 60, 44, 44),
+    usage(new Date(2026, 11, 31, 3), "dataDisk", 60, 1.2, 1.2),
+    usage(new Date(2026, 11, 31, 15), "cpu", 20, 30, 35),
+    usage(new Date(2026, 11, 31, 15), "rootDisk", 20, 45, 45),
+  ],
+  monitor: {
+    incidents: [
+      {
+        id: "boot",
+        message: "VMが10分以内に起動した",
+        from: new Date(2026, 11, 20, 9).toISOString(),
+        to: new Date(2026, 11, 20, 9, 10).toISOString(),
+      },
+      {
+        id: "site",
+        message: "サイトが応答しない: / → HTTP 502",
+        from: new Date(2026, 11, 31, 3, 5).toISOString(),
+        to: new Date(2026, 11, 31, 4, 20).toISOString(),
+      },
+      {
+        id: "swap",
+        message: "スワップ使用率が60%",
+        from: new Date(2026, 11, 31, 15, 20).toISOString(),
+      },
+    ],
+    siteChecks: [
+      { hour: new Date(2026, 11, 20, 9).toISOString(), total: 12, failed: 0 },
+      { hour: new Date(2026, 11, 31, 3).toISOString(), total: 12, failed: 1 },
+    ],
+  },
+};
+
 const replace = vi.fn();
 
 beforeEach(() => {
@@ -65,6 +115,8 @@ beforeEach(() => {
     href: window.location.href,
     replace,
   });
+  // The page reads the host and the monitor along with the counts; a test may answer otherwise.
+  server.use(http.get(MONITORING, () => HttpResponse.json(monitoring)));
 });
 
 afterEach(() => {
@@ -347,7 +399,7 @@ describe("AdminRequestsPage", () => {
     renderPage();
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("リクエストの記録を読み込めませんでした");
+    expect(alert).toHaveTextContent("稼働状況を読み込めませんでした");
     expect(alert).toHaveTextContent("INVALID_RESPONSE");
 
     broken = false;
@@ -400,6 +452,144 @@ describe("AdminRequestsPage", () => {
       expect(replace).toHaveBeenCalledWith(
         "/login?redirectTo=%2Fadmin%2Frequests",
       ),
+    );
+  });
+
+  it("charts the VM's usage on a whole scale, a day by the weight of its hours", async () => {
+    const user = userEvent.setup();
+    const queries: string[] = [];
+    serveCounts();
+    server.use(
+      http.get(MONITORING, ({ request }) => {
+        queries.push(decodeURIComponent(new URL(request.url).search));
+        return HttpResponse.json(monitoring);
+      }),
+    );
+    renderPage();
+
+    const cpu = await screen.findByRole("region", {
+      name: "直近24時間のCPU使用率",
+    });
+    expect(tiles(cpu)).toEqual(["15%", "80%"]);
+    expect(
+      within(cpu).getByRole("row", { name: "12/31 3:00 10% 80%" }),
+    ).toBeInTheDocument();
+    expect(
+      within(cpu).getByRole("row", { name: "12/31 4:00 – –" }),
+    ).toBeInTheDocument();
+    // The top of the scale is all of the processors' time, not the busiest hour.
+    expect(within(cpu).getAllByText("100%")).not.toHaveLength(0);
+    expect(
+      tiles(screen.getByRole("region", { name: "直近24時間のメモリ使用率" })),
+    ).toEqual(["60%", "70%", "6.3%"]);
+    // A disk's tile is its latest figure: the data disk was last measured at 3:00.
+    expect(
+      tiles(screen.getByRole("region", { name: "直近24時間のディスク使用率" })),
+    ).toEqual(["45%", "1.2%"]);
+
+    await user.hover(
+      within(cpu).getByRole("img", {
+        name: "12/31 3:00、平均が10%、最大が80%",
+      }),
+    );
+
+    // The request charts mark the same hour.
+    expect(
+      within(
+        screen.getByRole("region", { name: "直近24時間のリクエスト数" }),
+      ).getByRole("status"),
+    ).toHaveTextContent(/12\/31 3:00$/);
+
+    await user.click(screen.getByRole("radio", { name: "30日" }));
+
+    const month = await screen.findByRole("region", {
+      name: "直近30日のCPU使用率",
+    });
+    expect(tiles(month)).toEqual(["30%", "100%"]);
+    // 60 samples at 10% and 20 at 30%.
+    expect(
+      within(month).getByRole("row", { name: "12/31 15% 80%" }),
+    ).toBeInTheDocument();
+    expect(queries).toEqual([
+      hoursFrom(new Date(2026, 11, 30, 16)),
+      hoursFrom(new Date(2026, 11, 2)),
+    ]);
+  });
+
+  it("shows the uptime of the hours on screen and the problems that lasted into them", async () => {
+    const user = userEvent.setup();
+    serveCounts();
+    renderPage();
+
+    const day = await screen.findByRole("region", {
+      name: "直近24時間の稼働率と通知",
+    });
+    // 11 of 12 checks, rounded down.
+    expect(tiles(day)).toEqual(["91.66%", "1 / 12回", "2件"]);
+    expect(
+      within(day)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "スワップ使用率が60%12/31 15:20 〜 継続中",
+      "サイトが応答しない: / → HTTP 50212/31 3:05 〜 12/31 4:20(1時間15分)",
+    ]);
+
+    await user.click(screen.getByRole("radio", { name: "30日" }));
+
+    const month = await screen.findByRole("region", {
+      name: "直近30日の稼働率と通知",
+    });
+    expect(tiles(month)).toEqual(["95.83%", "1 / 24回", "3件"]);
+    expect(within(month).getAllByRole("listitem")[2]).toHaveTextContent(
+      "VMが10分以内に起動した12/20 9:00 〜 12/20 9:10(10分)",
+    );
+  });
+
+  it("says that the monitor's record could not be read, and that a quiet range had no problem", async () => {
+    serveCounts();
+    let answering = false;
+    server.use(
+      http.get(MONITORING, () =>
+        HttpResponse.json({
+          hostUsage: [],
+          monitor: answering ? { incidents: [], siteChecks: [] } : undefined,
+        }),
+      ),
+    );
+    renderPage();
+
+    expect(
+      await screen.findByText(/^監視の記録を読めませんでした。/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("この期間の使用率はまだ記録されていません"),
+    ).toBeInTheDocument();
+
+    answering = true;
+    await userEvent.setup().click(screen.getByRole("button", { name: "更新" }));
+
+    expect(
+      await screen.findByText("この期間の通知はありません"),
+    ).toBeInTheDocument();
+    expect(
+      tiles(screen.getByRole("region", { name: "直近24時間の稼働率と通知" })),
+    ).toEqual(["–", "0 / 0回", "0件"]);
+  });
+
+  it("refuses a response with a broken usage", async () => {
+    serveCounts();
+    server.use(
+      http.get(MONITORING, () =>
+        HttpResponse.json({
+          hostUsage: [usage(new Date(2026, 11, 31, 3), "cpu", 60, -1, 80)],
+        }),
+      ),
+    );
+    renderPage();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "INVALID_RESPONSE",
     );
   });
 
