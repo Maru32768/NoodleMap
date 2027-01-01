@@ -291,6 +291,7 @@ export const Map = memo(
           // A photo covers its pin, so that pin enlarged would show only its rim and its 休 badge around the photo.
           const onPhoto = photoMarkers.setHovered(hovered?.id ?? null);
           hoverOverlay.setHovered(onPhoto ? null : hovered);
+          layers.setHovered(hovered);
         },
         cooperativeWheelZoom: cooperativeWheelZoomRef.current,
         onMoveEnd: (source) => {

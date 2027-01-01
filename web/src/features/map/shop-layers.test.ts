@@ -17,6 +17,7 @@ import {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 function createFakeMap() {
@@ -38,6 +39,8 @@ function createFakeMap() {
   const getSource = vi.fn((id: string) => sources.get(id));
   const getLayer = vi.fn((id: string) => (layers.has(id) ? {} : undefined));
   const setFilter = vi.fn();
+  const setFeatureState = vi.fn();
+  const queryRenderedFeatures = vi.fn((): unknown[] => []);
   const on = vi.fn(
     (
       type: string,
@@ -73,6 +76,9 @@ function createFakeMap() {
       getSource,
       getLayer,
       setFilter,
+      setFeatureState,
+      queryRenderedFeatures,
+      project: () => ({ x: 100, y: 50 }),
       on,
       off,
     } as unknown as MapLibreMap,
@@ -81,6 +87,8 @@ function createFakeMap() {
     addSource,
     addLayer,
     setFilter,
+    setFeatureState,
+    queryRenderedFeatures,
     firePinClick,
   };
 }
@@ -215,6 +223,78 @@ it("installs sources before layers in paint order, updates sources and selection
     ],
   } as unknown as MapLayerMouseEvent);
   expect(onPinClick).toHaveBeenCalledOnce();
+});
+
+it("draws the hovered shop's name enlarged on a screen that hovers, while the name is shown", () => {
+  const hovered = {
+    id: "a",
+    icon: "shop-pin-wish-ramen-normal",
+    lngLat: [139.7, 35.6] as [number, number],
+  };
+
+  // jsdom matches no media query, as a touch screen does not match (hover: hover).
+  const touch = createFakeMap();
+  const onTouch = createShopLayersController(touch.map, vi.fn());
+  onTouch.install();
+  onTouch.setHovered(hovered);
+  expect(touch.order).not.toContain("shop-labels-hovered");
+  expect(touch.setFeatureState).not.toHaveBeenCalled();
+
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query) => ({ matches: query === "(hover: hover)" }) as MediaQueryList,
+  );
+  const fake = createFakeMap();
+  const controller = createShopLayersController(fake.map, vi.fn());
+  controller.install();
+  expect(fake.order.slice(3, 7)).toEqual([
+    "shop-selected",
+    "shop-pins",
+    "shop-labels",
+    "shop-labels-hovered",
+  ]);
+  const layers = (
+    fake.addLayer.mock.calls as unknown as [LayerSpecification][]
+  ).map(([layer]) => layer);
+  const enlarged = layers.find((layer) => layer.id === "shop-labels-hovered");
+  expect(enlarged).toMatchObject({
+    layout: { "text-size": 12 * 1.15, "text-allow-overlap": true },
+    paint: { "text-halo-color": "rgba(255,255,255,0.92)" },
+  });
+  const dark = keepShopLayers(
+    { version: 8, sources: {}, layers },
+    { version: 8, sources: {}, layers: [] },
+    "dark",
+  ).layers.find((layer) => layer.id === "shop-labels-hovered");
+  expect(dark).toMatchObject({
+    paint: {
+      "text-halo-color": "rgba(29,26,22,0.92)",
+      "text-opacity": [
+        "case",
+        ["boolean", ["feature-state", "hovered"], false],
+        1,
+        0,
+      ],
+    },
+  });
+
+  // Hidden by a collision: half an em inside where the name would end, nothing is drawn.
+  controller.setHovered(hovered);
+  expect(fake.queryRenderedFeatures).toHaveBeenCalledWith(
+    [76, expect.closeTo(30.8)],
+    { layers: ["shop-labels"], filter: ["==", ["get", "id"], "a"] },
+  );
+  expect(fake.setFeatureState).not.toHaveBeenCalled();
+
+  fake.queryRenderedFeatures.mockReturnValue([{}]);
+  controller.setHovered(hovered);
+  expect(fake.setFeatureState.mock.calls).toEqual([
+    [{ source: "shops", id: "a" }, { hovered: true }],
+  ]);
+  controller.setHovered(null);
+  expect(fake.setFeatureState).toHaveBeenLastCalledWith(
+    { source: "shops", id: "a" },
+    { hovered: false },
+  );
 });
 
 it("populates immediately from zero shops, coalesces subsequent updates, and cancels pending updates on dispose", () => {

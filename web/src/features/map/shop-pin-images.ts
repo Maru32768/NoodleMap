@@ -6,6 +6,7 @@ export const DRAFT_IMAGE_ID = "draft-shop-pin-image";
 export const PIN_IMAGE_PIXEL_RATIO = 2;
 export const PIN_IMAGE_WIDTH = 38;
 export const PIN_IMAGE_HEIGHT = 46;
+export const PIN_HOVER_SCALE = 1.15;
 
 // Pins look the same in both modes; the map legend draws its swatches with these.
 export const PIN_COLORS = {

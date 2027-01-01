@@ -1,6 +1,7 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import {
   getCachedPinImage,
+  PIN_HOVER_SCALE,
   PIN_IMAGE_HEIGHT,
   PIN_IMAGE_PIXEL_RATIO,
   PIN_IMAGE_WIDTH,
@@ -66,7 +67,7 @@ export function createHoverPinOverlay(map: MapLibreMap) {
     // Match MapLibre's icon-anchor: "bottom" (horizontally centered, bottom edge on coordinate).
     const x = pt.x - PIN_IMAGE_WIDTH / 2;
     const y = pt.y - PIN_IMAGE_HEIGHT;
-    el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(1.15)`;
+    el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${PIN_HOVER_SCALE})`;
     if (!visible) {
       visible = true;
       el.style.opacity = "1";

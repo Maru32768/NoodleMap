@@ -3,21 +3,25 @@ import { buildNearestKmMap } from "@/features/map/nearest-km.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { NM_COLORS } from "@/theme.ts";
 import type {
+  ExpressionSpecification,
   FilterSpecification,
   MapLayerMouseEvent,
   Map as MapLibreMap,
   StyleSpecification,
   SymbolLayerSpecification,
 } from "maplibre-gl";
+import type { HoveredPin } from "./hover-pin-overlay.ts";
 import {
   DRAFT_IMAGE_ID,
   getPinImageId,
   PIN_COLORS,
+  PIN_HOVER_SCALE,
 } from "./shop-pin-images.ts";
 
 const SHOPS_SOURCE_ID = "shops";
 export const SHOP_PINS_LAYER_ID = "shop-pins";
 const SHOP_LABELS_LAYER_ID = "shop-labels";
+const SHOP_LABELS_HOVERED_LAYER_ID = "shop-labels-hovered";
 const SHOP_SELECTED_LAYER_ID = "shop-selected";
 const DRAFT_SOURCE_ID = "draft-shop";
 const DRAFT_LAYER_ID = "draft-shop-pin";
@@ -26,6 +30,19 @@ const USER_LOCATION_HALO_LAYER_ID = "user-location-halo";
 const USER_LOCATION_DOT_LAYER_ID = "user-location-dot";
 
 const SHOPS_SOURCE_UPDATE_DEBOUNCE_MS = 150;
+
+const LABEL_SIZE = 12;
+const LABEL_OFFSET_EM: [number, number] = [-1.5, -1.6];
+
+// Every name is laid out at both sizes once, so a hover only switches which one is drawn. A filter or a size per shop would send the whole source back through layout on each hover.
+function labelOpacity(enlarged: boolean): ExpressionSpecification {
+  return [
+    "case",
+    ["boolean", ["feature-state", "hovered"], false],
+    enlarged ? 1 : 0,
+    enlarged ? 0 : 1,
+  ];
+}
 
 export type MapPoint = { lat: number; lng: number };
 
@@ -142,7 +159,9 @@ export function keepShopLayers(
       (layer) => "source" in layer && CUSTOM_SOURCE_IDS.includes(layer.source),
     )
     .map((layer) =>
-      layer.id === SHOP_LABELS_LAYER_ID && layer.type === "symbol"
+      (layer.id === SHOP_LABELS_LAYER_ID ||
+        layer.id === SHOP_LABELS_HOVERED_LAYER_ID) &&
+      layer.type === "symbol"
         ? { ...layer, paint: { ...layer.paint, ...shopLabelPaint(colorMode) } }
         : layer,
     );
@@ -184,7 +203,7 @@ function addShopLayers(
     },
   });
 
-  map.addLayer({
+  const labels: SymbolLayerSpecification = {
     id: SHOP_LABELS_LAYER_ID,
     type: "symbol",
     source: SHOPS_SOURCE_ID,
@@ -226,15 +245,37 @@ function addShopLayers(
         ["get", "name"],
       ],
       "text-font": ["Noto Sans Regular"],
-      "text-size": 12,
+      "text-size": LABEL_SIZE,
       "text-anchor": "right",
-      "text-offset": [-1.5, -1.6],
+      "text-offset": LABEL_OFFSET_EM,
       "text-max-width": 8,
       "text-allow-overlap": false,
       "text-ignore-placement": false,
     },
-    paint: shopLabelPaint(colorMode),
-  });
+    paint: {
+      ...shopLabelPaint(colorMode),
+      "text-opacity": labelOpacity(false),
+    },
+  };
+  map.addLayer(labels);
+  // A touch screen does not hover, so it skips laying out every name a second time.
+  if (window.matchMedia("(hover: hover)").matches) {
+    map.addLayer({
+      ...labels,
+      id: SHOP_LABELS_HOVERED_LAYER_ID,
+      layout: {
+        ...labels.layout,
+        // The offset is in ems, so the name grows about its pin's foot, as the pin does.
+        "text-size": LABEL_SIZE * PIN_HOVER_SCALE,
+        "text-allow-overlap": true,
+        "text-ignore-placement": true,
+      },
+      paint: {
+        ...shopLabelPaint(colorMode),
+        "text-opacity": labelOpacity(true),
+      },
+    });
+  }
 }
 
 function addDraftLayer(map: MapLibreMap) {
@@ -291,6 +332,7 @@ export function createShopLayersController(
   let latestDraft: MapPoint | null = null;
   let latestUserLocation: MapPoint | null = null;
   let latestSelectedId: string | null = null;
+  let enlargedNameId: string | null = null;
 
   const setGeoJsonData = (
     sourceId: string,
@@ -351,6 +393,7 @@ export function createShopLayersController(
       type: "geojson",
       // Zoom 15 gives ~0.3m tile precision and avoids re-tiling points at zooms 16–19.
       maxzoom: 15,
+      promoteId: "id",
       data: toShopsGeoJson(latestShops),
     });
     map.addSource(DRAFT_SOURCE_ID, {
@@ -404,6 +447,39 @@ export function createShopLayersController(
     map.setFilter(SHOP_SELECTED_LAYER_ID, selectedShopFilter(selectedId));
   };
 
+  const setNameEnlarged = (id: string, hovered: boolean) => {
+    map.setFeatureState({ source: SHOPS_SOURCE_ID, id }, { hovered });
+  };
+
+  const setHovered = (hovered: HoveredPin | null) => {
+    if (!ready || disposed || !map.getLayer(SHOP_LABELS_HOVERED_LAYER_ID)) {
+      return;
+    }
+    if (enlargedNameId !== null) {
+      setNameEnlarged(enlargedNameId, false);
+      enlargedNameId = null;
+    }
+    if (!hovered) {
+      return;
+    }
+    const pin = map.project(hovered.lngLat);
+    // A name hidden by a collision stays hidden: enlarged, it would be drawn across the names that hid it.
+    const shown = map.queryRenderedFeatures(
+      [
+        pin.x + (LABEL_OFFSET_EM[0] - 0.5) * LABEL_SIZE,
+        pin.y + LABEL_OFFSET_EM[1] * LABEL_SIZE,
+      ],
+      {
+        layers: [SHOP_LABELS_LAYER_ID],
+        filter: ["==", ["get", "id"], hovered.id],
+      },
+    );
+    if (shown.length > 0) {
+      enlargedNameId = hovered.id;
+      setNameEnlarged(hovered.id, true);
+    }
+  };
+
   const setDraft = (point: MapPoint | null) => {
     latestDraft = point;
     if (!ready || disposed) {
@@ -435,6 +511,7 @@ export function createShopLayersController(
     isReady: () => ready && !disposed,
     setShops,
     setSelected,
+    setHovered,
     setDraft,
     setUserLocation,
     dispose,

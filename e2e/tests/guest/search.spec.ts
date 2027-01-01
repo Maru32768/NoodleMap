@@ -619,7 +619,8 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   await nextFrames(page, 3);
 
   // 3. Burst of 6 raw mousemove events within one animation frame runs at most
-  // 1 queryRenderedFeatures hover check instead of 2 per event (12 total).
+  // 1 queryRenderedFeatures hover check instead of 2 per event (12 total), and
+  // 1 more for the name of the pin the hover lands on.
   const hoverResult = await page.evaluate(async () => {
     const map = (window as unknown as Record<string, any>).__testMap;
     const pinScreen = map.project([139.700492, 35.6895315]);
@@ -650,7 +651,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
       map.queryRenderedFeatures = origQrf;
     }
   });
-  expect(hoverResult.qrfCount).toBeLessThanOrEqual(1);
+  expect(hoverResult.qrfCount).toBeLessThanOrEqual(2);
   expect(hoverResult.cursor).toBe("pointer");
 
   // 4. Clicking the hovered pin with a 2 px hand wobble during press still opens
@@ -838,7 +839,7 @@ test("the list measures from the user's location while following it, and from th
   );
 });
 
-test("a photo enlarges in place of the pin it covers", async ({
+test("a hovered pin's name enlarges with it, and a photo enlarges in place of the pin it covers", async ({
   page,
   api,
   baseURL,
@@ -882,24 +883,38 @@ test("a photo enlarges in place of the pin it covers", async ({
     );
   const expectHover = async (
     { x, y }: { x: number; y: number },
-    expected: { cursor: string; enlargedPin: boolean; enlargedPhotos: number },
+    expected: { cursor: string; enlargedPin: boolean; enlargedPhotos: number; enlargedNames: string[] },
   ) => {
     await page.mouse.move(x, y);
     await expect
       .poll(() =>
-        page.evaluate(() => ({
-          cursor: (window as unknown as Record<string, any>).__testMap.getCanvas().style.cursor as string,
-          enlargedPin: document.querySelector<HTMLElement>(".nm-hover-pin")?.style.opacity === "1",
-          enlargedPhotos: document.querySelectorAll(".nm-photo-pin-wrap--hover").length,
-        })),
+        page.evaluate(
+          (names) => {
+            const map = (window as unknown as Record<string, any>).__testMap;
+            return {
+              cursor: map.getCanvas().style.cursor as string,
+              enlargedPin: document.querySelector<HTMLElement>(".nm-hover-pin")?.style.opacity === "1",
+              enlargedPhotos: document.querySelectorAll(".nm-photo-pin-wrap--hover").length,
+              enlargedNames: Object.keys(names).filter(
+                (name) => map.getFeatureState({ source: "shops", id: names[name] }).hovered,
+              ),
+            };
+          },
+          { plain: plain.id, photo: photo.id } as Record<string, string>,
+        ),
       )
       .toEqual(expected);
   };
-  const onPhoto = { cursor: "pointer", enlargedPin: false, enlargedPhotos: 1 };
+  const onPhoto = { cursor: "pointer", enlargedPin: false, enlargedPhotos: 1, enlargedNames: ["photo"] };
 
   // Above the photo, where only the pin drawn under it takes the pointer.
   await expectHover(await near(photo, -8, -41), onPhoto);
   await expectHover(await near(photo, 0, -18), onPhoto);
-  await expectHover(await near(plain, 0, -18), { cursor: "pointer", enlargedPin: true, enlargedPhotos: 0 });
-  await expectHover(await near(plain, 150, 60), { cursor: "", enlargedPin: false, enlargedPhotos: 0 });
+  await expectHover(await near(plain, 0, -18), {
+    cursor: "pointer",
+    enlargedPin: true,
+    enlargedPhotos: 0,
+    enlargedNames: ["plain"],
+  });
+  await expectHover(await near(plain, 150, 60), { cursor: "", enlargedPin: false, enlargedPhotos: 0, enlargedNames: [] });
 });
