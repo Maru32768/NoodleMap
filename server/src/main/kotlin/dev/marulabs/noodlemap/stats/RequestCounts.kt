@@ -189,8 +189,8 @@ class RequestCounts(file: Path, private val now: () -> Instant = Instant::now) :
  */
 const val MONITOR_USER_AGENT = "noodle-map-monitor"
 
-/** Reading the counts is left out of them: a dashboard that refreshes would draw its own traffic. */
-const val REQUEST_COUNTS_ROUTE = "GET /api/v1/auth/admin/request-counts"
+/** The dashboard's reads are left out of the counts: one that refreshes would draw its own traffic. */
+val DASHBOARD_ROUTES = setOf("GET /api/v1/auth/admin/request-counts", "GET /api/v1/auth/admin/monitoring")
 
 /** A request that no route took. Its path is not kept: anyone can send any number of them. */
 const val UNMATCHED_ROUTE = "unmatched"
@@ -217,7 +217,7 @@ val RequestCounting = createApplicationPlugin("RequestCounting", ::RequestCounti
     }
     on(ResponseSent) { call ->
         val route = call.attributes.getOrNull(MatchedRoute) ?: UNMATCHED_ROUTE
-        if (call.request.path().startsWith("/api/v1/") && route != REQUEST_COUNTS_ROUTE &&
+        if (call.request.path().startsWith("/api/v1/") && route !in DASHBOARD_ROUTES &&
             call.request.userAgent() != MONITOR_USER_AGENT
         ) {
             counts.record(

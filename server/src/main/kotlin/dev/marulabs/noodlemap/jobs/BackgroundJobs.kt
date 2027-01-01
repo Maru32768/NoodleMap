@@ -8,6 +8,7 @@ import dev.marulabs.noodlemap.mealrecords.MealRecordImageStore
 import dev.marulabs.noodlemap.mealrecords.createThumbnailJpeg
 import dev.marulabs.noodlemap.mealrecords.deleteStoredMealRecordImages
 import dev.marulabs.noodlemap.mealrecords.mealRecordImageThumbKey
+import dev.marulabs.noodlemap.stats.HostMetrics
 import dev.marulabs.noodlemap.stats.RequestCounts
 import io.ktor.server.application.Application
 import java.time.Duration
@@ -26,6 +27,7 @@ private val SESSION_CLEANUP_INTERVAL = Duration.ofHours(6)
 private val BACKUP_INTERVAL = Duration.ofMinutes(30)
 private val THUMB_BACKFILL_INTERVAL = Duration.ofMinutes(5)
 private val REQUEST_COUNT_FLUSH_INTERVAL = Duration.ofMinutes(5)
+private val HOST_SAMPLE_INTERVAL = Duration.ofMinutes(1)
 private const val THUMB_BACKFILL_BATCH_SIZE = 20L
 private const val THUMB_BACKFILL_PAUSE_MS = 100L
 private val THUMB_BACKFILL_RETRY_COOLDOWN_MS = Duration.ofHours(6).toMillis()
@@ -119,7 +121,22 @@ fun Application.startBackgroundJobs(
     mealRecordImages: MealRecordImageStore? = null,
     bitmapWork: BitmapWorkGate? = null,
     requestCounts: RequestCounts? = null,
+    hostMetrics: HostMetrics? = null,
 ) {
+    if (hostMetrics != null) {
+        launch {
+            while (isActive) {
+                try {
+                    withContext(Dispatchers.IO) { hostMetrics.sample() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    log.warn("host sample failed", e)
+                }
+                delay(HOST_SAMPLE_INTERVAL.toMillis())
+            }
+        }
+    }
     if (requestCounts != null) {
         launch {
             while (isActive) {

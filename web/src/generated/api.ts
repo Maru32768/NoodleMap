@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/admin/monitoring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Use of the host's CPU, memory and disks by the hour, kept for 30 days, and the monitor's record of problems and of its checks of the site. Cookie admin session only. */
+        get: operations["getMonitoring"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/admin/request-counts": {
         parameters: {
             query?: never;
@@ -783,6 +800,30 @@ export interface components {
             type: "google_places_not_configured";
             message?: string;
         };
+        /** @enum {string} */
+        HostMetric: "cpu" | "memory" | "swap" | "rootDisk" | "dataDisk";
+        /** @description How much of one resource of the server's host was in use within one hour, from a sample a minute. */
+        HostUsage: {
+            /** @description Start of the hour, ISO 8601 UTC. */
+            hour: string;
+            /** @description `cpu` is the time the processors were busy, `memory` the memory that is not available to programs, `swap` the swap in use, and `rootDisk` and `dataDisk` the space in use on the boot disk and on the disk that holds the database. */
+            metric: components["schemas"]["HostMetric"];
+            /**
+             * Format: int32
+             * @description The samples taken in the hour, at most 60.
+             */
+            samples: number;
+            /**
+             * Format: double
+             * @description Mean of the samples, in percent.
+             */
+            average: number;
+            /**
+             * Format: double
+             * @description Highest sample, in percent.
+             */
+            peak: number;
+        };
         InternalErrorBody: {
             /** @enum {string} */
             type: "internal_error";
@@ -973,6 +1014,29 @@ export interface components {
              */
             price?: number;
         };
+        MonitorHistory: {
+            /** @description The problems announced last, oldest first. */
+            incidents: components["schemas"]["MonitorIncident"][];
+            /** @description The hours of the last 30 days that had a check, oldest first. */
+            siteChecks: components["schemas"]["SiteChecks"][];
+        };
+        /** @description A problem that the monitor announced, from when it began to when it ended. */
+        MonitorIncident: {
+            /** @description Names the kind of problem, such as `disk-root` or `site`. */
+            id: string;
+            /** @description The message that was announced when the problem began. */
+            message: string;
+            /** @description When the problem was announced, ISO 8601 UTC. */
+            from: string;
+            /** @description When its end was announced, ISO 8601 UTC. Absent while the problem lasts. */
+            to?: string;
+        };
+        MonitoringResponse: {
+            /** @description The hours and metrics that had a sample, oldest hour first. */
+            hostUsage: components["schemas"]["HostUsage"][];
+            /** @description What the monitor outside the server has seen. Absent when no monitor is configured or it did not answer. */
+            monitor?: components["schemas"]["MonitorHistory"];
+        };
         NearestStation: {
             /** @description Station name without the 駅 suffix, e.g. 渋谷. */
             name: string;
@@ -1019,7 +1083,7 @@ export interface components {
             type: "request_body_too_large";
             message?: string;
         };
-        /** @description The /api/v1 requests that the server answered within one hour. The monitor's checks of the site and reads of these counts are left out. */
+        /** @description The /api/v1 requests that the server answered within one hour. The monitor's checks of the site and the admin dashboard's own reads are left out. */
         RequestCount: {
             /** @description Start of the hour, ISO 8601 UTC. */
             hour: string;
@@ -1188,6 +1252,18 @@ export interface components {
         ShopLinkType: "official" | "twitter" | "instagram" | "facebook" | "tabelog" | "reservation" | "other";
         ShopsResponse: {
             shops: components["schemas"]["Shop"][];
+        };
+        /** @description The monitor's checks of the site from outside within one hour, one every five minutes. */
+        SiteChecks: {
+            /** @description Start of the hour, ISO 8601 UTC. */
+            hour: string;
+            /** Format: int32 */
+            total: number;
+            /**
+             * Format: int32
+             * @description The checks that did not get a 200 from the site.
+             */
+            failed: number;
         };
         Tag: {
             id: components["schemas"]["uuid"];
@@ -1382,6 +1458,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BackupBusyErrorBody"];
+                };
+            };
+        };
+    };
+    getMonitoring: {
+        parameters: {
+            query?: {
+                /** @description Start of the first hour of `hostUsage` to cover, as an ISO 8601 UTC instant. From the oldest hour kept when omitted. */
+                since?: string;
+                /** @description Start of the last hour of `hostUsage` to cover, as an ISO 8601 UTC instant. Up to the current hour when omitted. */
+                until?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitoringResponse"];
+                };
+            };
+            /** @description The server could not understand the request due to invalid syntax. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequestErrorBody"];
+                };
+            };
+            /** @description Access is unauthorized. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthenticationRequiredErrorBody"];
+                };
+            };
+            /** @description Access is forbidden. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedErrorBody"];
+                };
+            };
+            /** @description Server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalErrorBody"];
                 };
             };
         };

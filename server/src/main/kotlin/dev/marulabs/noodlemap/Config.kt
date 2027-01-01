@@ -28,6 +28,8 @@ data class Config(
     val mealRecordDraftImagesR2: PrivateR2Config? = null,
     val dbSeedPath: String? = null,
     val adminGoogleSub: String? = null,
+    /** Where the monitor Worker answers with its history (stats/MonitoringHandler.kt); null without a monitor. */
+    val monitorHistoryUrl: String? = null,
 ) {
     /** The request counts' own SQLite file (stats/RequestCounts.kt). */
     val requestCountsPath: String = requestCountsPath(dbPath)
@@ -169,6 +171,8 @@ data class Config(
                 mealRecordImagesR2 = mealRecordImagesR2,
                 mealRecordDraftImagesR2 = mealRecordDraftImagesR2,
                 dbSeedPath = seedPath,
+                monitorHistoryUrl = env("MONITOR_HISTORY_URL")?.trim()?.takeIf { it.isNotEmpty() }
+                    ?.let { httpUrl("MONITOR_HISTORY_URL", it) },
             )
         }
 

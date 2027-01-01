@@ -42,6 +42,56 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BackupBusyErrorBody'
+  /api/v1/auth/admin/monitoring:
+    get:
+      operationId: getMonitoring
+      description: Use of the host's CPU, memory and disks by the hour, kept for 30 days, and the monitor's record of problems and of its checks of the site. Cookie admin session only.
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: Start of the first hour of `hostUsage` to cover, as an ISO 8601 UTC instant. From the oldest hour kept when omitted.
+          schema:
+            type: string
+          explode: false
+        - name: until
+          in: query
+          required: false
+          description: Start of the last hour of `hostUsage` to cover, as an ISO 8601 UTC instant. Up to the current hour when omitted.
+          schema:
+            type: string
+          explode: false
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonitoringResponse'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvalidRequestErrorBody'
+        '401':
+          description: Access is unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationRequiredErrorBody'
+        '403':
+          description: Access is forbidden.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDeniedErrorBody'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalErrorBody'
   /api/v1/auth/admin/request-counts:
     get:
       operationId: listRequestCounts
@@ -2461,6 +2511,43 @@ components:
         message:
           type: string
       description: The server has no Google Places API key configured.
+    HostMetric:
+      type: string
+      enum:
+        - cpu
+        - memory
+        - swap
+        - rootDisk
+        - dataDisk
+    HostUsage:
+      type: object
+      required:
+        - hour
+        - metric
+        - samples
+        - average
+        - peak
+      properties:
+        hour:
+          type: string
+          description: Start of the hour, ISO 8601 UTC.
+        metric:
+          allOf:
+            - $ref: '#/components/schemas/HostMetric'
+          description: '`cpu` is the time the processors were busy, `memory` the memory that is not available to programs, `swap` the swap in use, and `rootDisk` and `dataDisk` the space in use on the boot disk and on the disk that holds the database.'
+        samples:
+          type: integer
+          format: int32
+          description: The samples taken in the hour, at most 60.
+        average:
+          type: number
+          format: double
+          description: Mean of the samples, in percent.
+        peak:
+          type: number
+          format: double
+          description: Highest sample, in percent.
+      description: How much of one resource of the server's host was in use within one hour, from a sample a minute.
     InternalErrorBody:
       type: object
       required:
@@ -2855,6 +2942,56 @@ components:
           maximum: 10000000
           description: Price in yen, 0 to 10,000,000. Omit when not recorded.
       description: One 食べたメニュー as written by the admin. The name is trimmed and must not be blank.
+    MonitorHistory:
+      type: object
+      required:
+        - incidents
+        - siteChecks
+      properties:
+        incidents:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonitorIncident'
+          description: The problems announced last, oldest first.
+        siteChecks:
+          type: array
+          items:
+            $ref: '#/components/schemas/SiteChecks'
+          description: The hours of the last 30 days that had a check, oldest first.
+    MonitorIncident:
+      type: object
+      required:
+        - id
+        - message
+        - from
+      properties:
+        id:
+          type: string
+          description: Names the kind of problem, such as `disk-root` or `site`.
+        message:
+          type: string
+          description: The message that was announced when the problem began.
+        from:
+          type: string
+          description: When the problem was announced, ISO 8601 UTC.
+        to:
+          type: string
+          description: When its end was announced, ISO 8601 UTC. Absent while the problem lasts.
+      description: A problem that the monitor announced, from when it began to when it ended.
+    MonitoringResponse:
+      type: object
+      required:
+        - hostUsage
+      properties:
+        hostUsage:
+          type: array
+          items:
+            $ref: '#/components/schemas/HostUsage'
+          description: The hours and metrics that had a sample, oldest hour first.
+        monitor:
+          allOf:
+            - $ref: '#/components/schemas/MonitorHistory'
+          description: What the monitor outside the server has seen. Absent when no monitor is configured or it did not answer.
     NearestStation:
       type: object
       required:
@@ -2985,7 +3122,7 @@ components:
             type: integer
             format: int32
           description: 'The same responses by the time they took: one count for each bound in `latencyBoundsMs` (no slower than it, slower than the bound before), then one for those slower than the last bound.'
-      description: The /api/v1 requests that the server answered within one hour. The monitor's checks of the site and reads of these counts are left out.
+      description: The /api/v1 requests that the server answered within one hour. The monitor's checks of the site and the admin dashboard's own reads are left out.
     RequestCountsResponse:
       type: object
       required:
@@ -3268,6 +3405,24 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Shop'
+    SiteChecks:
+      type: object
+      required:
+        - hour
+        - total
+        - failed
+      properties:
+        hour:
+          type: string
+          description: Start of the hour, ISO 8601 UTC.
+        total:
+          type: integer
+          format: int32
+        failed:
+          type: integer
+          format: int32
+          description: The checks that did not get a 200 from the site.
+      description: The monitor's checks of the site from outside within one hour, one every five minutes.
     Tag:
       type: object
       required:

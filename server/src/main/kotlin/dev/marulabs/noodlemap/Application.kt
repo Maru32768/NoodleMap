@@ -58,7 +58,11 @@ import dev.marulabs.noodlemap.og.ogRoutes
 import dev.marulabs.noodlemap.places.PlacesHandler
 import dev.marulabs.noodlemap.shops.ShopCatalog
 import dev.marulabs.noodlemap.shops.ShopHandler
+import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthAdminMonitoringController.Companion.apiV1AuthAdminMonitoringRoutes
 import dev.marulabs.noodlemap.generated.controllers.ApiV1AuthAdminRequestCountsController.Companion.apiV1AuthAdminRequestCountsRoutes
+import dev.marulabs.noodlemap.generated.models.HostMetric
+import dev.marulabs.noodlemap.stats.HostMetrics
+import dev.marulabs.noodlemap.stats.MonitoringHandler
 import dev.marulabs.noodlemap.stats.RequestCounting
 import dev.marulabs.noodlemap.stats.RequestCounts
 import dev.marulabs.noodlemap.stats.RequestCountsHandler
@@ -113,7 +117,15 @@ fun Application.module(config: Config) {
     monitor.subscribe(ApplicationStopped) { backups.close() }
     val requestCounts = RequestCounts(Path.of(config.requestCountsPath))
     monitor.subscribe(ApplicationStopped) { requestCounts.close() }
-    startBackgroundJobs(sessions, backups, db, mealRecordImageStore, bitmapWork, requestCounts)
+    val hostMetrics = HostMetrics(
+        Path.of(config.requestCountsPath),
+        // The container's own root is an overlay on the host's boot disk.
+        mapOf(
+            HostMetric.ROOT_DISK to Path.of("/"),
+            HostMetric.DATA_DISK to Path.of(config.dbPath).toAbsolutePath().parent,
+        ),
+    )
+    startBackgroundJobs(sessions, backups, db, mealRecordImageStore, bitmapWork, requestCounts, hostMetrics)
     installApp(
         authHandler,
         shopHandler,
@@ -125,6 +137,7 @@ fun Application.module(config: Config) {
         ogHandler,
         BackupHandler(sessions, backups),
         RequestCountsHandler(sessions, requestCounts),
+        MonitoringHandler(sessions, hostMetrics, config.monitorHistoryUrl),
         requestCounts,
     )
 }
@@ -141,6 +154,7 @@ fun Application.installApp(
     ogHandler: OgHandler,
     backupHandler: BackupHandler,
     requestCountsHandler: RequestCountsHandler,
+    monitoringHandler: MonitoringHandler,
     requestCounts: RequestCounts,
     maxPendingJsonBodies: Int = 8,
     jsonReceiveTimeoutMillis: Long = 10_000,
@@ -163,6 +177,7 @@ fun Application.installApp(
         get("/health") { call.respondText("ok") }
         apiV1AuthAdminBackupsRoutes(backupHandler)
         apiV1AuthAdminRequestCountsRoutes(requestCountsHandler)
+        apiV1AuthAdminMonitoringRoutes(monitoringHandler)
 
         apiV1ShopsRoutes(shopHandler)
         apiV1TagsRoutes(shopHandler)

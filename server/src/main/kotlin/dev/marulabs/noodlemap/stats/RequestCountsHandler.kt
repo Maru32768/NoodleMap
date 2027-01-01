@@ -21,14 +21,14 @@ class RequestCountsHandler(
         call: TypedApplicationCall<RequestCountsResponse>,
     ) {
         sessions.requireAdmin(call)
-        val first = since?.let { instant("since", it) }
-        val last = until?.let { instant("until", it) }
+        val first = since?.let { instantParameter("since", it) }
+        val last = until?.let { instantParameter("until", it) }
         call.respondTyped(withContext(Dispatchers.IO) { counts.recent(first, last, route) })
     }
+}
 
-    private fun instant(name: String, value: String) = try {
-        Instant.parse(value)
-    } catch (_: DateTimeParseException) {
-        throw DomainException.InvalidRequest("invalid $name")
-    }
+internal fun instantParameter(name: String, value: String): Instant = try {
+    Instant.parse(value)
+} catch (_: DateTimeParseException) {
+    throw DomainException.InvalidRequest("invalid $name")
 }

@@ -145,6 +145,8 @@ fun testApp(
     jsonReceiveTimeoutMillis: Long = 10_000,
     // Null verifies credentials against Google as the app does.
     verifyGoogleCredential: ((String) -> GoogleUser)? = null,
+    // Null runs without a monitor Worker, as the app does outside production.
+    monitorHistoryUrl: String? = null,
     block: suspend ApplicationTestBuilder.(TestDb) -> Unit,
 ) = withTestDb(adminEmail, cookieSecure, publicBaseUrl) { t ->
     testApplication {
@@ -170,6 +172,12 @@ fun testApp(
                 OgHandler(t.db, shopCatalog, t.config.publicBaseUrl, ogStore, images, bitmapWork, ogCoverFailureTtl),
                 dev.marulabs.noodlemap.backup.BackupHandler(t.sessions, backups),
                 dev.marulabs.noodlemap.stats.RequestCountsHandler(t.sessions, requestCounts),
+                dev.marulabs.noodlemap.stats.MonitoringHandler(
+                    t.sessions,
+                    dev.marulabs.noodlemap.stats.HostMetrics(java.nio.file.Path.of(t.config.requestCountsPath), emptyMap()),
+                    monitorHistoryUrl,
+                    placesHttp,
+                ),
                 requestCounts,
                 maxPendingJsonBodies,
                 jsonReceiveTimeoutMillis,

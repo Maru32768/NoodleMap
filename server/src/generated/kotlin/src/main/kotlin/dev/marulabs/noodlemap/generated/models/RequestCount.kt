@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * The /api/v1 requests that the server answered within one hour. The monitor's checks of the site
- * and reads of these counts are left out.
+ * and the admin dashboard's own reads are left out.
  */
 @Serializable
 public data class RequestCount(

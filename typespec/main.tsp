@@ -434,7 +434,7 @@ model RequestTally {
   latency: int32[];
 }
 
-@doc("The /api/v1 requests that the server answered within one hour. The monitor's checks of the site and reads of these counts are left out.")
+@doc("The /api/v1 requests that the server answered within one hour. The monitor's checks of the site and the admin dashboard's own reads are left out.")
 model RequestCount {
   @doc("Start of the hour, ISO 8601 UTC.")
   hour: string;
@@ -459,6 +459,74 @@ model RequestCountsResponse {
 
   @doc("Every route that answered a request in those hours, whichever route was asked for.")
   routes: RouteRequestCount[];
+}
+
+union HostMetric {
+  "cpu",
+  "memory",
+  "swap",
+  "rootDisk",
+  "dataDisk",
+}
+
+@doc("How much of one resource of the server's host was in use within one hour, from a sample a minute.")
+model HostUsage {
+  @doc("Start of the hour, ISO 8601 UTC.")
+  hour: string;
+
+  @doc("`cpu` is the time the processors were busy, `memory` the memory that is not available to programs, `swap` the swap in use, and `rootDisk` and `dataDisk` the space in use on the boot disk and on the disk that holds the database.")
+  metric: HostMetric;
+
+  @doc("The samples taken in the hour, at most 60.")
+  samples: int32;
+
+  @doc("Mean of the samples, in percent.")
+  average: float64;
+
+  @doc("Highest sample, in percent.")
+  peak: float64;
+}
+
+@doc("A problem that the monitor announced, from when it began to when it ended.")
+model MonitorIncident {
+  @doc("Names the kind of problem, such as `disk-root` or `site`.")
+  id: string;
+
+  @doc("The message that was announced when the problem began.")
+  message: string;
+
+  @doc("When the problem was announced, ISO 8601 UTC.")
+  from: string;
+
+  @doc("When its end was announced, ISO 8601 UTC. Absent while the problem lasts.")
+  to?: string;
+}
+
+@doc("The monitor's checks of the site from outside within one hour, one every five minutes.")
+model SiteChecks {
+  @doc("Start of the hour, ISO 8601 UTC.")
+  hour: string;
+
+  total: int32;
+
+  @doc("The checks that did not get a 200 from the site.")
+  failed: int32;
+}
+
+model MonitorHistory {
+  @doc("The problems announced last, oldest first.")
+  incidents: MonitorIncident[];
+
+  @doc("The hours of the last 30 days that had a check, oldest first.")
+  siteChecks: SiteChecks[];
+}
+
+model MonitoringResponse {
+  @doc("The hours and metrics that had a sample, oldest hour first.")
+  hostUsage: HostUsage[];
+
+  @doc("What the monitor outside the server has seen. Absent when no monitor is configured or it did not answer.")
+  monitor?: MonitorHistory;
 }
 
 model CreateApiTokenRequest {
@@ -1082,6 +1150,19 @@ op listRequestCounts(
   @query
   route?: string,
 ): OkResponse<RequestCountsResponse> | BadRequestResponse<InvalidRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
+
+@doc("Use of the host's CPU, memory and disks by the hour, kept for 30 days, and the monitor's record of problems and of its checks of the site. Cookie admin session only.")
+@get
+@route("/auth/admin/monitoring")
+op getMonitoring(
+  @doc("Start of the first hour of `hostUsage` to cover, as an ISO 8601 UTC instant. From the oldest hour kept when omitted.")
+  @query
+  since?: string,
+
+  @doc("Start of the last hour of `hostUsage` to cover, as an ISO 8601 UTC instant. Up to the current hour when omitted.")
+  @query
+  until?: string,
+): OkResponse<MonitoringResponse> | BadRequestResponse<InvalidRequestErrorBody> | UnauthorizedResponse<AuthenticationRequiredErrorBody> | ForbiddenResponse<PermissionDeniedErrorBody> | InternalServerErrorResponse<InternalErrorBody>;
 
 @doc("Adds a shop. Accepts an admin cookie session or a short-lived admin Bearer API token.")
 @post
