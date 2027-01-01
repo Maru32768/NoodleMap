@@ -349,6 +349,21 @@ it("queries only the latest hover point per frame and rechecks busy state at pai
   expect(canvas.style.cursor).toBe("");
 });
 
+it("keeps the hover when the pointer moves onto a marker, and drops it when the pointer leaves the map", () => {
+  const { events, canvas } = setup();
+  const marker = canvas.parentElement!.appendChild(
+    document.createElement("button"),
+  );
+  events.fire("mousemove", { point: new Point(12, 34) });
+  vi.advanceTimersToNextFrame();
+  expect(canvas.style.cursor).toBe("pointer");
+
+  events.fire("mouseout", { originalEvent: { relatedTarget: marker } });
+  expect(canvas.style.cursor).toBe("pointer");
+  events.fire("mouseout", { originalEvent: { relatedTarget: document.body } });
+  expect(canvas.style.cursor).toBe("");
+});
+
 it("emits a single user moveend when window blur interrupts a trackpad pinch", () => {
   const { events, onMoveEnd, doubleClickZoom } = setup();
   const originalEvent = new WheelEvent("wheel", {

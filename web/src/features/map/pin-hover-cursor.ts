@@ -92,7 +92,12 @@ export function createPinHoverCursor(
     scheduleHoverCursorCheck(e.point);
   };
 
-  const handleMapMouseOut = () => {
+  const handleMapMouseOut = (e?: { originalEvent?: MouseEvent }) => {
+    // Moving onto a marker, or between the parts of one, also fires mouseout while the pointer stays on the map.
+    const to = e?.originalEvent?.relatedTarget;
+    if (to instanceof Node && map.getCanvasContainer().contains(to)) {
+      return;
+    }
     lastHoverPoint = null;
     resetPointer();
   };

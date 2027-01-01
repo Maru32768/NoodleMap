@@ -910,6 +910,21 @@ test("a hovered pin's name enlarges with it, and a photo enlarges in place of th
   // Above the photo, where only the pin drawn under it takes the pointer.
   await expectHover(await near(photo, -8, -41), onPhoto);
   await expectHover(await near(photo, 0, -18), onPhoto);
+
+  // Round the photo's edge, over the pin beside it, its border and its picture: the hover never lets go.
+  await page.evaluate(() => {
+    const wrap = document.querySelector(".nm-photo-pin-wrap")!;
+    const seen = ((window as unknown as Record<string, any>).__hoverLost = { count: 0 });
+    new MutationObserver(() => {
+      seen.count += wrap.classList.contains("nm-photo-pin-wrap--hover") ? 0 : 1;
+    }).observe(wrap, { attributeFilter: ["class"] });
+  });
+  for (const [dx, dy] of [[-17, -33], [-18.5, -18], [-12, -18], [-8, -41], [0, -37], [15, -5], [0, -18]]) {
+    const { x, y } = await near(photo, dx, dy);
+    await page.mouse.move(x, y, { steps: 6 });
+    await nextFrames(page, 2);
+  }
+  expect(await page.evaluate(() => (window as unknown as Record<string, any>).__hoverLost.count)).toBe(0);
   await expectHover(await near(plain, 0, -18), {
     cursor: "pointer",
     enlargedPin: true,
