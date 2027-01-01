@@ -48,7 +48,9 @@ class MonitoringHandler(
     /** Null when the Worker gives no history: the host's usage is worth showing without it. */
     private suspend fun monitorHistory(url: String): MonitorHistory? = try {
         val response = http.sendLookup(
-            HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5)).GET().build(),
+            HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5))
+                // Cloudflare may challenge a client that does not name itself.
+                .header("User-Agent", "noodle-map-server").GET().build(),
         )
         check(response.statusCode() == 200) { "HTTP ${response.statusCode()}" }
         json.decodeFromString<MonitorHistory>(response.body())
