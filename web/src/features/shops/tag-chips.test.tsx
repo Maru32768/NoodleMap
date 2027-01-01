@@ -17,13 +17,25 @@ const kake = makeTag({ label: "かけ", color: "#6b7a3c", category: "udon" });
 
 describe("getTagTextColor", () => {
   it("uses dark text on light backgrounds and white on dark ones", () => {
-    expect(getTagTextColor("#f2e6c9")).toBe("nm.ink");
-    expect(getTagTextColor("ffffff")).toBe("nm.ink");
+    expect(getTagTextColor("#f2e6c9")).toBe("nmFixed.ink");
+    expect(getTagTextColor("ffffff")).toBe("nmFixed.ink");
     expect(getTagTextColor("#1a1614")).toBe("white");
+    expect(getTagTextColor("#8c2e21")).toBe("white");
+  });
+
+  it("picks the text color with the higher WCAG contrast", () => {
+    // White on #999999 is 2.85:1; nmFixed.ink is 6.31:1.
+    expect(getTagTextColor("#999999")).toBe("nmFixed.ink");
+    // White on #2563eb is 5.17:1; nmFixed.ink is 3.48:1.
+    expect(getTagTextColor("#2563eb")).toBe("white");
+  });
+
+  it("expands three-digit hex colors", () => {
+    expect(getTagTextColor("#fff")).toBe("nmFixed.ink");
+    expect(getTagTextColor("#000")).toBe("white");
   });
 
   it("falls back to white for colors it cannot parse", () => {
-    expect(getTagTextColor("#fff")).toBe("white");
     expect(getTagTextColor("red")).toBe("white");
   });
 });

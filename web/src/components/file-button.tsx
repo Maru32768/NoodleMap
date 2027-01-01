@@ -23,7 +23,7 @@ export const primaryButton = {
   fontSize: "13px",
   fontWeight: 600,
   bg: "nm.shu",
-  color: "white",
+  color: "nm.onAccent",
   rounded: "nmMd",
   _hover: { bg: "nm.shuDeep" },
 } as const;

@@ -91,9 +91,9 @@ function CheckDot({
       display="grid"
       placeItems="center"
       border="1.5px solid"
-      borderColor={on ? activeColor : "nm.lineStrong"}
+      borderColor={on ? activeColor : "nm.inkFaint"}
       bg={on ? activeColor : "nm.paper"}
-      color={on ? "white" : "nm.ink"}
+      color={on ? "nm.onAccent" : "nm.ink"}
     >
       {on && (
         <svg
@@ -232,7 +232,7 @@ export function AdminTable({
       width: `${FIXED_COLUMN_WIDTHS.category}px`,
       render: (_categorySort, shop) => {
         const catLabel = shop.category === "udon" ? "うどん" : "ラーメン";
-        const bg = shop.category === "udon" ? "nm.kincha" : "nm.shu";
+        const bg = shop.category === "udon" ? "nm.kinchaDeep" : "nm.shu";
         return (
           <Box
             as="span"
@@ -242,9 +242,9 @@ export function AdminTable({
             px="6px"
             py="2px"
             bg={bg}
-            color="white"
+            color="nm.onAccent"
             borderRadius="nmSm"
-            fontSize="10px"
+            fontSize="11px"
             fontFamily="mono"
             letterSpacing="0.1em"
             whiteSpace="nowrap"
@@ -271,7 +271,7 @@ export function AdminTable({
               publicNote ? (
                 <Box>
                   <Box>{name}</Box>
-                  <Box mt="2px" fontSize="11px" opacity={0.85} lineClamp={4}>
+                  <Box mt="2px" fontSize="12px" opacity={0.85} lineClamp={4}>
                     {publicNote}
                   </Box>
                 </Box>
@@ -287,7 +287,7 @@ export function AdminTable({
             <Box>
               <Box truncate>{name}</Box>
               {publicNote && (
-                <Box mt="4px" fontSize="11px" color="nm.inkMuted" truncate>
+                <Box mt="4px" fontSize="12px" color="nm.inkMuted" truncate>
                   {publicNote}
                 </Box>
               )}
@@ -321,12 +321,12 @@ export function AdminTable({
         shop.eaten ? (
           <Box display="flex" alignItems="center" gap="4px">
             <CheckDot on variant="eaten" />
-            <Box as="span" fontSize="11px" color="nm.inkMuted">
+            <Box as="span" fontSize="12px" color="nm.inkMuted">
               {mealRecordCount}件
             </Box>
           </Box>
         ) : (
-          <Box as="span" fontSize="11px" color="nm.inkMuted">
+          <Box as="span" fontSize="12px" color="nm.inkMuted">
             {shopStatusLabel(shop)}
           </Box>
         ),
@@ -415,7 +415,6 @@ export function AdminTable({
 
   const getRowProps = (shop: AdminTableRow) => ({
     bg: shop.id === selectedId ? "nm.bg" : undefined,
-    opacity: shop.closedSort ? 0.55 : 1,
     cursor: "pointer",
     transition: "background 0.1s",
     _hover: { bg: "nm.bgSoft" },

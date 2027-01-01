@@ -13,6 +13,7 @@ import {
 import { useCurrentUser } from "@/features/auth/use-current-user.ts";
 import { useHomeScreenHint } from "@/features/home-screen/home-screen.ts";
 import { FlyToLocationButton } from "@/features/map/fly-to-location-button.tsx";
+import { PIN_COLORS } from "@/features/map/shop-pin-images.ts";
 import type {
   LocationTrackingMode,
   MapBounds,
@@ -21,6 +22,7 @@ import type {
   MapSelectDetails,
   UserLocation,
 } from "@/features/map/map.tsx";
+import type { MapCenter } from "@/features/search/search-state-storage.ts";
 import { useListOrigin } from "@/features/search/use-list-origin.ts";
 import { useSearchState } from "@/features/search/use-search-state.ts";
 import { useShopSelection } from "@/features/search/use-shop-selection.ts";
@@ -80,6 +82,11 @@ const LazyDetailPanel = lazy(() =>
 const LazyMobileSheet = lazy(() =>
   import("@/features/shops/mobile-sheet.tsx").then((m) => ({
     default: m.MobileSheet,
+  })),
+);
+const LazyAddMealRecordDialog = lazy(() =>
+  import("@/features/meal-records/add-meal-record-dialog.tsx").then((m) => ({
+    default: m.AddMealRecordDialog,
   })),
 );
 const LazyShopEditModal = lazy(() =>
@@ -228,8 +235,8 @@ const MobileSearchBar = memo(function MobileSearchBar({
             px="4px"
             borderRadius="8px"
             bg="nm.shu"
-            color="white"
-            fontSize="10px"
+            color="nm.onAccent"
+            fontSize="11px"
             fontWeight={700}
             lineHeight="16px"
             textAlign="center"
@@ -278,16 +285,16 @@ const LEGEND_ITEMS: {
   border?: string;
   glyph?: string;
 }[] = [
-  { label: "ラーメン", bg: "nm.shu", radius: "full" },
-  { label: "うどん", bg: "nm.kincha", radius: "3px" },
+  { label: "ラーメン", bg: PIN_COLORS.ramen, radius: "full" },
+  { label: "うどん", bg: PIN_COLORS.udon, radius: "3px" },
   {
     label: "未訪問",
-    bg: "nm.paper",
+    bg: "nmFixed.paper",
     border: "nm.inkSoft",
     radius: "full",
   },
-  { label: "閉店", bg: "nm.ink", radius: "full" },
-  { label: "臨時休業", bg: "#3f4c59", glyph: "休", radius: "full" },
+  { label: "閉店", bg: PIN_COLORS.closed, radius: "full" },
+  { label: "臨時休業", bg: PIN_COLORS.paused, glyph: "休", radius: "full" },
 ];
 
 function MapLegend(props: BoxProps) {
@@ -311,8 +318,8 @@ function MapLegend(props: BoxProps) {
           color="nm.inkSoft"
         >
           <Box
-            w={glyph ? "14px" : "10px"}
-            h={glyph ? "14px" : "10px"}
+            w={glyph ? "16px" : "10px"}
+            h={glyph ? "16px" : "10px"}
             borderRadius={radius}
             bg={bg}
             border={border ? "2px solid" : glyph ? "0" : "2px solid white"}
@@ -321,7 +328,7 @@ function MapLegend(props: BoxProps) {
             display="grid"
             placeItems="center"
             color="white"
-            fontSize="8px"
+            fontSize="11px"
             fontWeight={700}
             lineHeight={1}
           >
@@ -464,7 +471,10 @@ function savedCenter(lat: number, lng: number): [number, number] {
 }
 
 // The map runs under the search UI, so a fit keeps the shops clear of what covers it.
-function uncoveredMapPadding(map: HTMLElement): PaddingOptions {
+function uncoveredMapPadding(
+  map: HTMLElement,
+  selecting = false,
+): Required<PaddingOptions> {
   const box = map.getBoundingClientRect();
   const edge = {
     top: box.top,
@@ -481,11 +491,19 @@ function uncoveredMapPadding(map: HTMLElement): PaddingOptions {
     if (side === "top") {
       edge.top = Math.max(edge.top, rect.bottom);
     } else if (side === "bottom") {
-      edge.bottom = Math.min(edge.bottom, rect.top);
+      const height = selecting && el.dataset.mapCoverHeight;
+      edge.bottom = Math.min(
+        edge.bottom,
+        height ? box.bottom - Number(height) : rect.top,
+      );
     } else if (side === "left") {
       edge.left = Math.max(edge.left, rect.right);
     } else if (side === "right") {
-      edge.right = Math.min(edge.right, rect.left);
+      // The panel slides in over the map. offsetLeft ignores its entry transform.
+      edge.right = Math.min(
+        edge.right,
+        selecting ? box.left + el.offsetLeft : rect.left,
+      );
     }
   }
   const [top, bottom] = fitPadding(
@@ -531,30 +549,75 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     setEdit(null);
   }
   const editId = edit?.id;
+  // History can change the detail behind an unsaved form.
+  const [record, setRecord] = useState<{
+    owner: string;
+    shopIds: string[];
+    open: boolean;
+  } | null>(null);
+  if (record && record.owner !== adminId) {
+    setRecord(null);
+  }
+  const handleAddRecord = useCallback(
+    (id: string) => {
+      if (adminId) {
+        setRecord({ owner: adminId, shopIds: [id], open: true });
+      }
+    },
+    [adminId],
+  );
+  const handleRecordClose = useCallback(() => {
+    setRecord((current) => current && { ...current, open: false });
+  }, []);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
+  const [sidebarCover, setSidebarCover] = useState<HTMLElement | null>(null);
+  const [detailCover, setDetailCover] = useState<HTMLDivElement | null>(null);
   const [mapBounds, setMapBounds] = useState<MapBounds | null>(null);
 
   const mapRef = useRef<MapHandle>(null);
   const mapControlsHostRef = useRef<HTMLDivElement>(null);
+  // The map runs under the panels, so the middle of what the user sees of it is off the camera's center: by 1.5km
+  // beside the PC sidebar at the default zoom. The list measures from what the user sees, where a selection puts
+  // its pin. It is read when the map stops, not when a panel moves, so the rows hold still under a dragged sheet.
+  const [listCenter, setListCenter] = useState<MapCenter | null>(null);
+  const readListCenter = useCallback((padding?: Required<PaddingOptions>) => {
+    const host = mapControlsHostRef.current;
+    const seen =
+      host &&
+      mapRef.current?.getVisibleCenter?.(padding ?? uncoveredMapPadding(host));
+    setListCenter(seen ? savedCenter(seen.lat, seen.lng) : null);
+  }, []);
+  // The first read waits for the panel that covers the map: it mounts lazily, after the map.
+  const coversReady = mapReady && (isPc ? !!sidebarCover : !!detailCover);
+  useEffect(() => {
+    if (coversReady) {
+      readListCenter();
+    }
+  }, [coversReady, readListCenter]);
   const {
     origin: listOrigin,
     fromLocation,
     handleTrackingModeChange: followOrigin,
-  } = useListOrigin(mapView.center);
+  } = useListOrigin(listCenter ?? mapView.center);
   const followingRef = useRef(false);
   const fitInFlightRef = useRef(false);
 
-  const saveMapView = useCallback(() => {
-    const map = mapRef.current;
-    if (map) {
+  const saveMapView = useCallback(
+    (padding?: Required<PaddingOptions>) => {
+      const map = mapRef.current;
+      if (!map) {
+        return;
+      }
       const { lat, lng } = map.getCenter();
       handleMapViewChange({
         center: savedCenter(lat, lng),
         zoom: map.getZoom(),
       });
-    }
-  }, [handleMapViewChange]);
+      readListCenter(padding);
+    },
+    [handleMapViewChange, readListCenter],
+  );
 
   const handleTrackingModeChange = useCallback(
     (mode: LocationTrackingMode, at: UserLocation | null) => {
@@ -663,17 +726,55 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
     handleFilterChange("openAt", null);
   }, [handleFilterChange]);
 
-  const { selectedId, selectedShop, select, clear, clearIfSelected } =
-    useShopSelection({
-      active,
-      shops,
-      // A shop added since this device saved its list is missing from it.
-      partial: !!partialShops || fromSavedCopy,
-      mapReady,
-      mapRef,
-      zoom: mapView.zoom,
-      handleMapViewChange,
-    });
+  const handleSelectionPan = useCallback(
+    (
+      center: [number, number],
+      { animate, fromMap }: { animate: boolean; fromMap: boolean },
+    ) => {
+      const host = mapControlsHostRef.current;
+      if (host) {
+        const padding = uncoveredMapPadding(host, true);
+        mapRef.current?.panTo(center, {
+          animate,
+          selection: {
+            fromMap,
+            padding,
+            // The padding of the move, not of its last frame: the panel may still be sliding in.
+            onSettled: () => saveMapView(padding),
+          },
+        });
+        // Starting the pan can synchronously settle the previous move. Reorder after that, before this ease ends.
+        if (!fromMap) {
+          setListCenter(savedCenter(...center));
+        }
+      }
+    },
+    [saveMapView],
+  );
+
+  const readListDetent = useCallback(
+    () =>
+      detailCover?.querySelector<HTMLElement>("[data-detent]")?.dataset.detent,
+    [detailCover],
+  );
+
+  const {
+    selectedId,
+    selectedShop,
+    listDetent,
+    select,
+    clear,
+    clearIfSelected,
+  } = useShopSelection({
+    active,
+    shops,
+    // A shop added since this device saved its list is missing from it.
+    partial: !!partialShops || fromSavedCopy,
+    // Lazy panels can mount after the map, especially on a shared URL.
+    mapReady: mapReady && !!detailCover && (!isPc || !!sidebarCover),
+    onPan: handleSelectionPan,
+    readListDetent,
+  });
   useDocumentTitle(selectedShop?.name, undefined, active);
   useHomeScreenHint(
     active && !isPc && mapReady,
@@ -753,6 +854,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       {isPc && (
         <LazyBoundary>
           <LazySidebar
+            coverRef={setSidebarCover}
             allShops={shops}
             sortedShops={listShops}
             distanceFromLocation={fromLocation}
@@ -802,8 +904,10 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
         {isPc && selectedShop && (
           <LazyBoundary>
             <LazyDetailPanel
+              coverRef={setDetailCover}
               shop={selectedShop}
               onAdminEdit={catalog ? handleEditOpen : undefined}
+              onAddRecord={handleAddRecord}
               onClose={clear}
             />
           </LazyBoundary>
@@ -813,7 +917,9 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
       {!isPc && (
         <LazyBoundary>
           <LazyMobileSheet
+            coverRef={setDetailCover}
             hidden={!active}
+            listDetent={listDetent}
             shop={selectedShop}
             sortedShops={listShops}
             distanceFromLocation={fromLocation}
@@ -825,6 +931,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
             inViewport={inViewport}
             onInViewportChange={handleInViewportChange}
             onAdminEdit={catalog ? handleEditOpen : undefined}
+            onAddRecord={handleAddRecord}
             onSelect={select}
             onClose={clear}
             mapControlsHostRef={mapControlsHostRef}
@@ -841,7 +948,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           unmountOnExit
         >
           <DrawerBackdrop />
-          <DrawerContent borderTopRadius="nmLg" height="90vh">
+          <DrawerContent borderTopRadius="nmLg" height="90vh" bg="nm.paper">
             <DrawerHeader>
               <DrawerTitle>フィルター</DrawerTitle>
             </DrawerHeader>
@@ -910,6 +1017,17 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
         </DrawerRoot>
       )}
 
+      {record && (
+        <LazyBoundary>
+          <LazyAddMealRecordDialog
+            key={record.shopIds[0]}
+            open={active && record.open}
+            keepMounted={record.open}
+            initialPrefill={record}
+            onClose={handleRecordClose}
+          />
+        </LazyBoundary>
+      )}
       {active && editShop && (
         <LazyBoundary>
           <LazyShopEditModal

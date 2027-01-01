@@ -40,15 +40,15 @@ import { UnknownHoursNotice } from "@/features/shops/unknown-hours-notice.tsx";
 import { useTransitionInput } from "@/utils/use-transition-input.ts";
 import { Box, chakra, Input } from "@chakra-ui/react";
 import dayjs from "dayjs";
-import { memo, useCallback, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { LuSlidersHorizontal, LuX } from "react-icons/lu";
-import { Virtuoso } from "react-virtuoso";
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 
 const STATUS_PILL: Record<
   ShopEatenStatus,
   { bg: string; color: string; border?: string }
 > = {
-  eaten: { bg: "nm.matcha", color: "white" },
+  eaten: { bg: "nm.matcha", color: "nm.onAccent" },
   uneaten: { bg: "nm.bgSoft", color: "nm.inkMuted", border: "1px solid" },
 };
 
@@ -63,11 +63,9 @@ function StatusPill({ shop }: { shop: Shop }) {
 
   return (
     <Box
-      position="absolute"
-      top="0.75rem"
-      right="0.625rem"
+      flexShrink={0}
       fontFamily="mono"
-      fontSize="0.5625rem"
+      fontSize="0.6875rem"
       letterSpacing="0.1em"
       px="0.375rem"
       py="0.125rem"
@@ -119,7 +117,6 @@ const ShopCard = memo(function ShopCard({
       boxShadow={
         active ? "inset 3px 0 0 var(--chakra-colors-nm-shu)" : undefined
       }
-      opacity={shop.lifecycleStatus === "closed" ? 0.55 : 1}
       _hover={{ bg: "nm.bg" }}
       _focusVisible={{
         outline: "2px solid",
@@ -137,24 +134,27 @@ const ShopCard = memo(function ShopCard({
       />
 
       <Box flex="1" minWidth="0">
-        <Box
-          fontFamily="display"
-          fontSize="0.875rem"
-          fontWeight={700}
-          color="nm.ink"
-          mb="0.125rem"
-          pr="3.25rem"
-          whiteSpace="nowrap"
-          overflow="hidden"
-          textOverflow="ellipsis"
-        >
-          {shop.name}
+        <Box display="flex" alignItems="center" gap="0.5rem" mb="0.125rem">
+          <Box
+            flex="1"
+            minW="0"
+            fontFamily="display"
+            fontSize="0.875rem"
+            fontWeight={700}
+            color="nm.ink"
+            whiteSpace="nowrap"
+            overflow="hidden"
+            textOverflow="ellipsis"
+          >
+            {shop.name}
+          </Box>
+          <StatusPill shop={shop} />
         </Box>
         <Box
           display="flex"
           alignItems="center"
           gap="0.375rem"
-          fontSize="0.6875rem"
+          fontSize="0.75rem"
           color="nm.inkMuted"
           mb="0.25rem"
         >
@@ -187,7 +187,7 @@ const ShopCard = memo(function ShopCard({
             <Box
               as="span"
               fontFamily="mono"
-              fontSize="0.6875rem"
+              fontSize="0.75rem"
               color="nm.inkMuted"
             >
               {shop.mealRecordCount}件の記録
@@ -205,8 +205,6 @@ const ShopCard = memo(function ShopCard({
           </Box>
         )}
       </Box>
-
-      <StatusPill shop={shop} />
     </chakra.button>
   );
 });
@@ -293,7 +291,7 @@ function SystemTagFilterChip({
       borderRadius="full"
       fontSize="0.75rem"
       fontWeight={active ? 600 : 500}
-      color={active ? getTagTextColor(tag.color) : "nm.inkMuted"}
+      color={active ? "nm.onAccent" : "nm.inkMuted"}
       transition="all 0.15s"
       userSelect="none"
       _hover={!active ? { borderColor: tag.color, color: "nm.ink" } : {}}
@@ -342,7 +340,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <Box
       fontFamily="mono"
-      fontSize="0.625rem"
+      fontSize="0.6875rem"
       letterSpacing="0.2em"
       color="nm.inkMuted"
       textTransform="uppercase"
@@ -365,6 +363,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 
 export interface SidebarProps {
   // undefined until the shop list has loaded.
+  coverRef?: React.Ref<HTMLElement>;
   allShops: Shop[] | undefined;
   sortedShops: RankedShop[];
   /** Distances count from the user's location rather than the map's center. */
@@ -518,7 +517,7 @@ export const ShopFilters = memo(function ShopFilters({
         <Box display="flex" alignItems="center" gap="0.375rem" mb="0.625rem">
           <Box
             fontFamily="mono"
-            fontSize="0.625rem"
+            fontSize="0.6875rem"
             letterSpacing="0.2em"
             color="nm.inkMuted"
             textTransform="uppercase"
@@ -533,7 +532,7 @@ export const ShopFilters = memo(function ShopFilters({
         />
         <Box
           mt="0.375rem"
-          fontSize="0.6875rem"
+          fontSize="0.75rem"
           color="nm.inkMuted"
           fontFamily="mono"
         >
@@ -560,7 +559,7 @@ export const ShopFilters = memo(function ShopFilters({
             </Chip>
           ))}
         </Box>
-        <Box mt="0.375rem" fontSize="0.6875rem" color="nm.inkMuted">
+        <Box mt="0.375rem" fontSize="0.75rem" color="nm.inkMuted">
           最寄駅からの直線距離による目安。出典: 国土数値情報（鉄道データ）を加工
         </Box>
       </Box>
@@ -610,11 +609,10 @@ export const ShopFilters = memo(function ShopFilters({
             size="sm"
             fontFamily="mono"
             bg="nm.bg"
-            borderColor="nm.line"
           />
         )}
         {filters.openAt !== null && (
-          <Box mt="0.375rem" fontSize="0.6875rem" color="nm.inkMuted">
+          <Box mt="0.375rem" fontSize="0.75rem" color="nm.inkMuted">
             営業時間が分かっていて、その時刻に開いている店だけを表示します
           </Box>
         )}
@@ -648,16 +646,16 @@ export const ShopFilters = memo(function ShopFilters({
             h="auto"
             mt="0.625rem"
             p="0"
-            fontSize="0.6875rem"
-            color="nm.inkFaint"
+            fontSize="0.75rem"
+            color="nm.inkMuted"
             fontFamily="mono"
             letterSpacing="0.05em"
-            _hover={{ color: "nm.inkMuted" }}
+            _hover={{ color: "nm.ink" }}
             onClick={() =>
               onFilterChange("tagIds", DEFAULT_SYSTEM_TAG_SELECTION)
             }
           >
-            RESET TAGS
+            タグをリセット
           </Button>
         )}
       </Box>
@@ -709,15 +707,13 @@ const SidebarSearchInput = memo(function SidebarSearchInput({
           py="0.6875rem"
           h="auto"
           bg="nm.bg"
-          border="1px solid"
-          borderColor="nm.line"
           borderRadius="nmMd"
           fontSize="0.875rem"
           color="nm.ink"
           outline="none"
           transition="border-color 0.15s, background 0.15s"
-          _focus={{ borderColor: "nm.shu", bg: "white" }}
-          _placeholder={{ color: "nm.inkFaint" }}
+          _focus={{ borderColor: "nm.shu", bg: "nm.field" }}
+          _placeholder={{ color: "nm.inkMuted" }}
           placeholder="店名・読み・エリア・タグで検索..."
           value={localQuery}
           onChange={(e) => handleLocalQueryChange(e.target.value)}
@@ -752,6 +748,7 @@ const SidebarSearchInput = memo(function SidebarSearchInput({
 });
 
 export const Sidebar = memo(function Sidebar({
+  coverRef,
   allShops,
   sortedShops,
   distanceFromLocation = false,
@@ -770,6 +767,18 @@ export const Sidebar = memo(function Sidebar({
   onSelect,
 }: SidebarProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const listRef = useRef<VirtuosoHandle>(null);
+  const previousId = useRef(selectedId);
+  useLayoutEffect(() => {
+    const last = previousId.current;
+    previousId.current = selectedId;
+    if (last && !selectedId) {
+      const index = sortedShops.findIndex(({ shop }) => shop.id === last);
+      if (index >= 0) {
+        listRef.current?.scrollIntoView({ index });
+      }
+    }
+  }, [selectedId, sortedShops]);
   const activeFilterCount = countActiveFilters(filters);
 
   const renderShopItem = useCallback(
@@ -789,6 +798,7 @@ export const Sidebar = memo(function Sidebar({
   return (
     <Box
       as="aside"
+      ref={coverRef}
       data-map-cover="left"
       bg="nm.paper"
       borderRight="1px solid"
@@ -857,7 +867,7 @@ export const Sidebar = memo(function Sidebar({
           <Box
             as="span"
             fontFamily="mono"
-            fontSize="0.5625rem"
+            fontSize="0.6875rem"
             letterSpacing="0.18em"
             color="nm.inkMuted"
             textTransform="uppercase"
@@ -906,9 +916,9 @@ export const Sidebar = memo(function Sidebar({
           borderColor={
             filtersOpen || activeFilterCount > 0 ? "nm.lineStrong" : "nm.line"
           }
-          fontSize="0.6875rem"
+          fontSize="0.75rem"
           fontWeight={600}
-          color={filtersOpen ? "nm.shu" : "nm.inkSoft"}
+          color={filtersOpen ? "nm.shuDeep" : "nm.inkSoft"}
           display="inline-flex"
           alignItems="center"
           gap="0.25rem"
@@ -922,7 +932,7 @@ export const Sidebar = memo(function Sidebar({
             <Box
               as="span"
               fontFamily="mono"
-              fontSize="0.625rem"
+              fontSize="0.6875rem"
               bg="nm.shu"
               color="nm.paper"
               px="0.3125rem"
@@ -984,13 +994,13 @@ export const Sidebar = memo(function Sidebar({
             color="nm.inkMuted"
             letterSpacing="0.06em"
           >
-            件 / SHOPS
+            件
           </Box>
           <Box
             as="span"
             fontFamily="mono"
-            fontSize="0.625rem"
-            color="nm.inkFaint"
+            fontSize="0.75rem"
+            color="nm.inkMuted"
           >
             / {totalFilteredCount ?? allShops?.length ?? "–"}
           </Box>
@@ -1006,7 +1016,7 @@ export const Sidebar = memo(function Sidebar({
             px="0.5rem"
             py="0.25rem"
             borderRadius="full"
-            fontSize="0.6875rem"
+            fontSize="0.75rem"
             fontWeight={600}
             whiteSpace="nowrap"
             flexShrink={0}
@@ -1042,7 +1052,7 @@ export const Sidebar = memo(function Sidebar({
               textAlign="center"
               px="1.25rem"
               py="2.5rem"
-              color="nm.inkFaint"
+              color="nm.inkMuted"
               fontSize="0.8125rem"
             >
               <Box
@@ -1061,6 +1071,7 @@ export const Sidebar = memo(function Sidebar({
             </Box>
           ) : (
             <Virtuoso
+              ref={listRef}
               style={SIDEBAR_VIRTUOSO_STYLE}
               data={sortedShops}
               computeItemKey={computeSidebarShopKey}
@@ -1075,7 +1086,7 @@ export const Sidebar = memo(function Sidebar({
         py="0.5rem"
         borderTop="1px solid"
         borderTopColor="nm.lineFaint"
-        fontSize="0.6875rem"
+        fontSize="0.75rem"
         color="nm.inkMuted"
         flexShrink={0}
         display="flex"

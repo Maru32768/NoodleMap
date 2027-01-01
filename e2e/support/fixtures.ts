@@ -23,14 +23,14 @@ export function uid(): string {
   return `e2e${Date.now().toString(36)}${randomBytes(2).toString("hex")}`;
 }
 
-// A random ~10m-spaced slot near Shinjuku, so shops seeded without coordinates rarely land on each other.
-function nextDefaultShopCoords(): { lat: number; lng: number } {
-  const bytes = randomBytes(4);
-  const row = bytes.readUInt16BE(0) % 100;
-  const col = bytes.readUInt16BE(2) % 100;
+// A ~10m-spaced slot near Shinjuku for a shop seeded without coordinates. One test's shops stay within about 100m
+// of its first: selecting a shop zooms the map in on it, and the rows and pins of the test's other shops must still
+// be on that map. Different tests land up to 1km apart, so they rarely take each other's slots.
+function defaultShopCoords(home: { row: number; col: number }): { lat: number; lng: number } {
+  const [dRow, dCol] = randomBytes(2);
   return {
-    lat: Number((35.69 + row * 0.0001).toFixed(6)),
-    lng: Number((139.701 + col * 0.0001).toFixed(6)),
+    lat: Number((35.69 + (home.row + (dRow % 21) - 10) * 0.0001).toFixed(6)),
+    lng: Number((139.701 + (home.col + (dCol % 21) - 10) * 0.0001).toFixed(6)),
   };
 }
 
@@ -69,6 +69,8 @@ async function expectOkJson<T>(res: APIResponse): Promise<T> {
 
 /** Seeds and reads data through the real backend API as the E2E admin. */
 export class Api {
+  private readonly home = { row: 10 + (randomBytes(1)[0] % 80), col: 10 + (randomBytes(1)[0] % 80) };
+
   constructor(private readonly request: APIRequestContext) {}
 
   async listShops(): Promise<Shop[]> {
@@ -104,7 +106,7 @@ export class Api {
       },
   ): Promise<Shop> {
     const requested =
-      spec.lat === undefined || spec.lng === undefined ? nextDefaultShopCoords() : { lat: spec.lat, lng: spec.lng };
+      spec.lat === undefined || spec.lng === undefined ? defaultShopCoords(this.home) : { lat: spec.lat, lng: spec.lng };
     const add: AddShopRequest = {
       name: spec.name,
       ...requested,

@@ -178,7 +178,7 @@ describe("search component render-count contracts", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText(/件 \/ SHOPS/);
+    await screen.findByText("件");
     const mounted = mountedComponents(container);
     expect(mounted.MobileSheet ?? 0).toBeGreaterThan(0);
     expect(mounted.MobileListItem ?? 0).toBe(0);

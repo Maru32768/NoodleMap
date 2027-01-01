@@ -7,6 +7,14 @@ export const PIN_IMAGE_PIXEL_RATIO = 2;
 export const PIN_IMAGE_WIDTH = 38;
 export const PIN_IMAGE_HEIGHT = 46;
 
+// Pins look the same in both modes; the map legend draws its swatches with these.
+export const PIN_COLORS = {
+  ramen: "#b54a3c",
+  udon: "#b88947",
+  closed: "#1a1614",
+  paused: "#3f4c59",
+} as const;
+
 export function getPinImageId(
   state: State,
   catType: string,
@@ -20,14 +28,14 @@ function getPinStyle(state: State, catType: string) {
   switch (state) {
     case "closed": {
       return {
-        bodyColor: "#1a1614",
+        bodyColor: PIN_COLORS.closed,
         ringColor: "rgba(255,255,255,0.6)",
         glyphColor: "rgba(255,255,255,0.85)",
       };
     }
     case "eaten": {
       return {
-        bodyColor: catType === "udon" ? "#b88947" : "#b54a3c",
+        bodyColor: catType === "udon" ? PIN_COLORS.udon : PIN_COLORS.ramen,
         ringColor: "rgba(255,255,255,0.85)",
         glyphColor: "#faf6ec",
       };
@@ -35,7 +43,7 @@ function getPinStyle(state: State, catType: string) {
     case "wish": {
       return {
         bodyColor: "#faf6ec",
-        ringColor: catType === "udon" ? "#b88947" : "#b54a3c",
+        ringColor: catType === "udon" ? PIN_COLORS.udon : PIN_COLORS.ramen,
         glyphColor: catType === "udon" ? "#8c6332" : "#8c2e21",
       };
     }
@@ -193,7 +201,7 @@ function drawPinImage(
   if (paused) {
     ctx.beginPath();
     ctx.arc(cx - size / 2 + 2, cy - size / 2 + 2, 6, 0, Math.PI * 2);
-    ctx.fillStyle = "#3f4c59";
+    ctx.fillStyle = PIN_COLORS.paused;
     ctx.fill();
     ctx.strokeStyle = "#fffaf0";
     ctx.lineWidth = 1;

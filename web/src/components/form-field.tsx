@@ -3,7 +3,7 @@ import { ReactNode } from "react";
 
 function ErrorText({ error }: { error?: string }) {
   return (
-    <Field.ErrorText mt="4px" fontSize="11px">
+    <Field.ErrorText mt="4px" fontSize="12px">
       {error}
     </Field.ErrorText>
   );

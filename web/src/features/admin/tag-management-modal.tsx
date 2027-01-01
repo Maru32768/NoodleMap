@@ -112,12 +112,10 @@ function FormInput({
       py="8px"
       h="auto"
       bg="nm.bg"
-      border="1px solid"
-      borderColor="nm.line"
       borderRadius="nmMd"
       fontSize="13px"
       color="nm.ink"
-      _focus={{ borderColor: "nm.shu", bg: "white", boxShadow: "none" }}
+      _focus={{ borderColor: "nm.shu", bg: "nm.field", boxShadow: "none" }}
     />
   );
 }
@@ -182,7 +180,7 @@ function SortableTagRow({
       </Button>
       <Box minW="0">
         <TagChips tags={[tag]} />
-        <Box mt="6px" fontFamily="mono" fontSize="11px" color="nm.inkMuted">
+        <Box mt="6px" fontFamily="mono" fontSize="12px" color="nm.inkMuted">
           {tag.slug} · {tag.category ?? "共通"} · {tag.sortOrder}
         </Box>
       </Box>
@@ -213,7 +211,7 @@ function SortableTagRow({
           border="1px solid"
           borderColor="nm.shu"
           rounded="nmMd"
-          _hover={{ bg: "nm.shu", color: "white" }}
+          _hover={{ bg: "nm.shu", color: "nm.onAccent" }}
           onClick={onDelete}
         >
           削除
@@ -528,8 +526,6 @@ function TagManagementEditor({
                     h="38px"
                     p="3px"
                     bg="nm.paper"
-                    border="1px solid"
-                    borderColor="nm.line"
                     rounded="nmMd"
                   />
                 </Box>
@@ -619,7 +615,7 @@ function TagManagementEditor({
             fontSize="13px"
             fontWeight={600}
             bg="nm.shu"
-            color="white"
+            color="nm.onAccent"
             rounded="nmMd"
             disabled={!dirty}
             _hover={{ bg: "nm.shuDeep" }}

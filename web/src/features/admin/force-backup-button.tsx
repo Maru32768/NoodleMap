@@ -133,7 +133,7 @@ export function ForceBackupButton({
             fontWeight={600}
             rounded="nmMd"
             bg="nm.shu"
-            color="white"
+            color="nm.onAccent"
             _hover={{ bg: "nm.shuDeep" }}
             onClick={handleRun}
           >

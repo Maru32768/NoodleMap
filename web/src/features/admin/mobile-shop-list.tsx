@@ -32,7 +32,7 @@ function MiniHearts({ rate }: { rate: number | undefined }) {
             color:
               i <= n
                 ? "var(--chakra-colors-nm-shu)"
-                : "var(--chakra-colors-nm-inkFaint)",
+                : "var(--chakra-colors-nm-ink-faint)",
             opacity: i <= n ? 1 : 0.35,
           }}
         >
@@ -50,7 +50,7 @@ const THUMB_BG: Record<Shop["category"], string> = {
 
 // Pill shows eat status only; lifecycle/new are shown as system tag chips.
 const PILL: Record<ShopEatenStatus, { bg: string; color: string }> = {
-  eaten: { bg: "nm.matcha", color: "white" },
+  eaten: { bg: "nm.matcha", color: "nm.onAccent" },
   uneaten: { bg: "nm.bg", color: "nm.inkMuted" },
 };
 
@@ -81,7 +81,6 @@ const MobileShopListItem = memo(function MobileShopListItem({
       borderBottom="1px solid"
       borderBottomColor="nm.lineFaint"
       cursor="pointer"
-      opacity={shop.lifecycleStatus === "closed" ? 0.6 : 1}
       transition="background 0.1s"
       bg={selected ? "nm.bg" : undefined}
       _hover={{ bg: "nm.bg" }}
@@ -95,6 +94,7 @@ const MobileShopListItem = memo(function MobileShopListItem({
         borderRadius="nmMd"
         flexShrink={0}
         background={THUMB_BG[shop.category]}
+        filter={shop.lifecycleStatus === "closed" ? "grayscale(1)" : undefined}
         display="grid"
         placeItems="center"
         fontFamily="display"
@@ -121,7 +121,7 @@ const MobileShopListItem = memo(function MobileShopListItem({
           alignItems="center"
           gap="6px"
           mt="3px"
-          fontSize="11px"
+          fontSize="12px"
           color="nm.inkMuted"
         >
           <Box as="span">{catLabel}</Box>
@@ -139,14 +139,14 @@ const MobileShopListItem = memo(function MobileShopListItem({
               <Box as="span">{shop.mealRecordCount}件の記録</Box>
             </>
           ) : (
-            <Box as="span" color="nm.inkFaint">
+            <Box as="span" color="nm.inkMuted">
               {shopStatusLabel(shop)}
             </Box>
           )}
         </Box>
         <Box
           mt="2px"
-          fontSize="11px"
+          fontSize="12px"
           color="nm.inkMuted"
           overflow="hidden"
           textOverflow="ellipsis"
@@ -155,7 +155,7 @@ const MobileShopListItem = memo(function MobileShopListItem({
           {shop.address}
         </Box>
         {needsCheck(shop) && shop.publicNote && (
-          <Box mt="4px" fontSize="11px" color="nm.inkMuted">
+          <Box mt="4px" fontSize="12px" color="nm.inkMuted">
             {shop.publicNote}
           </Box>
         )}
@@ -168,7 +168,7 @@ const MobileShopListItem = memo(function MobileShopListItem({
             bg={pill.bg}
             color={pill.color}
             borderRadius="nmSm"
-            fontSize="10px"
+            fontSize="11px"
             fontFamily="mono"
             letterSpacing="0.08em"
           >
@@ -237,7 +237,7 @@ export function MobileShopList({
           display="grid"
           placeItems="center"
           h="160px"
-          color="nm.inkFaint"
+          color="nm.inkMuted"
           fontSize="13px"
         >
           該当する店舗がありません

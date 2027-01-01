@@ -77,13 +77,52 @@ const WARM_WASHI_FLAVOR: Flavor = {
   country_label: "#3a322c",
 };
 
-export function createBasemapStyle(): StyleSpecification {
+// The same warm ground as the light flavor in sumi tones, with washi-colored labels.
+const SUMI_FLAVOR: Flavor = {
+  ...namedFlavor("dark"),
+  background: "#1f1b17",
+  earth: "#1f1b17",
+  park_a: "#262b1f",
+  park_b: "#2a3022",
+  wood_a: "#2a3022",
+  wood_b: "#2e3524",
+  scrub_a: "#25281f",
+  scrub_b: "#282b21",
+  water: "#1c2a30",
+  buildings: "#2a2520",
+  other: "#2e2924",
+  minor_service: "#2b2621",
+  minor_a: "#332d27",
+  minor_b: "#332d27",
+  link: "#38312b",
+  major: "#3f3730",
+  highway: "#4d4131",
+  railway: "#5c5246",
+  boundaries: "#4f463c",
+  roads_label_major: "#cbbfab",
+  roads_label_major_halo: "#1f1b17",
+  roads_label_minor: "#a99d8b",
+  roads_label_minor_halo: "#1f1b17",
+  subplace_label: "#b3a795",
+  subplace_label_halo: "#1f1b17",
+  city_label: "#e3d9c7",
+  city_label_halo: "#1f1b17",
+  state_label: "#cbbfab",
+  state_label_halo: "#1f1b17",
+  country_label: "#e3d9c7",
+};
+
+export type ColorMode = "light" | "dark";
+
+export function createBasemapStyle(
+  colorMode: ColorMode = "light",
+): StyleSpecification {
   const archive = basemapArchiveUrl();
   if (archive) {
     return {
       version: 8,
       glyphs: `${PROTOMAPS_ASSETS_BASE}/fonts/{fontstack}/{range}.pbf`,
-      sprite: `${PROTOMAPS_ASSETS_BASE}/sprites/v4/light`,
+      sprite: `${PROTOMAPS_ASSETS_BASE}/sprites/v4/${colorMode}`,
       sources: {
         [PROTOMAPS_SOURCE_ID]: {
           type: "vector",
@@ -92,9 +131,13 @@ export function createBasemapStyle(): StyleSpecification {
           attribution: MAP_ATTRIBUTION,
         },
       },
-      layers: layers(PROTOMAPS_SOURCE_ID, WARM_WASHI_FLAVOR, {
-        lang: "ja",
-      })
+      layers: layers(
+        PROTOMAPS_SOURCE_ID,
+        colorMode === "dark" ? SUMI_FLAVOR : WARM_WASHI_FLAVOR,
+        {
+          lang: "ja",
+        },
+      )
         .filter(isLightweightLayer)
         .map(keepTransitStations),
     };
@@ -109,7 +152,7 @@ export function createBasemapStyle(): StyleSpecification {
           id: "background",
           type: "background",
           paint: {
-            "background-color": "#f5efe6",
+            "background-color": colorMode === "dark" ? "#1f1b17" : "#f5efe6",
           },
         },
       ],

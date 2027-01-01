@@ -119,15 +119,15 @@ export function ShopAddressLink({
       href={mapsUrl}
       target="_blank"
       rel="noopener noreferrer"
-      color="#2563eb"
+      color="nm.link"
       textDecoration="underline"
-      textDecorationColor="rgba(37, 99, 235, 0.42)"
+      textDecorationColor="nm.link/42"
       textUnderlineOffset="0.1875rem"
       display="inline-flex"
       alignItems="center"
       gap="0.25rem"
       _hover={{
-        color: "#1d4ed8",
+        color: "nm.linkHover",
         textDecorationColor: "currentColor",
       }}
     >

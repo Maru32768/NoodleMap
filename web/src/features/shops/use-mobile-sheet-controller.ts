@@ -162,6 +162,7 @@ type ScrollerOwner = "detail" | "list";
 export interface UseMobileSheetControllerOptions {
   mode: SheetMode;
   shopId: string | undefined;
+  returnDetent?: "half" | "full";
   hidden: boolean;
   enabled: boolean;
   mapControlsHostRef?: RefObject<HTMLDivElement | null>;
@@ -171,6 +172,7 @@ export interface UseMobileSheetControllerOptions {
 export function useMobileSheetController({
   mode,
   shopId,
+  returnDetent,
   hidden,
   enabled,
   mapControlsHostRef,
@@ -190,12 +192,18 @@ export function useMobileSheetController({
   const [trackedShopId, setTrackedShopId] = useState<string | undefined>(
     shopId,
   );
+  const [listDetent, setListDetent] = useState<SheetDetentName>(
+    returnDetent ?? "collapsed",
+  );
   if (trackedShopId !== shopId) {
     setTrackedShopId(shopId);
-    if (shopId !== undefined && currentDetent === "collapsed") {
+    if (trackedShopId === undefined) {
+      setListDetent(returnDetent ?? currentDetent);
+    }
+    if (shopId === undefined) {
+      setCurrentDetent(listDetent);
+    } else if (currentDetent === "collapsed") {
       setCurrentDetent("peek");
-    } else if (shopId === undefined) {
-      setCurrentDetent("collapsed");
     }
   }
 
@@ -429,7 +437,11 @@ export function useMobileSheetController({
       if (sheetRef.current) {
         sheetRef.current.dataset.detent = name;
       }
-      if (name !== "full" && scrollerElRef.current) {
+      if (
+        name !== "full" &&
+        scrollerOwnerRef.current === "detail" &&
+        scrollerElRef.current
+      ) {
         scrollerElRef.current.scrollTop = 0;
       }
       syncScrollerTouchAction();
@@ -448,6 +460,14 @@ export function useMobileSheetController({
       detentNameRef.current = target.name;
       if (sheetRef.current) {
         sheetRef.current.dataset.detent = target.name;
+        // The map and Virtuoso both measure before the spring settles.
+        sheetRef.current.dataset.mapCoverHeight = String(target.visibleHeight);
+        sheetRef.current.style.setProperty(
+          "--nm-list-overhang",
+          target.name === "half" && modeRef.current === "list"
+            ? `${target.y}px`
+            : "0px",
+        );
       }
       // Lock scroller touch-action immediately when leaving `full`, while deferring
       // React re-renders, overflowY layer changes, and scrollTop reset until settle
@@ -827,7 +847,7 @@ export function useMobileSheetController({
     const shopChanged = prevShopId !== shopId;
     if (shopChanged) {
       detentNameRef.current = currentDetent;
-      if (scrollerElRef.current) {
+      if (shopId && scrollerElRef.current) {
         scrollerElRef.current.scrollTop = 0;
       }
     }
@@ -1042,7 +1062,8 @@ export function useMobileSheetController({
       time: number,
     ) => {
       const detents = detentsRef.current;
-      const rawY = active.dragAnchorSheetY + (pointerY - active.dragAnchorFingerY);
+      const rawY =
+        active.dragAnchorSheetY + (pointerY - active.dragAnchorFingerY);
       const nextY = applyDragBounds(
         rawY,
         detents[0].y,
@@ -1297,7 +1318,11 @@ export function useMobileSheetController({
         return;
       }
       activeTouchRef.current = null;
-      settleGesture(active, resolveEventTime(event), event.type === "touchcancel");
+      settleGesture(
+        active,
+        resolveEventTime(event),
+        event.type === "touchcancel",
+      );
     };
 
     // Mouse / pen dragging for desktop emulation and Playwright mouse drags.

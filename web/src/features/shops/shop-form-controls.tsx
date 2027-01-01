@@ -20,7 +20,7 @@ export function FieldLabel({
       htmlFor={forInput ? field?.ids.control : undefined}
       display="block"
       fontFamily="mono"
-      fontSize="10px"
+      fontSize="11px"
       letterSpacing="0.15em"
       textTransform="uppercase"
       color="nm.inkMuted"
@@ -65,15 +65,11 @@ export function FormInput({
       py="8px"
       h="auto"
       bg="nm.bg"
-      border="1px solid"
-      borderColor="nm.line"
       borderRadius="nmMd"
       fontSize="13px"
       fontFamily={mono ? "mono" : "body"}
       color="nm.ink"
-      _focus={{ borderColor: "nm.shu", bg: "white", boxShadow: "none" }}
-      // Field.Root marks the input invalid; the borderColor above would hide it.
-      _invalid={{ borderColor: "border.error" }}
+      _focus={{ borderColor: "nm.shu", bg: "nm.field", boxShadow: "none" }}
     />
   );
 

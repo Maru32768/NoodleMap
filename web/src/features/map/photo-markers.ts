@@ -87,6 +87,7 @@ interface MarkerRecord {
   button: HTMLButtonElement;
   img: HTMLImageElement;
   scoreEl: HTMLSpanElement;
+  pausedEl: HTMLSpanElement;
   photoUrl: string;
   broken: boolean;
   selected: boolean;
@@ -97,6 +98,7 @@ interface MarkerRecord {
   title: string;
   scoreText: string;
   scoreDisplay: string;
+  pausedDisplay: string;
   zIndex: string;
 }
 
@@ -168,7 +170,8 @@ export function createPhotoMarkersController(
       rec.button.className = nextClassName;
     }
 
-    const nextAriaLabel = `${shop.name}(${isUdon ? "うどん" : "ラーメン"})`;
+    const paused = shop.closureStatus === "temporarilyClosed";
+    const nextAriaLabel = `${shop.name}(${isUdon ? "うどん" : "ラーメン"}${paused ? "、臨時休業" : ""})`;
     if (rec.ariaLabel !== nextAriaLabel) {
       rec.ariaLabel = nextAriaLabel;
       rec.button.setAttribute("aria-label", nextAriaLabel);
@@ -187,6 +190,11 @@ export function createPhotoMarkersController(
     if (rec.scoreDisplay !== scoreDisplay) {
       rec.scoreDisplay = scoreDisplay;
       rec.scoreEl.style.display = scoreDisplay;
+    }
+    const pausedDisplay = paused ? "grid" : "none";
+    if (rec.pausedDisplay !== pausedDisplay) {
+      rec.pausedDisplay = pausedDisplay;
+      rec.pausedEl.style.display = pausedDisplay;
     }
 
     if (rec.lat !== shop.lat || rec.lng !== shop.lng) {
@@ -220,7 +228,11 @@ export function createPhotoMarkersController(
     const scoreEl = document.createElement("span");
     scoreEl.className = "nm-photo-pin__score";
 
-    button.append(img, scoreEl);
+    const pausedEl = document.createElement("span");
+    pausedEl.className = "nm-photo-pin__paused";
+    pausedEl.textContent = "休";
+
+    button.append(img, scoreEl, pausedEl);
     wrapper.append(button);
 
     const marker = new maplibregl.Marker({
@@ -237,6 +249,7 @@ export function createPhotoMarkersController(
       button,
       img,
       scoreEl,
+      pausedEl,
       photoUrl: "",
       broken: false,
       selected,
@@ -247,6 +260,7 @@ export function createPhotoMarkersController(
       title: "",
       scoreText: "",
       scoreDisplay: "",
+      pausedDisplay: "",
       zIndex: "",
     };
 

@@ -1,4 +1,4 @@
-import type { MapHandle, MapSelectDetails } from "@/features/map/map.tsx";
+import type { MapSelectDetails } from "@/features/map/map.tsx";
 import type { Shop } from "@/features/shops/api/use-shops.ts";
 import { SHOP_PARAM } from "@/utils/path.ts";
 import {
@@ -7,11 +7,15 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  type RefObject,
+  useState,
 } from "react";
-import { useLocation, useNavigate } from "react-router";
-import { restoresSearchCamera } from "./search-navigation.tsx";
-import type { MapView } from "./search-state-storage.ts";
+import { useLocation, useNavigate, useNavigationType } from "react-router";
+import {
+  restoresSearchCamera,
+  shopHistory,
+  shopNavigation,
+} from "./search-navigation.tsx";
+import type { MapCenter } from "./search-state-storage.ts";
 import {
   decideSelectionCamera,
   queueSelectionPending,
@@ -23,33 +27,56 @@ export function useShopSelection({
   shops,
   partial = false,
   mapReady,
-  mapRef,
-  zoom,
-  handleMapViewChange,
+  onPan,
+  readListDetent,
 }: {
   active: boolean;
   shops: Shop[] | undefined;
   partial?: boolean;
   mapReady: boolean;
-  mapRef: RefObject<Pick<MapHandle, "panTo"> | null>;
-  zoom: number;
-  handleMapViewChange: (view: MapView) => void;
+  readListDetent?: () => string | undefined;
+  onPan: (
+    center: MapCenter,
+    options: { animate: boolean; fromMap: boolean },
+  ) => void;
 }) {
   // The selected shop lives in `?shop=<id>` so the detail view is linkable.
   const location = useLocation();
   const navigate = useNavigate();
-  const selectedId = useMemo(
+  const historyMove = useNavigationType() === "POP";
+  const [closingFrom, setClosingFrom] = useState<string | null>(null);
+  const closing = closingFrom !== null && closingFrom !== location.key;
+  const urlId = useMemo(
     () =>
       new URLSearchParams(location.search).get(SHOP_PARAM)?.toLowerCase() ??
       null,
     [location.search],
   );
-  // Keep select/close stable for the map and list while using the latest URL.
-  const route = useRef({ location, navigate, selectedId });
-  const mapZoomRef = useRef(zoom);
+  if (closing && !urlId) {
+    setClosingFrom(null);
+  }
+  const selectedId = closing ? null : urlId;
+  const { listDetent } = shopHistory(location.state);
+  const selectedShop = useMemo(
+    () => shops?.find((shop) => shop.id === selectedId),
+    [shops, selectedId],
+  );
+  // A second click can arrive before React Router commits the first transition.
+  const navigatingFrom = useRef<string | null>(null);
+  const currentRoute = {
+    location,
+    navigate,
+    selectedId,
+    selectedShop,
+    onPan,
+    readListDetent,
+  };
+  const route = useRef(currentRoute);
   useLayoutEffect(() => {
-    route.current = { location, navigate, selectedId };
-    mapZoomRef.current = zoom;
+    if (navigatingFrom.current !== location.key) {
+      navigatingFrom.current = null;
+    }
+    route.current = currentRoute;
   });
 
   const setSelectedId = useCallback((id: string | null, expected?: string) => {
@@ -57,6 +84,7 @@ export function useShopSelection({
     if (expected !== undefined && expected !== selectedId) {
       return;
     }
+    navigatingFrom.current = location.key;
     const next = new URLSearchParams(location.search);
     if (id) {
       next.set(SHOP_PARAM, id);
@@ -69,20 +97,24 @@ export function useShopSelection({
         search: next.toString(),
         hash: location.hash,
       },
-      { replace: true },
+      id
+        ? shopNavigation(location, id, route.current.readListDetent)
+        : { replace: true },
     );
   }, []);
   const restoreCamera = restoresSearchCamera(location.state);
   const camera = useRef<SelectionCameraState>({
     handledLocationKey: restoreCamera ? location.key : null,
-    appliedSelectedId: null,
+    appliedSelectedId: restoreCamera ? selectedId : null,
     pending: null,
   });
 
-  const selectedShop = useMemo(
-    () => shops?.find((r) => r.id === selectedId) ?? undefined,
-    [shops, selectedId],
-  );
+  useLayoutEffect(() => {
+    // A chain started on a shared detail has no list entry underneath it.
+    if (closing && urlId) {
+      setSelectedId(null);
+    }
+  }, [closing, urlId, setSelectedId]);
 
   useEffect(() => {
     const decision = decideSelectionCamera(camera.current, {
@@ -94,14 +126,14 @@ export function useShopSelection({
       mapReady,
       locationKey: location.key,
       restoreCamera,
+      historyMove,
     });
     camera.current = decision.state;
     if (decision.action === "clear") {
       setSelectedId(null);
     } else if (decision.action === "pan") {
-      const { center, animate } = decision;
-      handleMapViewChange({ center, zoom: mapZoomRef.current });
-      mapRef.current?.panTo(center, { animate });
+      const { center, animate, fromMap } = decision;
+      onPan(center, { animate, fromMap });
     }
   }, [
     active,
@@ -111,22 +143,50 @@ export function useShopSelection({
     selectedShop,
     mapReady,
     setSelectedId,
-    handleMapViewChange,
+    onPan,
     location.key,
     restoreCamera,
-    mapRef,
+    historyMove,
   ]);
 
   const select = useCallback(
     (id: string, details: MapSelectDetails = { source: "external" }) => {
+      if (navigatingFrom.current !== null) {
+        return;
+      }
       const normalized = id.toLowerCase();
-      camera.current = queueSelectionPending(camera.current, normalized, details);
+      const { selectedShop, onPan, selectedId } = route.current;
+      if (normalized === selectedId) {
+        if (selectedShop) {
+          onPan([selectedShop.lat, selectedShop.lng], {
+            animate: true,
+            fromMap: details.source === "map",
+          });
+        }
+        return;
+      }
+      camera.current = queueSelectionPending(
+        camera.current,
+        normalized,
+        details,
+      );
       setSelectedId(normalized);
     },
     [setSelectedId],
   );
 
   const clear = useCallback(() => {
+    const { location, navigate, selectedId } = route.current;
+    if (!selectedId || navigatingFrom.current !== null) {
+      return;
+    }
+    const { shopDepth } = shopHistory(location.state);
+    if (shopDepth > 0) {
+      navigatingFrom.current = location.key;
+      setClosingFrom(location.key);
+      void navigate(-shopDepth);
+      return;
+    }
     setSelectedId(null);
   }, [setSelectedId]);
 
@@ -137,5 +197,12 @@ export function useShopSelection({
     [setSelectedId],
   );
 
-  return { selectedId, selectedShop, select, clear, clearIfSelected };
+  return {
+    selectedId,
+    selectedShop,
+    listDetent,
+    select,
+    clear,
+    clearIfSelected,
+  };
 }

@@ -4,7 +4,8 @@ interface CategoryIconProps {
   category: CategorySlug;
   closed?: boolean;
   size?: number;
-  color?: string;
+  // SVG paint attributes take CSS colors, so a Chakra token name would draw nothing.
+  color?: "currentColor" | `var(--${string})` | `rgba(${string})` | `#${string}`;
   strokeWidth?: number;
 }
 

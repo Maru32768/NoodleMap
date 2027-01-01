@@ -39,6 +39,20 @@ describe("GooglePlaceFinder", () => {
     expect(screen.queryByText("麺屋 新宿")).not.toBeInTheDocument();
   });
 
+  it("speaks Japanese in its empty states", async () => {
+    server.use(http.get(path, () => HttpResponse.json({ suggestions: [] })));
+    renderWithProviders(<GooglePlaceFinder onSelect={vi.fn()} />);
+    await userEvent.click(
+      screen.getByRole("radio", { name: "Google Place ID検索" }),
+    );
+    expect(screen.getByText("店名や住所で検索")).toBeInTheDocument();
+
+    const input = screen.getByRole("combobox", { name: "Google Place IDを検索" });
+    await userEvent.click(input);
+    fireEvent.change(input, { target: { value: "麺" } });
+    expect(await screen.findByText("該当する場所がありません")).toBeInTheDocument();
+  });
+
   it.each([
     [200, {}],
     [200, { suggestions: [place, null] }],

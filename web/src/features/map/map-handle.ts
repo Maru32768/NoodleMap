@@ -48,6 +48,11 @@ export function readMapBounds(map: MapLibreMap): MapBounds | null {
 export interface MapPanOptions {
   animate?: boolean;
   duration?: number;
+  selection?: {
+    padding: Required<PaddingOptions>;
+    fromMap: boolean;
+    onSettled: () => void;
+  };
 }
 
 export interface MapFitBoundsOptions {
@@ -58,6 +63,10 @@ export interface MapFitBoundsOptions {
 
 export interface MapHandle {
   getCenter: () => { lat: number; lng: number };
+  /** The point in the middle of what the padding leaves of the map, which is where a selection puts its pin. */
+  getVisibleCenter?: (
+    padding: Required<PaddingOptions>,
+  ) => { lat: number; lng: number } | null;
   getZoom: () => number;
   getBounds?: () => MapBounds | null;
   panTo: (center: [number, number], options?: MapPanOptions) => void;
@@ -79,6 +88,15 @@ export type LocationTrackingMode = "off" | "locating" | "follow";
 
 const DEFAULT_PAN_DURATION_MS = 450;
 const EASE_OUT_CUBIC = (t: number) => 1 - Math.pow(1 - t, 3);
+
+function visibleCenterOffset({
+  left,
+  right,
+  top,
+  bottom,
+}: Required<PaddingOptions>): [number, number] {
+  return [(left - right) / 2, (top - bottom) / 2];
+}
 
 export function toLngLat(center: [number, number]): [number, number] {
   return [center[1], center[0]];
@@ -106,9 +124,57 @@ export function createMapHandle(
       const center = map.getCenter();
       return { lat: center.lat, lng: center.lng };
     },
+    getVisibleCenter: (padding) => {
+      const { clientWidth, clientHeight } = map.getContainer();
+      const [x, y] = visibleCenterOffset(padding);
+      const { lat, lng } = map.unproject([
+        clientWidth / 2 + x,
+        clientHeight / 2 + y,
+      ]);
+      return { lat, lng };
+    },
     getZoom: () => map.getZoom(),
     getBounds: () => readMapBounds(map),
     panTo: (center, options) => {
+      if (options?.selection) {
+        // The search page can reappear before ResizeObserver has updated MapLibre's center point.
+        const { clientWidth, clientHeight } = map.getContainer();
+        if (
+          clientWidth !== map.transform.width ||
+          clientHeight !== map.transform.height
+        ) {
+          map.resize();
+        }
+        const { padding, fromMap, onSettled } = options.selection;
+        const target = toLngLat(center);
+        if (fromMap) {
+          const { left, right, top, bottom } = padding;
+          const { x, y } = map.project(target);
+          if (
+            x >= left &&
+            x <= clientWidth - right &&
+            y >= top &&
+            y <= clientHeight - bottom
+          ) {
+            return;
+          }
+        }
+        const zoom = map.getZoom();
+        setLocationTrackingMode("off");
+        beginProgrammaticMove();
+        // Finish the previous ease before listening: stop also fires moveend.
+        map.stop();
+        map.once("moveend", onSettled);
+        map.easeTo({
+          center: target,
+          offset: visibleCenterOffset(padding),
+          zoom: !fromMap && zoom < 14 ? 15 : zoom,
+          duration: options.animate === false ? 0 : DEFAULT_PAN_DURATION_MS,
+          easing: EASE_OUT_CUBIC,
+          essential: true,
+        });
+        return;
+      }
       beginProgrammaticMove();
       if (options?.animate === false) {
         map.jumpTo({ center: toLngLat(center) });
@@ -182,6 +248,8 @@ export function createPendingMapHandle(
       const center = fallbackCenterRef.current;
       return { lat: center[0], lng: center[1] };
     },
+    getVisibleCenter: (padding) =>
+      handleRef.current?.getVisibleCenter?.(padding) ?? null,
     getZoom: () => handleRef.current?.getZoom() ?? fallbackZoomRef.current,
     getBounds: () => handleRef.current?.getBounds?.() ?? null,
     panTo: (center, options) => {

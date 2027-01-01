@@ -82,15 +82,15 @@
   position: absolute;
   top: -6px;
   right: -6px;
-  min-width: 18px;
-  height: 15px;
+  min-width: 20px;
+  height: 16px;
   padding: 0 3px;
   border-radius: 4px;
   border: 1px solid #faf6ec;
   background: #b54a3c;
   color: #faf6ec;
   font-family: "JetBrains Mono", ui-monospace, monospace;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1;
   align-items: center;
@@ -101,6 +101,49 @@
 
 .nm-photo-pin--udon .nm-photo-pin__score {
   background: #7c5823;
+}
+
+/* Covers the 休 badge of the pin drawn under the photo, which would show from behind it. */
+.nm-photo-pin__paused {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid #fffaf0;
+  background: #3f4c59;
+  color: #fffaf0;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* MapLibre styles its credits for light maps only. */
+.dark .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background-color: color-mix(
+    in srgb,
+    var(--chakra-colors-nm-paper) 60%,
+    transparent
+  );
+  color: var(--chakra-colors-nm-ink-soft);
+}
+
+.dark .maplibregl-ctrl-attrib a {
+  color: var(--chakra-colors-nm-ink-soft);
+}
+
+.dark .maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: var(--chakra-colors-nm-paper);
+  color: var(--chakra-colors-nm-ink);
+}
+
+/* The button's icon is a black data URL. */
+.dark .maplibregl-ctrl-attrib-button {
+  background-color: transparent;
+  filter: invert(0.9);
 }
 
 /* Keep attribution above the mobile bottom sheet only on maps that have one; specificity wins regardless of CSS chunk order. */

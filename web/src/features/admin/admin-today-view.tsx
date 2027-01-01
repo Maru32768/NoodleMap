@@ -106,7 +106,7 @@ export function AdminTodayView({
           <Box>
             <Box
               fontFamily="mono"
-              fontSize="10px"
+              fontSize="11px"
               letterSpacing="0.16em"
               color="nm.shu"
               fontWeight={700}
@@ -154,7 +154,7 @@ export function AdminTodayView({
               minH="auto"
               rounded="nmMd"
               bg="nm.shu"
-              color="white"
+              color="nm.onAccent"
               fontSize="13px"
               fontWeight={700}
               _hover={{ bg: "nm.shuDeep" }}
@@ -192,11 +192,8 @@ export function AdminTodayView({
           </Box>
         </Box>
 
-        <Box
-          display="grid"
-          gridTemplateColumns="repeat(3, minmax(0, 1fr))"
-          gap="8px"
-        >
+        {/* Equal thirds while every label fits on one line; on narrow phones the last button wraps to its own row. */}
+        <Box display="flex" flexWrap="wrap" gap="8px">
           {[
             {
               id: "add-shop",
@@ -226,17 +223,18 @@ export function AdminTodayView({
               gap={{ base: "4px", md: "8px" }}
               px={{ base: "6px", md: "12px" }}
               py="10px"
+              flex="1 1 0"
               h="auto"
               minH="auto"
-              minW="0"
-              whiteSpace="normal"
+              minW="max-content"
+              whiteSpace="nowrap"
               textAlign={{ base: "center", md: "left" }}
               lineHeight="1.3"
               rounded="nmMd"
               bg="nm.paper"
               border="1px solid"
               borderColor="nm.line"
-              fontSize={{ base: "11px", md: "12px" }}
+              fontSize="12px"
               fontWeight={600}
               color="nm.ink"
               _hover={{ borderColor: "nm.shu" }}
@@ -274,7 +272,7 @@ export function AdminTodayView({
             >
               下書きの食べた記録
             </Box>
-            <Box as="span" fontFamily="mono" fontSize="11px" color="nm.inkMuted">
+            <Box as="span" fontFamily="mono" fontSize="12px" color="nm.inkMuted">
               {drafts ? `${drafts.length}件` : "–"}
             </Box>
           </Box>

@@ -51,8 +51,8 @@ const LazyShopMealRecordHistory = lazy(() =>
 // The hero badge shows meal record status only; lifecycle/new are shown as system tag
 // chips in the body.
 const STATUS_TAG: Record<ShopEatenStatus, { bg: string; color: string }> = {
-  eaten: { bg: "nm.matcha", color: "white" },
-  uneaten: { bg: "nm.shu", color: "white" },
+  eaten: { bg: "nm.matcha", color: "nm.onAccent" },
+  uneaten: { bg: "nm.shu", color: "nm.onAccent" },
 };
 
 const HERO_BG: Record<CategorySlug, string> = {
@@ -91,13 +91,22 @@ function isSwipeStart(event: MouseEvent<HTMLElement>): boolean {
 }
 
 export interface DetailPanelProps {
+  coverRef?: React.Ref<HTMLDivElement>;
   shop: Shop;
   onAdminEdit?: (id: string) => void;
+  onAddRecord?: (id: string) => void;
   onClose: () => void;
 }
 
-export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
+export function DetailPanel({
+  shop,
+  coverRef,
+  onAdminEdit,
+  onAddRecord,
+  onClose,
+}: DetailPanelProps) {
   const currentUser = useCurrentUser();
+  const addRecord = currentUser.type === "admin" ? onAddRecord : undefined;
   const showTags = shop.tags.length > 0;
   const mapsUrl = buildGoogleMapsUrl(shop);
   const heroBg = HERO_BG[shop.category];
@@ -171,6 +180,7 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
 
   return (
     <MotionPanel
+      ref={coverRef}
       drag="x"
       dragControls={dragControls}
       dragListener={false}
@@ -221,7 +231,7 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
         minW="32px"
         minH="32px"
         p="0"
-        bg="rgba(250, 246, 236, 0.9)"
+        bg="nm.paper/90"
         backdropFilter="blur(8px)"
         borderRadius="full"
         display="grid"
@@ -265,7 +275,7 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
               category={shop.category}
               closed={shop.lifecycleStatus === "closed"}
               size={64}
-              color="var(--chakra-colors-nm-paper)"
+              color="var(--chakra-colors-nm-fixed-paper)"
               strokeWidth={1.4}
             />
           </Box>
@@ -377,7 +387,7 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
           >
             <Box
               fontFamily="mono"
-              fontSize="0.625rem"
+              fontSize="0.6875rem"
               letterSpacing="0.18em"
               color="nm.inkMuted"
               textTransform="uppercase"
@@ -414,7 +424,7 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
               <Box display="flex" alignItems="center" gap="0.25rem">
                 <Box
                   fontFamily="mono"
-                  fontSize="0.625rem"
+                  fontSize="0.6875rem"
                   letterSpacing="0.18em"
                   color="nm.inkMuted"
                   textTransform="uppercase"
@@ -438,25 +448,25 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
         <Box mb="1.375rem">
           {[
             {
-              label: "Address",
+              label: "住所",
               value: (
                 <ShopAddressLink address={shop.address} mapsUrl={mapsUrl} />
               ),
             },
-            ...(stationText ? [{ label: "Station", value: stationText }] : []),
+            ...(stationText ? [{ label: "最寄り駅", value: stationText }] : []),
             ...(closed
               ? []
               : [
                   {
-                    label: "Hours",
+                    label: "営業時間",
                     value: <BusinessHoursSummary shop={shop} />,
                   },
                 ]),
             ...(openedAtLabel
-              ? [{ label: "Opened", value: openedAtLabel }]
+              ? [{ label: "開店日", value: openedAtLabel }]
               : []),
             ...(closedAtLabel
-              ? [{ label: "Closed", value: closedAtLabel }]
+              ? [{ label: "閉店日", value: closedAtLabel }]
               : []),
             ...(closureLabel ? [{ label: "休業", value: closureLabel }] : []),
           ].map(({ label, value }) => (
@@ -473,9 +483,8 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
             >
               <Box
                 as="span"
-                fontFamily="mono"
-                fontSize="0.625rem"
-                letterSpacing="0.15em"
+                fontSize="0.6875rem"
+                letterSpacing="0.05em"
                 color="nm.inkMuted"
                 textTransform="uppercase"
                 pt="0.125rem"
@@ -489,10 +498,10 @@ export function DetailPanel({ shop, onAdminEdit, onClose }: DetailPanelProps) {
           ))}
         </Box>
 
-        {shop.eaten && (
+        {(shop.eaten || addRecord) && (
           <Box mt="1.375rem">
             <LazyBoundary>
-              <LazyShopMealRecordHistory shopId={shop.id} />
+              <LazyShopMealRecordHistory shopId={shop.id} onAdd={addRecord} />
             </LazyBoundary>
           </Box>
         )}

@@ -32,11 +32,11 @@ html {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(26, 22, 20, 0.22);
+  background: var(--chakra-colors-nm-line-strong);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #6b5e52;
+  background: var(--chakra-colors-nm-ink-muted);
 }
 
 /* MapLibre cursor override when placing a new shop pin */
@@ -127,4 +127,31 @@ input[type="time"]::-webkit-date-and-time-value,
 input[type="datetime-local"]::-webkit-date-and-time-value {
   text-align: left;
   min-height: 1.4em;
+}
+
+/* react-select's colors (select-theme.ts) and the Google attribution above its menu.
+   Its default border, placeholder and selected option fall short of WCAG AA. */
+:root {
+  --nm-select-neutral20: var(--chakra-colors-nm-ink-faint);
+  --nm-select-neutral30: var(--chakra-colors-nm-ink-muted);
+  --nm-select-neutral40: var(--chakra-colors-nm-ink-muted);
+  --nm-select-neutral50: var(--chakra-colors-nm-ink-muted);
+  --nm-select-neutral60: var(--chakra-colors-nm-ink-soft);
+  --nm-select-neutral70: var(--chakra-colors-nm-ink-soft);
+  --nm-select-neutral80: var(--chakra-colors-nm-ink);
+  --nm-select-neutral90: var(--chakra-colors-nm-ink);
+  --nm-select-primary: var(--chakra-colors-nm-shu);
+  --nm-select-primary75: var(--chakra-colors-nm-shu-soft);
+  --nm-select-primary50: var(--chakra-colors-nm-line-strong);
+  --nm-select-primary25: var(--chakra-colors-nm-bg-soft);
+}
+
+.dark {
+  --nm-select-neutral0: var(--chakra-colors-nm-field);
+  --nm-select-neutral5: var(--chakra-colors-nm-bg-soft);
+  --nm-select-neutral10: var(--chakra-colors-nm-bg-soft);
+  --nm-select-danger: var(--chakra-colors-nm-shu);
+  --nm-select-dangerLight: var(--chakra-colors-nm-shu-tint);
+  --nm-google-attribution: #ffffff;
+  --nm-google-attribution-line: var(--chakra-colors-nm-line);
 }

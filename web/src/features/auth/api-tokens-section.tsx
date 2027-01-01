@@ -97,7 +97,7 @@ export function ApiTokensSection() {
         <LoadableButton
           size="sm"
           bg="nm.shu"
-          color="white"
+          color="nm.onAccent"
           disabled={!apiTokens || nameTooLong}
           onClick={handleCreate}
         >
@@ -182,7 +182,7 @@ export function ApiTokensSection() {
                     </Text>
                     <Box
                       as="code"
-                      fontSize="11px"
+                      fontSize="12px"
                       color="nm.inkMuted"
                       bg="nm.bg"
                       px="6px"

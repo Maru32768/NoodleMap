@@ -36,7 +36,7 @@ const smallButtonProps = {
   h: "auto",
   minH: "auto",
   minW: "auto",
-  fontSize: "11px",
+  fontSize: "12px",
   color: "nm.inkMuted",
   border: "1px solid",
   borderColor: "nm.line",
@@ -131,7 +131,7 @@ export function MealRecordEditor({
       )}
       recordActions={(mealRecord, control) =>
         representativeId === mealRecord.id ? (
-          <Box as="span" fontSize="11px" color="nm.shu" fontWeight={600}>
+          <Box as="span" fontSize="12px" color="nm.shu" fontWeight={600}>
             代表に選択中
           </Box>
         ) : (
@@ -274,7 +274,7 @@ export function MealRecordsAdmin({
           fontWeight={600}
           rounded="nmMd"
           bg="nm.shu"
-          color="white"
+          color="nm.onAccent"
           _hover={{ bg: "nm.shuDeep" }}
           onClick={() => setEditing({ mode: "add" })}
           disabled={busy}
@@ -361,7 +361,7 @@ export function MealRecordsAdmin({
             fontWeight={600}
             rounded="nmMd"
             bg="nm.shu"
-            color="white"
+            color="nm.onAccent"
             _hover={{ opacity: 0.9 }}
             onClick={() =>
               deleteTarget ? handleDelete(deleteTarget) : undefined

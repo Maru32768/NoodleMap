@@ -182,33 +182,43 @@ export interface SystemTagDef {
 }
 
 export const SYSTEM_TAGS: SystemTagDef[] = [
-  { slug: "system:new", label: "新店", color: "#8c2e21", showOnShop: true },
+  { slug: "system:new", label: "新店", color: "nm.sysNew", showOnShop: true },
   {
     slug: "system:upcoming",
     label: "開店予定",
-    color: "#8c7341",
+    color: "nm.sysUpcoming",
     showOnShop: true,
   },
   {
     slug: "system:closingSoon",
     label: "閉店予定",
-    color: "#6e2117",
+    color: "nm.sysClosingSoon",
     showOnShop: true,
   },
   {
     slug: "system:closurePlanned",
     label: "休業予定",
-    color: "#5d6b78",
+    color: "nm.sysClosurePlanned",
     showOnShop: true,
   },
   {
     slug: "system:temporarilyClosed",
     label: "臨時休業",
-    color: "#3f4c59",
+    color: "nm.sysTemporarilyClosed",
     showOnShop: true,
   },
-  { slug: "system:open", label: "営業店", color: "#6b7a3c", showOnShop: false },
-  { slug: "system:closed", label: "閉店", color: "#1a1614", showOnShop: true },
+  {
+    slug: "system:open",
+    label: "営業店",
+    color: "nm.sysOpen",
+    showOnShop: false,
+  },
+  {
+    slug: "system:closed",
+    label: "閉店",
+    color: "nm.sysClosed",
+    showOnShop: true,
+  },
 ];
 
 const SYSTEM_TAG_SLUGS = new Set<string>(SYSTEM_TAGS.map((tag) => tag.slug));

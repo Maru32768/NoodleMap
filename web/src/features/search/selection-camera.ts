@@ -16,6 +16,7 @@ type SelectionCameraInput = {
   mapReady: boolean;
   locationKey: string;
   restoreCamera: boolean;
+  historyMove: boolean;
 };
 
 type CameraDecision =
@@ -25,6 +26,7 @@ type CameraDecision =
       state: SelectionCameraState;
       center: MapCenter;
       animate: boolean;
+      fromMap: boolean;
     };
 
 export function queueSelectionPending(
@@ -45,13 +47,21 @@ export function decideSelectionCamera(
     mapReady,
     locationKey,
     restoreCamera,
+    historyMove,
   }: SelectionCameraInput,
 ): CameraDecision {
   if (!active) {
     return { action: "none", state };
   }
   if (!selectedId) {
-    return { action: "none", state: { ...state, appliedSelectedId: null } };
+    return {
+      action: "none",
+      state: {
+        handledLocationKey: locationKey,
+        appliedSelectedId: null,
+        pending: null,
+      },
+    };
   }
   if (!shopsLoaded) {
     return { action: "none", state };
@@ -74,12 +84,10 @@ export function decideSelectionCamera(
   }
 
   const { pending } = state;
-  const center: MapCenter =
-    pending?.id === selectedId &&
-    pending.details.source === "map" &&
-    pending.details.latlng
-      ? pending.details.latlng
-      : [selectedShop.lat, selectedShop.lng];
+  // A step back or forward to a detail moves the map no more than a tap on its pin does; only a pick from a list or a link zooms in.
+  const fromMap = pending
+    ? pending.id === selectedId && pending.details.source === "map"
+    : historyMove && state.handledLocationKey !== null;
   return {
     action: "pan",
     state: {
@@ -87,7 +95,8 @@ export function decideSelectionCamera(
       appliedSelectedId: selectedId,
       pending: null,
     },
-    center,
+    center: [selectedShop.lat, selectedShop.lng],
+    fromMap,
     animate: pending !== null || state.handledLocationKey !== null,
   };
 }

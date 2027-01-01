@@ -47,7 +47,7 @@ test("mobile PWA accepts immediate search input before /auth/me resolves and kee
   resolveAuth();
   await authResponse;
   await expect(
-    page.getByText(/^1\s*件 \/ SHOPS$/).filter({ visible: true }),
+    page.getByText(/^1\s*件$/).filter({ visible: true }),
   ).toBeVisible();
   await expect(input).toHaveValue(id);
 
@@ -64,7 +64,7 @@ test("mobile PWA accepts immediate search input before /auth/me resolves and kee
 
   // Expanding the sheet reveals the matching shop.
   const handle = await page
-    .getByText(/^1\s*件 \/ SHOPS$/)
+    .getByText(/^1\s*件$/)
     .filter({ visible: true })
     .boundingBox();
   await page.mouse.move(handle!.x + handle!.width / 2, handle!.y);

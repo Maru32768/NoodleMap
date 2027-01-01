@@ -56,7 +56,7 @@ export function Chip({
       : color === "matcha"
         ? "nm.matcha"
         : color === "kincha"
-          ? "nm.kincha"
+          ? "nm.kinchaDeep"
           : "nm.ink";
 
   return (
@@ -74,7 +74,7 @@ export function Chip({
       border="1px solid"
       borderColor={active ? activeBg : "nm.line"}
       borderRadius="full"
-      fontSize={compact ? "0.6875rem" : "0.75rem"}
+      fontSize="0.75rem"
       fontWeight={500}
       color={active ? "nm.paper" : "nm.inkMuted"}
       transition="all 0.15s"
@@ -87,7 +87,7 @@ export function Chip({
       _disabled={{ cursor: "not-allowed", opacity: 1 }}
       {...(overMap && {
         ...OVER_MAP_CHIP,
-        ...(active && { bg: activeBg, borderColor: activeBg, color: "white" }),
+        ...(active && { bg: activeBg, borderColor: activeBg, color: "nm.onAccent" }),
       })}
       disabled={disabled}
       aria-label={ariaLabel}

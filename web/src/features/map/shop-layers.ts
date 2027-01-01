@@ -1,11 +1,19 @@
+import type { ColorMode } from "@/features/map/basemap-style.ts";
 import { buildNearestKmMap } from "@/features/map/nearest-km.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
+import { NM_COLORS } from "@/theme.ts";
 import type {
   FilterSpecification,
   MapLayerMouseEvent,
   Map as MapLibreMap,
+  StyleSpecification,
+  SymbolLayerSpecification,
 } from "maplibre-gl";
-import { DRAFT_IMAGE_ID, getPinImageId } from "./shop-pin-images.ts";
+import {
+  DRAFT_IMAGE_ID,
+  getPinImageId,
+  PIN_COLORS,
+} from "./shop-pin-images.ts";
 
 const SHOPS_SOURCE_ID = "shops";
 export const SHOP_PINS_LAYER_ID = "shop-pins";
@@ -91,7 +99,61 @@ export function selectedShopFilter(
   return ["==", ["get", "id"], selectedId ?? ""];
 }
 
-function addShopLayers(map: MapLibreMap, initialSelectedId: string | null) {
+const CUSTOM_SOURCE_IDS = [
+  SHOPS_SOURCE_ID,
+  DRAFT_SOURCE_ID,
+  USER_LOCATION_SOURCE_ID,
+];
+
+function shopLabelPaint(
+  colorMode: ColorMode,
+): SymbolLayerSpecification["paint"] {
+  const dark = colorMode === "dark";
+  const mode = dark ? "_dark" : "_light";
+  return {
+    "text-color": [
+      "case",
+      ["==", ["get", "state"], "closed"],
+      NM_COLORS.sysClosed[mode],
+      ["==", ["get", "catType"], "udon"],
+      NM_COLORS.kinchaDeep[mode],
+      dark ? NM_COLORS.shu._dark : PIN_COLORS.ramen,
+    ],
+    "text-halo-color": dark ? "rgba(29,26,22,0.92)" : "rgba(255,255,255,0.92)",
+    "text-halo-width": 1.5,
+  };
+}
+
+// setStyle drops what the next style lacks; this keeps the pins, their data and the selection across a color mode switch.
+export function keepShopLayers(
+  previous: StyleSpecification,
+  next: StyleSpecification,
+  colorMode: ColorMode,
+): StyleSpecification {
+  const sources = { ...next.sources };
+  for (const id of CUSTOM_SOURCE_IDS) {
+    const source = previous.sources[id];
+    if (source) {
+      sources[id] = source;
+    }
+  }
+  const custom = previous.layers
+    .filter(
+      (layer) => "source" in layer && CUSTOM_SOURCE_IDS.includes(layer.source),
+    )
+    .map((layer) =>
+      layer.id === SHOP_LABELS_LAYER_ID && layer.type === "symbol"
+        ? { ...layer, paint: { ...layer.paint, ...shopLabelPaint(colorMode) } }
+        : layer,
+    );
+  return { ...next, sources, layers: [...next.layers, ...custom] };
+}
+
+function addShopLayers(
+  map: MapLibreMap,
+  initialSelectedId: string | null,
+  colorMode: ColorMode,
+) {
   map.addLayer({
     id: SHOP_SELECTED_LAYER_ID,
     type: "circle",
@@ -171,18 +233,7 @@ function addShopLayers(map: MapLibreMap, initialSelectedId: string | null) {
       "text-allow-overlap": false,
       "text-ignore-placement": false,
     },
-    paint: {
-      "text-color": [
-        "case",
-        ["==", ["get", "state"], "closed"],
-        "#1a1614",
-        ["==", ["get", "catType"], "udon"],
-        "#b88947",
-        "#b54a3c",
-      ],
-      "text-halo-color": "rgba(255,255,255,0.92)",
-      "text-halo-width": 1.5,
-    },
+    paint: shopLabelPaint(colorMode),
   });
 }
 
@@ -278,6 +329,7 @@ export function createShopLayersController(
     draft?: MapPoint | null;
     userLocation?: MapPoint | null;
     selectedId?: string | null;
+    colorMode?: ColorMode;
   }) => {
     if (disposed) {
       return;
@@ -309,7 +361,7 @@ export function createShopLayersController(
       type: "geojson",
       data: toPointGeoJson(latestUserLocation),
     });
-    addShopLayers(map, latestSelectedId);
+    addShopLayers(map, latestSelectedId, initial?.colorMode ?? "light");
     addDraftLayer(map);
     addUserLocationLayers(map);
     map.on("click", SHOP_PINS_LAYER_ID, handlePinClick);

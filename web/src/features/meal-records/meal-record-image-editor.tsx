@@ -33,7 +33,7 @@ const smallButtonProps = {
   h: "auto",
   minH: "auto",
   minW: "auto",
-  fontSize: "11px",
+  fontSize: "12px",
   color: "nm.inkMuted",
   border: "1px solid",
   borderColor: "nm.line",
@@ -261,7 +261,7 @@ export function MealRecordImageEditor({
                     placeItems="center"
                     bg="nm.bgSoft"
                     borderRadius="nmSm"
-                    fontSize="11px"
+                    fontSize="12px"
                     color="nm.inkMuted"
                   >
                     準備中…
@@ -283,12 +283,12 @@ export function MealRecordImageEditor({
                     position="absolute"
                     top="4px"
                     left="4px"
-                    bg="nm.kincha"
-                    color="white"
+                    bg="nm.kinchaDeep"
+                    color="nm.onAccent"
                     px="5px"
                     py="1px"
                     borderRadius="nmSm"
-                    fontSize="10px"
+                    fontSize="11px"
                     fontWeight={600}
                   >
                     代表
@@ -303,7 +303,7 @@ export function MealRecordImageEditor({
                     bg="nm.paper"
                     opacity={0.9}
                     textAlign="center"
-                    fontSize="10px"
+                    fontSize="12px"
                     color="nm.inkMuted"
                   >
                     アップロード中…
@@ -312,7 +312,7 @@ export function MealRecordImageEditor({
               </Box>
               {item.kind === "new" && (
                 <Box
-                  fontSize="10px"
+                  fontSize="12px"
                   color="nm.inkMuted"
                   overflowWrap="anywhere"
                 >
@@ -332,7 +332,7 @@ export function MealRecordImageEditor({
                   aria-label={`画像 ${index + 1} のキャプション`}
                   size="xs"
                   fontSize="12px"
-                  bg="white"
+                  bg="nm.field"
                   placeholder="キャプション"
                   value={item.caption}
                   onChange={(e) => setCaption(item.key, e.target.value)}
@@ -379,13 +379,13 @@ export function MealRecordImageEditor({
         >
           画像を追加
         </Button>
-        <Box as="span" fontSize="11px" color="nm.inkMuted">
+        <Box as="span" fontSize="12px" color="nm.inkMuted">
           {canAdd
             ? `あと${remaining}枚・1枚目が代表`
             : `画像は${MEAL_RECORD_IMAGES_MAX}枚までです`}
         </Box>
         {canAdd && finePointer && (
-          <Box as="span" id={hintId} fontSize="11px" color="nm.inkFaint">
+          <Box as="span" id={hintId} fontSize="12px" color="nm.inkMuted">
             この欄にドラッグ＆ドロップ・貼り付けでも追加できます
           </Box>
         )}

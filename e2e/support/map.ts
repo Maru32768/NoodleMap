@@ -2,6 +2,30 @@ import type { Page } from "@playwright/test";
 
 const FRAME_MS = 16;
 
+export async function measurePin(page: Page, shop: { lat: number; lng: number }) {
+  return page.evaluate(({ lat, lng }) => {
+    const map = (window as unknown as Record<string, any>).__testMap;
+    const rect = map.getCanvas().getBoundingClientRect();
+    const pin = map.project([lng, lat]);
+    const covers = (edge: string) =>
+      [...document.querySelectorAll(`[data-map-cover="${edge}"]`)]
+        .filter(el => el.checkVisibility({ visibilityProperty: true }))
+        .map(el => el.getBoundingClientRect());
+    const left = Math.max(rect.left, ...covers("left").map(r => r.right));
+    const right = Math.min(rect.right, ...covers("right").map(r => r.left));
+    const top = Math.max(rect.top, ...covers("top").map(r => r.bottom));
+    const bottom = Math.min(rect.bottom, ...covers("bottom").map(r => r.top));
+    const x = pin.x + rect.left;
+    const y = pin.y + rect.top;
+    const center = map.getCenter();
+    return {
+      x, y, moving: map.isMoving(),
+      error: Math.hypot(x - (left + right) / 2, y - (top + bottom) / 2),
+      view: { lat: Number(center.lat.toFixed(6)), lng: Number(center.lng.toFixed(6)), zoom: map.getZoom() },
+    };
+  }, shop);
+}
+
 export const SEARCH_STATE_STORAGE_KEY = "noodle-map:search-state:v1";
 
 /**

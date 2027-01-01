@@ -11,13 +11,14 @@ import { useState } from "react";
 
 const ALL: RecordScope = { kind: "all" };
 
-/** The admin adds a 食べた記録 with no shop or venue preset, e.g. at a 催事 that has no page yet. */
 export function AddMealRecordDialog({
   open,
+  keepMounted,
   initialPrefill,
   onClose,
 }: {
   open: boolean;
+  keepMounted?: boolean;
   initialPrefill?: MealRecordFormPrefill;
   onClose: () => void;
 }) {
@@ -29,6 +30,7 @@ export function AddMealRecordDialog({
   return (
     <ModalDialog
       open={open}
+      keepMounted={keepMounted}
       // A backdrop click or Esc leaves an edited draft open; キャンセル discards it.
       onOpenChange={(isOpen) => !isOpen && !dirty && !busy && onClose()}
       width="100%"

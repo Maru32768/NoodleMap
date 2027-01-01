@@ -25,7 +25,7 @@ const tabProps = {
   alignItems: "center",
   justifyContent: "center",
   gap: "2px",
-  fontSize: "10px",
+  fontSize: "12px",
 } as const;
 
 // The current page's tab is not a link: following it would reset the page.

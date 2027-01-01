@@ -498,7 +498,6 @@ export function ShopEditModal({
             category={shop.category}
             size={18}
             strokeWidth={1.4}
-            color="white"
           />
         }
         iconBg={shop.category === "udon" ? "nm.kincha" : "nm.shu"}
@@ -612,7 +611,7 @@ export function ShopEditModal({
                   />
                   <Field.HelperText
                     mt="4px"
-                    fontSize="11px"
+                    fontSize="12px"
                     color="nm.inkMuted"
                   >
                     誰でも読めます。おすすめのメニューなど
@@ -712,7 +711,7 @@ export function ShopEditModal({
                     color="nm.shu"
                     border="1px solid"
                     borderColor="nm.shu"
-                    _hover={{ bg: "nm.shu", color: "white" }}
+                    _hover={{ bg: "nm.shu", color: "nm.onAccent" }}
                     // The server refuses (409) to delete a shop with meal records.
                     disabled={locked || hasMealRecords}
                     onClick={() => setConfirmDeleteOpen(true)}
@@ -720,7 +719,7 @@ export function ShopEditModal({
                     削除
                   </Button>
                   {hasMealRecords && (
-                    <Box fontSize="11px" color="nm.inkMuted">
+                    <Box fontSize="12px" color="nm.inkMuted">
                       食べた記録がある店舗は削除できません
                     </Box>
                   )}
@@ -799,7 +798,7 @@ export function ShopEditModal({
             fontWeight={600}
             rounded="nmMd"
             bg="nm.shu"
-            color="white"
+            color="nm.onAccent"
             _hover={{ opacity: 0.9 }}
             onClick={() => {
               setConfirmDiscardOpen(false);
@@ -850,7 +849,7 @@ export function ShopEditModal({
             fontWeight={600}
             rounded="nmMd"
             bg="nm.shu"
-            color="white"
+            color="nm.onAccent"
             _hover={{ opacity: 0.9 }}
             onClick={handleDelete}
           >

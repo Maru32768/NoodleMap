@@ -46,12 +46,10 @@ const inputProps = {
   px: "8px",
   py: "6px",
   bg: "nm.bg",
-  border: "1px solid",
-  borderColor: "nm.line",
   borderRadius: "nmMd",
   fontSize: "13px",
   color: "nm.ink",
-  _focus: { borderColor: "nm.shu", bg: "white", boxShadow: "none" },
+  _focus: { borderColor: "nm.shu", bg: "nm.field", boxShadow: "none" },
 } as const;
 
 const smallButtonProps = {
@@ -163,7 +161,7 @@ export function BusinessHoursEditor({
       />
       {value?.kind === "weekly" && (
         <>
-          <Box fontSize="11px" color="nm.inkMuted">
+          <Box fontSize="12px" color="nm.inkMuted">
             時刻は 11:00 の形式で、深夜0時を過ぎる閉店は 26:00 のように書きます
           </Box>
           {WEEKDAYS.map((day) => (

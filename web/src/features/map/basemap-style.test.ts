@@ -35,4 +35,25 @@ describe("basemap source selection", () => {
       attribution: MAP_ATTRIBUTION,
     });
   });
+
+  it("draws the dark flavor and its sprite in dark mode", () => {
+    vi.stubEnv("VITE_BASEMAP_PMTILES_URL", "https://tiles.example/map.pmtiles");
+    const light = createBasemapStyle("light");
+    const dark = createBasemapStyle("dark");
+    expect(light.sprite).toMatch(/\/light$/);
+    expect(dark.sprite).toMatch(/\/dark$/);
+    // The same layers, so switching modes only changes their paint.
+    expect(dark.layers.map((layer) => layer.id)).toEqual(
+      light.layers.map((layer) => layer.id),
+    );
+    const background = (style: typeof light) =>
+      style.layers.find((layer) => layer.id === "background")?.paint;
+    expect(background(dark)).not.toEqual(background(light));
+
+    vi.stubEnv("VITE_BASEMAP_PMTILES_URL", " ");
+    vi.stubEnv("MODE", "e2e");
+    expect(createBasemapStyle("dark").layers[0]).toMatchObject({
+      paint: { "background-color": "#1f1b17" },
+    });
+  });
 });

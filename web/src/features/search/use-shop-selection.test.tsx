@@ -16,7 +16,8 @@ const shop = makeShop({
   lat: 35,
   lng: 139,
 });
-const shops = [shop];
+const second = makeShop({ id: "bb11bb22-1111-4222-8333-444455556666" });
+const shops = [shop, second];
 const selectedSearch = "?q=ramen&shop=" + shop.id;
 const restoreState = {
   restoreSearchCamera: true,
@@ -30,30 +31,24 @@ const restoreState = {
 
 function setup(search = "?q=ramen", state: unknown = null, ready = true) {
   const panTo = vi.fn();
-  const mapRef = { current: { panTo } };
-  const handleMapViewChange = vi.fn();
   type Options = {
     active?: boolean;
     mapReady?: boolean;
     loaded?: boolean;
     partial?: boolean;
-    zoom?: number;
   };
   function useHarness({
     active = true,
     mapReady = ready,
     loaded = true,
     partial = false,
-    zoom = 11,
   }: Options) {
     const selection = useShopSelection({
       active,
       mapReady,
-      mapRef,
+      onPan: panTo,
       shops: loaded ? shops : undefined,
       partial,
-      zoom,
-      handleMapViewChange,
     });
     return {
       ...selection,
@@ -77,7 +72,6 @@ function setup(search = "?q=ramen", state: unknown = null, ready = true) {
   return {
     current: () => ref.current!,
     panTo,
-    handleMapViewChange,
     update: (options: Options) => rerender(tree(options)),
   };
 }
@@ -105,14 +99,93 @@ it("retains a missing selection during partial results but pans to readable rows
   });
 });
 
-it("keeps callbacks stable across URL changes and always replaces the latest query", async () => {
+it("pushes distinct shops, pops one at a time, and closes the whole stack after forward", async () => {
+  const { current } = setup();
+  const list = current().location.key;
+  await act(async () => current().select(shop.id));
+  const first = current().location.key;
+  await act(async () => current().select(shop.id.toUpperCase()));
+  expect(current().location.key).toBe(first);
+  await act(async () => current().select(second.id));
+  await act(async () => current().navigate(-1));
+  expect(current().location.key).toBe(first);
+  await act(async () => current().navigate(-1));
+  expect(current().location.key).toBe(list);
+  await act(async () => current().navigate(2));
+  expect(current().selectedShop).toBe(second);
+  await act(async () => current().clear());
+  expect(current().location.key).toBe(list);
+});
+
+it.each([undefined, "2", -1, 1.5, Number.POSITIVE_INFINITY])(
+  "does not pop an invalid history depth %s",
+  async (shopDepth) => {
+    const { current } = setup(selectedSearch, { shopDepth });
+    await act(async () => current().clear());
+    expect(current().location.search).toBe("?q=ramen");
+    expect(current().navigationType).toBe("REPLACE");
+  },
+);
+
+it("ignores repeated selections and close gestures until navigation commits", async () => {
+  const { current } = setup();
+  await act(async () => current().navigate("/search?list"));
+  const key = current().location.key;
+  await act(async () => {
+    current().select(shop.id);
+    current().select(shop.id);
+  });
+  await act(async () => {
+    current().clear();
+    current().clear();
+    current().select(second.id);
+  });
+  expect(current().location.key).toBe(key);
+  await act(async () => current().navigate(1));
+  expect(current().selectedShop).toBe(shop);
+  await act(async () => current().clear());
+  expect(current().location.key).toBe(key);
+  await act(async () => current().select(second.id));
+  expect(current().selectedShop).toBe(second);
+});
+
+it("replaces further selections once the stack reaches 20 shops", async () => {
+  const { current } = setup(selectedSearch, {
+    shopDepth: 19,
+    listDetent: "half",
+  });
+  await act(async () => current().select(second.id));
+  expect(current().navigationType).toBe("PUSH");
+  expect(current().location.state).toEqual({
+    shopDepth: 20,
+    listDetent: "half",
+  });
+  await act(async () => current().select(shop.id));
+  expect(current().navigationType).toBe("REPLACE");
+  expect(current().location.state).toEqual({
+    shopDepth: 20,
+    listDetent: "half",
+  });
+});
+
+it("closes a stack rooted at a shared shop without leaving search", async () => {
+  const { current } = setup(selectedSearch);
+  await act(async () => current().select(second.id));
+  await act(async () => current().clear());
+  expect(current().location.search).toBe("?q=ramen");
+  expect(current().navigationType).toBe("REPLACE");
+  await act(async () => current().navigate(1));
+  expect(current().selectedShop).toBe(second);
+});
+
+it("keeps callbacks stable across URL changes and replaces a deleted shop", async () => {
   const { current, update } = setup();
   const { select, clear, clearIfSelected } = current();
   await act(async () => select(shop.id));
   expect(current().location.search).toBe(selectedSearch);
   expect(current().selectedShop).toBe(shop);
-  expect(current().navigationType).toBe("REPLACE");
-  update({ zoom: 15 });
+  expect(current().navigationType).toBe("PUSH");
+  update({ partial: true });
   expect(current().select).toBe(select);
   expect(current().clear).toBe(clear);
   expect(current().clearIfSelected).toBe(clearIfSelected);
@@ -163,44 +236,39 @@ it("matches uppercase IDs and preserves other parameters and the hash when chang
   );
 });
 
-it("retains the pending click while hidden or loading, applies the latest zoom before panning and consumes it once", async () => {
-  const { current, update, panTo, handleMapViewChange } = setup(
-    undefined,
-    null,
-    false,
-  );
+it("retains a pending pin while hidden or loading and consumes it once", async () => {
+  const { current, update, panTo } = setup(undefined, null, false);
   await act(async () =>
     current().select(shop.id, { source: "map", latlng: [36, 140] }),
   );
   update({ active: false, mapReady: true });
   update({ mapReady: true, loaded: false });
   expect(panTo).not.toHaveBeenCalled();
-  expect(handleMapViewChange).not.toHaveBeenCalled();
-  update({ mapReady: true, zoom: 15 });
-  expect(handleMapViewChange).toHaveBeenCalledWith({
-    center: [36, 140],
-    zoom: 15,
+  update({ mapReady: true });
+  expect(panTo).toHaveBeenCalledWith([35, 139], {
+    animate: true,
+    fromMap: true,
   });
-  expect(handleMapViewChange).toHaveBeenCalledBefore(panTo);
-  expect(panTo).toHaveBeenCalledWith([36, 140], { animate: true });
-  update({ mapReady: true, zoom: 16 });
+  update({ mapReady: true, partial: true });
   expect(panTo).toHaveBeenCalledOnce();
   await act(async () => {
     await current().navigate("/search" + selectedSearch);
   });
-  expect(panTo).toHaveBeenLastCalledWith([35, 139], { animate: true });
+  expect(panTo).toHaveBeenLastCalledWith([35, 139], {
+    animate: true,
+    fromMap: false,
+  });
 });
 
-it("restores a camera on initial mount and only pans on a new location key", async () => {
-  const { current, panTo, handleMapViewChange } = setup(
-    selectedSearch,
-    restoreState,
-  );
+it("restores a camera on initial mount and recenters a repeated pick without pushing", async () => {
+  const { current, panTo } = setup(selectedSearch, restoreState);
   expect(current().selectedShop).toBe(shop);
-  expect(handleMapViewChange).not.toHaveBeenCalled();
   expect(panTo).not.toHaveBeenCalled();
   await act(async () => current().select(shop.id));
-  expect(panTo).toHaveBeenCalledWith([35, 139], { animate: true });
+  expect(panTo).toHaveBeenCalledWith([35, 139], {
+    animate: true,
+    fromMap: false,
+  });
   await act(async () => {
     await current().navigate("/search" + selectedSearch, {
       state: restoreState,
@@ -211,7 +279,10 @@ it("restores a camera on initial mount and only pans on a new location key", asy
 
 it("jumps to an initial deep link without animation", () => {
   const { panTo } = setup(selectedSearch);
-  expect(panTo).toHaveBeenCalledWith([35, 139], { animate: false });
+  expect(panTo).toHaveBeenCalledWith([35, 139], {
+    animate: false,
+    fromMap: false,
+  });
 });
 
 it("removes only an invalid shop parameter while the map is loading", async () => {

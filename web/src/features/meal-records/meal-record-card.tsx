@@ -103,7 +103,7 @@ export function MealRecordCard({
             <CategoryIcon
               category={category}
               size={48}
-              color="var(--chakra-colors-nm-paper)"
+              color="var(--chakra-colors-nm-fixed-paper)"
             />
           )
         )}
@@ -135,7 +135,7 @@ export function MealRecordCard({
           {menu}
         </Box>
         {showVenue && (
-          <Box h="1rem" fontSize="0.6875rem" color="nm.inkFaint" {...oneLine}>
+          <Box h="1.125rem" fontSize="0.75rem" color="nm.inkMuted" {...oneLine}>
             {mealRecord.venue?.name}
           </Box>
         )}

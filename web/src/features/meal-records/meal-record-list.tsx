@@ -49,7 +49,7 @@ function NoteBlock({
       bg={muted ? "nm.bgSoft" : "nm.paper"}
       borderRadius="nmSm"
     >
-      <Box fontSize="0.625rem" color="nm.inkMuted" mb="0.125rem">
+      <Box fontSize="0.6875rem" color="nm.inkMuted" mb="0.125rem">
         {label}
       </Box>
       <Box
@@ -96,9 +96,9 @@ function MenuItemList({
                 px="0.375rem"
                 py="0.0625rem"
                 bg="nm.shu"
-                color="white"
+                color="nm.onAccent"
                 borderRadius="nmSm"
-                fontSize="0.625rem"
+                fontSize="0.6875rem"
                 fontWeight={600}
               >
                 限定
@@ -194,7 +194,7 @@ function MealRecordEntry({
         {mealRecord.rate !== undefined ? (
           <PreferenceBadge rate={mealRecord.rate} />
         ) : (
-          <Box as="span" fontSize="0.6875rem" color="nm.inkFaint">
+          <Box as="span" fontSize="0.75rem" color="nm.inkMuted">
             お気に入り度 未設定
           </Box>
         )}
@@ -249,7 +249,7 @@ function MealRecordEntry({
         />
       )}
       {mealRecord.venue && (
-        <Box mt="0.25rem" fontSize="0.6875rem" color="nm.inkMuted">
+        <Box mt="0.25rem" fontSize="0.75rem" color="nm.inkMuted">
           催事・出店先:{" "}
           {navigation ? (
             <RecordVenueLink venueId={mealRecord.venue.id}>

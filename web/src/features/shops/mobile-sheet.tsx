@@ -40,12 +40,14 @@ import {
   lazy,
   memo,
   useCallback,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type MouseEvent,
   type RefObject,
 } from "react";
-import { Virtuoso } from "react-virtuoso";
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 
 const LazyShopMealRecordHistory = lazy(() =>
   import("@/features/meal-records/shop-meal-record-history.tsx").then((m) => ({
@@ -54,6 +56,8 @@ const LazyShopMealRecordHistory = lazy(() =>
 );
 
 export interface MobileSheetProps {
+  coverRef?: React.Ref<HTMLDivElement>;
+  listDetent?: "full" | "half";
   /** Kept mounted but hidden behind another page, so it keeps its height. */
   hidden?: boolean;
   shop: Shop | undefined;
@@ -69,6 +73,7 @@ export interface MobileSheetProps {
   inViewport?: boolean;
   onInViewportChange?: (value: boolean) => void;
   onAdminEdit?: (id: string) => void;
+  onAddRecord?: (id: string) => void;
   onSelect: (id: string) => void;
   onClose: () => void;
   /** Map viewport wrapper containing leaf controls that ride above the sheet. */
@@ -76,6 +81,21 @@ export interface MobileSheetProps {
 }
 
 const computeShopKey = (_index: number, { shop }: RankedShop) => shop.id;
+
+// Reaches the bar's bottom padding and half the gap to the next button, so taps around the small buttons land on them.
+const COUNT_BAR_HIT_AREA = {
+  content: '""',
+  position: "absolute",
+  top: "-1px",
+  bottom: "calc(-0.625rem - 1px)",
+  left: "calc(-0.1875rem - 1px)",
+  right: "calc(-0.1875rem - 1px)",
+} as const;
+
+// Leave room to scroll the last row above the footer without shrinking the viewport during a drag.
+const listComponents = {
+  Footer: () => <div style={{ height: "var(--nm-list-overhang, 0px)" }} />,
+};
 
 function getPeekHoursHeadline(shop: Shop | undefined) {
   if (!shop || shop.lifecycleStatus === "closed") {
@@ -112,7 +132,6 @@ const MobileListItem = memo(function MobileListItem({
       borderBottom="1px solid"
       borderBottomColor="nm.lineFaint"
       textAlign="left"
-      opacity={shop.lifecycleStatus === "closed" ? 0.55 : 1}
       cursor="pointer"
       _active={{ bg: "nm.bg" }}
       _focusVisible={{
@@ -143,7 +162,7 @@ const MobileListItem = memo(function MobileListItem({
         <Box
           display="flex"
           gap="0.5rem"
-          fontSize="0.6875rem"
+          fontSize="0.75rem"
           color="nm.inkMuted"
           mt="0.125rem"
         >
@@ -168,7 +187,7 @@ const MobileListItem = memo(function MobileListItem({
             <Box
               as="span"
               fontFamily="mono"
-              fontSize="0.6875rem"
+              fontSize="0.75rem"
               color="nm.inkMuted"
             >
               {shop.mealRecordCount}件の記録
@@ -192,6 +211,8 @@ const MobileListItem = memo(function MobileListItem({
 
 export const MobileSheet = memo(function MobileSheet({
   hidden = false,
+  coverRef,
+  listDetent,
   shop,
   sortedShops,
   distanceFromLocation = false,
@@ -203,11 +224,13 @@ export const MobileSheet = memo(function MobileSheet({
   inViewport = false,
   onInViewportChange,
   onAdminEdit,
+  onAddRecord,
   onSelect,
   onClose,
   mapControlsHostRef,
 }: MobileSheetProps) {
   const currentUser = useCurrentUser();
+  const addRecord = currentUser.type === "admin" ? onAddRecord : undefined;
   const isPc = useIsPc();
   const mapsUrl = shop ? buildGoogleMapsUrl(shop) : "";
   const copyNameProps = useLongPressCopy(shop?.name);
@@ -216,6 +239,8 @@ export const MobileSheet = memo(function MobileSheet({
   // Skip mounting the virtualized list while the sheet starts collapsed so
   // startup and immediate search typing pay zero list/row rendering cost.
   const [listRevealed, setListRevealed] = useState(() => shop !== undefined);
+  const listRef = useRef<VirtuosoHandle>(null);
+  const [lastShopId, setLastShopId] = useState(shop?.id);
 
   const revealList = useCallback(() => {
     setListRevealed(true);
@@ -234,11 +259,31 @@ export const MobileSheet = memo(function MobileSheet({
   } = useMobileSheetController({
     mode: shop ? "detail" : "list",
     shopId: shop?.id,
+    returnDetent: listDetent,
     hidden,
     enabled: !isPc,
     mapControlsHostRef,
     onRevealList: revealList,
   });
+
+  const returning =
+    !shop &&
+    lastShopId &&
+    currentDetent !== "collapsed" &&
+    sortedShops.length > 0;
+  if (!returning && lastShopId !== shop?.id) {
+    setLastShopId(shop?.id);
+  }
+  const returnIndex = returning
+    ? sortedShops.findIndex(({ shop }) => shop.id === lastShopId)
+    : -1;
+  const consumeReturn = useCallback(() => setLastShopId(undefined), []);
+
+  useLayoutEffect(() => {
+    if (currentDetent !== "full") {
+      listRef.current?.scrollTo({ top: 0 });
+    }
+  }, [currentDetent, sortedShops]);
 
   const handleCountBarClick = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
@@ -268,7 +313,8 @@ export const MobileSheet = memo(function MobileSheet({
     () => ({
       flex: 1,
       minHeight: 0,
-      overflowY: (isFull ? "auto" : "clip") as "auto" | "clip",
+      // Virtuoso can position the returning row inside a half-open list only if it can scroll programmatically.
+      overflowY: (isFull ? "auto" : "hidden") as "auto" | "hidden",
       overscrollBehaviorY: "none" as const,
     }),
     [isFull],
@@ -296,6 +342,7 @@ export const MobileSheet = memo(function MobileSheet({
       />
       {/* clip (not hidden) prevents browser scrollIntoView from scrolling this wrapper and desyncing translate3d */}
       <Box
+        ref={coverRef}
         position="fixed"
         inset="0"
         zIndex={800}
@@ -405,7 +452,7 @@ export const MobileSheet = memo(function MobileSheet({
                         {hoursHeadline.text}
                       </Box>
                     )}
-                    <Box fontSize="0.6875rem" color="nm.inkMuted" mt="0.25rem">
+                    <Box fontSize="0.75rem" color="nm.inkMuted" mt="0.25rem">
                       <CategoryBadge catType={shop.category} />
                       <Box as="span" ml="0.5rem">
                         <ShopAddressLink
@@ -425,7 +472,7 @@ export const MobileSheet = memo(function MobileSheet({
                         <Box
                           as="span"
                           fontFamily="mono"
-                          fontSize="0.6875rem"
+                          fontSize="0.75rem"
                           color="nm.inkMuted"
                         >
                           {shop.mealRecordCount}件の記録
@@ -474,7 +521,7 @@ export const MobileSheet = memo(function MobileSheet({
                   >
                     <Box
                       fontFamily="mono"
-                      fontSize="0.625rem"
+                      fontSize="0.6875rem"
                       letterSpacing="0.18em"
                       color="nm.inkMuted"
                       textTransform="uppercase"
@@ -511,7 +558,7 @@ export const MobileSheet = memo(function MobileSheet({
                       <Box display="flex" alignItems="center" gap="0.25rem">
                         <Box
                           fontFamily="mono"
-                          fontSize="0.625rem"
+                          fontSize="0.6875rem"
                           letterSpacing="0.18em"
                           color="nm.inkMuted"
                           textTransform="uppercase"
@@ -520,7 +567,7 @@ export const MobileSheet = memo(function MobileSheet({
                         </Box>
                         <PreferenceGuideButton />
                       </Box>
-                      <Box fontSize="0.6875rem" color="nm.inkMuted">
+                      <Box fontSize="0.75rem" color="nm.inkMuted">
                         {shop.mealRecordCount}件の記録
                       </Box>
                     </Box>
@@ -535,7 +582,7 @@ export const MobileSheet = memo(function MobileSheet({
                 <Box mt="0.875rem" fontSize="0.8125rem">
                   {[
                     {
-                      label: "ADDRESS",
+                      label: "住所",
                       value: (
                         <ShopAddressLink
                           address={shop.address}
@@ -545,17 +592,17 @@ export const MobileSheet = memo(function MobileSheet({
                     },
                     ...[stationLabel(shop)]
                       .filter((label) => label !== null)
-                      .map((value) => ({ label: "STATION", value })),
+                      .map((value) => ({ label: "最寄り駅", value })),
                     ...(shop.lifecycleStatus === "closed"
                       ? []
                       : [
                           {
-                            label: "HOURS",
+                            label: "営業時間",
                             value: <BusinessHoursSummary shop={shop} />,
                           },
                         ]),
                     {
-                      label: "STATUS",
+                      label: "記録",
                       value: shopStatusLabel(shop),
                     },
                     ...[temporaryClosureLabel(shop)]
@@ -570,9 +617,8 @@ export const MobileSheet = memo(function MobileSheet({
                       _last={{ borderBottom: "0" }}
                     >
                       <Box
-                        fontFamily="mono"
-                        fontSize="0.625rem"
-                        letterSpacing="0.15em"
+                        fontSize="0.6875rem"
+                        letterSpacing="0.05em"
                         color="nm.inkMuted"
                         mb="0.125rem"
                       >
@@ -583,10 +629,13 @@ export const MobileSheet = memo(function MobileSheet({
                   ))}
                 </Box>
 
-                {shop.eaten && (
+                {(shop.eaten || addRecord) && (
                   <Box mt="1rem">
                     <LazyBoundary>
-                      <LazyShopMealRecordHistory shopId={shop.id} />
+                      <LazyShopMealRecordHistory
+                        shopId={shop.id}
+                        onAdd={addRecord}
+                      />
                     </LazyBoundary>
                   </Box>
                 )}
@@ -633,11 +682,11 @@ export const MobileSheet = memo(function MobileSheet({
                       {sortedShops.length}
                     </Box>
                     <Box
-                      fontSize="0.625rem"
+                      fontSize="0.6875rem"
                       color="nm.inkMuted"
                       letterSpacing="0.06em"
                     >
-                      {showOutside ? "件" : "件 / SHOPS"}
+                      件
                     </Box>
                   </Box>
                   {/* In the count bar, not above the rows: a collapsed sheet shows nothing else, and its count alone would read as "not found". */}
@@ -651,20 +700,13 @@ export const MobileSheet = memo(function MobileSheet({
                       px="0.5rem"
                       py="0.25rem"
                       borderRadius="full"
-                      fontSize="0.625rem"
+                      fontSize="0.75rem"
                       fontWeight={600}
                       whiteSpace="nowrap"
                       border="1px solid"
                       borderColor="nm.shu"
                       color="nm.shu"
-                      _after={{
-                        content: '""',
-                        position: "absolute",
-                        top: "-1px",
-                        bottom: "calc(-0.625rem - 1px)",
-                        left: "calc(-0.1875rem - 1px)",
-                        right: "calc(-0.1875rem - 1px)",
-                      }}
+                      _after={COUNT_BAR_HIT_AREA}
                       aria-label={`地図の外に${outsideCount}件、地図を動かして表示`}
                       onClick={onShowOutside}
                     >
@@ -677,7 +719,7 @@ export const MobileSheet = memo(function MobileSheet({
                     alignItems="center"
                     flexWrap="nowrap"
                     gap="0.375rem"
-                    fontSize="0.625rem"
+                    fontSize="0.75rem"
                     color="nm.inkMuted"
                     whiteSpace="nowrap"
                     flexShrink={0}
@@ -692,7 +734,7 @@ export const MobileSheet = memo(function MobileSheet({
                         px="0.5rem"
                         py="0.25rem"
                         borderRadius="full"
-                        fontSize="0.625rem"
+                        fontSize="0.75rem"
                         fontWeight={600}
                         whiteSpace="nowrap"
                         bg={inViewport ? "nm.bgSoft" : "transparent"}
@@ -700,14 +742,7 @@ export const MobileSheet = memo(function MobileSheet({
                         borderColor={inViewport ? "nm.lineStrong" : "nm.line"}
                         color={inViewport ? "nm.ink" : "nm.inkMuted"}
                         // Fills the count bar's height and no more: the rows and notices below keep their taps.
-                        _after={{
-                          content: '""',
-                          position: "absolute",
-                          top: "-1px",
-                          bottom: "calc(-0.625rem - 1px)",
-                          left: "calc(-0.1875rem - 1px)",
-                          right: "calc(-0.1875rem - 1px)",
-                        }}
+                        _after={COUNT_BAR_HIT_AREA}
                         aria-pressed={inViewport}
                         onClick={() => onInViewportChange(!inViewport)}
                       >
@@ -729,7 +764,7 @@ export const MobileSheet = memo(function MobileSheet({
                     textAlign="center"
                     px="1.25rem"
                     py="2rem"
-                    color="nm.inkFaint"
+                    color="nm.inkMuted"
                     fontSize="0.8125rem"
                   >
                     <Box
@@ -746,7 +781,7 @@ export const MobileSheet = memo(function MobileSheet({
                         : "条件を変えて再度お試しください"}
                     </Box>
                   </Box>
-                ) : listRevealed ? (
+                ) : listRevealed || currentDetent !== "collapsed" ? (
                   <Virtuoso
                     data-mobile-sheet="scroller"
                     // The rows sit below the screen edge here, and Tab would still reach them.
@@ -754,6 +789,10 @@ export const MobileSheet = memo(function MobileSheet({
                     scrollerRef={setVirtuosoScroller}
                     style={virtuosoStyle}
                     data={sortedShops}
+                    ref={listRef}
+                    components={listComponents}
+                    initialTopMostItemIndex={Math.max(0, returnIndex)}
+                    rangeChanged={returning ? consumeReturn : undefined}
                     defaultItemHeight={84}
                     increaseViewportBy={160}
                     computeItemKey={computeShopKey}

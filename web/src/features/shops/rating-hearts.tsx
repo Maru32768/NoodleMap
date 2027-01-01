@@ -108,12 +108,12 @@ export function FavoriteRating({
           whiteSpace="nowrap"
         >
           {formatRate(rate)}
-          <Box as="span" fontSize="0.625rem" color="nm.inkFaint">
+          <Box as="span" fontSize="0.6875rem" color="nm.inkMuted">
             {compact ? " /100" : " / 100"}
           </Box>
         </Box>
       </Box>
-      <Box fontSize="0.6875rem" color="nm.inkMuted" lineHeight="1.4">
+      <Box fontSize="0.75rem" color="nm.inkMuted" lineHeight="1.4">
         {tier.summary}
       </Box>
     </Box>

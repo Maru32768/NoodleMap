@@ -188,7 +188,7 @@ describe("MobileSheet", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText(/件 \/ SHOPS/);
+    await screen.findByText("件");
     const sheet = document.querySelector('[data-mobile-sheet="container"]')!;
     expect(sheet).toHaveAttribute("data-detent", "collapsed");
 
@@ -207,7 +207,7 @@ describe("MobileSheet", () => {
     expect(onInViewportChange).toHaveBeenCalledWith(true);
     expect(sheet).toHaveAttribute("data-detent", "collapsed");
 
-    fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    fireEvent.click(screen.getByText("件"));
     settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "half");
     expect(await screen.findByText("中華そば むぎすけ")).toBeInTheDocument();
@@ -339,8 +339,8 @@ describe("MobileSheet", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText(/件 \/ SHOPS/);
-    fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    await screen.findByText("件");
+    fireEvent.click(screen.getByText("件"));
     settleSpring();
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
     settleSpring();
@@ -390,13 +390,16 @@ describe("MobileSheet", () => {
     );
 
     const { rerender } = renderWithProviders(renderSheet(undefined));
-    await screen.findByText(/件 \/ SHOPS/);
-    fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    await screen.findByText("件");
+    fireEvent.click(screen.getByText("件"));
     settleSpring();
     expect(await screen.findByText("中華そば むぎすけ")).toBeInTheDocument();
 
     rerender(renderSheet(SHOPS[0]));
     settleSpring();
+    expect(
+      document.querySelector('[data-mobile-sheet="container"]'),
+    ).toHaveAttribute("data-detent", "half");
     fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
     settleSpring();
 
@@ -416,6 +419,12 @@ describe("MobileSheet", () => {
     ]);
     expect(upwardScroll.defaultPrevented).toBe(false);
     expect(parseTranslateY(sheet)).toBe(0);
+    rerender(renderSheet(SHOPS[1]));
+    settleSpring();
+    expect(sheet).toHaveAttribute("data-detent", "full");
+    rerender(renderSheet(undefined));
+    settleSpring();
+    expect(sheet).toHaveAttribute("data-detent", "half");
   });
 
   it("falls back to pan-y on browsers without touch-action pan-down support instead of staying stuck on none", () => {
@@ -463,7 +472,7 @@ describe("MobileSheet", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText(/件 \/ SHOPS/);
+    await screen.findByText("件");
     const sheet = document.querySelector<HTMLElement>(
       '[data-mobile-sheet="container"]',
     )!;
@@ -515,7 +524,7 @@ describe("MobileSheet", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText(/件 \/ SHOPS/);
+    await screen.findByText("件");
     const sheet = document.querySelector<HTMLElement>(
       '[data-mobile-sheet="container"]',
     )!;
@@ -554,13 +563,13 @@ describe("MobileSheet", () => {
     );
 
     const { rerender } = renderWithProviders(renderSheet(undefined));
-    await screen.findByText(/件 \/ SHOPS/);
+    await screen.findByText("件");
     const sheet = document.querySelector<HTMLElement>(
       '[data-mobile-sheet="container"]',
     )!;
     expect(sheet).toHaveAttribute("data-detent", "collapsed");
 
-    fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    fireEvent.click(screen.getByText("件"));
     settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "full");
 
@@ -571,7 +580,7 @@ describe("MobileSheet", () => {
     act(() => {
       window.dispatchEvent(new Event("resize"));
     });
-    fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    fireEvent.click(screen.getByText("件"));
     settleSpring();
     expect(sheet).toHaveAttribute("data-detent", "half");
 
@@ -601,7 +610,7 @@ describe("MobileSheet", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText(/件 \/ SHOPS/);
+    await screen.findByText("件");
     const sheet = document.querySelector<HTMLElement>(
       '[data-mobile-sheet="container"]',
     )!;
@@ -738,7 +747,7 @@ describe("MobileSheet", () => {
     "waits for a cancelable move at scrollTop %s before handing a native scroll to the sheet",
     async (scrollTop) => {
       const { sheet } = await renderListForDrag();
-      fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+      fireEvent.click(screen.getByText("件"));
       settleSpring();
       fireEvent.click(screen.getByRole("button", { name: "パネルを広げる" }));
       settleSpring();
@@ -790,7 +799,7 @@ describe("MobileSheet", () => {
     );
 
     const { rerender } = renderWithProviders(renderSheet(false));
-    await screen.findByText(/件 \/ SHOPS/);
+    await screen.findByText("件");
     const header = document.querySelector<HTMLElement>(
       '[data-mobile-sheet="header"]',
     )!;
@@ -907,7 +916,7 @@ describe("MobileSheet", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText(/件 \/ SHOPS/);
+    await screen.findByText("件");
     expect(screen.queryByText("中華そば むぎすけ")).not.toBeInTheDocument();
 
     const sheet = document.querySelector<HTMLElement>(
@@ -1013,7 +1022,7 @@ describe("MobileSheet", () => {
         </MemoryRouter>,
       );
 
-      await screen.findByText(/件 \/ SHOPS/);
+      await screen.findByText("件");
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const sheet = document.querySelector<HTMLElement>(
         '[data-mobile-sheet="container"]',
@@ -1025,7 +1034,7 @@ describe("MobileSheet", () => {
         "[data-map-sheet-control]",
       )!;
 
-      fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+      fireEvent.click(screen.getByText("件"));
       expect(records).toHaveLength(2);
       expect(records[0].target).toBe(sheet);
       expect(records[1].target).toBe(mapCtrl);
@@ -1134,8 +1143,8 @@ describe("MobileSheet", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText(/件 \/ SHOPS/);
-    fireEvent.click(screen.getByText(/件 \/ SHOPS/));
+    await screen.findByText("件");
+    fireEvent.click(screen.getByText("件"));
     settleSpring();
 
     const firstRow = await screen.findByRole("button", {
@@ -1223,7 +1232,7 @@ describe("MobileSheet", () => {
       expect(openHeading.nextElementSibling).toHaveTextContent(
         "営業中・15:00まで",
       );
-      // BusinessHoursSummary remains in the HOURS section as an expandable button.
+      // BusinessHoursSummary remains in the 営業時間 section as an expandable button.
       expect(
         screen.getByRole("button", { name: "営業中・15:00まで" }),
       ).toBeInTheDocument();
@@ -1247,7 +1256,7 @@ describe("MobileSheet", () => {
       expect(closedHeading.nextElementSibling).not.toHaveTextContent(
         /営業中|営業時間|不定休|臨時休業/,
       );
-      expect(screen.queryByText("HOURS")).not.toBeInTheDocument();
+      expect(screen.queryByText("営業時間")).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

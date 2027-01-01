@@ -1,4 +1,8 @@
-import { createBasemapStyle } from "@/features/map/basemap-style.ts";
+import { useColorMode } from "@/components/ui/color-mode.tsx";
+import {
+  createBasemapStyle,
+  type ColorMode,
+} from "@/features/map/basemap-style.ts";
 import { initializeMapLibreRuntime } from "@/features/map/pmtiles-protocol.ts";
 import { Shop } from "@/features/shops/api/use-shops.ts";
 import { toastGeolocationError } from "@/utils/toast.ts";
@@ -33,7 +37,7 @@ import { createMapInteractionController } from "./map-interaction.ts";
 import "./map.css";
 import { configureMousePanTolerance } from "./maplibre-internals.ts";
 import { createPhotoMarkersController } from "./photo-markers.ts";
-import { createShopLayersController } from "./shop-layers.ts";
+import { createShopLayersController, keepShopLayers } from "./shop-layers.ts";
 import { ensurePinImages } from "./shop-pin-images.ts";
 
 export type {
@@ -42,6 +46,13 @@ export type {
   MapHandle,
   UserLocation,
 } from "./map-handle.ts";
+
+// next-themes resolves the OS setting only after its first effect, which runs after the map's.
+function systemColorMode(): ColorMode {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
 
 export interface MapEventHandler {
   (map: MapHandle, source: "user" | "programmatic"): void;
@@ -92,6 +103,10 @@ export const Map = memo(
     ref,
   ) {
     const isPc = useIsPc();
+    const { colorMode: resolvedColorMode } = useColorMode();
+    const colorMode: ColorMode =
+      (resolvedColorMode ?? systemColorMode()) === "dark" ? "dark" : "light";
+    const colorModeRef = useRef(colorMode);
     const containerRef = useRef<HTMLDivElement>(null);
     const mapRef = useRef<MapLibreMap | null>(null);
     const creditsShownRef = useRef(false);
@@ -237,7 +252,7 @@ export const Map = memo(
         attributionControl: false,
         maxTileCacheSize: 1024,
         fadeDuration: 0,
-        style: createBasemapStyle(),
+        style: createBasemapStyle(colorModeRef.current),
       });
 
       map.dragPan.enable(DRAG_PAN_INERTIA_OPTIONS);
@@ -331,6 +346,7 @@ export const Map = memo(
               draft: draftRef.current,
               userLocation: userLocationRef.current,
               selectedId: selectedIdRef.current,
+              colorMode: colorModeRef.current,
             });
             photoMarkers.setSelected(selectedIdRef.current);
             photoMarkers.setShops(
@@ -390,6 +406,23 @@ export const Map = memo(
         }
       };
     }, [isPc, compactCredits]);
+
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map || colorModeRef.current === colorMode) {
+        return;
+      }
+      colorModeRef.current = colorMode;
+      // A style that cannot be diffed is rebuilt without the pin images.
+      // shortcut: on that rebuild, shop, selection and location updates that arrive before the new style loads are dropped and the pre-switch state returns, re-push the controller's latest state on style.load if switches start landing mid-update.
+      map.once("style.load", () => {
+        void ensurePinImages(map, () => mapRef.current !== map);
+      });
+      map.setStyle(createBasemapStyle(colorMode), {
+        transformStyle: (previous, next) =>
+          previous ? keepShopLayers(previous, next, colorMode) : next,
+      });
+    }, [colorMode]);
 
     const disablePhotoPins = Boolean(onMapClick);
     useEffect(() => {

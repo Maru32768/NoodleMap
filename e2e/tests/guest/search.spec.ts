@@ -36,7 +36,7 @@ test("guest searches, filters and opens a shop on the search page", async ({
   const sidebar = page.getByRole("complementary");
   const card = (name: string) => sidebar.getByText(name, { exact: true });
   const countLabel = (n: number) =>
-    sidebar.getByText(new RegExp(`^${n}\\s*件 / SHOPS`));
+    sidebar.getByText(new RegExp(`^${n}\\s*件\\s*/`));
 
   await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
   await expect(countLabel(3)).toBeVisible();
@@ -224,7 +224,11 @@ for (const moment of ["drag", "slide"] as const) {
   }) => {
     const id = uid();
     const swiped = await api.createShop({ name: `${id} 去る店` });
-    const picked = await api.createShop({ name: `${id} 来る店` });
+    const picked = await api.createShop({
+      name: `${id} 来る店`,
+      lat: swiped.lat,
+      lng: swiped.lng + 0.001,
+    });
     await page.goto(`/search?shop=${swiped.id}`);
     const panel = page
       .locator("#root")
@@ -500,7 +504,7 @@ test("desktop map responds on the first frame to mouse wheel zoom, tracks fine 2
   await page.goto("/search");
   const sidebar = page.getByRole("complementary");
   await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
-  await expect(sidebar.getByText(/^1\s*件 \/ SHOPS/)).toBeVisible();
+  await expect(sidebar.getByText(/^1\s*件\s*\//)).toBeVisible();
 
   const canvas = page.locator(".maplibregl-canvas");
   await expect(canvas).toBeVisible();
@@ -725,7 +729,7 @@ test("a query keeps この地図の範囲内, and only pressing 地図の外に 
   const savedBefore = await readSavedView(page);
 
   await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
-  await expect(sidebar.getByText(/^1\s*件 \/ SHOPS/)).toBeVisible();
+  await expect(sidebar.getByText(/^1\s*件\s*\//)).toBeVisible();
   await expect(sidebar.getByText(near.name, { exact: true })).toBeVisible();
   const outside = sidebar.getByRole("button", { name: /^地図の外に2件/ });
   await expect(outside).toContainText("地図を動かして表示");
@@ -736,7 +740,7 @@ test("a query keeps この地図の範囲内, and only pressing 地図の外に 
   expect(await readSavedView(page)).toEqual(savedBefore);
 
   await outside.click();
-  await expect(sidebar.getByText(/^3\s*件 \/ SHOPS/)).toBeVisible();
+  await expect(sidebar.getByText(/^3\s*件\s*\//)).toBeVisible();
   for (const shop of [near, osaka, fukuoka]) {
     await expect(sidebar.getByText(shop.name, { exact: true })).toBeVisible();
   }
@@ -796,11 +800,40 @@ test("the list measures from the user's location while following it, and from th
   await page.mouse.move(startX - 40, startY, { steps: 6 });
   await page.mouse.up();
   await expect(rows.nth(0)).toContainText(osaka.name);
-  await expect(rows.nth(0)).toContainText(/中心から\d+m/);
+  await expect(rows.nth(0)).toContainText(/中心から[\d.]+k?m/);
 
-  // A selection moves the map to the shop, so the list measures from that shop.
+  // A selection puts the shop in the middle of the map left beside the detail panel, and the list measures from
+  // there, not from the camera's center under the panel's edge.
+  const camera = () =>
+    page.evaluate(() => {
+      const map = (window as unknown as Record<string, any>).__testMap;
+      return { lng: map.getCenter().lng as number, moving: map.isMoving() as boolean };
+    });
+  await expect.poll(async () => (await camera()).moving).toBe(false);
+  // Observe the row before the selection's moveend handler can update it.
+  await rows.nth(1).evaluate(el => {
+    const state = window as unknown as Record<string, any>;
+    state.__testMap.once("moveend", () => { state.__distanceAtStop = el.textContent; });
+  });
   await rows.nth(1).click();
   await expect(page.getByRole("heading", { name: tokyo.name })).toBeVisible();
   await expect(rows.nth(0)).toContainText(tokyo.name);
   await expect(rows.nth(0)).toContainText("中心から0m");
+  await expect.poll(() => page.evaluate(() => (window as unknown as Record<string, any>).__distanceAtStop)).toContain("中心から0m");
+  await expect.poll(async () => (await camera()).moving).toBe(false);
+  const settled = (await camera()).lng;
+  expect(Math.abs(settled - tokyo.lng)).toBeGreaterThan(0.0005);
+
+  // A drag keeps to the same middle: the shop is now as far from it as the map moved, glide included.
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX - 20, startY, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await camera()).moving).toBe(false);
+  const moved = Math.abs((await camera()).lng - settled) * 111195 * Math.cos((tokyo.lat * Math.PI) / 180);
+  expect(moved).toBeGreaterThan(15);
+  const tens = Math.round(moved / 10);
+  await expect(rows.nth(0)).toContainText(
+    new RegExp(`中心から(?:${[tens - 1, tens, tens + 1].map((n) => `${n * 10}m`).join("|")})`),
+  );
 });

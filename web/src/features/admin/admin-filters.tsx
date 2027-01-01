@@ -64,8 +64,8 @@ function GroupLabel({
       flexShrink={0}
       whiteSpace="nowrap"
       fontFamily="mono"
-      fontSize={{ base: "9px", md: "9.5px" }}
-      letterSpacing="0.18em"
+      fontSize="11px"
+      letterSpacing="0.05em"
       color="nm.inkMuted"
       textTransform="uppercase"
       ml={ml}
@@ -168,7 +168,7 @@ export function AdminFilters({
             py="4px"
             minH="auto"
             h="auto"
-            fontSize="11px"
+            fontSize="12px"
             fontFamily="mono"
             letterSpacing="0.08em"
             color="nm.inkMuted"
@@ -202,7 +202,7 @@ export function AdminFilters({
           {filteredCount ?? "–"}
         </Box>
         <Box as="span">件</Box>
-        <Box as="span" fontFamily="mono" color="nm.inkFaint">
+        <Box as="span" fontFamily="mono" color="nm.inkMuted">
           / {totalCount ?? "–"}
         </Box>
         <Box as="span" flex="1" />

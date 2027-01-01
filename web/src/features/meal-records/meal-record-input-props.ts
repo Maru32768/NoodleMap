@@ -5,12 +5,8 @@ export const mealRecordInputProps = {
   py: "8px",
   h: "auto",
   bg: "nm.paper",
-  border: "1px solid",
-  borderColor: "nm.line",
   borderRadius: "nmMd",
   fontSize: "13px",
   color: "nm.ink",
-  _focus: { borderColor: "nm.shu", bg: "white", boxShadow: "none" },
-  // Field.Root marks the input invalid; the borderColor above would hide it.
-  _invalid: { borderColor: "border.error" },
+  _focus: { borderColor: "nm.shu", bg: "nm.field", boxShadow: "none" },
 } as const;

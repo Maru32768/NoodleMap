@@ -1,8 +1,15 @@
 import { makeShop } from "@/test/fixtures.ts";
-import type { MapLayerMouseEvent, Map as MapLibreMap } from "maplibre-gl";
+import type {
+  LayerSpecification,
+  MapLayerMouseEvent,
+  Map as MapLibreMap,
+  SourceSpecification,
+  StyleSpecification,
+} from "maplibre-gl";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   createShopLayersController,
+  keepShopLayers,
   selectedShopFilter,
   toPointGeoJson,
   toShopsGeoJson,
@@ -244,4 +251,65 @@ it("populates immediately from zero shops, coalesces subsequent updates, and can
   expect(shopsSource.setData).toHaveBeenCalledTimes(2);
   controller.setSelected("after-dispose");
   expect(fake.setFilter).not.toHaveBeenCalled();
+});
+
+it("carries the shop sources, layers and selection into a style for another color mode", () => {
+  const fake = createFakeMap();
+  createShopLayersController(fake.map, vi.fn()).install({
+    shops: [makeShop({ id: "a", name: "店" })],
+    draft: { lat: 35.6, lng: 139.7 },
+    userLocation: { lat: 35.7, lng: 139.8 },
+    selectedId: "a",
+  });
+  const installedSources = Object.fromEntries(
+    fake.addSource.mock.calls as unknown as [string, SourceSpecification][],
+  );
+  const installedLayers = (
+    fake.addLayer.mock.calls as unknown as [LayerSpecification][]
+  ).map(([layer]) => layer);
+  const previous: StyleSpecification = {
+    version: 8,
+    sources: {
+      base: { type: "vector", url: "pmtiles://old" },
+      ...installedSources,
+    },
+    layers: [{ id: "old-background", type: "background" }, ...installedLayers],
+  };
+  const next: StyleSpecification = {
+    version: 8,
+    sources: { base: { type: "vector", url: "pmtiles://new" } },
+    layers: [{ id: "background", type: "background" }],
+  };
+
+  const kept = keepShopLayers(previous, next, "dark");
+
+  expect(kept.sources).toEqual({
+    base: { type: "vector", url: "pmtiles://new" },
+    ...installedSources,
+  });
+  expect(kept.sources["user-location"]).toMatchObject({
+    data: toPointGeoJson({ lat: 35.7, lng: 139.8 }),
+  });
+  expect(kept.layers.map((layer) => layer.id)).toEqual([
+    "background",
+    "shop-selected",
+    "shop-pins",
+    "shop-labels",
+    "draft-shop-pin",
+    "user-location-halo",
+    "user-location-dot",
+  ]);
+  expect(kept.layers.slice(1)).toEqual(
+    installedLayers.map((layer) =>
+      layer.id === "shop-labels"
+        ? {
+            ...layer,
+            paint: expect.objectContaining({
+              "text-halo-color": "rgba(29,26,22,0.92)",
+            }),
+          }
+        : layer,
+    ),
+  );
+  expect(kept.layers[1]).toMatchObject({ filter: selectedShopFilter("a") });
 });

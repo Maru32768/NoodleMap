@@ -35,6 +35,7 @@ interface Props
   icon?: ReactNode;
   iconBg?: string;
   open: boolean;
+  keepMounted?: boolean;
   onOpenChange: (open: boolean) => void;
   showCloseButton?: boolean;
   subtitle?: ReactNode;
@@ -63,6 +64,7 @@ export function ModalDialog({
   closeOnEscapeOrOutside = true,
   footer,
   open,
+  keepMounted,
   onOpenChange,
   height,
   maxHeight,
@@ -101,6 +103,7 @@ export function ModalDialog({
     <DialogRoot
       placement="center"
       open={open}
+      unmountOnExit={!keepMounted}
       closeOnEscape={closeOnEscapeOrOutside}
       closeOnInteractOutside={closeOnEscapeOrOutside}
       onOpenChange={(x) => {
@@ -148,7 +151,7 @@ export function ModalDialog({
                   h="40px"
                   rounded="nmMd"
                   bg={iconBg}
-                  color="white"
+                  color="nm.onAccent"
                   display="grid"
                   placeItems="center"
                   flexShrink={0}
@@ -173,9 +176,9 @@ export function ModalDialog({
                 {subtitle && (
                   <Box
                     fontFamily="mono"
-                    fontSize="0.625rem"
+                    fontSize="0.6875rem"
                     letterSpacing="0.15em"
-                    color="nm.inkFaint"
+                    color="nm.inkMuted"
                     mt={title ? "0.125rem" : 0}
                   >
                     {subtitle}

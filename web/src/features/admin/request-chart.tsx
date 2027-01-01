@@ -170,7 +170,7 @@ export function RequestChart({
           position="relative"
           flexShrink={0}
           h={PLOT_HEIGHT}
-          fontSize="10px"
+          fontSize="11px"
           lineHeight="1"
           color="nm.inkMuted"
         >
@@ -278,7 +278,7 @@ export function RequestChart({
             display="flex"
             h="14px"
             mt="5px"
-            fontSize="10px"
+            fontSize="11px"
             lineHeight="1"
             color="nm.inkMuted"
           >

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { ADMIN_STATE } from "../../support/env.ts";
 import { expect, test, uid } from "../../support/fixtures.ts";
 import {
   exposeMap,
@@ -43,7 +45,7 @@ test("guest searches, filters and opens a shop from the mobile sheet", async ({
   await expect(page.getByRole("complementary")).toBeHidden();
 
   const countLabel = (n: number) =>
-    page.getByText(new RegExp(`^${n}\\s*件 / SHOPS$`));
+    page.getByText(new RegExp(`^${n}\\s*件$`));
   await page
     .getByPlaceholder("店名・読み・エリア・タグで検索...")
     .filter({ visible: true })
@@ -80,6 +82,8 @@ test("guest searches, filters and opens a shop from the mobile sheet", async ({
   await page.getByText(ramen.name, { exact: true }).click();
   await expect(page.getByRole("button", { name: "閉じる" })).toBeVisible();
   await expect.poll(sheetBottom).toBeCloseTo(page.viewportSize()!.height, 0);
+  await page.getByRole("button", { name: "閉じる" }).click();
+  await expect(page.getByRole("region", { name: "店舗一覧" })).toHaveAttribute("data-detent", "full");
   await expect(page.getByText(udon.name)).toHaveCount(0);
 });
 
@@ -166,7 +170,7 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
         return bounds !== null && bounds.y + bounds.height <= height;
       })
       .toBe(true);
-    // The address is the sheet's way to Google Maps: in the header and in the ADDRESS row.
+    // The address is the sheet's way to Google Maps: in the header and in the 住所 row.
     const addresses = scroller.getByRole("link", { name: shop.address });
     await expect(addresses).toHaveCount(2);
     for (const address of await addresses.all()) {
@@ -367,42 +371,6 @@ test("guest scrolls details without dismissal and pulls down from the top", asyn
   }
 });
 
-test("a shop opened from a 食べた記録 album tile lifts the sheet to its peek", async ({
-  page,
-  api,
-}) => {
-  const shop = await api.createShop({ name: `${uid()} アルバムの店` });
-  // Dated tomorrow, the latest day the server takes, so it leads the newest-first album
-  // even after other tests saved records dated today.
-  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10);
-  await api.addMealRecord({ shopIds: [shop.id], eatenOn: tomorrow });
-
-  await page.goto("/search");
-  await expect(
-    page.getByText(/件 \/ SHOPS$/).filter({ visible: true }),
-  ).toBeVisible();
-  // The sheet stays mounted, hidden, while the album is shown.
-  await page
-    .getByRole("navigation", { name: "メインメニュー" })
-    .getByRole("link", { name: "食べた記録" })
-    .click();
-  await page.getByRole("button", { name: shop.name, exact: true }).click();
-  await page.getByRole("link", { name: shop.name, exact: true }).click();
-
-  await expect(page).toHaveURL(new RegExp(`shop=${shop.id}`));
-  // Collapsed shows 56px over the 56px footer; the peek is about 190px.
-  const sheet = page.locator('[data-mobile-sheet="container"]');
-  await expect
-    .poll(
-      async () =>
-        page.viewportSize()!.height -
-        ((await sheet.boundingBox())?.y ?? page.viewportSize()!.height),
-    )
-    .toBeGreaterThan(150);
-});
-
 test("guest long-presses a shop name in the mobile sheet to copy it", async ({
   page,
   context,
@@ -447,7 +415,7 @@ test("map restores double tap after catching a glide while holding the sheet", a
   await page.clock.install();
   await page.goto("/search");
   await expect(page.locator(".maplibregl-canvas")).toBeVisible();
-  await expect(page.getByText(/件 \/ SHOPS$/).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(/^\d+\s*件$/).filter({ visible: true })).toBeVisible();
   const header = page.locator('[data-mobile-sheet="header"]');
   await expect(header).toBeVisible();
   await nextFrames(page, 6);
@@ -665,7 +633,7 @@ test("map pinch-in and pinch-out track fine spread changes, coast smoothly aroun
     .filter({ visible: true });
   await input.fill(id);
   await expect(
-    page.getByText(/^15\s*件 \/ SHOPS$/).filter({ visible: true }),
+    page.getByText(/^15\s*件$/).filter({ visible: true }),
   ).toBeVisible();
 
   const canvas = page.locator(".maplibregl-canvas");
@@ -1004,7 +972,7 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
     .filter({ visible: true });
   await searchInput.fill(id);
   await expect(
-    page.getByText(/^16\s*件 \/ SHOPS$/).filter({ visible: true }),
+    page.getByText(/^16\s*件$/).filter({ visible: true }),
   ).toBeVisible();
 
   const sheet = page.locator('[data-mobile-sheet="container"]');
@@ -1027,7 +995,7 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
     path: testInfo.outputPath("sheet-list-collapsed.png"),
   });
 
-  await page.getByText(/^16\s*件 \/ SHOPS$/).click();
+  await page.getByText(/^16\s*件$/).click();
   await expect(sheet).toHaveAttribute("data-detent", "half");
   await expect(page.getByText(shops[0].name, { exact: true })).toBeVisible();
   await expect
@@ -1036,7 +1004,21 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
       return y > 200 && y < 400;
     })
     .toBe(true);
+  await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
   await page.screenshot({ path: testInfo.outputPath("sheet-list-half.png") });
+  const halfY = (await header.boundingBox())!.y;
+  await page.mouse.move(180, halfY + 10);
+  await page.mouse.down();
+  await page.mouse.move(180, halfY - 100, { steps: 5 });
+  expect((await header.boundingBox())!.y).toBeLessThan(halfY - 90);
+  expect(await footer.evaluate(el => {
+    const target = document.elementFromPoint(180, el.getBoundingClientRect().top - 5);
+    return target?.closest('[data-mobile-sheet="scroller"] button')?.textContent;
+  })).toContain(id);
+  await page.mouse.move(180, halfY + 10);
+  await nextFrames(page, 10);
+  await page.mouse.up();
+  await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
 
   await page.getByRole("button", { name: "パネルを広げる" }).click();
   await expect(sheet).toHaveAttribute("data-detent", "full");
@@ -1092,10 +1074,19 @@ test("mobile sheet responds lightly across peek, half, and full detents and scro
   await expect(sheet).toHaveAttribute("data-detent", "full");
   expect((await header.boundingBox())!.y).toBeCloseTo(fullHeaderY, 0);
 
+  await listScroller.evaluate((el) => { el.scrollTop = 550; });
+  await expect.poll(() => listScroller.evaluate(el => el.scrollTop)).toBeGreaterThan(400);
+  await page.mouse.move(180, fullHeaderY + 10);
+  await page.mouse.down();
+  await page.mouse.move(180, halfY + 10, { steps: 8 });
+  await nextFrames(page, 10);
+  await page.mouse.up();
+  await expect(sheet).toHaveAttribute("data-detent", "half");
+  await expect.poll(() => listScroller.evaluate(el => el.scrollTop)).toBe(0);
+  await sheet.getByRole("button", { name: "パネルを広げる" }).click();
+  await expect(listScroller).toHaveCSS("overflow-y", "auto");
+
   // Selecting a shop from the expanded Virtuoso list must keep detail content scrollable.
-  await listScroller.evaluate((el) => {
-    el.scrollTop = 0;
-  });
   await page.getByText(shops[0].name, { exact: true }).click();
   await expect(page.getByRole("button", { name: "閉じる" })).toBeVisible();
   const detailScrollerFromList = page.locator('[data-mobile-sheet="scroller"]');
@@ -1227,7 +1218,7 @@ test("typing and the quick filters move neither the map nor the sheet; 地図の
 
   // The collapsed sheet offers the match off the map, and pressing it leaves the sheet as it is.
   await sheet.getByRole("button", { name: /^地図の外に1件/ }).click();
-  await expect(page.getByText(/^2\s*件 \/ SHOPS$/)).toBeVisible();
+  await expect(page.getByText(/^2\s*件$/)).toBeVisible();
   expect(await center()).not.toEqual(before);
   await expect(sheet).toHaveAttribute("data-detent", "collapsed");
   await sheet.getByRole("button", { name: "パネルを広げる" }).click();
@@ -1305,7 +1296,7 @@ test("small controls take taps around them without taking their neighbours' taps
 
   // With この地図の範囲内 off nothing is left off the list, and the about link is back.
   await page.getByRole("button", { name: "この地図の範囲内" }).filter({ visible: true }).click();
-  await expect(page.getByText(/^2\s*件 \/ SHOPS$/)).toBeVisible();
+  await expect(page.getByText(/^2\s*件$/)).toBeVisible();
   const toggle = await boxOf("この地図の範囲内");
   const about = await boxOf("このサイトについて", "link");
   expect(await tapTarget(toggle.midX, toggle.bottom + 3)).toBe("この地図の範囲内");
@@ -1340,4 +1331,20 @@ test("small controls take taps around them without taking their neighbours' taps
   expect(await tapTarget(close.x - 2, belowButtons)).toBe("共有");
   expect(await tapTarget(close.x + 1, belowButtons)).toBe("閉じる");
   expect(await tapTarget(close.right + 12, belowButtons)).toBe("閉じる");
+
+  const { cookies } = JSON.parse(await readFile(ADMIN_STATE, "utf8"));
+  await page.context().addCookies(cookies);
+  await page.reload();
+  await waitForSheetPeek(page);
+  for (const detent of ["half", "full"]) {
+    await sheet.getByRole("button", { name: "パネルを広げる" }).click();
+    await expect(sheet).toHaveAttribute("data-detent", detent);
+    await expect.poll(() => sheet.evaluate(el => el.getAnimations().length)).toBe(0);
+  }
+  await page.getByRole("button", { name: "この店で記録" }).scrollIntoViewIfNeeded();
+  const add = await boxOf("この店で記録");
+  expect(await tapTarget(add.midX, add.y - 5)).toBe("この店で記録");
+  expect(await tapTarget(add.midX, add.bottom + 5)).toBe("この店で記録");
+  expect(await tapTarget(add.midX, add.bottom + 9)).not.toBe("この店で記録");
+  expect(await tapTarget(add.x - 5, add.y + 4)).not.toBe("この店で記録");
 });
