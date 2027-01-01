@@ -68,14 +68,13 @@ export function ForceBackupButton({
         fontSize="13px"
         fontWeight={600}
         _hover={{ borderColor: "nm.ink" }}
+        // The size of the other rows' icons (admin-settings-view.tsx).
+        _icon={variant === "menuItem" ? { boxSize: "15px" } : undefined}
         aria-label={variant === "toolbar" ? "DBバックアップ" : undefined}
         title="DBバックアップ"
         onClick={() => setConfirmOpen(true)}
       >
-        <LuDatabaseBackup
-          size={variant === "menuItem" ? 15 : undefined}
-          aria-hidden="true"
-        />
+        <LuDatabaseBackup aria-hidden="true" />
         <Box
           as="span"
           display={

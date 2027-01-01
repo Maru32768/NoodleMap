@@ -30,6 +30,8 @@ const ITEM = {
   fontSize: "13px",
   fontWeight: 600,
   color: "nm.ink",
+  // A Button sizes the icons inside it, so the size has to be set over that for the rows to match.
+  _icon: { boxSize: "15px" },
 } as const;
 
 export function AdminSettingsView({
@@ -86,7 +88,7 @@ export function AdminSettingsView({
           {...ITEM}
           onClick={onOpenTagManagement}
         >
-          <LuTags size={15} aria-hidden="true" />
+          <LuTags aria-hidden="true" />
           タグ管理
         </Button>
         <Button
@@ -97,7 +99,7 @@ export function AdminSettingsView({
           disabled={!shopsLoaded}
           onClick={onOpenPhotoImport}
         >
-          <LuImagePlus size={15} aria-hidden="true" />
+          <LuImagePlus aria-hidden="true" />
           写真から一括取り込み
         </Button>
         <Button
@@ -108,26 +110,26 @@ export function AdminSettingsView({
           disabled={!shopsLoaded}
           onClick={onOpenShopEnrichment}
         >
-          <LuFileCheck size={15} aria-hidden="true" />
+          <LuFileCheck aria-hidden="true" />
           調査結果を取り込み
         </Button>
         <ForceBackupButton variant="menuItem" />
         <Link to={ADMIN_REQUESTS_PATH} style={{ textDecoration: "none" }}>
           <Box {...ITEM}>
-            <LuChartColumn size={15} aria-hidden="true" />
+            <LuChartColumn aria-hidden="true" />
             リクエスト
           </Box>
         </Link>
         {/* Stays under /admin/ so the installed Admin PWA never drops into an OS in-app browser bar. */}
         <Link to={ADMIN_ACCOUNT_PATH} style={{ textDecoration: "none" }}>
           <Box {...ITEM}>
-            <LuUser size={15} aria-hidden="true" />
+            <LuUser aria-hidden="true" />
             マイページ(セッション･MCPトークン)
           </Box>
         </Link>
         <Link to={SEARCH_PATH} style={{ textDecoration: "none" }}>
           <Box {...ITEM}>
-            <LuMap size={15} aria-hidden="true" />
+            <LuMap aria-hidden="true" />
             公開マップを開く
           </Box>
         </Link>
