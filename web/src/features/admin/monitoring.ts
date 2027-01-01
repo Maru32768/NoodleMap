@@ -1,3 +1,4 @@
+import { isCount, isTime } from "@/features/admin/request-buckets.ts";
 import type { components } from "@/generated/api.ts";
 
 export type MonitoringResponse = components["schemas"]["MonitoringResponse"];
@@ -9,15 +10,8 @@ type HostUsage = components["schemas"]["HostUsage"];
 /** The column that takes an hour in, as `rangeColumns` gives it. */
 type IndexOf = (hour: string) => number | undefined;
 
-function isTime(value: unknown) {
-  return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isAmount(value: unknown, whole: boolean) {
-  return (
-    (whole ? Number.isSafeInteger(value) : Number.isFinite(value)) &&
-    (value as number) >= 0
-  );
+function isPercent(value: unknown) {
+  return Number.isFinite(value) && (value as number) >= 0;
 }
 
 export function validMonitoring(
@@ -31,10 +25,10 @@ export function validMonitoring(
       (usage) =>
         isTime(usage?.hour) &&
         typeof usage.metric === "string" &&
-        isAmount(usage.samples, true) &&
+        isCount(usage.samples) &&
         usage.samples > 0 &&
-        isAmount(usage.average, false) &&
-        isAmount(usage.peak, false),
+        isPercent(usage.average) &&
+        isPercent(usage.peak),
     ) &&
     (monitor === undefined ||
       (Array.isArray(monitor?.incidents) &&
@@ -49,8 +43,8 @@ export function validMonitoring(
         monitor.siteChecks.every(
           (checks) =>
             isTime(checks?.hour) &&
-            isAmount(checks.total, true) &&
-            isAmount(checks.failed, true) &&
+            isCount(checks.total) &&
+            isCount(checks.failed) &&
             checks.failed <= checks.total,
         )))
   );

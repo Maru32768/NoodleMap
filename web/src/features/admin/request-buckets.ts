@@ -71,8 +71,12 @@ export function rangeWindow(range: RequestRange, now: number) {
   };
 }
 
-function isCount(value: unknown) {
+export function isCount(value: unknown) {
   return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+export function isTime(value: unknown) {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
 export function validRequestCounts(
@@ -100,12 +104,7 @@ export function validRequestCounts(
     bounds.every(
       (bound, index) => isCount(bound) && bound > (bounds[index - 1] ?? 0),
     ) &&
-    data.requestCounts.every(
-      (count) =>
-        typeof count?.hour === "string" &&
-        Number.isFinite(Date.parse(count.hour)) &&
-        tally(count),
-    ) &&
+    data.requestCounts.every((count) => isTime(count?.hour) && tally(count)) &&
     data.routes.every(
       (route) => typeof route?.route === "string" && tally(route),
     )
