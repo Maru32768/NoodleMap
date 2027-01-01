@@ -80,8 +80,11 @@ export function usageLine(
   const peaks = new Array<number | undefined>(columns).fill(undefined);
   let latest: { at: number; average: number } | undefined;
   for (const usage of hostUsage) {
+    if (usage.metric !== metric) {
+      continue;
+    }
     const index = indexOf(usage.hour);
-    if (usage.metric === metric && index !== undefined) {
+    if (index !== undefined) {
       samples[index] += usage.samples;
       totals[index] += usage.average * usage.samples;
       peaks[index] = Math.max(peaks[index] ?? 0, usage.peak);
