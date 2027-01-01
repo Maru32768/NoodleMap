@@ -25,7 +25,7 @@ test("the mobile sheet and the filter drawer take the dark surfaces and follow t
   await expect.poll(drawerBackground).toBe(DARK.paper);
 
   await page.emulateMedia({ colorScheme: "light" });
-  await expect.poll(drawerBackground).toBe("rgb(255, 255, 255)");
+  await expect.poll(drawerBackground).toBe(LIGHT.paper);
   await expect(drawer).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
