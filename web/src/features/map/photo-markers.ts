@@ -8,6 +8,7 @@ import type { Shop } from "@/features/shops/api/use-shops.ts";
 import maplibregl, { type Map as MapLibreMap } from "maplibre-gl";
 
 const DEFAULT_MAX_PHOTO_MARKERS = 48;
+const HOVER_CLASS = "nm-photo-pin-wrap--hover";
 const VIEWPORT_PADDING_RATIO = 0.15;
 
 function expandBounds(bounds: MapBounds, ratio: number): MapBounds {
@@ -119,6 +120,7 @@ export function createPhotoMarkersController(
   const photoShopById = new globalThis.Map<string, Shop>();
   let latestSelectedId: string | null = null;
   const active = new globalThis.Map<string, MarkerRecord>();
+  let hovered: MarkerRecord | undefined;
 
   const pickVisible = (bounds: MapBounds | null): Shop[] => {
     const padded = bounds ? expandBounds(bounds, VIEWPORT_PADDING_RATIO) : null;
@@ -327,6 +329,14 @@ export function createPhotoMarkersController(
       sync();
     },
     sync,
+    /** Whether the shop shows a photo, which then enlarges in place of the pin it covers. */
+    setHovered(id: string | null) {
+      hovered?.wrapper.classList.remove(HOVER_CLASS);
+      const rec = id ? active.get(id) : undefined;
+      hovered = rec?.broken ? undefined : rec;
+      hovered?.wrapper.classList.add(HOVER_CLASS);
+      return Boolean(hovered);
+    },
     dispose() {
       disposed = true;
       for (const rec of active.values()) {

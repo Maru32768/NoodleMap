@@ -49,7 +49,7 @@ function setup() {
       dblEnabled = true;
     }),
   };
-  const query = vi.fn(() => [{}]);
+  const query = vi.fn(() => [{ layer: { id: "shop-pins" } }]);
   const clear = vi.fn();
   const map = Object.assign(events, {
     getCanvas: () => canvas,

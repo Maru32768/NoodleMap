@@ -837,3 +837,75 @@ test("the list measures from the user's location while following it, and from th
     new RegExp(`中心から(?:${[tens - 1, tens, tens + 1].map((n) => `${n * 10}m`).join("|")})`),
   );
 });
+
+test("a shop's name on the map works as its pin does, and a photo enlarges in place of the pin it covers", async ({
+  page,
+  api,
+  baseURL,
+}) => {
+  const id = uid();
+  const named = await api.createShop({ name: `${id} 店名`, lat: 35.6895315, lng: 139.700492 });
+  // Far enough apart that neither name nor pin lies across the other shop's.
+  const photo = await api.createShop({
+    name: `${id} 写真`,
+    lat: named.lat + 0.006,
+    lng: named.lng + 0.006,
+    eaten: true,
+    rate: 90,
+  });
+  await page.route("**/api/v1/shops", async (route) => {
+    const response = await route.fetch();
+    const { shops } = (await response.json()) as { shops: { id: string }[] };
+    const coverThumbUrl = new URL("/favicon.png", baseURL).href;
+    await route.fulfill({
+      response,
+      json: { shops: shops.map((shop) => (shop.id === photo.id ? { ...shop, coverThumbUrl } : shop)) },
+    });
+  });
+
+  await page.goto("/search");
+  const sidebar = page.getByRole("complementary");
+  await sidebar.getByPlaceholder("店名・読み・エリア・タグで検索...").fill(id);
+  await expect(sidebar.getByText(/^2\s*件\s*\//)).toBeVisible();
+  await expect(page.locator(".nm-photo-pin")).toBeVisible();
+  await exposeMap(page);
+
+  const near = (shop: { lat: number; lng: number }, dx: number, dy: number) =>
+    page.evaluate(
+      ({ lat, lng, dx, dy }) => {
+        const map = (window as unknown as Record<string, any>).__testMap;
+        const rect = map.getCanvas().getBoundingClientRect();
+        const pin = map.project([lng, lat]);
+        return { x: rect.left + pin.x + dx, y: rect.top + pin.y + dy };
+      },
+      { lat: shop.lat, lng: shop.lng, dx, dy },
+    );
+  // A name ends 18px left of its pin, level with the pin's middle.
+  const nameOf = (shop: { lat: number; lng: number }) => near(shop, -30, -19);
+  const expectHover = async (
+    { x, y }: { x: number; y: number },
+    expected: { cursor: string; enlargedPin: boolean; enlargedPhotos: number },
+  ) => {
+    await page.mouse.move(x, y);
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          cursor: (window as unknown as Record<string, any>).__testMap.getCanvas().style.cursor as string,
+          enlargedPin: document.querySelector<HTMLElement>(".nm-hover-pin")?.style.opacity === "1",
+          enlargedPhotos: document.querySelectorAll(".nm-photo-pin-wrap--hover").length,
+        })),
+      )
+      .toEqual(expected);
+  };
+  const onPhoto = { cursor: "pointer", enlargedPin: false, enlargedPhotos: 1 };
+
+  // Above the photo, where only the pin drawn under it takes the pointer.
+  await expectHover(await near(photo, -8, -41), onPhoto);
+  await expectHover(await nameOf(photo), onPhoto);
+  await expectHover(await nameOf(named), { cursor: "pointer", enlargedPin: true, enlargedPhotos: 0 });
+  await expectHover(await near(named, 150, 60), { cursor: "", enlargedPin: false, enlargedPhotos: 0 });
+
+  const name = await nameOf(named);
+  await page.mouse.click(name.x, name.y);
+  await expect(page).toHaveURL(new RegExp(`\\?shop=${named.id}$`));
+});

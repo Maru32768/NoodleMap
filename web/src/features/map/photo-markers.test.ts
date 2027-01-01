@@ -188,8 +188,17 @@ describe("createPhotoMarkersController", () => {
       const paused = button.querySelector<HTMLElement>(".nm-photo-pin__paused");
       expect(paused?.style.display).toBe("none");
 
+      const hoverClass = "nm-photo-pin-wrap--hover";
+      expect(controller.setHovered("fav-1")).toBe(true);
+      expect(wrapper.classList.contains(hoverClass)).toBe(true);
+      expect(controller.setHovered("no-photo")).toBe(false);
+      expect(wrapper.classList.contains(hoverClass)).toBe(false);
+
       img.dispatchEvent(new Event("error"));
       expect(button.classList.contains("nm-photo-pin--broken")).toBe(true);
+      // A broken photo is hidden, so the pin under it is the one to enlarge.
+      expect(controller.setHovered("fav-1")).toBe(false);
+      expect(wrapper.classList.contains(hoverClass)).toBe(false);
 
       // Re-syncing with the same URL must keep both MapLibre's root class and --broken.
       controller.setSelected("fav-1");

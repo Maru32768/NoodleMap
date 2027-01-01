@@ -265,6 +265,8 @@ export const Map = memo(
       let disposed = false;
       const isMapDisposed = () => disposed || mapRef.current !== map;
 
+      // On a map that takes clicks for itself, a click meant for the map would also select the shop whose name it lands on.
+      const namesAreTargets = !handlersRef.current.onMapClick;
       const layers = createShopLayersController(
         map,
         (id, latlng) => {
@@ -273,6 +275,7 @@ export const Map = memo(
         () => {
           interactionRef.current?.refreshHoverCursor();
         },
+        namesAreTargets,
       );
       layersRef.current = layers;
 
@@ -287,7 +290,12 @@ export const Map = memo(
         map,
         isMapDisposed,
         isSourceReady: layers.isReady,
-        onHoverChange: hoverOverlay.setHovered,
+        onHoverChange: (hovered) => {
+          // A photo covers its pin, so that pin enlarged would show only its rim and its 休 badge around the photo.
+          const onPhoto = photoMarkers.setHovered(hovered?.id ?? null);
+          hoverOverlay.setHovered(onPhoto ? null : hovered);
+        },
+        namesAreTargets,
         cooperativeWheelZoom: cooperativeWheelZoomRef.current,
         onMoveEnd: (source) => {
           photoMarkers.sync();
@@ -462,6 +470,9 @@ export const Map = memo(
     useEffect(() => {
       layersRef.current?.setSelected(selectedId);
       photoMarkersRef.current?.setSelected(selectedId);
+      // Selecting can give the hovered shop its photo, which the enlarged pin must not stay under.
+      interactionRef.current?.resetHover();
+      interactionRef.current?.refreshHoverCursor();
     }, [selectedId]);
 
     return (

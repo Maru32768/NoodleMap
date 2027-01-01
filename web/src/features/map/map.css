@@ -38,7 +38,8 @@
   display: block;
 }
 
-.nm-photo-pin:hover {
+.nm-photo-pin:hover,
+.nm-photo-pin-wrap--hover .nm-photo-pin {
   transform: scale(1.15);
   box-shadow: 0 4px 12px rgba(26, 22, 20, 0.42);
 }

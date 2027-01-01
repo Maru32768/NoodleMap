@@ -1,8 +1,8 @@
 import { makeShop } from "@/test/fixtures.ts";
 import type {
   LayerSpecification,
-  MapLayerMouseEvent,
   Map as MapLibreMap,
+  MapMouseEvent,
   SourceSpecification,
   StyleSpecification,
 } from "maplibre-gl";
@@ -23,10 +23,9 @@ function createFakeMap() {
   const order: string[] = [];
   const sources = new Map<string, { setData: ReturnType<typeof vi.fn> }>();
   const layers = new Set<string>();
-  const listeners = new Map<
-    string,
-    Array<(event: MapLayerMouseEvent) => void>
-  >();
+  const listeners = new Map<string, Array<(event: MapMouseEvent) => void>>();
+  let rendered: unknown[] = [];
+  const queryRenderedFeatures = vi.fn(() => rendered);
   const addSource = vi.fn((id: string) => {
     order.push(id);
     sources.set(id, { setData: vi.fn() });
@@ -38,32 +37,21 @@ function createFakeMap() {
   const getSource = vi.fn((id: string) => sources.get(id));
   const getLayer = vi.fn((id: string) => (layers.has(id) ? {} : undefined));
   const setFilter = vi.fn();
-  const on = vi.fn(
-    (
-      type: string,
-      layerId: string,
-      handler: (event: MapLayerMouseEvent) => void,
-    ) => {
-      const key = `${type}:${layerId}`;
-      listeners.set(key, [...(listeners.get(key) ?? []), handler]);
-    },
-  );
+  const on = vi.fn((type: string, handler: (event: MapMouseEvent) => void) => {
+    listeners.set(type, [...(listeners.get(type) ?? []), handler]);
+  });
   const off = vi.fn(
-    (
-      type: string,
-      layerId: string,
-      handler: (event: MapLayerMouseEvent) => void,
-    ) => {
-      const key = `${type}:${layerId}`;
+    (type: string, handler: (event: MapMouseEvent) => void) => {
       listeners.set(
-        key,
-        (listeners.get(key) ?? []).filter((item) => item !== handler),
+        type,
+        (listeners.get(type) ?? []).filter((item) => item !== handler),
       );
     },
   );
-  const firePinClick = (event: MapLayerMouseEvent) => {
-    for (const handler of listeners.get("click:shop-pins") ?? []) {
-      handler(event);
+  const clickOn = (features: unknown[]) => {
+    rendered = features;
+    for (const handler of listeners.get("click") ?? []) {
+      handler({ point: [10, 20] } as unknown as MapMouseEvent);
     }
   };
   return {
@@ -73,6 +61,7 @@ function createFakeMap() {
       getSource,
       getLayer,
       setFilter,
+      queryRenderedFeatures,
       on,
       off,
     } as unknown as MapLibreMap,
@@ -81,9 +70,16 @@ function createFakeMap() {
     addSource,
     addLayer,
     setFilter,
-    firePinClick,
+    queryRenderedFeatures,
+    clickOn,
   };
 }
+
+const rendered = (layer: string, id: string) => ({
+  layer: { id: layer },
+  properties: { id },
+  geometry: { type: "Point", coordinates: [139.7, 35.6] },
+});
 
 it("projects shops sorted in draw order (closed to accent) with the matching icon and distance", () => {
   const eatenAccent = makeShop({ lat: 35, lng: 139, rate: 85, favorite: true });
@@ -179,15 +175,13 @@ it("installs sources before layers in paint order, updates sources and selection
   );
   expect(selectedShopFilter(null)).toEqual(["==", ["get", "id"], ""]);
 
-  fake.firePinClick({
-    features: [
-      {
-        properties: { id: shop.id },
-        geometry: { type: "Point", coordinates: [139.7, 35.6] },
-      },
-    ],
-  } as unknown as MapLayerMouseEvent);
+  fake.clickOn([rendered("shop-pins", shop.id)]);
+  expect(fake.queryRenderedFeatures).toHaveBeenCalledWith([10, 20], {
+    layers: ["shop-pins"],
+  });
   expect(onPinClick).toHaveBeenCalledWith(shop.id, [35.6, 139.7]);
+  fake.clickOn([]);
+  expect(onPinClick).toHaveBeenCalledOnce();
 
   controller.setSelected(null);
   expect(fake.setFilter).toHaveBeenCalledWith("shop-selected", [
@@ -206,15 +200,26 @@ it("installs sources before layers in paint order, updates sources and selection
 
   controller.dispose();
   expect(controller.isReady()).toBe(false);
-  fake.firePinClick({
-    features: [
-      {
-        properties: { id: shop.id },
-        geometry: { type: "Point", coordinates: [139.7, 35.6] },
-      },
-    ],
-  } as unknown as MapLayerMouseEvent);
+  fake.clickOn([rendered("shop-pins", shop.id)]);
   expect(onPinClick).toHaveBeenCalledOnce();
+});
+
+it("selects a shop by its name where names are targets, and the pin first where a name lies across one", () => {
+  const fake = createFakeMap();
+  const onPinClick = vi.fn();
+  createShopLayersController(fake.map, onPinClick, undefined, true).install();
+
+  fake.clickOn([rendered("shop-labels", "named")]);
+  expect(fake.queryRenderedFeatures).toHaveBeenCalledWith([10, 20], {
+    layers: ["shop-pins", "shop-labels"],
+  });
+  expect(onPinClick).toHaveBeenLastCalledWith("named", [35.6, 139.7]);
+
+  fake.clickOn([
+    rendered("shop-labels", "named"),
+    rendered("shop-pins", "pinned"),
+  ]);
+  expect(onPinClick).toHaveBeenLastCalledWith("pinned", [35.6, 139.7]);
 });
 
 it("populates immediately from zero shops, coalesces subsequent updates, and cancels pending updates on dispose", () => {
