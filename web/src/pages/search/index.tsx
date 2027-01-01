@@ -948,7 +948,7 @@ export default function SearchPage({ active = true }: { active?: boolean }) {
           unmountOnExit
         >
           <DrawerBackdrop />
-          <DrawerContent borderTopRadius="nmLg" height="90vh">
+          <DrawerContent borderTopRadius="nmLg" height="90vh" bg="nm.paper">
             <DrawerHeader>
               <DrawerTitle>フィルター</DrawerTitle>
             </DrawerHeader>
