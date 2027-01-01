@@ -51,6 +51,10 @@ const report = (body, ip = VM_IP) =>
     body,
   });
 const cron = async () => (await mf.getWorker()).scheduled({ cron: "*/5 * * * *" });
+const history = (ip = VM_IP) =>
+  mf.dispatchFetch("https://noodle.example/_monitor/history", { headers: { "cf-connecting-ip": ip } });
+const HOUR = 60 * MINUTE;
+const hourOf = (ms) => new Date(Math.floor(ms / HOUR) * HOUR).toISOString();
 const messages = () => discordPosts.map((post) => post.content);
 
 test("a problem is announced when it starts and when it ends, not while it lasts", async () => {
@@ -183,4 +187,88 @@ test("a report notices that the cron stopped, and tells the VM what the cron las
   await cron();
   await report("");
   assert.deepEqual(messages().slice(1), ["🟢 解消: Workerの定期チェックが15分以上動いていない"]);
+});
+
+test("the history lists each problem from its announcement to the announcement of its end", async () => {
+  const before = Date.now();
+  await report("swap\tスワップ使用率が60%\n");
+  await report("swap\tスワップ使用率が70%\ndisk-root\tディスク使用率が91%: /\n");
+  await report("disk-root\tディスク使用率が91%: /\n");
+  siteStatus = { "/": 503 };
+  await cron();
+  await cron();
+
+  const { incidents } = await (await history()).json();
+  assert.deepEqual(
+    incidents.map(({ id, message, to }) => [id, message, to !== undefined]),
+    [
+      ["swap", "スワップ使用率が60%", true],
+      ["disk-root", "ディスク使用率が91%: /", false],
+      ["site", "サイトが応答しない: / → HTTP 503", false],
+    ],
+  );
+  const [swap, disk] = incidents;
+  assert.ok(Date.parse(swap.from) >= before && swap.to >= swap.from && disk.from <= swap.to, "in the order they happened");
+});
+
+test("a change that Discord refused is not in the history until it is announced", async () => {
+  discordStatus = 500;
+  await report("swap\tスワップ使用率が60%\n");
+  assert.deepEqual((await (await history()).json()).incidents, []);
+
+  discordStatus = 204;
+  await report("swap\tスワップ使用率が60%\n");
+  discordStatus = 500;
+  await report("");
+  const [open] = (await (await history()).json()).incidents;
+  assert.equal(open.to, undefined, "its end was not announced");
+});
+
+test("the history counts the checks of the site by the hour, the failed ones that were not announced too", async () => {
+  const started = Date.now();
+  siteStatus = { "/api/v1/tags": 502 };
+  await cron();
+  siteStatus = {};
+  await cron();
+  await cron();
+  assert.deepEqual(messages(), []);
+
+  const { siteChecks } = await (await history()).json();
+  // The three runs may have fallen on either side of a full hour.
+  assert.ok(siteChecks.every(({ hour }) => hour === hourOf(started) || hour === hourOf(Date.now())));
+  assert.deepEqual(
+    [siteChecks.reduce((sum, { total }) => sum + total, 0), siteChecks.reduce((sum, { failed }) => sum + failed, 0)],
+    [3, 1],
+  );
+});
+
+test("checks are kept for 30 days and the newest 100 incidents", async () => {
+  const hour = Math.floor(Date.now() / HOUR);
+  const old = Array.from({ length: 100 }, (_, i) => ({ id: `p${i}`, message: "前の異常", from: i, to: i + 1 }));
+  await store("edge.json", {
+    at: Date.now(),
+    problems: {},
+    suspect: null,
+    incidents: old,
+    // The cron run below may fall into the next hour, which drops one more.
+    checks: { [hour - 30 * 24 - 1]: [12, 12], [hour - 30 * 24 + 2]: [12, 1] },
+  });
+  await store("vm.json", { at: Date.now() - 16 * MINUTE, problems: {} });
+  await cron();
+
+  const { incidents, siteChecks } = await (await history()).json();
+  assert.deepEqual(siteChecks.slice(0, -1), [{ hour: hourOf((hour - 30 * 24 + 2) * HOUR), total: 12, failed: 1 }]);
+  assert.equal(incidents.length, 100);
+  assert.deepEqual(incidents.slice(0, 1).map(({ id }) => id), ["p1"]);
+  assert.deepEqual(incidents.at(-1).message, "VMからの報告が15分以上届いていない");
+});
+
+test("only the VM's address may read the history, and the report's answer leaves it out", async () => {
+  await report("swap\tスワップ使用率が60%\n");
+  await cron();
+  assert.equal((await history("198.51.100.1")).status, 403);
+  assert.equal((await mf.dispatchFetch("https://noodle.example/_monitor/history", { method: "POST" })).status, 404);
+
+  const { edge } = await (await report("")).json();
+  assert.deepEqual(Object.keys(edge), ["at", "problems", "suspect"]);
 });

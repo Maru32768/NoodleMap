@@ -1,10 +1,16 @@
 // Tells Discord when NoodleMap breaks and when it recovers (terraform/modules/cloudflare-worker-monitor).
 // Every five minutes the VM posts its problems to `/_monitor/report` (deploy/monitor/monitor.sh), and a
 // cron run here checks the site from outside. Each side also notices when the other goes quiet: a VM
-// that is down cannot report itself, and a cron that stopped cannot either.
+// that is down cannot report itself, and a cron that stopped cannot either. The server reads what was
+// announced and how the checks went from `/_monitor/history`, for its dashboard.
 
 const REPORT_PATH = "/_monitor/report";
+const HISTORY_PATH = "/_monitor/history";
 const STALE_MS = 15 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+// As long as the server keeps its own figures (stats/RequestCounts.kt).
+const CHECK_HOURS_KEPT = 30 * 24;
+const INCIDENTS_KEPT = 100;
 const PROBE_TIMEOUT_MS = 8000;
 // Far below the 20 seconds monitor.sh waits for an answer, so that its retry cannot overlap this request.
 const DISCORD_TIMEOUT_MS = 5000;
@@ -19,13 +25,15 @@ const EDGE_STATE = "edge.json";
 
 export default {
   async fetch(request, env) {
-    if (request.method !== "POST" || new URL(request.url).pathname !== REPORT_PATH) {
+    const call = `${request.method} ${new URL(request.url).pathname}`;
+    if (call !== `POST ${REPORT_PATH}` && call !== `GET ${HISTORY_PATH}`) {
       return new Response(null, { status: 404 });
     }
     // Cloudflare sets this header itself, so a client cannot claim the VM's address.
     if (!env.VM_IP || request.headers.get("cf-connecting-ip") !== env.VM_IP) {
       return new Response(null, { status: 403 });
     }
+    if (request.method === "GET") return history(env);
     const problems = parseReport(await request.text());
     if (!problems) return new Response(null, { status: 400 });
 
@@ -33,8 +41,12 @@ export default {
     const [previous, edge] = await Promise.all([load(env, VM_STATE), load(env, EDGE_STATE)]);
     if (edge && now - edge.at > STALE_MS) problems.cron = "Workerの定期チェックが15分以上動いていない";
     const announced = await announce(env, previous?.problems, problems);
-    await save(env, VM_STATE, { at: now, problems: announced });
-    return Response.json({ edge }, { status: announced === problems ? 200 : 502 });
+    await save(env, VM_STATE, { at: now, problems: announced, incidents: incidentsAfter(previous, announced, now) });
+    // monitor.sh logs the answer, so the history stays out of it.
+    return Response.json(
+      { edge: edge && { at: edge.at, problems: edge.problems, suspect: edge.suspect } },
+      { status: announced === problems ? 200 : 502 },
+    );
   },
 
   async scheduled(_controller, env) {
@@ -48,9 +60,54 @@ export default {
     // Nothing to miss before the VM's first report.
     if (vm && now - vm.at > STALE_MS) problems.heartbeat = "VMからの報告が15分以上届いていない";
     const announced = await announce(env, previous?.problems, problems);
-    await save(env, EDGE_STATE, { at: now, problems: announced, suspect: failure });
+    const hour = Math.floor(now / HOUR_MS);
+    const [total, failed] = previous?.checks?.[hour] ?? [0, 0];
+    await save(env, EDGE_STATE, {
+      at: now,
+      problems: announced,
+      suspect: failure,
+      incidents: incidentsAfter(previous, announced, now),
+      // Every failed check counts here, the single ones that are not announced too.
+      checks: {
+        ...Object.fromEntries(
+          Object.entries(previous?.checks ?? {}).filter(([kept]) => Number(kept) > hour - CHECK_HOURS_KEPT),
+        ),
+        [hour]: [total + 1, failed + (failure ? 1 : 0)],
+      },
+    });
   },
 };
+
+/**
+ * The incidents of `state` after the change to `problems`: each announced problem, from its
+ * announcement to the announcement of its end. Only the newest are kept.
+ */
+function incidentsAfter(state, problems, now) {
+  const incidents = (state?.incidents ?? []).map((incident) =>
+    incident.to === undefined && !Object.hasOwn(problems, incident.id) ? { ...incident, to: now } : incident,
+  );
+  for (const id of Object.keys(problems)) {
+    if (!Object.hasOwn(state?.problems ?? {}, id)) incidents.push({ id, message: problems[id], from: now });
+  }
+  return incidents.slice(-INCIDENTS_KEPT);
+}
+
+/** What both writers keep, as the server's MonitorHistory (typespec/main.tsp). */
+async function history(env) {
+  const [vm, edge] = await Promise.all([load(env, VM_STATE), load(env, EDGE_STATE)]);
+  const time = (ms) => new Date(ms).toISOString();
+  return Response.json({
+    incidents: [...(vm?.incidents ?? []), ...(edge?.incidents ?? [])]
+      .sort((a, b) => a.from - b.from)
+      .map(({ id, message, from, to }) => ({ id, message, from: time(from), to: to && time(to) })),
+    // An object lists its whole-number keys in ascending order, so the hours come oldest first.
+    siteChecks: Object.entries(edge?.checks ?? {}).map(([hour, [total, failed]]) => ({
+      hour: time(hour * HOUR_MS),
+      total,
+      failed,
+    })),
+  });
+}
 
 /** One problem per line, as an id, a tab and a message. Returns null for anything else. */
 function parseReport(text) {
