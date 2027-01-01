@@ -51,13 +51,16 @@ export function detailNavigationTests(mobile: boolean) {
       }
       await expect(row(shop)).toBeInViewport();
     };
+    const still = async (shop: Shop, view: Awaited<ReturnType<typeof measure>>["view"]) => {
+      await detail(shop);
+      await nextFrames(page, 3);
+      expect(await measure(page, shop)).toMatchObject({ view, moving: false });
+    };
     const tapB = async () => {
       const { x, y, view } = await measure(page, b);
       if (mobile) await page.touchscreen.tap(x, y - 15);
       else await page.mouse.click(x, y - 15);
-      await detail(b);
-      await nextFrames(page, 3);
-      expect(await measure(page, b)).toMatchObject({ view, moving: false });
+      await still(b, view);
     };
     await row(a).click();
     await centered(a);
@@ -65,14 +68,21 @@ export function detailNavigationTests(mobile: boolean) {
     await page.screenshot({ scale: "css", path: info.outputPath("selected.png") });
     await tapB();
     await page.screenshot({ scale: "css", path: info.outputPath("second.png") });
+    // Zoomed out, a step through the history that zoomed in like a list pick would show.
+    await page.evaluate(
+      ({ lat, lng }) => (window as unknown as Record<string, any>).__testMap.zoomTo(13, { around: [lng, lat], duration: 0 }),
+      a,
+    );
+    const zoomedOut = (await measure(page, a)).view;
+    expect(zoomedOut.zoom).toBe(13);
     await page.goBack();
-    await centered(a);
+    await still(a, zoomedOut);
     await page.goBack();
     await list(a);
     await page.goForward();
-    await centered(a);
+    await still(a, zoomedOut);
     await page.goForward();
-    await centered(b);
+    await still(b, zoomedOut);
     await page.reload();
     await expect(page.locator(".maplibregl-canvas")).toBeVisible();
     await exposeMap(page);

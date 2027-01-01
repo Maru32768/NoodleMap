@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate, useNavigationType } from "react-router";
 import {
   restoresSearchCamera,
   shopHistory,
@@ -43,6 +43,7 @@ export function useShopSelection({
   // The selected shop lives in `?shop=<id>` so the detail view is linkable.
   const location = useLocation();
   const navigate = useNavigate();
+  const historyMove = useNavigationType() === "POP";
   const [closingFrom, setClosingFrom] = useState<string | null>(null);
   const closing = closingFrom !== null && closingFrom !== location.key;
   const urlId = useMemo(
@@ -125,6 +126,7 @@ export function useShopSelection({
       mapReady,
       locationKey: location.key,
       restoreCamera,
+      historyMove,
     });
     camera.current = decision.state;
     if (decision.action === "clear") {
@@ -144,6 +146,7 @@ export function useShopSelection({
     onPan,
     location.key,
     restoreCamera,
+    historyMove,
   ]);
 
   const select = useCallback(

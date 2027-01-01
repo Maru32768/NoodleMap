@@ -14,6 +14,7 @@ const input = {
   mapReady: true,
   locationKey: "next",
   restoreCamera: false,
+  historyMove: false,
 };
 const initial: SelectionCameraState = {
   handledLocationKey: null,
@@ -143,3 +144,22 @@ it.each([
     });
   },
 );
+
+it("moves like a map tap on a step through the history, but not on the first load or after a pick", () => {
+  const history = { ...input, historyMove: true };
+  const later = { ...initial, handledLocationKey: "previous" };
+  expect(decideSelectionCamera(initial, history)).toMatchObject({
+    action: "pan",
+    fromMap: false,
+  });
+  expect(decideSelectionCamera(later, history)).toMatchObject({
+    action: "pan",
+    fromMap: true,
+  });
+  expect(
+    decideSelectionCamera(
+      { ...later, pending: { id: shop.id, details: { source: "external" } } },
+      history,
+    ),
+  ).toMatchObject({ action: "pan", fromMap: false });
+});

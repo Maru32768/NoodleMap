@@ -16,6 +16,7 @@ type SelectionCameraInput = {
   mapReady: boolean;
   locationKey: string;
   restoreCamera: boolean;
+  historyMove: boolean;
 };
 
 type CameraDecision =
@@ -46,6 +47,7 @@ export function decideSelectionCamera(
     mapReady,
     locationKey,
     restoreCamera,
+    historyMove,
   }: SelectionCameraInput,
 ): CameraDecision {
   if (!active) {
@@ -82,8 +84,10 @@ export function decideSelectionCamera(
   }
 
   const { pending } = state;
-  const fromMap =
-    pending?.id === selectedId && pending.details.source === "map";
+  // A step back or forward to a detail moves the map no more than a tap on its pin does; only a pick from a list or a link zooms in.
+  const fromMap = pending
+    ? pending.id === selectedId && pending.details.source === "map"
+    : historyMove && state.handledLocationKey !== null;
   return {
     action: "pan",
     state: {
