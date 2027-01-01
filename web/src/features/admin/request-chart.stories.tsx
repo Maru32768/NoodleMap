@@ -153,7 +153,7 @@ export const Usage: Story = {
       },
       {
         label: "最大",
-        color: "nm.kincha",
+        color: "nm.kinchaDeep",
         values: counts("day").columns.map((_, hour) => 20 + ((hour * 13) % 53)),
       },
     ],

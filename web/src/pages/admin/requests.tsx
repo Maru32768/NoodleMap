@@ -324,7 +324,7 @@ function Charts({
         ]}
         series={[
           { label: "平均", color: "nm.ink", values: cpu.averages },
-          { label: "最大", color: "nm.kincha", values: cpu.peaks },
+          { label: "最大", color: "nm.kinchaDeep", values: cpu.peaks },
         ]}
         format={formatPercent}
       />
@@ -338,7 +338,7 @@ function Charts({
         ]}
         series={[
           { label: "メモリ", color: "nm.ink", values: memory.averages },
-          { label: "スワップ", color: "nm.kincha", values: swap.averages },
+          { label: "スワップ", color: "nm.kinchaDeep", values: swap.averages },
         ]}
         format={formatPercent}
       />
@@ -353,7 +353,7 @@ function Charts({
           { label: "起動ディスク", color: "nm.ink", values: rootDisk.averages },
           {
             label: "データディスク",
-            color: "nm.kincha",
+            color: "nm.kinchaDeep",
             values: dataDisk.averages,
           },
         ]}
