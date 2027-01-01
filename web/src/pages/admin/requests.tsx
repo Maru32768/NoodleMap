@@ -365,6 +365,7 @@ function Charts({
         title={`${span}の稼働率と通知`}
         history={data.monitor}
         since={buckets[0].start}
+        until={data.readAt}
         indexOf={indexOf}
       />
     </>

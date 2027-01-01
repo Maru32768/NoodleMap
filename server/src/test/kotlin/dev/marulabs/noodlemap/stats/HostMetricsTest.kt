@@ -76,6 +76,17 @@ class HostMetricsTest {
     }
 
     @Test
+    fun `a sample taken as the hour turns goes into one hour whole`() = withDir { dir ->
+        var readings = 0L
+        // A second before the hour when the clock is first read, and past the hour from then on.
+        val host = HostMetrics(dir.resolve("counts.db"), emptyMap(), dir) { start.plusSeconds(3599 + readings++) }
+        dir.memory()
+        host.sample()
+        host.recent().map { it.metric to it.hour } shouldBe
+            listOf("memory" to start.toString(), "swap" to start.toString())
+    }
+
+    @Test
     fun `a disk is measured from a directory on it`() = withDir { dir ->
         val host = HostMetrics(dir.resolve("counts.db"), mapOf(HostMetric.DATA_DISK to dir), dir.resolve("none")) { clock }
         host.sample()

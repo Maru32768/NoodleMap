@@ -24,7 +24,7 @@ public data class HostUsage(
   @SerialName("metric")
   public val metric: String,
   /**
-   * The samples taken in the hour, at most 60.
+   * The samples taken in the hour: one a minute, and one more each time the server started.
    */
   @SerialName("samples")
   public val samples: Int,

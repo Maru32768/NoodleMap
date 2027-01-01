@@ -1,5 +1,5 @@
 import {
-  incidentsSince,
+  incidentsBetween,
   siteChecksIn,
   usageLine,
   validMonitoring,
@@ -54,7 +54,7 @@ describe("usageLine", () => {
     expect(line.average).toBe(15);
   });
 
-  it("reads the whole range by its samples and its highest peak, and the latest column that has one", () => {
+  it("reads the whole range by its samples and its highest peak, and the latest hour that has one", () => {
     const line = usageLine(
       [usage(HOURS[0], "cpu", 60, 10, 40), usage(HOURS[1], "cpu", 20, 30, 35)],
       "cpu",
@@ -65,6 +65,18 @@ describe("usageLine", () => {
     expect(line.average).toBe(15);
     expect(line.peak).toBe(40);
     expect(line.latest).toBe(30);
+  });
+
+  it("gives the latest hour, not the mean of the day it is in", () => {
+    const line = usageLine(
+      [usage(HOURS[1], "cpu", 60, 90, 90), usage(HOURS[0], "cpu", 60, 40, 40)],
+      "cpu",
+      1,
+      () => 0,
+    );
+
+    expect(line.averages).toEqual([65]);
+    expect(line.latest).toBe(90);
   });
 
   it("has nothing to say of a metric that was never sampled", () => {
@@ -112,11 +124,23 @@ describe("siteChecksIn", () => {
   });
 });
 
-describe("incidentsSince", () => {
-  it("keeps what had not ended by then, newest first", () => {
+describe("incidentsBetween", () => {
+  it("keeps what had not ended by the start, newest first", () => {
     expect(
-      incidentsSince(history, Date.parse(HOURS[0])).map(({ id }) => id),
+      incidentsBetween(history, Date.parse(HOURS[0]), Date.parse(HOURS[1])).map(
+        ({ id }) => id,
+      ),
     ).toEqual(["boot", "site", "swap"]);
+  });
+
+  it("leaves out what began after the columns were read", () => {
+    expect(
+      incidentsBetween(
+        history,
+        Date.parse("2026-12-01T00:00:00Z"),
+        Date.parse("2026-12-31T23:50:00Z"),
+      ).map(({ id }) => id),
+    ).toEqual(["site", "disk-root", "swap"]);
   });
 });
 

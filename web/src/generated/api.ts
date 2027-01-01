@@ -810,7 +810,7 @@ export interface components {
             metric: components["schemas"]["HostMetric"];
             /**
              * Format: int32
-             * @description The samples taken in the hour, at most 60.
+             * @description The samples taken in the hour: one a minute, and one more each time the server started.
              */
             samples: number;
             /**

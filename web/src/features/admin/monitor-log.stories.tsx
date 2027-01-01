@@ -16,6 +16,7 @@ const meta = {
   args: {
     title: "直近24時間の稼働率と通知",
     since: Date.parse("2026-12-30T07:00:00.000Z"),
+    until: Date.parse("2026-12-31T06:40:00.000Z"),
     indexOf: (hour) => (hour === HOUR ? 0 : undefined),
     history: {
       incidents: [

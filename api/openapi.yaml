@@ -2538,7 +2538,7 @@ components:
         samples:
           type: integer
           format: int32
-          description: The samples taken in the hour, at most 60.
+          description: 'The samples taken in the hour: one a minute, and one more each time the server started.'
         average:
           type: number
           format: double

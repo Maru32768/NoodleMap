@@ -477,7 +477,7 @@ model HostUsage {
   @doc("`cpu` is the time the processors were busy, `memory` the memory that is not available to programs, `swap` the swap in use, and `rootDisk` and `dataDisk` the space in use on the boot disk and on the disk that holds the database.")
   metric: HostMetric;
 
-  @doc("The samples taken in the hour, at most 60.")
+  @doc("The samples taken in the hour: one a minute, and one more each time the server started.")
   samples: int32;
 
   @doc("Mean of the samples, in percent.")

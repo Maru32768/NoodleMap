@@ -64,7 +64,7 @@ export interface UsageLine {
   /** The mean and the highest sample of all columns together. */
   average: number | undefined;
   peak: number | undefined;
-  /** The mean of the last column that has a sample. */
+  /** The mean of the last hour that has a sample, also where a column is a day. */
   latest: number | undefined;
 }
 
@@ -78,12 +78,17 @@ export function usageLine(
   const samples = new Array<number>(columns).fill(0);
   const totals = new Array<number>(columns).fill(0);
   const peaks = new Array<number | undefined>(columns).fill(undefined);
+  let latest: { at: number; average: number } | undefined;
   for (const usage of hostUsage) {
     const index = indexOf(usage.hour);
     if (usage.metric === metric && index !== undefined) {
       samples[index] += usage.samples;
       totals[index] += usage.average * usage.samples;
       peaks[index] = Math.max(peaks[index] ?? 0, usage.peak);
+      const at = Date.parse(usage.hour);
+      if (!latest || at >= latest.at) {
+        latest = { at, average: usage.average };
+      }
     }
   }
   const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
@@ -96,7 +101,7 @@ export function usageLine(
     peaks,
     average: sum(samples) ? sum(totals) / sum(samples) : undefined,
     peak: measured.length ? Math.max(...measured) : undefined,
-    latest: averages.findLast((average) => average !== undefined),
+    latest: latest?.average,
   };
 }
 
@@ -109,9 +114,20 @@ export function siteChecksIn({ siteChecks }: MonitorHistory, indexOf: IndexOf) {
   };
 }
 
-/** The incidents that had not ended by `since`, newest first. */
-export function incidentsSince({ incidents }: MonitorHistory, since: number) {
+/**
+ * The incidents that had not ended by `since` and had begun by `until`, newest first: those of the
+ * time that the columns cover, whatever the monitor has recorded since.
+ */
+export function incidentsBetween(
+  { incidents }: MonitorHistory,
+  since: number,
+  until: number,
+) {
   return incidents
-    .filter(({ to }) => to === undefined || Date.parse(to) >= since)
+    .filter(
+      ({ from, to }) =>
+        Date.parse(from) <= until &&
+        (to === undefined || Date.parse(to) >= since),
+    )
     .toSorted((a, b) => Date.parse(b.from) - Date.parse(a.from));
 }

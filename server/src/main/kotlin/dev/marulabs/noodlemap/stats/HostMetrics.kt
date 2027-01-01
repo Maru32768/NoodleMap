@@ -49,6 +49,8 @@ class HostMetrics(
 
     /** Takes one sample and drops the hours that are no longer kept. One caller at a time. */
     fun sample() {
+        // Read once, so that a sample taken as the hour turns goes into one hour whole.
+        val at = now()
         val percents = buildMap {
             cpu()?.let { put(HostMetric.CPU, it) }
             val kilobytes = lines("meminfo").mapNotNull { MEMINFO_LINE.matchEntire(it)?.destructured }
@@ -67,7 +69,7 @@ class HostMetrics(
                 """,
             ).use { add ->
                 for ((metric, percent) in percents) {
-                    add.setLong(1, now().truncatedTo(ChronoUnit.HOURS).epochSecond)
+                    add.setLong(1, at.truncatedTo(ChronoUnit.HOURS).epochSecond)
                     add.setString(2, metric.value)
                     add.setDouble(3, percent)
                     add.setDouble(4, percent)
@@ -76,7 +78,7 @@ class HostMetrics(
                 add.executeBatch()
             }
             connection.prepareStatement("DELETE FROM host_hours WHERE hour < ?").use { drop ->
-                drop.setLong(1, now().minus(RequestCounts.KEPT).epochSecond)
+                drop.setLong(1, at.minus(RequestCounts.KEPT).epochSecond)
                 drop.executeUpdate()
             }
             connection.commit()

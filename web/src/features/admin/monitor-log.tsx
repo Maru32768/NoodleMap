@@ -1,5 +1,5 @@
 import {
-  incidentsSince,
+  incidentsBetween,
   MonitorHistory,
   siteChecksIn,
 } from "@/features/admin/monitoring.ts";
@@ -37,6 +37,7 @@ export function MonitorLog({
   title,
   history,
   since,
+  until,
   indexOf,
 }: {
   title: string;
@@ -44,6 +45,8 @@ export function MonitorLog({
   history: MonitorHistory | undefined;
   /** Start of the first column. */
   since: number;
+  /** When the columns were read. */
+  until: number;
   /** The column that takes an hour in, undefined for an hour outside them. */
   indexOf: (hour: string) => number | undefined;
 }) {
@@ -57,7 +60,7 @@ export function MonitorLog({
     );
   }
   const { total, failed } = siteChecksIn(history, indexOf);
-  const incidents = incidentsSince(history, since);
+  const incidents = incidentsBetween(history, since, until);
 
   return (
     <Box as="section" aria-label={title} {...PANEL}>
