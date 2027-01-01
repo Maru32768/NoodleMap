@@ -23,8 +23,10 @@ const mf = new Miniflare({
   async outboundService(request) {
     const url = new URL(request.url);
     if (url.host === "discord.test") {
-      discordPosts.push(await request.json());
-      return new Response(null, { status: discordStatus });
+      const post = await request.json();
+      discordPosts.push(post);
+      const status = typeof discordStatus === "function" ? discordStatus(post) : discordStatus;
+      return status instanceof Promise ? status : new Response(null, { status });
     }
     siteUserAgents.push(request.headers.get("user-agent"));
     return new Response("page", { status: siteStatus[url.pathname] ?? 200 });
@@ -271,4 +273,44 @@ test("only the VM's address may read the history, and the report's answer leaves
 
   const { edge } = await (await report("")).json();
   assert.deepEqual(Object.keys(edge), ["at", "problems", "suspect"]);
+});
+
+test("the messages that Discord took are announced, and only the others are sent again", async () => {
+  const lines = Array.from({ length: 6 }, (_, i) => `p${i}\t異常${i}`);
+  discordStatus = () => (discordPosts.length === 1 ? 204 : 500);
+  assert.equal((await report(lines.join("\n") + "\n")).status, 502);
+  assert.deepEqual(Object.keys((await stored("vm.json")).problems), ["p0", "p1", "p2", "p3", "p4"]);
+  assert.equal((await (await history()).json()).incidents.length, 5);
+
+  discordStatus = 204;
+  assert.equal((await report(lines.join("\n") + "\n")).status, 200);
+  assert.deepEqual(messages().slice(2), ["🔴 異常5"]);
+
+  // Of six ends, Discord takes the first five.
+  discordStatus = () => (discordPosts.length === 4 ? 204 : 500);
+  assert.equal((await report("")).status, 502);
+  assert.deepEqual((await stored("vm.json")).problems, { p5: "異常5" });
+  const { incidents } = await (await history()).json();
+  assert.deepEqual(incidents.map(({ id, to }) => [id, to !== undefined]), [
+    ["p0", true], ["p1", true], ["p2", true], ["p3", true], ["p4", true], ["p5", false],
+  ]);
+});
+
+test("of two reports that overlap, the one that finishes last is refused and counts once it is sent again", async () => {
+  // Before the first write there is no earlier one to tell a later one from.
+  await report("");
+  // Discord keeps the first report waiting until the second one has been stored.
+  let release;
+  const held = new Promise((resolve) => (release = () => resolve(new Response(null, { status: 204 }))));
+  discordStatus = (post) => (post.content === "🔴 スワップ使用率が60%" && discordPosts.length === 1 ? held : 204);
+  const slow = report("swap\tスワップ使用率が60%\n");
+  while (discordPosts.length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal((await report("disk-root\tディスク使用率が91%: /\n")).status, 200);
+  release();
+  assert.equal((await slow).status, 503);
+  assert.deepEqual(Object.keys((await stored("vm.json")).problems), ["disk-root"], "the refused report wrote nothing");
+
+  assert.equal((await report("swap\tスワップ使用率が60%\n")).status, 200);
+  const { incidents } = await (await history()).json();
+  assert.deepEqual(incidents.map(({ id, to }) => [id, to !== undefined]), [["disk-root", true], ["swap", false]]);
 });

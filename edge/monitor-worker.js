@@ -20,6 +20,7 @@ const LINES_PER_MESSAGE = 5;
 const PROBE_PATHS = ["/", "/api/v1/tags"];
 
 // One object per writer, so that a report and a cron run that overlap cannot undo each other's write.
+// Two runs of one writer that overlap are told apart by the object's etag (see `save`).
 const VM_STATE = "vm.json";
 const EDGE_STATE = "edge.json";
 
@@ -41,11 +42,16 @@ export default {
     const [previous, edge] = await Promise.all([load(env, VM_STATE), load(env, EDGE_STATE)]);
     if (edge && now - edge.at > STALE_MS) problems.cron = "Workerの定期チェックが15分以上動いていない";
     const announced = await announce(env, previous?.problems, problems);
-    await save(env, VM_STATE, { at: now, problems: announced, incidents: incidentsAfter(previous, announced, now) });
-    // monitor.sh logs the answer, so the history stays out of it.
+    const saved = await save(env, VM_STATE, previous, {
+      at: now,
+      problems: announced,
+      incidents: incidentsAfter(previous, announced),
+    });
+    // monitor.sh logs the answer, so the history stays out of it. Its curl sends the report again
+    // after a 502 or a 503.
     return Response.json(
       { edge: edge && { at: edge.at, problems: edge.problems, suspect: edge.suspect } },
-      { status: announced === problems ? 200 : 502 },
+      { status: !saved ? 503 : announced === problems ? 200 : 502 },
     );
   },
 
@@ -62,11 +68,11 @@ export default {
     const announced = await announce(env, previous?.problems, problems);
     const hour = Math.floor(now / HOUR_MS);
     const [total, failed] = previous?.checks?.[hour] ?? [0, 0];
-    await save(env, EDGE_STATE, {
+    const saved = await save(env, EDGE_STATE, previous, {
       at: now,
       problems: announced,
       suspect: failure,
-      incidents: incidentsAfter(previous, announced, now),
+      incidents: incidentsAfter(previous, announced),
       // Every failed check counts here, the single ones that are not announced too.
       checks: {
         ...Object.fromEntries(
@@ -75,6 +81,8 @@ export default {
         [hour]: [total + 1, failed + (failure ? 1 : 0)],
       },
     });
+    // The run that wrote first has counted its own check; the next run finds the changes again.
+    if (!saved) console.error("another cron run wrote its state first; this run is not recorded");
   },
 };
 
@@ -82,7 +90,9 @@ export default {
  * The incidents of `state` after the change to `problems`: each announced problem, from its
  * announcement to the announcement of its end. Only the newest are kept.
  */
-function incidentsAfter(state, problems, now) {
+function incidentsAfter(state, problems) {
+  // Read now that Discord has the message: the checks before it can take seconds.
+  const now = Date.now();
   const incidents = (state?.incidents ?? []).map((incident) =>
     incident.to === undefined && !Object.hasOwn(problems, incident.id) ? { ...incident, to: now } : incident,
   );
@@ -123,20 +133,28 @@ function parseReport(text) {
 
 /**
  * Tells Discord which problems started and which ended, and returns the problems to store: `after`,
- * or `before` when Discord did not take the message, so that the next run finds the same changes
- * and sends them again.
+ * or, when Discord did not take every message, `before` with the changes it did take, so that the
+ * next run finds the other changes again and sends those.
  */
 async function announce(env, before = {}, after) {
-  const lines = [
-    ...Object.keys(after).filter((id) => !Object.hasOwn(before, id)).map((id) => `🔴 ${after[id]}`),
-    ...Object.keys(before).filter((id) => !Object.hasOwn(after, id)).map((id) => `🟢 解消: ${before[id]}`),
-  ];
-  return (await send(env, lines)) ? after : before;
+  const started = Object.keys(after).filter((id) => !Object.hasOwn(before, id));
+  const ended = Object.keys(before).filter((id) => !Object.hasOwn(after, id));
+  const sent = await send(env, [
+    ...started.map((id) => `🔴 ${after[id]}`),
+    ...ended.map((id) => `🟢 解消: ${before[id]}`),
+  ]);
+  if (sent === started.length + ended.length) return after;
+  const announced = { ...before };
+  for (const id of started.slice(0, sent)) announced[id] = after[id];
+  for (const id of ended.slice(0, Math.max(0, sent - started.length))) delete announced[id];
+  return announced;
 }
 
+/** Returns how many of `lines` Discord took, from the first one on. */
 async function send(env, lines) {
+  let i = 0;
   try {
-    for (let i = 0; i < lines.length; i += LINES_PER_MESSAGE) {
+    for (; i < lines.length; i += LINES_PER_MESSAGE) {
       const res = await fetch(env.DISCORD_WEBHOOK_URL, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -149,14 +167,13 @@ async function send(env, lines) {
       await res.body?.cancel();
       if (!res.ok) {
         console.error(`Discord answered ${res.status}`);
-        return false;
+        return i;
       }
     }
-    return true;
   } catch (error) {
     console.error(`Discord request failed: ${error}`);
-    return false;
   }
+  return Math.min(i, lines.length);
 }
 
 async function probe(origin) {
@@ -184,9 +201,19 @@ async function check(url) {
 
 async function load(env, key) {
   const object = await env.STATE.get(key);
-  return object ? object.json() : null;
+  return object ? { ...(await object.json()), etag: object.etag } : null;
 }
 
-function save(env, key, value) {
-  return env.STATE.put(key, JSON.stringify(value));
+/**
+ * Writes `value` over `previous`, the state that `load` gave, and returns false without writing
+ * when another run has written since: this run's record would undo that one's.
+ */
+async function save(env, key, previous, value) {
+  const written = await env.STATE.put(
+    key,
+    JSON.stringify(value),
+    // Before the first write there is nothing to compare with.
+    previous ? { onlyIf: { etagMatches: previous.etag } } : undefined,
+  );
+  return written !== null;
 }
